@@ -176,7 +176,7 @@ body.is-training #hotbar-objective {
 /* ---------- tabs (#123) ---------- */
 .tp-tabs {
   display: grid;
-  grid-template-columns: 1.35fr 0.9fr 0.85fr 1.15fr 0.8fr;
+  grid-template-columns: 1.4fr 0.8fr 1.05fr 0.8fr 1.15fr 0.75fr;
   border-block: 1px solid rgba(231, 182, 95, 0.16);
 }
 
@@ -768,4 +768,86 @@ body .tutorial-chip {
   height: auto;
   max-width: min(560px, calc(100vw - 40px));
   overflow: visible;
+}
+
+/* ---------- outfits ---------- */
+.tp-page[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.tp-dyes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.tp-dye {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 8px 2px 7px;
+  font: 600 12px/1.15 var(--sans);
+  color: inherit;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(223, 247, 234, 0.12);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.tp-dye i {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%);
+}
+
+.tp-dye:hover,
+.tp-paint:hover {
+  background: rgba(231, 182, 95, 0.12);
+}
+
+.tp-dye[aria-pressed='true'] {
+  background: rgba(231, 182, 95, 0.14);
+  border-color: var(--gold);
+}
+
+.tp-paints {
+  display: grid;
+  gap: 5px;
+}
+
+.tp-paint {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 9px 6px 6px;
+  font: 600 12px/1.2 var(--sans);
+  border: 1px solid rgba(223, 247, 234, 0.12);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.tp-paints.is-own .tp-paint {
+  border-color: var(--gold);
+}
+
+.tp-paint input {
+  width: 40px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.tp-paint code {
+  font: 500 12px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  color: var(--parchment-dim);
+  user-select: text;
+}
+
+.tp-two {
+  grid-template-columns: 1fr 1fr;
 }

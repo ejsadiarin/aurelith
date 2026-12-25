@@ -326,6 +326,12 @@ export class Mage {
     return true;
   }
 
+  /** Own colours for what the hero wears now; null: every outfit as dyed. */
+  paint(colours: ReadonlyArray<string | null> | null): void {
+    if (colours) this.rig?.paint?.(colours);
+    else for (const rig of this.wardrobe.values()) rig.paint?.([]);
+  }
+
   /** Terrain height under a point, for foot IK (#11). */
   setGroundSampler(sampler: GroundSampler | null): void {
     this.ground = sampler;

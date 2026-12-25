@@ -109,6 +109,8 @@ export interface HeroBody {
   readonly springMs: number;
   /** #149: the colours of the clothes, on the rigs that have a choice. */
   dye?: string;
+  /** Own colours for the parts of the clothes (`PARTS`); none: as dyed. */
+  paint?(colours: ReadonlyArray<string | null>): void;
   /** Expressions, on the rigs that have a face to move (debug API). */
   readonly faceState?: Record<string, number | string>;
   /** The kit, plus the weapon family and shield actually worn (#88). */

@@ -25,6 +25,29 @@ export const DYES: Record<Attire, readonly Dye[]> = {
   ],
 };
 
+export const ATTIRES: Record<Attire, string> = { traveller: 'Traveller', seaside: 'Seaside' };
+
+/** The parts of an outfit that take a colour of their own, what they are painted in at first, and how light that paint is (measured, linear). */
+export const PARTS: Record<HeroId, Record<Attire, ReadonlyArray<{ name: string; colour: string; light: number }>>> = {
+  seraphine: {
+    traveller: [{ name: 'Coat and sleeves', colour: '#98447b', light: 0.136 }, { name: 'Dress and boots', colour: '#412750', light: 0.055 }],
+    seaside: [{ name: 'Swimsuit', colour: '#fcf8f2', light: 0.93 }, { name: 'Skirt', colour: '#62c6ba', light: 0.5 }],
+  },
+  elian: { traveller: [{ name: 'Coat', colour: '#222c46', light: 0.034 }], seaside: [{ name: 'Shirt and shorts', colour: '#2c7f9c', light: 0.185 }] },
+};
+
+const SHADES: Partial<Record<Attire, Record<string, readonly string[]>>> = {
+  traveller: { warrior: ['#a5353c', '#4a2233'], ranger: ['#4b8265', '#22443a'] },
+  seaside: { lagoon: ['#2b72a6', '#62c6ba'], coral: ['#e2655a', '#ffc680'], midnight: ['#3a3666', '#8472cc'] },
+};
+
+/** The colour of each part in a ready-made dye: where someone's own colours start from. */
+export function partColours(hero: HeroId, attire: Attire, dye: string): string[] {
+  const parts = PARTS[hero][attire].map((p) => p.colour);
+  if (hero === 'seraphine') return [...(SHADES[attire]?.[dye] ?? parts)];
+  return dye === 'weapon' || dye === firstDyes(hero)[attire] ? parts : [DYES[attire].find((d) => d.id === dye)?.swatch[hero][0] ?? parts[0]];
+}
+
 /** What each set of clothes is dyed. Elian's shirt was blue from the start; Seraphine's swimsuit is ivory, and she wears the plum of her model sheets with every weapon until another is chosen (#155). */
 export type Dyes = Record<Attire, string>;
 export const firstDyes = (hero: HeroId): Dyes => ({ traveller: hero === 'seraphine' ? 'mage' : 'weapon', seaside: hero === 'elian' ? 'lagoon' : 'ivory' });

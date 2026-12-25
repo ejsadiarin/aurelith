@@ -25,6 +25,7 @@ import { ScabbardHold } from '../hero/ScabbardHold';
 import { WeaponPose } from '../hero/WeaponPose';
 import { CAST_ORDER } from '../ContactShadows';
 import { OpenSkirt } from './OpenSkirt';
+import { noTints, setTints, takeTints } from './tint';
 import type { HeroMaterials } from '../hero/heroMaterials';
 import type { KitContext } from '../hero/procedural/Gear';
 import { WeaponDress, type WeaponModels } from '../hero/procedural/WeaponModels';
@@ -86,6 +87,9 @@ export class VrmHeroRig implements HeroBody {
   private classId: ClassId = 'mage';
   /** #149: the chosen colours; the traveller's `weapon` follows what is held. */
   dye = 'weapon';
+  private readonly tints = noTints();
+  private readonly takers = new WeakSet<THREE.Material>();
+  private painted = false;
 
   constructor(
     readonly hero: HeroId,
@@ -132,7 +136,9 @@ export class VrmHeroRig implements HeroBody {
     this.staff = new StaffStand(hero, bone('upperarm_r'), bone('lowerarm_r'), bone('hand_r'));
     if (attire === 'traveller') this.addCape(context);
     for (const material of this.materials) {
-      if (material instanceof MToonMaterial && classify(material.name) === 'cloth') this.clothMaterials.push(material);
+      if (!(material instanceof MToonMaterial) || classify(material.name) !== 'cloth') continue;
+      this.clothMaterials.push(material);
+      if (!/Gold/.test(material.name)) takeTints(material, this.tints, hero, attire);
     }
     this.outfits.mage ??= this.clothMaterials[0]?.map ?? null;
     this.palm = this.kits.palm;
@@ -157,7 +163,8 @@ export class VrmHeroRig implements HeroBody {
     showArms(this.arms, family, shield, second);
     this.weaponPose.shield = this.arms.shield.visible;
     this.carry.show(family, second);
-    const worn = this.dye === 'weapon' ? classId : this.dye;
+    // Own colours go over the first dye, whose hues tell the parts apart.
+    const worn = this.painted ? 'mage' : this.dye === 'weapon' ? classId : this.dye;
     const outfit = this.outfits[worn] ?? this.outfits.mage;
     if (outfit) {
       for (const material of this.clothMaterials) {
@@ -167,11 +174,26 @@ export class VrmHeroRig implements HeroBody {
       }
     }
     const cape = CAPES[this.hero]?.[worn as ClassId];
-    if (this.cape && cape) this.cape.mesh.material = new Array<THREE.Material>(2).fill(this.cel.cape(cape.cloth, cape.trim));
+    if (this.cape && cape) {
+      const material = this.cel.cape(cape.cloth, cape.trim);
+      if (!this.takers.has(material)) {
+        this.takers.add(material);
+        takeTints(material, this.tints, this.hero, this.attire);
+      }
+      this.cape.mesh.material = new Array<THREE.Material>(2).fill(material);
+    }
     this.graph.setClass(classId);
     const { fists } = this.arms.families[family];
     this.graph.setGrip(fists.r, fists.l || this.arms.shield.visible);
     this.resetSprings();
+  }
+
+  paint(colours: ReadonlyArray<string | null>): void {
+    setTints(this.tints, this.hero, this.attire, colours);
+    const painted = colours.some(Boolean);
+    if (painted === this.painted) return;
+    this.painted = painted;
+    this.setClass(this.classId, this.family, this.shieldWorn, this.other);
   }
 
   /** The weapon worn while the other is in use (#160). */

@@ -532,6 +532,9 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   the single jump's, never takes flight, resets on landing; `LOCOMOTION.jump.airJumps/airVelocity/flipTime`, the front flip turns
   about the hips). Flight is on **O** (press again to land; backtick until #137 gave that key to the map); settings v9 moves a flight key still on backtick or H.
   Shots → `docs/shots/64/`.
+- Outfits tab (Training Grounds): `npm run outfits:check` (real mouse): both heroes, every outfit, ready-made dyes and own colours per part (`PARTS` in
+  `src/game/attire.ts`, recoloured in the shader by `src/visuals/vrm/tint.ts`; kept in `aurelith.training`, never in the journey). A new outfit goes into
+  `ATTIRES`, `DYES` and `PARTS`, and the tab shows it.
 - **Training Grounds (`?play=1&training=1`) is the canonical place to verify combat tickets.**
   Spawn dummies, toggle rules and read the DPS meter through the debug API (below). The smoke
   test also enters the Grounds from the title button, hits every dummy type, checks the hitbox

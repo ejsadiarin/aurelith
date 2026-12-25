@@ -9,7 +9,9 @@ const TP_SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, pairAllows, weaponAllows, type WeaponFamily } from '../game/builds';
-import type { SpellId } from '../game/types';
+import { ATTIRES, DYES, PARTS, partColours } from '../game/attire';
+import { HEROES } from '../game/heroes';
+import type { Attire, HeroId, SpellId } from '../game/types';
 import { PAIRS, PLAYSTYLES, type Playstyle } from './presets';
 import type { TrainingSnapshot } from './TrainingStats';
 
@@ -24,8 +26,15 @@ export const TOGGLE_LABELS: Record<TrainingToggle, { label: string; title: strin
 };
 
 /** #123: what one comes here for first. */
-const TABS = [['styles', 'Playstyles'], ['pairs', 'Pairs'], ['field', 'Field'], ['numbers', 'Numbers'], ['more', 'More']] as const;
+const TABS = [['styles', 'Playstyles'], ['pairs', 'Pairs'], ['outfits', 'Outfits'], ['field', 'Field'], ['numbers', 'Numbers'], ['more', 'More']] as const;
 type TabId = (typeof TABS)[number][0];
+
+/** Who stands in the Grounds, in what. */
+export interface Look {
+  hero: HeroId;
+  attire: Attire;
+  dye: string;
+}
 
 export const TIME_SCALES = [0.1, 0.25, 0.5, 1] as const;
 
@@ -50,6 +59,10 @@ export interface TrainingPanelCallbacks {
   playstyle: (id: string) => void;
   /** #176: these two weapons, with keys to match. */
   pair: (first: WeaponFamily, second: WeaponFamily | null) => void;
+  /** The Outfits tab: what changes of the look. */
+  wear: (change: Partial<Look>) => void;
+  /** A colour of one's own for a part; `done` once the picker is let go. */
+  paint: (part: number, colour: string, done: boolean) => void;
   exit: () => void;
   collapsedChanged: (collapsed: boolean) => void;
 }
@@ -178,6 +191,20 @@ export class TrainingPanel {
           <h4>Ready-made pairs</h4>
           <div class="tp-styles">${PAIRS.map(styleCard).join('')}</div>
         </div>
+        <div class="tp-page" data-page="outfits" hidden>
+          <h4>Who</h4>
+          <div class="tp-seg tp-two">
+            ${(Object.keys(PARTS) as HeroId[]).map((hero) => `<button type="button" class="tp-seg-btn" data-hero="${hero}" aria-pressed="false">${HEROES[hero].name}</button>`).join('')}
+          </div>
+          <h4>Outfit</h4>
+          <div class="tp-seg tp-two">
+            ${(Object.keys(ATTIRES) as Attire[]).map((attire) => `<button type="button" class="tp-seg-btn" data-attire="${attire}" aria-pressed="false">${ATTIRES[attire]}</button>`).join('')}
+          </div>
+          <h4>Ready-made colours</h4>
+          <div class="tp-dyes" data-el="dyes"></div>
+          <h4>Your own colours <small>click a square to choose</small></h4>
+          <div class="tp-paints" data-el="paints"></div>
+        </div>
         <div class="tp-page" data-page="field" hidden>
           <h4>Dummies <span data-el="count" class="tp-count">0</span></h4>
           <div class="tp-dummies">
@@ -266,7 +293,9 @@ export class TrainingPanel {
       event.preventDefault();
       if ((event.target as HTMLElement).closest('[data-pick]')) this.onClick(event);
     });
+    root.addEventListener('input', (event) => this.onPaint(event, false));
     root.addEventListener('change', (event) => {
+      this.onPaint(event, true);
       const select = (event.target as HTMLElement).closest<HTMLSelectElement>('select[data-loadout-slot]');
       if (!select) return;
       this.callbacks.setLoadoutSlot(Number(select.dataset.loadoutSlot), select.value);
@@ -301,6 +330,9 @@ export class TrainingPanel {
     else if (weapon) this.callbacks.wield(weapon);
     else if (target.dataset.first) this.callbacks.pair(target.dataset.first as WeaponFamily, this.second);
     else if (target.dataset.beside !== undefined) this.callbacks.pair(this.held ?? 'staff', (target.dataset.beside || null) as WeaponFamily | null);
+    else if (target.dataset.hero) this.callbacks.wear({ hero: target.dataset.hero as HeroId });
+    else if (target.dataset.attire) this.callbacks.wear({ attire: target.dataset.attire as Attire });
+    else if (target.dataset.dye) this.callbacks.wear({ dye: target.dataset.dye });
     else if (target.dataset.style) this.callbacks.playstyle(target.dataset.style);
     else if (act === 'clear') this.callbacks.clearDummies();
     else if (act === 'reset-world') this.callbacks.resetWorld();
@@ -313,6 +345,38 @@ export class TrainingPanel {
     }
     target.blur();
   };
+
+  private onPaint(event: Event, done: boolean): void {
+    const input = (event.target as HTMLElement).closest<HTMLInputElement>('input[data-paint]');
+    if (input) this.callbacks.paint(Number(input.dataset.paint), input.value, done);
+  }
+
+  /** Clothes are on their way. */
+  setBusy(busy: boolean): void {
+    this.root.querySelector('[data-page="outfits"]')?.setAttribute('aria-busy', String(busy));
+  }
+
+  /** What is worn now; `own` are the colours of one's own, if there are any. */
+  setLook({ hero, attire, dye }: Look, own: ReadonlyArray<string | null> | null): void {
+    this.root.querySelectorAll<HTMLElement>('[data-hero]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.hero === hero)));
+    this.root.querySelectorAll<HTMLElement>('[data-attire]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.attire === attire)));
+    // Built anew only for other clothes: an open colour picker must keep its square.
+    const [dyes, paints] = ['dyes', 'paints'].map((name) => this.root.querySelector<HTMLElement>(`[data-el="${name}"]`)!);
+    const key = `${hero}:${attire}`;
+    if (paints.dataset.of !== key) {
+      paints.dataset.of = key;
+      dyes.innerHTML = DYES[attire].map(({ id, name, swatch }) => `<button type="button" class="tp-dye" data-dye="${id}" aria-pressed="false" style="--a:${swatch[hero][0]};--b:${swatch[hero][1]}"><i></i><span>${name}</span></button>`).join('');
+      paints.innerHTML = PARTS[hero][attire].map(({ name }, i) => `<label class="tp-paint"><input type="color" data-paint="${i}" /><span>${name}</span><code></code></label>`).join('');
+    }
+    dyes.querySelectorAll<HTMLElement>('[data-dye]').forEach((b) => b.setAttribute('aria-pressed', String(!own && b.dataset.dye === dye)));
+    const painted = PARTS[hero][attire].map((p) => p.colour);
+    const colours = own ? own.map((c, i) => c ?? painted[i]) : partColours(hero, attire, dye);
+    paints.classList.toggle('is-own', own !== null);
+    paints.querySelectorAll<HTMLInputElement>('input').forEach((input, i) => {
+      if (input.value !== colours[i]) input.value = colours[i];
+      input.parentElement!.querySelector('code')!.textContent = colours[i];
+    });
+  }
 
   openTab(id: TabId): void {
     this.root.querySelectorAll<HTMLElement>('[data-tab]').forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.tab === id)));

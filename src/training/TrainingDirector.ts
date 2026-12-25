@@ -4,8 +4,10 @@ import type { CombatEventBus } from '../core/events';
 import type { EnemyManager } from '../game/Enemies';
 import { DUMMY_ORDER, isDummyType, type DummyType } from '../game/Dummy';
 import type { PickSlot } from '../ui/SkillPicker';
+import { PARTS, partColours } from '../game/attire';
+import type { Attire, HeroId } from '../game/types';
 import { HitboxOverlay } from './HitboxOverlay';
-import { TrainingPanel, TIME_SCALES, type TrainingToggle } from './TrainingPanel';
+import { TrainingPanel, TIME_SCALES, type Look, type TrainingToggle } from './TrainingPanel';
 import { TrainingStats, type TrainingSnapshot } from './TrainingStats';
 
 export type { TrainingToggle } from './TrainingPanel';
@@ -50,6 +52,12 @@ export interface TrainingHost {
   /** #25: the art loadout (keys 5–0). */
   currentLoadout(): ReadonlyArray<string | null>;
   currentUltimate(): string | null;
+  /** Who stands there, in what. */
+  look(): Look;
+  /** Another hero, outfit or ready-made colour; false when it could not be put on. */
+  wear(hero: HeroId, attire: Attire, dye?: string): Promise<boolean>;
+  /** Own colours for the parts of what is worn; null: all outfits as dyed. */
+  paint(colours: ReadonlyArray<string | null> | null): void;
   exit(): void;
 }
 
@@ -64,6 +72,8 @@ export interface TrainingStatsReport extends TrainingSnapshot {
 interface Persisted {
   toggles?: Partial<Record<TrainingToggle, boolean>>;
   collapsed?: boolean;
+  /** Own colours, by hero and outfit. */
+  colours?: Record<string, (string | null)[]>;
 }
 
 function loadPersisted(): Persisted {
@@ -91,6 +101,8 @@ export class TrainingDirector {
   private readonly unsubscribeStatus: () => void;
   private activeFlag = false;
   private collapsed: boolean;
+  private readonly colours: Record<string, (string | null)[]> = {};
+  private wearing = 0;
   private renderAccumulator = 0;
   private spawnIndex = 0;
   private scale = 1;
@@ -103,6 +115,9 @@ export class TrainingDirector {
       if (typeof value === 'boolean') this.toggles[name] = value;
     }
     this.collapsed = Boolean(persisted.collapsed);
+    for (const [key, list] of Object.entries(persisted.colours ?? {})) {
+      if (Array.isArray(list) && list.every((c) => c === null || (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)))) this.colours[key] = list;
+    }
 
     this.overlay = new HitboxOverlay((x, z) => host.heightAt(x, z));
     host.scene.add(this.overlay.group);
@@ -123,6 +138,8 @@ export class TrainingDirector {
       wield: (family) => this.host.wield(family),
       playstyle: (id) => void this.host.playstyle(id),
       pair: (first, second) => this.host.pair(first, second),
+      wear: (look) => void this.wear(look),
+      paint: (part, colour, done) => this.paint(part, colour, done),
       exit: () => this.host.exit(),
       collapsedChanged: (collapsed) => {
         this.collapsed = collapsed;
@@ -161,6 +178,7 @@ export class TrainingDirector {
     }
     this.applyToggleSideEffects();
     this.syncBuild();
+    this.syncLook();
     this.panel.setTimeScale(this.scale);
     if (showPanel) this.panel.setVisible(true);
     this.renderNow();
@@ -172,7 +190,41 @@ export class TrainingDirector {
     this.panel.setLoadout(this.host.currentLoadout(), this.host.currentUltimate());
   }
 
+  /** Put on what the Outfits tab says; what it leaves out stays. A ready-made colour takes the place of one's own. */
+  async wear(change: Partial<Look>): Promise<boolean> {
+    const now = this.host.look();
+    const { hero, attire } = { ...now, ...change };
+    if (change.dye) delete this.colours[`${hero}:${attire}`];
+    const turn = ++this.wearing;
+    this.panel.setBusy(true);
+    const worn = await this.host.wear(hero, attire, change.dye);
+    // A later click has the last word.
+    if (turn !== this.wearing) return worn;
+    this.panel.setBusy(false);
+    if (this.activeFlag) this.syncLook();
+    this.persist();
+    return worn;
+  }
+
+  paint(part: number, colour: string, done = true): void {
+    const { hero, attire, dye } = this.host.look();
+    // Parts one has not touched stay as painted in the first dye, and keep their colour of any other.
+    const list = (this.colours[`${hero}:${attire}`] ??= partColours(hero, attire, dye).map((c, i) => (c === PARTS[hero][attire][i].colour ? null : c)));
+    if (part < 0 || part >= list.length) return;
+    list[part] = colour;
+    this.syncLook();
+    if (done) this.persist();
+  }
+
+  private syncLook(): void {
+    const look = this.host.look();
+    const own = this.colours[`${look.hero}:${look.attire}`];
+    this.host.paint(own ?? []);
+    this.panel.setLook(look, own ?? null);
+  }
+
   deactivate(): void {
+    this.host.paint(null);
     this.activeFlag = false;
     this.panel.setVisible(false);
     this.overlay.setEnabled(false);
@@ -283,7 +335,7 @@ export class TrainingDirector {
 
   private persist(): void {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ toggles: this.toggles, collapsed: this.collapsed }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ toggles: this.toggles, collapsed: this.collapsed, colours: this.colours }));
     } catch {
       /* storage may be unavailable */
     }

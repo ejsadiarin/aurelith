@@ -9,7 +9,8 @@ import { AssetShowcase } from '../training/AssetShowcase';
 import { ARENA } from '../world/TrainingArena';
 import type { WeaponFamily } from '../game/builds';
 import type { World } from '../world/World';
-import type { ClassId, HeroId, SpellId } from '../game/types';
+import { firstDyes } from '../game/attire';
+import type { Attire, ClassId, HeroId, SpellId } from '../game/types';
 
 /**
  * Training Grounds lifecycle (#7): entering and leaving the arena zone, the
@@ -135,10 +136,31 @@ export class TrainingMode extends InputController {
       currentSecond: () => this.pilgrim?.second ?? null,
       currentLoadout: () => this.pilgrim?.loadout ?? [],
       currentUltimate: () => this.pilgrim?.ultimate ?? null,
+      look: () => ({ hero: this.pilgrim?.heroId ?? 'seraphine', attire: this.pilgrim?.attire ?? 'traveller', dye: this.pilgrim?.dyes[this.pilgrim.attire] ?? 'mage' }),
+      wear: (hero, attire, dye) => this.tryOn(hero, attire, dye),
+      paint: (colours) => {
+        this.mage.paint(colours);
+        this.debugNeedsRender = true;
+      },
       exit: () => this.returnToTitle(),
     });
     this.disposers.push(() => this.training?.dispose());
     return this.training;
+  }
+
+  /** The Outfits tab: any hero in any clothes. Another hero only in the Grounds, whose run is never saved. */
+  private async tryOn(hero: HeroId, attire: Attire, dye?: string): Promise<boolean> {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim) return false;
+    if (hero !== pilgrim.heroId) {
+      if (!this.trainingRun) return false;
+      pilgrim.heroId = hero;
+      pilgrim.dyes = firstDyes(hero);
+      this.mage.setHero(hero);
+    }
+    const worn = await this.wearAttire(attire, dye);
+    if (this.pilgrim) this.ui.setPilgrim(this.pilgrim);
+    return worn;
   }
 
   /** Wherever a key changes, the panel's list follows. */
