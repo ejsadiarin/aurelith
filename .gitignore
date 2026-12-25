@@ -8,3 +8,5 @@ test-results
 .logs
 .playwright-mcp
 .cache
+
+__pycache__/
