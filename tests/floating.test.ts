@@ -14,7 +14,7 @@ const run = (pose: Pose, water: WaterAt, seconds: number, hull: Hull = ROWBOAT, 
 describe('floating hulls (#175)', () => {
   it('sits level on flat water and rises with it', () => {
     const p = run(still(0, 0), () => 0.4, 4);
-    expect(p.y).toBeCloseTo(0.43, 2);
+    expect(p.y).toBeCloseTo(0.4 - ROWBOAT.sink, 2);
     expect(p.pitch).toBeCloseTo(0, 5);
     expect(p.roll).toBeCloseTo(0, 5);
   });
@@ -29,8 +29,8 @@ describe('floating hulls (#175)', () => {
   it('follows with weight, not at once', () => {
     const p = still(0, 0);
     floatStep(p, SAILBOAT, moored, () => 0.2, 1, 1 / 60);
-    expect(p.y).toBeGreaterThan(0);
-    expect(p.y).toBeLessThan(0.05);
+    expect(p.y).toBeGreaterThan(-SAILBOAT.sink * 0.1);
+    expect(p.y).toBeLessThan(0.02);
   });
 
   it('is held by its rope', () => {
@@ -43,7 +43,7 @@ describe('floating hulls (#175)', () => {
     const head = PIER.z + PIER.length;
     for (const [hull, mooring] of [
       [ROWBOAT, { x: PIER.x - 5.6, z: head + 1.5, yaw: 0.5, rope: 0.22 }],
-      [SAILBOAT, { x: PIER.x + 6.4, z: head - 4, yaw: 1.72, rope: 0.3 }],
+      [SAILBOAT, { x: PIER.x + 6.4, z: head + 1.5, yaw: 1.72, rope: 0.3 }],
     ] as const) {
       const p = still(mooring.x, mooring.z);
       p.yaw = mooring.yaw;

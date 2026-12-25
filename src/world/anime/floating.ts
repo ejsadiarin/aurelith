@@ -19,10 +19,12 @@ export interface Hull {
   floor: number;
   /** How fast it follows the water (1/s): the heavier, the lower. */
   rate: number;
+  /** How far under the mean of the water its waterline rides, m. */
+  sink: number;
 }
 
-export const ROWBOAT: Hull = { halfLength: 1.85, halfBeam: 0.675, gunwale: 0.396, floor: 0.255, rate: 6 };
-export const SAILBOAT: Hull = { halfLength: 2.8, halfBeam: 0.95, gunwale: 0.55, floor: 0.345, rate: 3 };
+export const ROWBOAT: Hull = { halfLength: 1.85, halfBeam: 0.675, gunwale: 0.396, floor: 0.255, rate: 6, sink: 0.07 };
+export const SAILBOAT: Hull = { halfLength: 2.8, halfBeam: 0.95, gunwale: 0.55, floor: 0.345, rate: 3, sink: 0.14 };
 
 /** `yaw` about y, then `pitch` (the bow up) about z, then `roll` about x. */
 export interface Pose {
@@ -46,8 +48,6 @@ export interface Mooring {
 const STATIONS = [-0.8, -0.4, 0, 0.4, 0.8] as const;
 /** The least planking kept dry, m. */
 const DRY = 0.08;
-/** It rides this far above the mean of the water under it. */
-const RIDE = 0.03;
 const _h = new Float64Array(STATIONS.length * 3);
 
 /** Half the width of the hull `q` half-lengths from the middle (+ is the bow). */
@@ -111,7 +111,7 @@ export function floatStep(pose: Pose, hull: Hull, mooring: Mooring, water: Water
   pose.x = k(slack, pose.x, mooring.x + clamp(-gx * 2.5, mooring.rope));
   pose.z = k(slack, pose.z, mooring.z + clamp(-gz * 2.5, mooring.rope));
   pose.yaw = k(slack, pose.yaw, mooring.yaw + 0.05 * Math.sin(t * 0.23 + mooring.x) + clamp(twist * 0.35, 0.14));
-  pose.y = k(hull.rate, pose.y, mean + RIDE);
+  pose.y = k(hull.rate, pose.y, mean - hull.sink);
   // Buoyancy has the last word.
   sound(hull, pose.x, pose.z, pose.yaw, t, water);
   const tp = Math.tan(pose.pitch);

@@ -683,7 +683,8 @@ export class Places {
       if (o) this.boats.push({ o, x: bx, z: bz, yaw, sails });
     };
     const head = PIER.z + PIER.length;
-    this.moor('sailboat', SAILBOAT, { x: PIER.x + 6.4, z: head - 4, yaw: 1.72, rope: 0.3 });
+    // Out where the bed leaves water under its keel.
+    this.moor('sailboat', SAILBOAT, { x: PIER.x + 6.4, z: head + 1.5, yaw: 1.72, rope: 0.3 });
     this.moor('rowboat', ROWBOAT, { x: PIER.x - 5.6, z: head + 1.5, yaw: 0.5, rope: 0.22 });
     // Onto the water at once: their hulls must not stand where they were made.
     this.float();

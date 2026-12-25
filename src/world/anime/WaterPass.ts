@@ -281,24 +281,35 @@ const FRAG = /* glsl */ `
   #ifdef SEA
   uniform mat4 uHull[2];
   uniform vec4 uHullSize[2];
-  /** Inside a boat's planks (the outline of \`hull\` in shore.py). */
-  bool inHull(vec3 at) {
+  /**
+   * Metres from a moored boat's planks (the outline of \`hull\` in shore.py) at this point's height,
+   * negative inside them; 9 away from every boat, over it or under it.
+   */
+  float hullGap(vec3 at) {
+    float gap = 9.0;
     for (int i = 0; i < 2; i++) {
+      vec4 size = uHullSize[i];
+      if (size.z < 0.0) continue;
       vec3 p = (uHull[i] * vec4(at, 1.0)).xyz;
-      float q = p.x / uHullSize[i].x, a = abs(q);
-      // The planks curve in from the gunwale to the keel: no wider than they are at this height, or
-      // the water round the boat is cut away too.
-      float keel = -0.818 * uHullSize[i].z, up = (p.y - keel) / (uHullSize[i].z * (1.0 + 0.5 * pow(a, 2.4)) - keel);
-      if (a >= 1.0 || up <= 0.0 || up >= 1.0) continue;
+      float reach = size.x + 1.2;
+      if (dot(p.xz, p.xz) > reach * reach) continue;
+      float a = min(abs(p.x) / size.x, 1.0);
+      // The planks curve in from the gunwale to the keel.
+      float keel = -0.818 * size.z, up = (p.y - keel) / (size.z * (1.0 + 0.5 * pow(a, 2.4)) - keel);
+      if (up <= 0.0 || up >= 1.0) continue;
       float round_ = pow(up, 1.25);
-      if (abs(p.z) < uHullSize[i].y * pow(1.0 - pow(a, q > 0.0 ? 2.6 : 4.0), 0.8) * sqrt(round_ * (2.0 - round_))) return true;
+      // A little inside the curve: the planks are flat between their corners.
+      float wide = 0.955 * size.y * pow(1.0 - pow(a, p.x > 0.0 ? 2.6 : 4.0), 0.8) * sqrt(round_ * (2.0 - round_));
+      float past = max(abs(p.x) - size.x, 0.0), side = abs(p.z) - wide;
+      gap = min(gap, past > 0.0 ? length(vec2(past, max(side, 0.0))) : side);
     }
-    return false;
+    return gap;
   }
   #endif
   void main() {
     #ifdef SEA
-    if (inHull(vWorld)) discard;
+    float gap = hullGap(vWorld);
+    if (gap < 0.0) discard;
     #endif
     #if defined( SEA ) && ! defined( PATCH )
     // Near the hero the finer sheet lies here instead.
@@ -381,6 +392,12 @@ const FRAG = /* glsl */ `
     float fair = smoothstep(0.45, 0.72, dot(col, vec3(0.45, 0.45, 0.1)));
     bool open_ = z1 > uView.w * 0.98;
     if (open_) deep = 30.0;
+    #ifdef SEA
+    // A boat's own planks under the surface: white paint is not hair, and it is as wet as the sand.
+    float wood = gap < 1.2 && hullGap(bed) < 0.08 ? smoothstep(0.0, 0.05, deep) : 0.0;
+    fair *= 1.0 - wood;
+    col *= mix(vec3(1.0), vec3(0.28, 0.6, 0.68), wood);
+    #endif
     vec4 air = moodHaze(ray, eye.y);
 
     // How much foam lies here, and how it moves with the water.
@@ -452,8 +469,22 @@ const FRAG = /* glsl */ `
       much += smoothstep(0.62, 0.95, run_) * 0.75 * smoothstep(0.3, 1.0, speed);
     }
     #endif
+    #ifdef SEA
+    // Where it laps a boat: a thin broken line, and a wash while a wave goes by.
+    float lapped = 0.0;
+    if (gap < 1.0) {
+      float wash = crest.z * smoothstep(-2.0, -0.3, crest.y) * smoothstep(4.5, 0.5, crest.y);
+      float torn_by = ink(xz + vec2(t * 0.11, -t * 0.07), 2.3).r * 0.6 + ink(xz - t * 0.05, 0.9).r * 0.4;
+      float width = 0.05 + 0.1 * torn_by + 0.14 * wash;
+      lapped = smoothstep(width, width * 0.25, gap) * smoothstep(0.36, 0.58, torn_by + 0.2 * wash);
+      much += wash * smoothstep(0.75, 0.05, gap) * 0.75;
+    }
+    #endif
     much = clamp(much, 0.0, 1.35);
     float foam = foamOf(fp, much, near_);
+    #ifdef SEA
+    foam = max(foam, lapped * 0.8);
+    #endif
 
     // Wet and webbed with light where it lies shallow; foam throws a shadow down there.
     col *= mix(vec3(1.0), vec3(0.74, 0.82, 0.86), smoothstep(0.0, 0.25, deep));
