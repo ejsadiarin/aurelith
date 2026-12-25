@@ -90,7 +90,7 @@ const aimed = (t: number, spell: string, x: number, z: number, hold = 0): Array<
   [t + 1.0, mouse('down')],
   [t + 1.05 + hold, mouse('up')],
 ];
-const takeWing = `${key('Backquote', true)}; ${key('Backquote', false)}; ${key('Space', true)}; await __a.step(75); ${key('Space', false)}; await __a.step(40)`;
+const takeWing = `${key('KeyO', true)}; ${key('KeyO', false)}; ${key('Space', true)}; await __a.step(75); ${key('Space', false)}; await __a.step(40)`;
 const ground: Shot = [[9, 6.5, 41], [0, 0.5, 19]];
 const high: Shot = [[13, 19, 47], [0, 4, 19]];
 for (const [where, cam, before] of [['ground', ground, ''], ['air', high, takeWing]] as const) {
@@ -748,7 +748,7 @@ try {
         for (const e of __a.hollow.list()) __a.hollow.hit(e.id, 1e9, 1.2);
         // Off whatever the last scene left them standing on; who is still up there is flying.
         await __a.step(40, { render: false });
-        if (__a.state().player.pos.y - __a.terrain.heightAt(0, 30) > 3) { ${key('Backquote', true)}; ${key('Backquote', false)}; await __a.step(150, { render: false }); }
+        if (__a.state().player.pos.y - __a.terrain.heightAt(0, 30) > 3) { ${key('KeyO', true)}; ${key('KeyO', false)}; await __a.step(150, { render: false }); }
         __a.teleport(0, 30); __a.arts.face(Math.PI); __a.clearCamera();
         if (__a.state().tidal > 0) __a.cast('breath');
         await __a.step(200, { render: false });

@@ -104,12 +104,12 @@ async function motion(page: Page, family: string): Promise<Buffer[]> {
   await step(page, 14);
   tiles.push(await shoot(page, `${family} · cast`, -30, 3));
   await settle(page);
-  await page.keyboard.press('Backquote');
+  await page.keyboard.press('KeyO');
   await page.keyboard.down('KeyW');
   await step(page, 80);
   tiles.push(await shoot(page, `${family} · flight`, -80, 3.4));
   await page.keyboard.up('KeyW');
-  await page.keyboard.press('Backquote');
+  await page.keyboard.press('KeyO');
   await step(page, 120);
   await settle(page);
   // A husk finishes a hero left at 1 hp, on level ground again.

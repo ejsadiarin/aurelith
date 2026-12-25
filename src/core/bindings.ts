@@ -105,7 +105,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'jump', label: 'Jump · rise in flight', group: 'Movement', context: 'always', defaultCode: 'Space' },
   { id: 'dash', label: 'Evade · hold to sprint', group: 'Movement', context: 'always', defaultCode: 'ShiftLeft' },
   { id: 'walk', label: 'Walk (hold)', group: 'Movement', context: 'always', defaultCode: 'ControlLeft' },
-  { id: 'flight', label: 'Take flight / land', group: 'Movement', context: 'field', defaultCode: 'Backquote' },
+  { id: 'flight', label: 'Take flight / land', group: 'Movement', context: 'field', defaultCode: 'KeyO' },
   { id: 'descend', label: 'Dive in flight (Ctrl too)', group: 'Movement', context: 'always', defaultCode: 'KeyN' },
   { id: 'interact', label: 'Interact', group: 'Movement', context: 'field', defaultCode: 'KeyG' },
   // #148: feed an animal; near a companion, follow or wait at home.
@@ -129,7 +129,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'buff2', label: 'Buff slot 2', group: 'Arts', context: 'field', defaultCode: 'Digit2' },
   { id: 'buff3', label: 'Buff slot 3', group: 'Arts', context: 'field', defaultCode: 'Digit3' },
   // #137: M mutes, so the map takes O.
-  { id: 'map', label: 'World map (also a click on the minimap)', group: 'Interface', context: 'field', defaultCode: 'KeyO' },
+  { id: 'map', label: 'World map (also a click on the minimap)', group: 'Interface', context: 'field', defaultCode: 'Backquote' },
   { id: 'gear', label: 'Reliquary', group: 'Interface', context: 'field', defaultCode: 'KeyI' },
   { id: 'inventory', label: 'Backpack', group: 'Interface', context: 'field', defaultCode: 'KeyB' },
   { id: 'skills', label: 'Constellation', group: 'Interface', context: 'field', defaultCode: 'KeyK' },
@@ -171,11 +171,13 @@ export function mouseCode(button: number): string {
 
 /**
  * Defaults that moved after #57, by the settings version that moved them
- * (#63 → v4, #64 → v5). A saved binding still on the old default moves to the
+ * (#63 → v4, #64 → v5, #137 → v9). A saved binding still on the old default moves to the
  * new one; a key the player chose stays.
  */
 const MOVED_DEFAULTS: Array<[version: number, action: ActionId, from: string, to: string]> = [
-  [5, 'flight', 'KeyH', 'Backquote'],
+  [5, 'flight', 'KeyH', 'KeyO'],
+  // #137: backtick opens the map; flight takes the map's old key.
+  [9, 'flight', 'Backquote', 'KeyO'],
 ];
 
 /** Settings saved at `version` (≥ 3) → today's bindings. Clashes swap, so nothing is bound twice. */

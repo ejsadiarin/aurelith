@@ -359,7 +359,7 @@ async function main(): Promise<void> {
       // the shot goes from the hand down to the cursor and ends on the ground there.
       await debug(page, `(async () => { __a.training.reset(); __a.teleport(${hero.x}, ${hero.z}); })()`);
       await step(10, true);
-      await page.keyboard.press('Backquote');
+      await page.keyboard.press('KeyO');
       await page.keyboard.down('Space');
       await step(90, true);
       await page.keyboard.up('Space');
@@ -376,7 +376,7 @@ async function main(): Promise<void> {
       await page.screenshot({ path: 'docs/shots/56/flight-line.jpg', type: 'jpeg', quality: 70 });
       await page.keyboard.press('Escape');
       await debug(page, '__a.clearCamera()');
-      await page.keyboard.press('Backquote');
+      await page.keyboard.press('KeyO');
       await step(120);
       const line = f.flight?.points ?? [];
       if (line.length < 2) fail('flight: no preview path');
@@ -603,7 +603,7 @@ async function main(): Promise<void> {
         await step(20, true);
         const ground = (await debug<{ y: number }>(page, '__a.state().player.pos')).y;
         if (place.up === 'air') {
-          await page.keyboard.press('Backquote');
+          await page.keyboard.press('KeyO');
           await page.keyboard.down('Space');
           for (let i = 0; i < 80 && (await debug<{ y: number }>(page, '__a.state().player.pos')).y - ground < 12; i++) await step(5);
           await page.keyboard.up('Space');
@@ -620,7 +620,7 @@ async function main(): Promise<void> {
       };
       const down = async (place: (typeof places)[number]): Promise<void> => {
         await page.keyboard.press('Escape');
-        if (place.up === 'air') await page.keyboard.press('Backquote');
+        if (place.up === 'air') await page.keyboard.press('KeyO');
         await step(150);
       };
 

@@ -99,15 +99,15 @@ async function main(): Promise<void> {
     await settle();
     check(!(await map()).open, 'Esc closes it');
     check((await page.locator('#panel-journal.is-visible').count()) === 0, 'and that Esc opens nothing else');
-    await page.keyboard.press('KeyO');
+    await page.keyboard.press('Backquote');
     await settle();
     check((await map()).open, 'its key (O) opens it');
-    await page.keyboard.press('KeyO');
+    await page.keyboard.press('Backquote');
     await settle();
     check(!(await map()).open, 'its key closes it');
     await page.keyboard.press('Escape');
     await settle();
-    await page.keyboard.press('KeyO');
+    await page.keyboard.press('Backquote');
     await settle();
     check((await map()).open && (await page.locator('#panel-journal.is-visible').count()) === 0, 'from the pause journal the key swaps to the map');
     await page.keyboard.press('KeyB');
@@ -116,9 +116,9 @@ async function main(): Promise<void> {
     await page.keyboard.press('Escape');
     await settle();
 
-    await page.keyboard.press('KeyO');
+    await page.keyboard.press('Backquote');
     await page.waitForFunction('window.__aurelith.map.state().ready', undefined, { timeout: 60_000 });
-    await page.keyboard.press('KeyO');
+    await page.keyboard.press('Backquote');
     await settle();
 
     // The mark at five places; each mark on the chart is drawn from the world's own constants.
@@ -133,7 +133,7 @@ async function main(): Promise<void> {
       // A few metres off, clear of whatever stands on the spot.
       await debug(page, `__a.teleport(${x + 3}, ${z + 4})`);
       await settle(900);
-      await page.keyboard.press('KeyO');
+      await page.keyboard.press('Backquote');
       await settle(400);
       const state = await map();
       const hero = await player();
@@ -145,14 +145,14 @@ async function main(): Promise<void> {
       // Against the place's own mark: apart by exactly the metres between them.
       const gap = box ? Math.hypot(at.x - (origin.x + box.x + box.w / 2) - (hero.x - x) * state.scale, at.y - (origin.y + box.y + box.h / 2) - (hero.z - z) * state.scale) : Infinity;
       check(miss < 1.5 && gap < 3, `${id}: the mark is where the hero is (${miss.toFixed(1)} px from the world position, ${gap.toFixed(1)} px against the place's mark)`);
-      await page.keyboard.press('KeyO');
+      await page.keyboard.press('Backquote');
       await settle();
     }
 
     // Zoom, drag, back to me, and a click on a place.
     await debug(page, '__a.teleport(0, 12)');
     await settle(900);
-    await page.keyboard.press('KeyO');
+    await page.keyboard.press('Backquote');
     await settle();
     const first = await map();
     check(first.openMs < 100, `opens again in ${first.openMs.toFixed(1)} ms`);
@@ -247,7 +247,7 @@ async function main(): Promise<void> {
       await settle(500);
     }
     await settle(800);
-    await page.keyboard.press('KeyO');
+    await page.keyboard.press('Backquote');
     await settle();
     await debug(page, '__a.map.look(-6, -8, 3)');
     const lit = (await map()).boxes.find((b) => b.id === 'verdant');
@@ -264,7 +264,7 @@ async function main(): Promise<void> {
     // A smaller screen.
     await page.setViewportSize({ width: 1280, height: 720 });
     await settle(800);
-    await page.keyboard.press('KeyO');
+    await page.keyboard.press('Backquote');
     await settle();
     const small = await map();
     check(small.open && small.size.w <= 1280 && small.size.h <= 720, `fits 1280×720 (chart ${small.size.w}×${small.size.h})`);

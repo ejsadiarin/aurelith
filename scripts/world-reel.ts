@@ -98,7 +98,7 @@ async function main(): Promise<void> {
       const seconds = p.seconds ?? SECONDS;
       await debug(page, `__a.teleport(${p.hero[0]}, ${p.hero[1]})`);
       if (p.fly) {
-        await page.keyboard.press('Backquote');
+        await page.keyboard.press('KeyO');
         await page.keyboard.down('Space');
         await page.waitForTimeout(p.fly * 1000);
         await page.keyboard.up('Space');
@@ -143,7 +143,7 @@ async function main(): Promise<void> {
       ff.stdin.end();
       await once(ff, 'close');
       await debug(page, '(() => { __a.clearCamera(); __a.pause(false); })()');
-      if (p.fly) await page.keyboard.press('Backquote');
+      if (p.fly) await page.keyboard.press('KeyO');
       console.log(`${p.id} filmed`);
     }
   } finally {

@@ -159,7 +159,7 @@ describe('cast mode (#54)', () => {
     expect(defaultSettings().controls.castMode).toBe('click');
     const v1 = { ...defaultSettings(), version: 1, controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
     expect(sanitizeSettings(v1).controls.castMode).toBe('click');
-    expect(sanitizeSettings(v1).version).toBe(8);
+    expect(sanitizeSettings(v1).version).toBe(9);
     const quick = { ...v1, controls: { ...v1.controls, castMode: 'quick' } };
     expect(sanitizeSettings(quick).controls.castMode).toBe('quick');
     const v2 = { ...defaultSettings(), controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
@@ -183,7 +183,7 @@ describe('#57 key layout', () => {
     expect(m.skill1).toBe('KeyQ');
     const v2 = sanitizeSettings({ version: 2, controls: { bindings: { thunder: 'KeyU' } } });
     expect(v2.controls.bindings.skill6).toBe('KeyU');
-    expect(v2.version).toBe(8);
+    expect(v2.version).toBe(9);
   });
 });
 
@@ -204,7 +204,7 @@ describe('#97 the parry key goes; right click is the camera', () => {
 
   it('the default parry on the right button just disappears', () => {
     const s = at(5, { parry: 'Mouse2' });
-    expect(s.version).toBe(8);
+    expect(s.version).toBe(9);
     expect(s.controls.bindings).toEqual(DEFAULT_BINDINGS);
     expect('parry' in s.controls.bindings).toBe(false);
     expect(s.controls.parryNotice).toBe('');
@@ -234,17 +234,34 @@ describe('#97 the parry key goes; right click is the camera', () => {
 });
 
 describe('#64 flight key', () => {
-  it('flight is on backquote; v4 settings still on H move, a custom key stays', () => {
-    expect(DEFAULT_BINDINGS.flight).toBe('Backquote');
+  it('flight is on O; v4 settings still on H move, a custom key stays', () => {
+    expect(DEFAULT_BINDINGS.flight).toBe('KeyO');
     expect(keyLabel('Backquote')).toBe('`');
     const v4 = sanitizeSettings({ version: 4, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyH' } } });
-    expect(v4.controls.bindings.flight).toBe('Backquote');
-    expect(v4.version).toBe(8);
+    expect(v4.controls.bindings.flight).toBe('KeyO');
+    expect(v4.version).toBe(9);
     const custom = sanitizeSettings({ version: 4, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyU' } } });
     expect(custom.controls.bindings.flight).toBe('KeyU');
     // v3 saves take both moves (the parry key and flight).
     const v3 = sanitizeSettings({ version: 3, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyH', parry: 'Digit4' } } });
     expect(v3.controls.bindings).toEqual(DEFAULT_BINDINGS);
+  });
+});
+
+describe('#137 the map on backtick', () => {
+  it('takes backtick from flight in every saved layout, and nothing is bound twice', () => {
+    expect(DEFAULT_BINDINGS.map).toBe('Backquote');
+    const { map: _map, ...live } = DEFAULT_BINDINGS;
+    // Saved before there was a map, and saved with the map on O.
+    for (const bindings of [{ ...live, flight: 'Backquote' }, { ...live, flight: 'Backquote', map: 'KeyO' }]) {
+      expect(sanitizeSettings({ version: 8, controls: { bindings } }).controls.bindings).toEqual(DEFAULT_BINDINGS);
+    }
+    // Keys the player chose stay.
+    const mine = sanitizeSettings({ version: 8, controls: { bindings: { ...live, flight: 'KeyU', map: 'KeyP' } } }).controls.bindings;
+    expect([mine.flight, mine.map]).toEqual(['KeyU', 'KeyP']);
+    // From v9 on, a choice is a choice.
+    const back = sanitizeSettings({ version: 9, controls: { bindings: { ...live, flight: 'Backquote', map: 'KeyO' } } }).controls.bindings;
+    expect([back.flight, back.map]).toEqual(['Backquote', 'KeyO']);
   });
 });
 

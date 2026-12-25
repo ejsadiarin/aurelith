@@ -177,10 +177,10 @@ async function main(): Promise<void> {
           await step(page, 240);
         }
         // Flight with the real key.
-        await page.keyboard.press('Backquote');
+        await page.keyboard.press('KeyO');
         await step(page, 60);
         const flying = (await hero(page)).state;
-        await page.keyboard.press('Backquote');
+        await page.keyboard.press('KeyO');
         await step(page, 90);
         const h = await hero(page);
         if (refused.length > 0) fail(`${who}: refused ${refused.join(', ')}`);
@@ -359,7 +359,7 @@ async function main(): Promise<void> {
       await page.keyboard.up('KeyW');
       await step(page, 60);
       await fresh();
-      await page.keyboard.press('Backquote');
+      await page.keyboard.press('KeyO');
       await step(page, 50);
       await debug(page, orbit(35, 3.8, 0.9, 1));
       await step(page, 10);

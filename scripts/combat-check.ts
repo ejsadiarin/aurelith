@@ -495,7 +495,7 @@ async function main(): Promise<void> {
         await page.keyboard.press('s');
         const below = await spawn('sentinel', P.x, P.z - 12);
         await step(90, false);
-        await page.keyboard.press('Backquote');
+        await page.keyboard.press('KeyO');
         await step(70, false);
         await debug(page, `__a.verbs.lock(${below})`);
         const dive0 = await now();
@@ -1271,7 +1271,7 @@ async function main(): Promise<void> {
     if (want('dive')) {
       const P = await enter('mage', { cooldowns: true, frozen: true });
       const id = await spawn('sentinel', P.x, P.z - 12);
-      await page.keyboard.press('Backquote');
+      await page.keyboard.press('KeyO');
       await step(70);
       const up = await hero();
       await debug(page, `__a.verbs.lock(${id})`);
