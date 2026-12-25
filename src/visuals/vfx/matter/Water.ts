@@ -230,10 +230,20 @@ const DROP_FRAG = /* glsl */ `
         float a = texture2D(uNoise, q).r, b = texture2D(uNoise, q * 2.6 + 0.4).b;
         float body = 1.05 - r + (a - 0.5) * 1.7 + (b - 0.5) * 0.9;
         if (body < 0.42) discard;
-        rim = 0.45 + 0.55 * smoothstep(0.95, 0.42, body) * b * 1.6;
+        rim = 1.0 - smoothstep(0.42, 0.85, body);
         vn = normalize(vec3(vP * 0.3 + vec2(a - 0.5, b - 0.5) * 0.9, 1.0));
       } else if (abs(vP.x) > 1.0 - 0.45 * (vP.y * 0.5 + 0.5)) discard;
       vec3 n = normalize(vn * mat3(viewMatrix));
+      if (vFoam >= 4.0) {
+        // Nearly nothing of its own: threads of white in it, gone before its edge, so it has no outline.
+        vec2 q2 = vP * vec2(0.34, 0.13) + seed * 5.0;
+        float thread = smoothstep(0.45, 0.8, texture2D(uNoise, q2).r * 0.6 + texture2D(uNoise, q2 * 2.7 + 0.2).b * 0.5);
+        vec3 back = texture2D(uSceneColor, clamp(gl_FragCoord.xy * uView.xy - vn.xy * 0.006, 0.002, 0.998)).rgb;
+        float lies = (1.0 - rim);
+        gl_FragColor = vec4(mix(back, uFoam * 0.95, lies * (0.1 + 0.7 * thread)), 1.0);
+        #include <fog_fragment>
+        return;
+      }
       // Clear: what is behind, bent, with a bright edge and the sun in it.
       vec3 clear_ = waterColor(n, eye, vViewZ, 0.06, 0.0);
       gl_FragColor = vec4(mix(clear_, uFoam * 0.95, 0.1 + 0.5 * rim * rim), 1.0);

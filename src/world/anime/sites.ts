@@ -1,12 +1,13 @@
 import { inland, landDistance, rimAt, RIVERS } from '../atlas';
 import { hash3 } from '../noise';
 import { spurDistance } from '../Terrain';
+import { PIER_X } from './swash';
 
 /** Where the big scenery of the outer lands stands (#136): pure, so the plants keep clear of it. */
 
 /** The pier: x, the z of its landward end, how far it runs out, the height of its deck. */
 export const PIER = ((): { x: number; z: number; length: number; deck: number } => {
-  const x = -38;
+  const x = PIER_X;
   let z = 780;
   while (inland(x, z) > 24) z += 1;
   return { x, z, length: 52, deck: 1.2 };

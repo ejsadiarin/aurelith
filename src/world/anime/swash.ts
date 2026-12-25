@@ -11,11 +11,15 @@ import { clamp } from '../noise';
  */
 export const SEA_PERIOD = 8.5;
 export const SEA_LENGTH = 21;
+/** Where the pier runs out (`PIER` in `sites.ts`, which must not be imported here: it needs the terrain, and that needs this). */
+export const PIER_X = -38;
 
 export const SWASH_GLSL = /* glsl */ `
 #ifndef SWASH_BLOCK
 #define SWASH_BLOCK
 #define SEA_PERIOD ${SEA_PERIOD.toFixed(1)}
+/** No wave that tall goes under the pier: it would come up through the boards. */
+#define PIER_X ${PIER_X.toFixed(1)}
 #define SEA_LENGTH ${SEA_LENGTH.toFixed(1)}
 /** Of whole numbers only. */
 float shHash(vec2 p) {
@@ -58,7 +62,7 @@ vec2 seaCurl(float k, float x, float crest) {
   float q = x / 84.0 + shHash(vec2(k, 31.0));
   float d = (fract(q) - 0.5) * 84.0;
   d = sqrt(d * d + 16.0) - 4.0;
-  return vec2(smoothstep(0.42, 0.6, shHash(vec2(k, 21.0))) * smoothstep(34.0, 18.0, d), (24.0 - crest - d * 0.24) / 7.0);
+  return vec2(smoothstep(0.42, 0.6, shHash(vec2(k, 21.0))) * smoothstep(34.0, 18.0, d) * smoothstep(5.0, 12.0, abs(x - PIER_X)), (24.0 - crest - d * 0.24) / 7.0);
 }
 /** What such a wave is taller by, m. */
 float curlRise(vec2 curl) { return 0.72 * curl.x * smoothstep(-1.3, 0.1, curl.y) * smoothstep(2.0, 1.1, curl.y); }
@@ -106,7 +110,7 @@ function fromPeak(k: number, x: number): number {
   return Math.sqrt(d * d + 16) - 4;
 }
 /** `seaCurl` of the shader: x, y. */
-const curlShare = (k: number, x: number): number => smooth(0.42, 0.6, hash(k, 21)) * smooth(34, 18, fromPeak(k, x));
+const curlShare = (k: number, x: number): number => smooth(0.42, 0.6, hash(k, 21)) * smooth(34, 18, fromPeak(k, x)) * smooth(5, 12, Math.abs(x - PIER_X));
 const curlStage = (k: number, x: number, crest: number): number => (24 - crest - fromPeak(k, x) * 0.24) / 7;
 
 /** The wave in the surf at `x`: metres out its crest stands, how much of it curls, how far along that is. */

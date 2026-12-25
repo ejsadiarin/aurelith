@@ -58,6 +58,16 @@ export const OVERLAY_GLSL = /* glsl */ `
   bool overlayHidden() { return overlayGap() < 0.0; }
 `;
 
+/** Where the folded strip stands in for the flat sheet: asked by both. */
+const CURL_GLSL = /* glsl */ `
+  /** The strip that curls lies only where the finer sheet does. */
+  float curlNear(vec2 at) { vec2 far_ = abs(at - uPatch.xy); return smoothstep(33.0, 27.0, far_.x) * smoothstep(32.0, 26.0, far_.y); }
+  /** Only in the surf: at both ends of it the strip passes from one wave to the next and must be gone. */
+  float curlBand(float crest) { return smoothstep(6.4, 8.2, crest) * smoothstep(26.4, 25.0, crest); }
+  /** How far the crest has left the flat sheet, 0…1. */
+  float curlOpen(vec2 curl) { return curl.x * smoothstep(-0.35, 0.25, curl.y) * (1.0 - smoothstep(1.15, 1.9, curl.y)); }
+`;
+
 const VERT = /* glsl */ `
   ${MOOD_GLSL}
   ${SWASH_GLSL}
@@ -90,10 +100,7 @@ const VERT = /* glsl */ `
     return vec3(at.x + to.x, y - lean * lean * 0.06, at.y + to.y);
   }
   #ifdef CURL
-  /** The strip that curls lies only where the finer sheet does. */
-  float curlNear(vec2 at) { vec2 far_ = abs(at - uPatch.xy); return smoothstep(33.0, 27.0, far_.x) * smoothstep(32.0, 26.0, far_.y); }
-  /** How far the crest has left the flat sheet, 0…1. */
-  float curlOpen(vec2 curl) { return curl.x * smoothstep(-0.35, 0.25, curl.y) * (1.0 - smoothstep(1.15, 1.9, curl.y)); }
+  ${CURL_GLSL}
   /** How far out a place is. */
   vec3 coastAt(vec2 at) { return texture2D(uCoast, (at - uCoastAt) / uPatch.w * 0.5 + 0.5).xyz; }
   /**
@@ -151,7 +158,7 @@ const VERT = /* glsl */ `
     }
     vShore = normalize(coast.yz + vec2(0.0, -1e-4));
     vec2 curl = seaCurl(k, x, crest_);
-    curl.x *= curlNear(vec2(x, at.y));
+    curl.x *= curlNear(vec2(x, at.y)) * curlBand(crest_);
     // Off the map, or a shore that turns away: nothing here.
     float there = step(abs(coast.x - crest_), 0.6);
     float e = 0.012;
@@ -159,7 +166,7 @@ const VERT = /* glsl */ `
     // The next column, for the slope along the crest.
     float x2 = x + 0.4, c2 = seaCount(x2), crest2 = (k - c2) * SEA_LENGTH;
     vec2 curl2 = seaCurl(k, x2, crest2);
-    curl2.x *= curlNear(vec2(x2, at.y));
+    curl2.x *= curlNear(vec2(x2, at.y)) * curlBand(crest2);
     vec2 qx = curlAt(position.z, x2, crest2, curl2);
     vec3 p = vec3(at.x + vShore.x * q.x, q.y, at.y + vShore.y * q.x);
     vec3 along = vec3(0.4 * -vShore.y, qx.y - q.y, 0.4 * vShore.x) + vec3(vShore.x, 0.0, vShore.y) * (qx.x - q.x);
@@ -229,10 +236,7 @@ const FRAG = /* glsl */ `
   varying vec3 vUp;
   varying vec2 vShore;
   uniform vec4 uPatch;
-  /** The strip that curls lies only where the finer sheet does. */
-  float curlNear(vec2 at) { vec2 far_ = abs(at - uPatch.xy); return smoothstep(33.0, 27.0, far_.x) * smoothstep(32.0, 26.0, far_.y); }
-  /** How far the crest has left the flat sheet, 0…1. */
-  float curlOpen(vec2 curl) { return curl.x * smoothstep(-0.35, 0.25, curl.y) * (1.0 - smoothstep(1.15, 1.9, curl.y)); }
+  ${CURL_GLSL}
   #ifdef CURL
   varying vec4 vCurl;
   #endif
@@ -277,7 +281,7 @@ const FRAG = /* glsl */ `
     // Nor where a crest curls: that is a sheet of its own.
     if (vSea.y < 30.0) {
       vec3 w_ = seaCrest(vSea.x, vSea.y);
-      if (w_.y < 2.8 && w_.y > -3.0 && curlOpen(seaCurl(w_.x, vSea.x, vSea.y - w_.y)) * curlNear(vWorld.xz + vShore * w_.y) > 0.02) discard;
+      if (w_.y < 2.8 && w_.y > -3.0 && curlOpen(seaCurl(w_.x, vSea.x, vSea.y - w_.y)) * curlNear(vWorld.xz + vShore * w_.y) * curlBand(vSea.y - w_.y) > 0.02) discard;
     }
     #endif
     vec2 uv = gl_FragCoord.xy * uView.xy;
@@ -342,6 +346,8 @@ const FRAG = /* glsl */ `
     if (bed.y > vWorld.y + 0.03) { uv1 = uv; z1 = sceneZ; bed = bed0; }
     float deep = max(vWorld.y - bed.y, 0.0);
     vec3 col = texture2D(uFrame, uv1).rgb;
+    // Hair, hands, white cloth: they keep their own colour, only cooler.
+    float fair = smoothstep(0.45, 0.72, dot(col, vec3(0.45, 0.45, 0.1)));
     bool open_ = z1 > uView.w * 0.98;
     if (open_) deep = 30.0;
     vec4 air = moodHaze(ray, eye.y);
@@ -366,7 +372,7 @@ const FRAG = /* glsl */ `
     // A wave about to curl is clear glass, until its lip has fallen.
     vec2 curl = off < 46.0 ? seaCurl(crest.x, vSea.x, off - crest.y) : vec2(0.0);
     #ifdef PATCH
-    curl.x *= curlNear(xz + vShore * crest.y);
+    curl.x *= curlNear(xz + vShore * crest.y) * curlBand(off - crest.y);
     #else
     curl.x = 0.0;
     #endif
@@ -401,6 +407,8 @@ const FRAG = /* glsl */ `
     // Broken water is torn, not a blanket.
     much *= mix(1.0, 0.45 + 0.75 * ink(xz + vec2(0.0, t * 0.15), 3.3).r, on_ * inside_ * smoothstep(0.8, 1.2, curl.y));
     #endif
+    // A thin bright line where it ends on the sand.
+    much += beach * smoothstep(0.03, 0.006, deep) * 0.75;
     // Whatever stands in it wears a ring.
     much += smoothstep(0.05, 0.0, deep) * smoothstep(9.0, 14.0, off) * 0.62;
     #else
@@ -438,13 +446,15 @@ const FRAG = /* glsl */ `
     // Ankle deep the sand turns pale under clear turquoise, not brown; what is pale already (hair, hands) stays.
     float pale = dot(col, vec3(0.45, 0.45, 0.1));
     col = mix(col, pale * vec3(1.08, 1.66, 1.58) + vec3(0.0, 0.02, 0.022) * M_SUN, 0.8 * smoothstep(0.0, 0.2, deep) * smoothstep(0.62, 0.34, pale) * (1.0 - 0.45 * smoothstep(1.0, 2.6, deep)));
+    float thinnest = beach * smoothstep(0.3, 0.02, deep);
+    col = mix(col, dot(col, vec3(0.35, 0.45, 0.2)) * vec3(0.93, 1.04, 1.07), 0.6 * max(thinnest, beach * smoothstep(0.7, 0.3, deep) * 0.7));
     // Glass green where the sand shines through, emerald over the shelf, then the blue drops away.
     float open2 = dot(own, vec3(0.3333));
     vec3 glassy = open2 * vec3(0.4, 2.0, 1.62), jade = open2 * vec3(0.02, 0.98, 0.78), abyss = open2 * vec3(0.012, 0.21, 0.5);
     float drop_ = smoothstep(1.7, 3.6, deep);
     own = mix(mix(glassy, jade, smoothstep(0.4, 1.7, deep)), abyss, drop_);
     // The bed itself is seen through green glass, greener with every hand of depth.
-    col *= mix(vec3(1.0), vec3(0.22, 1.0, 0.9), 1.0 - exp(-deep * 1.1));
+    col *= mix(vec3(1.0), mix(vec3(0.22, 1.0, 0.9), vec3(0.62, 0.8, 0.92), fair), 1.0 - exp(-deep * 1.1));
     own *= 0.78 + 0.44 * ink(xz + vec2(0.0, t * 0.5), 74.0).a;
     // Light comes through a wave as it stands up: green glass under the lip.
     float face = smoothstep(-3.4, -0.4, crest.y) * smoothstep(0.9, -0.3, crest.y) * crest.z;
@@ -455,7 +465,7 @@ const FRAG = /* glsl */ `
     #endif
     #endif
     vec3 body = mix(own, air.rgb, air.a);
-    col = mix(col, body, 1.0 - exp(-thick * absorb));
+    col = mix(col, body, (1.0 - exp(-thick * absorb)) * (1.0 - 0.4 * fair));
     #ifdef CURL
     {
       // The hollow is dark glass; where the lip is thin the sun comes through it.
@@ -473,6 +483,9 @@ const FRAG = /* glsl */ `
     float cosv = max(dot(-dir, n), 0.0);
     #ifdef SEA
     float fres = (0.03 + 0.5 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.6, deep);
+    // The last hand of water on the sand is a sheen: sky on dark wet ground.
+    float film = beach * smoothstep(0.26, 0.05, deep) * (1.0 - foam);
+    fres = max(fres, film * (0.12 + 0.62 * pow(1.0 - cosv, 2.5)));
     #else
     float fres = (0.03 + 0.82 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.3, deep);
     #endif
@@ -509,9 +522,9 @@ const FRAG = /* glsl */ `
           vec2 rim = smoothstep(vec2(0.0), vec2(0.09), s) * smoothstep(vec2(0.0), vec2(0.09), 1.0 - s);
           // What the ray only slipped behind is no mirror image; the rest is drawn out softly, as ripples do.
           float sure = sky ? 1.0 : smoothstep(0.4 + far_ * 0.05, 0.1 + far_ * 0.015, abs(-(vp + vr * far_).z - linZ(s)));
-          vec2 soft = vec2(uView.x, uView.y * 2.0) * 2.0;
+          vec2 soft = vec2(uView.x, uView.y * 2.5) * (2.0 + min(far_, 60.0) * 0.12);
           vec3 found = texture2D(uFrame, s).rgb * 0.4 + (texture2D(uFrame, s + soft).rgb + texture2D(uFrame, s - soft).rgb) * 0.3;
-          hit = rim.x * rim.y * sure * mix(1.0, 0.6, smoothstep(10.0, 60.0, far_));
+          hit = rim.x * rim.y * sure * mix(1.0, 0.32, smoothstep(8.0, 45.0, far_));
           seen = min(found, vec3(6.0));
           break;
         }

@@ -315,7 +315,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     tWet = smoothstep(-0.05, 0.03, over) * sandW;
     tFilm = smoothstep(0.0, 0.06, over) * sw.z * smoothstep(-0.3, -0.02, tW.y) * sandW;
     float damp_ = smoothstep(0.95, 0.35, tW.y) * 0.4 * sandW;
-    sand *= mix(vec3(1.0), vec3(0.5, 0.42, 0.36), max(tWet, damp_));
+    sand *= mix(vec3(1.0), vec3(0.45, 0.41, 0.385), max(tWet, damp_));
     col = mix(col, sand, sandW);
     vec2 dg = vec2(tNoise(xz * 1.35 + vec2(4.12, 4.0)), tNoise(xz * 1.35 + vec2(4.0, 4.12))) - tNoise(xz * 1.35 + 4.0);
     tPerturb += (vec3(0.34, 0.0, 0.94) * slopeR * 0.42 - vec3(dg.x, 0.0, dg.y) * 2.6 * exp(-tDist * 0.05)) * sandW * (1.0 - tFilm * 0.9);
@@ -412,7 +412,7 @@ ${COURT_GLOW}
     // The sky lies on the wet sand.
     vec3 fd = normalize(vTWorld - cameraPosition);
     float fr = 0.1 + 0.9 * pow(1.0 - max(-fd.y, 0.0), 2.6);
-    totalEmissiveRadiance += mix(M_HORIZON, M_SKY, smoothstep(0.0, 0.5, -fd.y)) * fr * tFilm * 0.85;
+    totalEmissiveRadiance += mix(M_HORIZON, M_SKY, smoothstep(0.0, 0.5, -fd.y)) * fr * tFilm;
   }`,
         )
         .replace(
