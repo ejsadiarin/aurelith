@@ -25,10 +25,10 @@ const spec = (way: Heading, sheet: BladeSheet): BossSpec<BladeMove> => ({
     // Gravity and stiffness count by the 120th of a second, wind in m/s²: 0.08 is what a stone feels.
     const chain = (root: string, name: string, n: number): THREE.Object3D[] => [bones.get(root)!, ...Array.from({ length: n }, (_, k) => bones.get(`${name}${k}`)!)];
     for (const s of ['l', 'r']) {
-      for (const d of ['f', 'o', 'b', 'i']) springs.addChain(chain(`calf_${s}`, `hem_${s}${d}`, 3), d === 'i' ? { stiffness: 0.7, drag: 0.25, gravity: 0.15, hitRadius: 0.02, windScale: 0.2 } : { stiffness: 0.22, drag: 0.2, gravity: 0.3, hitRadius: 0.03, windScale: 0.5 }, 0.16);
+      for (const d of ['f', 'o', 'b', 'i']) springs.addChain(chain(`calf_${s}`, `hem_${s}${d}`, 3), d === 'i' ? { stiffness: 0.7, drag: 0.25, gravity: 0.15, hitRadius: 0.02, windScale: 0.2 } : { stiffness: 0.4, drag: 0.3, gravity: 0.34, hitRadius: 0.03, windScale: 0.3 }, 0.16);
       for (const d of ['f', 'b', 'u']) springs.addChain(chain(`lowerarm_${s}`, `slv_${s}${d}`, 3), { stiffness: 0.09, drag: 0.13, gravity: 0.2, hitRadius: 0.02, windScale: 0.7 }, 0.115);
     }
-    for (const q of ['a', 'c', 'e', 'g', 'h', 'j']) springs.addChain(chain('pelvis', `tail_${q}`, 4), { stiffness: 0.06, drag: 0.11, gravity: 0.14, hitRadius: 0.035, windScale: 0.9 }, 0.18);
+    for (const q of ['a', 'c', 'e', 'g', 'h', 'j']) springs.addChain(chain('pelvis', `tail_${q}`, 4), { stiffness: 0.08, drag: 0.17, gravity: 0.17, hitRadius: 0.035, windScale: 0.7 }, 0.18);
     // The scarf is nearly all air: it never quite comes down.
     springs.addChain(chain('spine_03', 'scarf_m', 9), { stiffness: 0.012, drag: 0.11, gravity: 0.042, hitRadius: 0.03, windScale: 1.5 }, 0.185);
     springs.addChain(chain('spine_03', 'scarf_n', 7), { stiffness: 0.012, drag: 0.12, gravity: 0.05, hitRadius: 0.03, windScale: 1.4 }, 0.17);
