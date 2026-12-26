@@ -317,212 +317,178 @@ def suit(q):
     return np.where(bare[:, None], np.where((t > 1)[:, None], hand, neck), c)
 
 
-def lock_paint(seed, n_lines, r0=None, gloss=True):
-    """One lock of dark hair: a lit side and a shaded one, a few pointed lines down it, ink where it borders the next, gloss where the head turns to the light."""
+def lock_paint(seed, gloss=True, dark=0.0):
+    """One large lock: a shaded side with one clean border, two long lines, ink where it borders the next, gloss where the head turns to the light."""
     rnd = np.random.default_rng(seed)
-    lines = [(rnd.uniform(-0.75, 0.75), rnd.uniform(-0.1, 0.4), rnd.uniform(0.65, 1.05), rnd.uniform(0.35, 0.8)) for _ in range(n_lines)]
+    lines = [(at_ + rnd.uniform(-0.08, 0.08), rnd.uniform(0.2, 0.38), rnd.uniform(0.8, 0.96)) for at_ in (-0.12,)]
+
+    long_, shift = rnd.uniform(4, 11, 3), rnd.uniform(-2.5, 2.5)
 
     def paint(q):
-        v, x = q.uv[:, 1], np.sin(q.uv[:, 0] * math.tau)
+        v, x = q.uv[:, 1], 2 * q.uv[:, 0] - 1
         r, back = row(q.p), smooth(zed(q.p), 600, 640)
-        c = mixed(HAIR, HAIR_LOW, 0.75 * smooth(r + 26 * back, 84, 150))
-        c = mixed(c, HAIR_LOW, 0.6 * smooth(x + 0.12 * np.sin(v * 8 + seed), 0.42, 0.5))
-        c = mixed(c, HAIR_LIT, 0.5 * smooth(-x + 0.1 * np.sin(v * 7 + seed), 0.5, 0.58) * smooth(v, 0.05, 0.25) * (1 - smooth(r, 90, 130)))
-        if gloss:
-            c = shine(c, q, x * 3 + seed)
-        for at_, a, b, k in lines:
+        c = mixed(HAIR, HAIR_LOW, np.maximum(0.7 * smooth(r + 26 * back, 90, 150), dark))
+        c = mixed(c, HAIR_LIT, 0.45 * smooth(-x, 0.45, 0.5) * smooth(v, 0.2, 0.4) * (1 - smooth(r, 84, 112)))
+        c = mixed(c, HAIR_LOW, 0.8 * smooth(x - 0.5 + 0.35 * v, -0.02, 0.02) * smooth(v, 0.12, 0.3))
+        if gloss:  # one patch on its lit half, ending in three tongues
+            a = np.abs(np.arctan2(off(q.p), -(zed(q.p) - 600)))
+            mid = np.interp(a, [0, 0.8, 1.6, 2.3, math.pi], [58, 55, 52, 50, 55]) + shift
+            u = np.clip((x + 0.74) / 0.84, 0, 1)
+            k = np.minimum(np.floor(u * 3), 2).astype(int)
+            tooth = 1 - np.abs(2 * (u * 3 - k) - 1) ** 1.5
+            arch = np.sin(u * math.pi) ** 0.6
+            on = smooth(np.minimum(r - (mid - 4.5 * arch), mid + (1 + long_[k] * tooth) * arch - r), -0.3, 0.3) * (u > 0) * (u < 1)
+            c = mixed(c, mixed(GLOSS, HAIR_LIT, 0.25), on * 0.9)
+        for at_, a, b in lines:
             t = np.clip((v - a) / (b - a), 0, 1)
-            w = np.clip(4 * t * (1 - t), 0, 1) ** 0.6
-            c = mixed(c, STRAND, (1 - smooth(np.abs(x - at_ * (1 - 0.3 * v)), 0.05 * w, 0.05 * w + 0.05)) * (w > 0.02) * k)
-        # At its root it is part of the rest: ink and shade begin where it leaves.
-        c = mixed(c, STRAND, smooth(np.abs(x), 0.955, 0.985) * 0.9 * smooth(v, 0.22, 0.45))
-        return mixed(mixed(HAIR, HAIR_LOW, 0.75 * smooth(r + 26 * back, 84, 150)), c, smooth(v, 0.08, 0.32))
+            w = 0.045 * np.clip(4 * t * (1 - t), 0, 1) ** 0.6
+            c = mixed(c, STRAND, (1 - smooth(np.abs(x - at_ * (1 - 0.5 * v)), w, w + 0.035)) * (w > 0.004) * 0.7)
+        return mixed(c, STRAND, smooth(np.abs(x), 0.93, 0.97) * 0.95 * smooth(v, 0.1, 0.25))
 
     return paint
 
 
-def shine(c, q, seed):
-    """The band of gloss round the head: tongues, long and short, that end in points."""
-    r, a = row(q.p), np.arctan2(off(q.p), -(zed(q.p) - 600))
-    mid = np.interp(np.abs(a), [0, 0.8, 1.6, 2.3, math.pi], [59, 56, 52, 50, 57])
-    # A few broad patches, each of some tongues of its own length, clear hair between them (as on his sheet, and on Seraphine).
-    rough = lambda k: np.abs(np.sin(k * 12.9898 + 4.1) * 43758.5453) % 1
-    u = a * 2.7 + 0.35
-    cell, x = np.floor(u), u - np.floor(u)
-    h = rough(cell)
-    wave = np.sin(x * math.pi) ** 0.5
-    y = x * (4 + np.floor(h * 3)) + h
-    t, z_ = np.floor(y), y - np.floor(y)
-    k = rough(t + cell * 7.3)
-    tooth = 0.3 + 0.7 * (1 - np.abs(2 * z_ - 1) ** 1.6)
-    up, low = (2.5 + 4.5 * k) * tooth * wave, (3.5 + 10 * rough(t * 3.1 + cell)) * tooth * wave
-    on = smooth(np.minimum(r - (mid - up), (mid + low) - r), -0.35, 0.35) * smooth(np.minimum(x, 1 - x), 0.05 + 0.1 * h, 0.1 + 0.1 * h)
-    return mixed(c, mixed(GLOSS, HAIR_LIT, 0.15 + 0.3 * k), on * 0.92)
-
-
 # ---------------------------------------------------------------- hair
 
-FRINGE = [
-    f4((100, 60), (204, 60), (204, 300), (212, 334), (222, 358), (205, 338), (192, 308), (181, 268), (170, 288), (160, 306), (150, 320), (138, 328), (127, 340), (125, 352), (131, 385), (119, 370), (112, 350), (96, 330), (60, 320), (40, 60)),
-    f4((196, 60), (268, 60), (262, 296), (256, 324), (255, 342), (264, 371), (240, 357), (222, 340), (211, 322), (203, 300)),
-    f4((250, 60), (300, 60), (272, 264), (266, 298), (262, 322), (261, 340), (267, 361), (257, 345), (253, 320)),
-    f4((266, 60), (420, 60), (396, 330), (352, 340), (340, 368), (331, 384), (337, 360), (337, 344), (331, 361), (331, 340), (312, 324), (299, 308), (284, 287), (272, 264)),
-]
-#        the sides, seen from his left: (z, row)
-SIDES = [
-    s4((930, 40), (1330, 40), (1330, 330), (1262, 340), (1240, 372), (1228, 400), (1215, 425), (1205, 466), (1194, 440), (1185, 458), (1172, 412), (1160, 434), (1160, 415), (1146, 388), (1168, 352), (1166, 322), (1152, 300), (1138, 304), (1126, 316), (1119, 345), (1107, 364), (1094, 335), (1090, 340), (1081, 366), (1080, 334), (1070, 322), (1056, 300), (1044, 306), (1032, 284), (1018, 296), (1008, 276), (994, 300), (976, 300), (962, 322), (930, 330)),
-]
-BACK = [b4((1340, 40), (1710, 40), (1690, 330), (1640, 372), (1606, 420), (1598, 476), (1586, 452), (1573, 480), (1562, 450), (1541, 484), (1537, 464), (1524, 489), (1511, 462), (1509, 485), (1491, 450), (1489, 480), (1476, 448), (1456, 482), (1448, 455), (1442, 420), (1410, 372), (1360, 330))]
 TEMPLE = (556, 558, 562.5, 566, 572.5, 579, 587, 602)  # the face's own z at those distances from the middle, about the eyes' height
 within = lambda polys, x, y: np.max([inside(p, x, y) for p in polys], 0)
 
 
-def on_shell(o, r, lift=0.0, back=False):
-    """The place on the hair's surface seen at (off, row) from the front or from behind."""
+def scalp(a, r, lift=0.0):
+    """The hair's surface at an angle round the head (degrees, 0 ahead, + his left) and a row: off, row, z; `lift` px off it."""
+    a = np.radians(np.asarray(a, float))
     h = curve(SHELL, r)
     m, d = (h[..., 1] + h[..., 2]) / 2, (h[..., 2] - h[..., 1]) / 2
-    k = np.sqrt(np.clip(1 - np.clip(np.abs(o) / h[..., 0], 0, 1) ** (2 / 0.94), 0.0, 1))
-    return m + (d + lift) * k * (1 if back else -1)
+    return np.stack(np.broadcast_arrays((h[..., 0] + lift) * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** 0.94, np.asarray(r, float), m - (d + lift) * np.cos(a)), -1)
 
 
-def beside(z, r):
-    """How far from the middle the hair's surface lies, seen from the side at (z, row)."""
-    h = curve(SHELL, r)
-    m, d = (h[..., 1] + h[..., 2]) / 2, (h[..., 2] - h[..., 1]) / 2
-    return h[..., 0] * np.sqrt(np.clip(1 - ((z - m) / d) ** 2, 0.02, 1))
+# His hair is a few large locks that all grow from the whorl (owner: "make him more cleaner"). name: broadest half width, px; where along it is broadest;
+# then its middle line, as (angle, row, px off the head) or, before the face, as (off, row, z) behind "at".
+LOCKS = {
+    # the fringe: one lock between the eyes and a shorter one beside it, one to each temple
+    "mid": (15, 0.55, "at", [(1, 31, 588), (2, 46, 557), (4, 66, 544), (6, 88, 541), (9, 107, 544), (13, 124, 549)]),
+    "part": (12, 0.55, "at", [(-1, 31, 588), (-8, 46, 558), (-12, 66, 545.5), (-12.5, 86, 543), (-9, 102, 545.5), (-3, 117, 549)]),
+    "left": (15, 0.56, "at", [(3, 31, 590), (16, 44, 563), (29, 64, 553), (39, 84, 561), (42.5, 104, 573), (38, 126, 580)]),
+    "right": (15, 0.56, "at", [(-3, 31, 590), (-17, 44, 563), (-30, 64, 553), (-40, 84, 561), (-43, 104, 573), (-37, 127, 580)]),
+}
+
+
+def both(name, wide, peak, pts, other=None):
+    """A lock on either side; `other` changes the second a little, so he is no mirror image."""
+    LOCKS[name + "L"] = (wide, peak, "round", pts)
+    LOCKS[name + "R"] = (wide, peak, "round", [(-a, r + (other or 0) * smooth(r, 40, 60), l) for a, r, l in pts])
+
+
+both("ear", 14, 0.6, [(54, 32, 0), (60, 48, 1), (67, 72, 2), (77, 96, 2), (84, 125, -1)], 2)  # the lock before the ear
+both("over", 16, 0.58, [(92, 32, 0), (94, 50, 1), (97, 72, 2), (101, 90, 3), (102, 110, 7)], -2)  # ends over the ear
+both("behind", 17, 0.62, [(114, 32, 0), (116, 54, 1), (119, 84, 1), (122, 112, 2), (123, 140, 3)], 3)
+both("nape", 17, 0.66, [(142, 32, 0), (142, 56, 1), (143, 90, 1), (147, 126, 2), (152, 161, 5)], -3)
+LOCKS["back"] = (18, 0.66, "round", [(180, 32, 0), (180, 56, 1), (179, 92, 1), (180, 130, 1), (181, 166, 3)])
+# the upper layer, whose points stand out of the outline, in tiers
+both("low", 14, 0.6, [(158, 40, 0), (160, 66, 2), (161, 96, 3), (163, 116, 6), (165, 136, 12)], 4)
+both("fill", 12, 0.66, [(163, 40, 0), (163, 64, 0), (163, 96, 0), (165, 128, 1), (167, 157, 3)], 4)
+LOCKS["tail"] = (15, 0.6, "round", [(184, 36, 0), (187, 58, 2), (188, 78, 4), (187, 94, 8), (185, 107, 14)])
+both("side", 15, 0.6, [(104, 32, 0), (107, 48, 2), (108, 66, 4), (106, 82, 8), (102, 98, 14)], -4)
+both("rear", 16, 0.6, [(134, 32, 0), (137, 48, 2), (140, 66, 4), (143, 82, 8), (146, 98, 14)], 5)
+both("top", 14, 0.6, [(60, 31, 0), (70, 40, 1), (78, 50, 4), (84, 60, 8.5), (88, 69, 15)], 3)
+LOCKS["crest"] = (15, 0.6, "round", [(178, 31, 0), (174, 40, 1), (170, 50, 4), (167, 60, 8.5), (166, 71, 15)])
+
+
+def spine(name, nv=17):
+    """A lock's middle line in metres, how broad it is there, and which way is out."""
+    wide, peak, kind, pts = LOCKS[name]
+    q = np.array(pts, float) if kind == "at" else np.stack([scalp(*p) for p in pts])
+    s_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
+    t = np.linspace(0, 1, nv) ** 0.95
+    c = curve(np.concatenate([s_[:, None], q], 1), t * s_[-1])
+    p = XYZ(*c.T)
+    out = unit(p - XYZ(0, np.clip(c[:, 1] + 8, 74, 118), 602))
+    w = wide * np.where(t < peak, 0.14 + 0.86 * np.sin(np.clip(t / peak, 0, 1) * math.pi / 2), 1 - (np.clip(t - peak, 0, 1) / (1 - peak)) ** 1.45)
+    T = unit(np.gradient(p, axis=0))
+    N = unit(out - T * (out * T).sum(1, keepdims=True))
+    return p, np.maximum(w, 0.1) * S, T, N, np.cross(T, N), t, s_[-1]
+
+
+def outline(name):
+    """The lock's edge as polygons: from the front (off, row) and from the side (z, row)."""
+    p, w, _, _, B, _, _ = spine(name, 30)
+    e = np.concatenate([p + B * w[:, None], (p - B * w[:, None])[::-1]])
+    return list(zip(off(e), row(e))), list(zip(zed(e), row(e)))
+
+
+FRINGE = [outline(k)[0] for k in ("mid", "part", "left", "right")] + [[(-60, 40), (60, 40), (50, 74), (-50, 74)]]
+SIDES = [outline(k)[1] for k in ("earL", "overL")]
 
 
 def crown(q):
-    r, o, z = row(q.p), off(q.p), zed(q.p)
-    a = (q.uv[:, 0] - 0.5) * math.tau / 0.98
-    c = mixed(HAIR, HAIR_LOW, smooth(r + 30 * smooth(np.abs(a), 1.4, 2.6), 84, 140) * 0.85)
-    # Locks fan out from the crown; each has a shaded side and an ink line between it and the next.
-    fan = a + 0.10 * np.sin(r * 0.045 + a * 3) * smooth(r, 30, 90)
-    rnd = np.random.default_rng(3)
-    edges = np.sort((np.arange(19) + rnd.uniform(-0.3, 0.3, 19)) / 19 * math.tau - math.pi)
-    fan = np.where(fan < edges[0], fan + math.tau, np.where(fan > edges[0] + math.tau, fan - math.tau, fan))
-    i = np.clip(np.searchsorted(edges, fan) - 1, 0, 18)
-    nxt = np.append(edges[1:], edges[0] + math.tau)[i]
-    f = (fan - edges[i]) / (nxt - edges[i])
-    wide = np.maximum(np.interp(r, [30, 40, 60, 90, 160], [3, 26, 48, 57, 40]), 1)
-    c = mixed(c, HAIR_LOW, 0.75 * smooth(f + 0.1 * np.sin(r * 0.09 + i), 0.72, 0.76) * smooth(r, 34, 48) * 0.7)
-    c = mixed(c, HAIR_LIT, 0.55 * (1 - smooth(np.abs(f - 0.22), 0.09, 0.12)) * smooth(r, 34, 44) * (1 - smooth(r, 84, 110)))
-    c = shine(c, q, 0)
-    d = np.minimum(f, 1 - f) * (nxt - edges[i]) * wide
-    c = mixed(c, STRAND, (1 - smooth(d, 0.22, 0.55)) * 0.85 * smooth(np.sin(i * 7.7) * 20 + r, 26, 40))
-    for j in range(16):
-        at_, top, end = rnd.uniform(-math.pi, math.pi), rnd.uniform(36, 90), rnd.uniform(60, 150)
-        if end < top + 22:
-            end = top + 22
-        t = np.clip((r - top) / (end - top), 0, 1)
-        w = np.clip(4 * t * (1 - t), 0, 1) ** 0.6
-        c = mixed(c, STRAND, (1 - smooth(np.abs((fan - at_) * wide), 0.18 * w, 0.18 * w + 0.22)) * (w > 0.02) * 0.6)
+    r = row(q.p)
+    c = mixed(HAIR, HAIR_LOW, 0.55 + 0.45 * smooth(r, 60, 100))
     return mixed(c, STRAND, (1 - smooth(q.edge, 0.15, 0.55)) * 0.9)
 
 
 def hair():
-    rows = np.concatenate([[29.65, 29.9, 30.4, 31.2, 32.4, 34.2, 36.5, 39.5, 43.5], np.arange(48, 88, 4.0), np.arange(88, 167, 1.15)])
-    a = np.radians(np.linspace(-180, 180, 217))
+    # What the locks lie on: a smooth dark cap that ends well above their points.
+    rows = np.concatenate([[29.65, 29.9, 30.4, 31.2, 32.4, 34.2, 36.5, 39.5, 43.5], np.arange(48, 156, 4.0)])
+    a = np.radians(np.linspace(-180, 180, 97))
     A, R = np.meshgrid(a, rows)
     t = curve(SHELL, rows)
     m, d = (t[:, 1] + t[:, 2]) / 2, (t[:, 2] - t[:, 1]) / 2
-    v = XYZ(t[:, 0, None] * np.sign(np.sin(A)) * np.abs(np.sin(A)) ** 0.94, R, m[:, None] - d[:, None] * np.cos(A)).reshape(-1, 3)
+    v = XYZ((t[:, 0, None] - 1) * np.sign(np.sin(A)) * np.abs(np.sin(A)) ** 0.94, R + 0.8, m[:, None] - (d[:, None] - 1) * np.cos(A)).reshape(-1, 3)
     f = quads(len(a), len(rows))
     f = outward(v, f, np.stack([np.zeros(len(f)), v[f][..., 1].mean(1) - 0.02, Z(np.interp(row(v[f].mean(1)), rows, m))], 1))
-    ang, r, o, z = np.degrees(np.abs(A)).ravel(), R.ravel(), off(v), zed(v)
+    ang, r = np.degrees(np.abs(A)).ravel(), R.ravel()
     uv = np.stack([A.ravel() / math.tau * 0.98 + 0.5, np.interp(r, [29.6, 167], [0, 1])], 1)
-    ahead, sides, behind = (np.minimum(x, 6) for x in (within(FRINGE, o, r), within(SIDES, z, r), within(BACK, o, r)))
-    k1, k2 = smooth(ang, 44, 50), smooth(ang, 128, 136)
-    g = (ahead * (1 - k1) + sides * k1) * (1 - k2) + behind * k2
-    g = np.where(r < 80, 6, g)
+    g = np.minimum(np.interp(ang, [0, 37, 48, 80, 100, 112, 124, 180], [73, 75, 98, 105, 108, 112, 132, 140]) - r, 6)
     n = normals(v, f)
     v, w_, f = cut_along(v, np.concatenate([uv, n, g[:, None]], 1), f, g)
     uv, n, rim = w_[:, :2], unit(w_[:, 2:5]), w_[:, 5]
-    # Toward its tips the fringe lies down to the temples: standing off them, a lock crossed his eye for whoever stood at three quarters.
+    # Its front lies back on the forehead, behind the fringe.
     o, r, z = np.abs(off(v)), row(v), zed(v)
-    skin_ = np.interp(o, [0, 16, 22, 28, 34, 38, 41, 46], TEMPLE)
-    lay = smooth(r, 84, 112) * smooth(o, 15, 30) * (z < 604)
-    v[:, 2] += np.maximum(skin_ - 5.5 - z, 0) * lay * S
+    brow_ = np.interp(o, [0, 16, 22, 28, 34, 38, 41, 46], TEMPLE) - 4
+    v[:, 2] += np.maximum(brow_ - z, 0) * smooth(r, 58, 84) * (z < 604) * S
     n = unit(normals(v, f) * 0.5 + n * 0.5)
     head = lambda k: Weights(rig, k).add("Bip_C_Head", 1.0).done()
-    chart("crown", 1900, 760, crown)
+    chart("crown", 700, 420, crown)
     put("crown", v, f, uv, "crown", head(len(v)), "hair", n=n, extra=dict(edge=rim))
     chart("inside", 64, 64, lambda q: np.repeat(HAIR_LOW[None] * 0.8, len(q.uv), 0))
-    inn = v - n * (0.0004 + 0.004 * smooth(rim, 0, 3))[:, None]
-    put("inside", inn, f[:, ::-1], uv, "inside", head(len(v)), "liner", n=-n, keep=700)
+    put("inside", v - n * 0.0012, f[:, ::-1], uv, "inside", head(len(v)), "liner", n=-n, keep=700)
 
-    count = [0]
+    def lay(name, hold=None, thick=0.2, gloss=True, geo=None, keep=170):
+        """A lock as a leaf that wraps the head: its middle stands up, its edges lie down on what is under it."""
+        p, w, T, N, B, t, long_ = geo or spine(name)
+        nv, x = len(p), np.linspace(-1, 1, 9)
+        round_ = 52 * S
+        rise = w[:, None] * thick * (1 - np.abs(x[None]) ** 2.2) - (w[:, None] * x[None]) ** 2 / (2 * round_)
+        over = p[:, None] + B[:, None] * (w[:, None] * x)[..., None] + N[:, None] * rise[..., None]
+        y = np.linspace(1, -1, 5)
+        low = -(w[:, None] * y[None]) ** 2 / (2 * round_) - w[:, None] * 0.05 * (1 - y[None] ** 2)
+        under = p[:, None] + B[:, None] * (w[:, None] * y)[..., None] + N[:, None] * low[..., None]
+        v = np.concatenate([over.reshape(-1, 3), under.reshape(-1, 3)])
+        f = np.concatenate([quads(9, nv), quads(5, nv) + 9 * nv])
+        f = outward(v, f, np.concatenate([np.repeat((p - N * w[:, None] * 0.02)[:, None], 9, 1).reshape(-1, 3), np.repeat((p + N * w[:, None] * 0.3)[:, None], 5, 1).reshape(-1, 3)])[f].mean(1))
+        g = grid_uv(9, nv)  # toward its point a lock samples the middle of its chart only, or its neighbours shimmer through
+        g[:, 0] = 0.5 + (g[:, 0] - 0.5) * np.clip(np.repeat(w / w.max(), 9) / 0.3, 0.06, 1)
+        uv = np.concatenate([g, np.stack([np.full(5 * nv, 0.04), np.repeat(np.linspace(0, 1, nv), 5)], 1)])
+        chart(f"lock_{name}", int(np.clip(w.max() / S * 9, 60, 200)), int(np.clip(long_ * 3.4, 80, 460)), lock_paint(sum(map(ord, name)), gloss))
+        n = unit(normals(v, f) * 0.4 + np.concatenate([np.repeat(N, 9, 0), np.repeat(N, 5, 0)]) * 0.6)
+        put(f"lock_{name}", v, f, uv, f"lock_{name}", head(len(v)) if hold is None else hold(np.concatenate([t.repeat(9), t.repeat(5)]), v), "hair", n=n, keep=keep)
 
-    def strand(pts, wide, thick=0.5, hold=None, top=0.55, nv=11, nu=9, lines=2, taper=0.8, sunk=3.4, full=0.62, fine=84):
-        """A lock along points (off, row, z), `wide` px at its broadest, its flat side to the head, running out in a point."""
-        q = np.array(pts, float)
-        s_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
-        t = np.linspace(0, 1, nv) ** 0.92
-        c = curve(np.concatenate([s_[:, None], q], 1), t * s_[-1])
-        p = XYZ(*c.T)
-        out = unit(p - XYZ(0, np.clip(c[:, 1] + 6, 82, 118), 600))
-        p = p - out * (sunk * S * (1 - smooth(t, 0, 0.3 if sunk < 5 else 0.5)))[:, None]  # its root lies under the others
-        T = unit(np.gradient(p, axis=0))
-        N = unit(out - T * (out * T).sum(1, keepdims=True))
-        B = np.cross(T, N)
-        w = np.maximum(wide * (top + (1 - top) * smooth(t, 0, 0.35)) * np.clip((1 - t) / full, 0, 1) ** taper, 0.12) * S
-        w[0] *= 0.5  # its root is not seen as a cut
-        b = np.linspace(0, math.tau, nu)
-        th = np.minimum(w * thick, 4.2 * S)
-        v = (p[:, None] + B[:, None] * (w[:, None] * np.sin(b))[..., None] + N[:, None] * (th[:, None] * np.cos(b))[..., None]).reshape(-1, 3)
-        f = quads(nu, nv)
-        f = outward(v, f, np.repeat(p, nu, 0)[f].mean(1))
-        i = count[0] = count[0] + 1
-        chart(f"lock{i}", int(np.clip(wide * 11, 60, 150)), int(np.clip(s_[-1] * 3.2, 60, 380)), lock_paint(i, lines))
-        put(f"lock{i}", v, f, grid_uv(nu, nv), f"lock{i}", head(len(v)) if hold is None else hold(t.repeat(nu), v), "hair", n=unit(normals(v, f) * 0.45 + np.repeat(out, nu, 0) * 0.55), keep=fine)
-
-    # The temples. (Short strands laid over the rest of the hair broke its calm masses: none there.)
-    for sg in (1, -1):
-        strand([(sg * 14, 36, 570), (sg * 32, 54, 558), (sg * 41.5, 80, 560), (sg * 43.5, 104, 571), (sg * 40, 122, 582)], 7.6, 0.34, lines=2, nv=18, nu=11, taper=0.9, full=0.7, fine=220)
-        strand([(sg * 16, 36, 576), (sg * 40, 54, 572), (sg * 49, 80, 578), (sg * 47.5, 106, 588), (sg * 43, 127, 595)], 7.6, 0.34, lines=2, nv=18, nu=11, taper=0.9, full=0.7, fine=220)
-    # What leaves it: the locks of the outline, from the front (his left, his right), from the side (before, behind).
-    def out(pts, zs, wide, thick=0.75, **k):
-        q = np.array(f4(*pts))
-        strand(np.stack([q[:, 0], q[:, 1], np.interp(np.linspace(0, 1, len(q)), np.linspace(0, 1, len(zs)), zs)], 1), wide * 1.55, thick * 0.72, **dict(dict(top=0.8, taper=0.9, sunk=7), **k))
-
-    out([(262, 118), (300, 114), (345, 146), (380, 180), (411, 194)], (590, 598, 604), 7.4, 0.62, lines=3, top=0.3)
-    out([(196, 118), (150, 118), (108, 146), (76, 180), (45, 192)], (590, 598, 604), 7.4, 0.62, lines=3, top=0.3)
-    out([(366, 184), (388, 222), (402, 254), (420, 280)], (606, 610, 606), 6.4, 0.66)
-    out([(92, 184), (72, 222), (57, 252), (35, 279)], (606, 610, 606), 6.4, 0.66)
-    out([(388, 252), (396, 286), (400, 310), (409, 331)], (590, 588, 586), 5.4, 0.62)
-    out([(70, 252), (62, 288), (58, 312), (46, 332)], (590, 588, 586), 5.4, 0.62)
-    out([(388, 262), (388, 306), (386, 334), (392, 358)], (622, 622, 620), 5.4, 0.6)
-    out([(70, 262), (71, 308), (73, 336), (64, 361)], (622, 622, 620), 5.4, 0.6)
-    out([(374, 290), (374, 330), (370, 356), (373, 376)], (600, 600, 598), 4.2, 0.55)
-    out([(84, 290), (84, 332), (87, 356), (83, 374)], (600, 600, 598), 4.2, 0.55)
-
-    def along_side(pts, os_, wide, thick=0.7, both=False, **k):
-        q = np.array(s4(*pts))
-        x = np.interp(np.linspace(0, 1, len(q)), np.linspace(0, 1, len(os_)), os_)
-        for sg in (1, -1) if both else (1,):
-            strand(np.stack([sg * x, q[:, 1], q[:, 0]], 1), wide * 1.55, thick * 0.72, **dict(dict(top=0.8, taper=0.9, sunk=7), **k))
-
-    along_side([(1034, 122), (1000, 116), (960, 126), (922, 129)], (0, -10, -20), 6.0, 0.55)
-    along_side([(985, 136), (950, 170), (930, 200), (907, 227)], (14, 22, 26), 6.4, 0.6)
-    along_side([(985, 140), (944, 184), (924, 232), (900, 295)], (-14, -24, -30), 6.6, 0.6)
-    along_side([(940, 200), (922, 256), (922, 306), (918, 343)], (3, 6, 8), 5.4, 0.55)
-    along_side([(1090, 108), (1160, 104), (1210, 126), (1240, 146), (1273, 153)], (8, 14, 18), 7.6, 0.6, lines=3, top=0.3)
-    along_side([(1226, 150), (1254, 180), (1274, 208), (1297, 241)], (-12, -20, -22), 7.4, 0.62)
-    along_side([(1262, 210), (1274, 240), (1282, 264), (1290, 289)], (22, 24, 25), 6.4, 0.6)
-    along_side([(1266, 240), (1272, 270), (1280, 290), (1296, 310)], (-8, -10, -10), 6.4, 0.6)
-    along_side([(1262, 280), (1262, 316), (1256, 346), (1250, 377)], (16, 18, 18), 5.6, 0.55, both=True, sunk=12)
-    along_side([(1240, 330), (1236, 366), (1230, 390), (1232, 414)], (8, 9, 9), 5.2, 0.55, both=True, sunk=12)
-    along_side([(1222, 380), (1214, 420), (1210, 440), (1215, 460)], (12, 13, 13), 4.6, 0.55, both=True, sunk=12)
-    for sg in (1, -1):  # and between back and side, for whoever stands at three quarters
-        for q, wide in (([(26, 42, 622), (43, 56, 632), (54, 69, 637), (60, 77, 641)], 7.4), ([(34, 58, 636), (45, 78, 645), (50, 92, 648), (54, 102, 651)], 7.0), ([(30, 78, 645), (40, 98, 649), (45, 111, 648), (48, 119, 649)], 6.2), ([(44, 66, 618), (55, 88, 624), (58, 101, 626), (61, 109, 629)], 6.2)):
-            strand([(sg * o, r, z) for o, r, z in q], wide * 1.45, 0.45, top=0.7, taper=0.9, sunk=7)
-    # From the crown: one over each side, one back, and the curl that stands up (sheets 02 and 06 have it lean to his right).
+    for name in LOCKS:
+        lay(name)
+    # Loose on top: the curl that stands up (sheets 02 and 06 have it lean to his right), one thin lock to each side of it.
     crown_ = lambda name, pts: (lambda nm: lambda t, v: rig.column(nm, "Bip_C_Head", t * (len(pts) - 0.4)).done())(rig.chain(name, pts, "Bip_C_Head"))
     tip = lambda name, q: crown_(name, [XYZ(*p) for p in q])
-    out([(224, 122), (204, 102), (178, 95), (148, 101), (114, 121)], (592, 586, 580), 4.2, 0.6, sunk=2, hold=tip("HairTuftR_", [(-9, 28, 588), (-18, 25.5, 585)]))
-    along_side([(1042, 116), (1070, 98), (1120, 89), (1160, 95), (1206, 112)], (2, 6, 10), 3.8, 0.6, sunk=2, hold=tip("HairTuftB_", [(5, 29, 592), (7, 26, 610)]))
+
+    def loose(name, pts, wide, hold):
+        LOCKS[name] = (wide, 0.4, "at", pts)
+        p, w, T, N, B, t, long_ = spine(name, 14)
+        lay(name, hold, 0.3 if name != "curl" else 0.55, False, (p, w, T, N, B, t, long_), 120)
+        del LOCKS[name]
+
+    loose("tuftR", [(1, 31.5, 592), (-9, 28.5, 589), (-21, 28.5, 586), (-34, 33, 583), (-47, 42, 581)], 7.5, tip("HairTuftR_", [(-9, 28.5, 588), (-21, 28.5, 586)]))
+    loose("tuftB", [(1, 31.5, 592), (5, 28, 604), (9, 27.5, 620), (12, 31, 636), (14, 39, 651)], 7.5, tip("HairTuftB_", [(5, 28, 602), (9, 27.5, 618)]))
     curl = [(0.6, 37, 583), (0.2, 28, 580.5), (-0.4, 21, 579), (-4.5, 15, 582), (-12, 11.6, 588), (-23, 11.8, 594)]
-    strand(curl, 3.3, 0.85, sunk=0, hold=tip("HairCurl_", [curl[0], (-0.2, 24, 580), (-6, 14, 583)]), top=0.75, nv=14, lines=1, taper=0.75)
+    loose("curl", curl, 4.8, tip("HairCurl_", [curl[0], (-0.2, 24, 580), (-6, 14, 583)]))
 
 
 # ---------------------------------------------------------------- collar, belt, skirts, cape, shoulders, cuffs, shoes
@@ -1115,8 +1081,9 @@ def face():
     _u, first = np.unique(same[rim], return_index=True)
     rim = rim[first]
     chart("jawink", 32, 32, lambda q: np.repeat(RGB(0x2A1518)[0][None], len(q.uv), 0))
+    chart("jaw", 32, 32, lambda q: np.repeat(mixed(SKIN, SKIN_LOW, 0.9)[None], len(q.uv), 0))
     for sg in (1, -1):
-        e = rim[(np.sign(off(v1[rim])) == sg) & (row(v1[rim]) > 134.5) & (zed(v1[rim]) > 566) & (zed(v1[rim]) < 612)]
+        e = rim[(np.sign(off(v1[rim])) == sg) & (row(v1[rim]) > 134.5) & (zed(v1[rim]) > 566) & (zed(v1[rim]) < 598)]
         e = e[np.argsort(-row(v1[e]) + zed(v1[e]) * 0.6)]
         print("jaw's edge", [(round(float(zed(p))), round(float(row(p))), round(float(off(p)))) for p in v1[e]])
         t0 = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(v1[e], axis=0), axis=1))])
@@ -1136,6 +1103,19 @@ def face():
         f2 = np.array([[i, i + 1, i + 40] for i in range(39)] + [[i + 1, i + 41, i + 40] for i in range(39)])
         f2 = np.concatenate([f2, f2[:, ::-1]])
         put(f"jawink{sg}", vv, f2, np.full((80, 2), 0.5), "jawink", head(80), "lash", n=np.concatenate([o_, o_]), morph=np.concatenate([mm, mm], 1), keep=True)
+
+        # And behind it the head is closed: seen from behind one looked into the open face, at his teeth.
+        e = rim[(np.sign(off(v1[rim])) == sg) & (row(v1[rim]) > 100) & (zed(v1[rim]) > 570) & (zed(v1[rim]) < 625) & (np.abs(off(v1[rim])) > 8) & ((row(v1[rim]) > 134) | (zed(v1[rim]) > 598))]
+        e = e[np.argsort(np.arctan2(row(v1[e]) - 112, 640 - zed(v1[e])))]
+        k = len(e)
+        near_ = v1[e] + P(sg * -0.3 * S, 0, 0)
+        close = near_.copy()
+        close[:, 0] = X(sg * np.minimum(np.abs(off(near_)) * 0.6, 17))
+        close[:, 1] += 2 * S
+        close[:, 2] = np.maximum(near_[:, 2] + 6 * S, Z(606))
+        f2 = np.array([[i, i + 1, i + k] for i in range(k - 1)] + [[i + 1, i + k + 1, i + k] for i in range(k - 1)])
+        vv = np.concatenate([near_, close])
+        put(f"jaw{sg}", vv, outward(vv, f2, P(sg * 0.02, 1.70, -0.12)), np.stack([np.tile(np.linspace(0, 1, k), 2), np.repeat([0.0, 1.0], k)], 1), "jaw", head(2 * k), "eye", morph=np.concatenate([m1[:, e], m1[:, e] * 0.5], 1), keep=True)
 
     # The ears are the base body's; what is hollow in them is drawn, as sheet 04 has it.
     HOLLOW = s4((1130, 336), (1134, 322), (1141, 311), (1149, 306), (1157, 314), (1160, 330), (1157, 346), (1149, 360), (1138, 364), (1128, 372), (1127, 360), (1135, 348), (1132, 340))

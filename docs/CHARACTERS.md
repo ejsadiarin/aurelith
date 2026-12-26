@@ -32,7 +32,13 @@ changed on Seraphine (`seraphine.py`; `--old` builds her as she was):
 - **Triangles**: the rounder face costs 3,200; `pack-painted.ts` takes most back where it is flat, its expressions counted as part of its shape. The base outfit
   must stay near 35,400: the staff adds 9,200 and `smoke` stops at 45,000. Elian's file (`elian-drawn.vrm`) is at 35,900.
 - **Far eye**: past three quarters its lashes stood out before the nose's bridge: `FACE_FAR` in `drawnFace.ts` sinks them.
-- **Elian** the same way: ears and jaw rounded, the fringe laid to the temples (`TEMPLE`), the eye whites' outer corners behind the cheek.
+- **Elian** the same way: ears and jaw rounded, the eye whites' outer corners behind the cheek.
+- **Short hair is a table of large locks** (`LOCKS` in `elian.py`), all grown from the whorl: each a broad leaf with a name, a middle line and one patch of gloss, over a
+  smooth dark cap. Tips stand out of the outline in tiers. Cutting the outline into one shell and adding thirty thin strands looked messy.
+- **The iris in profile** (`measureIris` in `drawnFace.ts`): it is a card, so from the side it stayed round and seemed to stare at the watcher. There it narrows and moves to the
+  front of the eye. It needs nothing from a builder but an iris, a spark and a lash that are separate pieces in the lash's material. Check moods and half-closed lids at 75 and 90 degrees.
+- **The head must be closed behind the jaw** (`jaw` in `elian.py`): from behind one looked into the face, at the teeth.
+- **A part whose points all share one place on its chart is never painted** and comes out grey: spread its UVs.
 
 ## What went wrong, and what each thing cost
 
