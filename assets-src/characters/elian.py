@@ -14,7 +14,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, extent, finer, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, smooth, to_line, unit
+from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, extent, finer, cut_folds, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, smooth, to_line, unit
 
 OUT = sys.argv[2]
 SOLE, TALL, CZ = 1004.0, 1.96, 610.0
@@ -36,7 +36,9 @@ TROUSER, TROUSER_LIT, TROUSER_LOW, SHOE, SHOE_LIT, SHOE_LOW, BLACK, BLACK_LIT = 
 STRAP, STRAP_LIT, STRAP_LOW, STEEL, STEEL_LIT, STEEL_LOW = RGB(0x4C3C38, 0x604F47, 0x35292A, 0x5C6FA0, 0x7787B6, 0x465586)
 SILVER, SILVER_LIT, SILVER_LOW = RGB(0xC8CCD8, 0xF4F6FC, 0x8F96AC)
 SKIN, SKIN_LOW, NECK, ROSE, OUTLINE = RGB(0xFFEEE2, 0xEBBFB2, 0xDFA99C, 0xDC9F95, 0x2A1518)
-HAIR, HAIR_LIT, HAIR_LOW, GLOSS, STRAND = RGB(0x191A20, 0x25272F, 0x101116, 0x4C5366, 0x050507)
+# Black with blue in its light; what lies underneath is his eyes' blue, seen only at the nape and when the hair lifts.
+HAIR, HAIR_LIT, HAIR_LOW, GLOSS, STRAND, UNDER = RGB(0x1A1D29, 0x2A3148, 0x10121A, 0x5A6A94, 0x050507, 0x24407F)
+COAT_LIT, COAT_DEEP = RGB(0x2A3C64, 0x162039)
 
 # ---------------------------------------------------------------- measured
 #        row   half width, front, back: the trunk
@@ -55,7 +57,7 @@ CAPE = [[185, 31, 653.5, 643], [196, 33.4, 660.5, 650], [212, 36, 670.5, 666], [
 CAPE_HEM = [(-140, 754), (-131, 749), (-100, 733), (-66, 729), (-32, 727), (0, 722), (31, 727), (66, 728), (100, 733), (127, 748), (140, 752)]
 CAPE_SLITS = [[(24, 520), (31.5, 790), (72, 790)], [(-33, 647), (-32, 790), (-88, 790)]]
 #        row   half width, front, back: the hair as one mass, without the locks that leave it
-SHELL = [[26.4, 0.5, 594, 597], [27.5, 10, 584, 607], [30.2, 20, 575, 617.5], [35.4, 32, 566, 628.5], [43.5, 43, 557, 640], [52.5, 50, 549.6, 649], [62, 54.8, 544.4, 658], [76, 58.8, 539, 662.6], [88, 59.8, 536.8, 664.6], [98, 58.8, 536.4, 663], [108, 55, 537, 659.6], [118, 50.4, 539, 656], [128, 45, 545, 651.4], [138, 36.5, 555, 646.4], [148, 32, 568, 642.6], [158, 28.6, 580, 640], [168, 26.5, 588, 639]]
+SHELL = [[26.4, 0.5, 594, 597], [27.5, 10, 584, 607], [30.2, 20, 575, 617.5], [35.4, 32, 566, 628.5], [43.5, 43, 557, 640], [52.5, 50, 549.6, 649], [62, 53, 544.4, 658], [76, 55.2, 539, 662.6], [88, 55.4, 536.8, 664.6], [98, 54.4, 536.4, 663], [108, 52, 537, 659.6], [118, 49, 539, 656], [128, 45, 545, 651.4], [138, 36.5, 555, 646.4], [148, 32, 568, 642.6], [158, 28.6, 580, 640], [168, 26.5, 588, 639]]
 
 # ---------------------------------------------------------------- the body and its bones
 
@@ -225,6 +227,26 @@ def white(c, d, half, ink=0.5):
     return mixed(c, mixed(TRIM, TRIM_LOW, smooth(d / half, 0.45, 0.9) * 0.55), line(d, half))
 
 
+def rounded(pts, closed=False):
+    """A bent line without its corners."""
+    q = np.array(pts, float)
+    for _ in range(3):
+        a, b = (q, np.roll(q, -1, 0)) if closed else (q[:-1], q[1:])
+        m = np.stack([a * 0.75 + b * 0.25, a * 0.25 + b * 0.75], 1).reshape(-1, 2)
+        q = m if closed else np.concatenate([q[:1], m, q[-1:]])
+    return q
+
+
+def halo(c, x, y, big, tone, dark):
+    """The sign he carries: a hollow sun, its ring open above, with short rays."""
+    k, a = np.hypot(x, y), np.arctan2(x, -y)
+    ring = np.minimum(line(k - big, big * 0.13), smooth(np.abs(a) * k, big * 0.3, big * 0.3 + 0.3))
+    n = np.round(a / (math.pi / 4))
+    ray = smooth((1 - np.abs((k - big * 1.52) / (big * 0.3))) * big * 0.13 - np.abs(a - n * math.pi / 4) * k, -0.15, 0.2) * (n != 0)
+    c = mixed(c, dark, 0.55 * np.maximum(line(k - big, big * 0.13 + 0.5) * (np.abs(a) * k > big * 0.3), 0))
+    return mixed(c, tone, np.maximum(ring, ray))
+
+
 def leather(c, d, half):
     c = mixed(c, INK, line(d, half + 0.7) * 0.95)
     s = mixed(mixed(STRAP, STRAP_LIT, 0.6 * line(d + half * 0.72, 0.5, 0.4)), STRAP_LOW, 0.6 * smooth(d / half, 0.45, 0.8))
@@ -247,6 +269,7 @@ def suit(q):
     c = mixed(c, JACKET_LIT, 0.55 * fr * pen([(12, 222), (24, 216), (46, 221)], a, r, 2.6, 1.4))
     # A soft shade under the chest, the breast's own form.
     c = mixed(c, JACKET_LOW, 0.4 * fr * pen([(9, 296), (30, 292), (66, 268)], a, r, 2.4, 1.2))
+    c = cut_folds(c, a, r, [[(92, 250), (74, 268), (56, 296), (72, 288), (88, 282)], [(72, 318), (56, 330), (47, 350), (60, 344), (70, 346)], [(68, 362), (54, 368), (43, 383), (58, 380), (70, 383)]], JACKET_LOW * 0.88, 0.85 * fr * (t < 0.3))
     back = mixed(np.repeat(JACKET_LOW[None], len(r), 0), JACKET, 0.35 * smooth(a, 50, 62))
     yoke = np.interp(a, [0, 41, 50, 64, 92], [214, 214, 205, 216, 226]) - r
     back = mixed(back, JACKET * 1.03, smooth(yoke, -0.3, 0.3))
@@ -282,6 +305,7 @@ def suit(q):
         sl = mixed(sl, SLEEVE_LOW * 0.92, 0.9 * pen(l, lean, r, w_, 0.35) * smooth(np.abs(nz), 0.2, 0.42))
     for l, w_ in (([(676, 330), (656, 334), (636, 346)], 1.2), ([(660, 354), (644, 353), (630, 362)], 1.8), ([(676, 372), (660, 376), (646, 372)], 0.9)):
         sl = mixed(sl, SLEEVE_LOW * 0.92, 0.9 * pen(l, z, r, w_, 0.35) * smooth(inner, 0.6, 0.8))
+    sl = cut_folds(sl, lean, r, [[(-27, 322), (-8, 334), (13, 331), (2, 342), (-12, 344), (-26, 338)], [(26, 344), (10, 352), (-8, 350), (4, 361), (20, 362)], [(-28, 356), (-12, 366), (2, 367), (-8, 378), (-26, 376)]], SLEEVE_LOW * 0.86, 0.9 * smooth(np.abs(nz), 0.2, 0.42))
     armhole = a - np.interp(r, [196, 226, 246, 268, 292, 300], [97, 93, 90.5, 85.5, 78.5, 76])
     on = np.where(r < 296, smooth(armhole, -0.2, 0.2) * (t > -0.6), (t > 0) * 1.0)
     c = mixed(c, sl, on)
@@ -323,7 +347,7 @@ def suit(q):
     return np.where(bare[:, None], np.where((t > 1)[:, None], hand, neck), c)
 
 
-def lock_paint(seed, gloss=True, dark=0.0):
+def lock_paint(seed, gloss=True, dark=0.0, under=0.0):
     """One large lock: a shaded side with one clean border, two long lines, ink where it borders the next, gloss where the head turns to the light."""
     rnd = np.random.default_rng(seed)
     lines = [(at_ + rnd.uniform(-0.08, 0.08), rnd.uniform(0.2, 0.38), rnd.uniform(0.8, 0.96)) for at_ in (-0.12,)]
@@ -334,7 +358,7 @@ def lock_paint(seed, gloss=True, dark=0.0):
         v, x = q.uv[:, 1], 2 * q.uv[:, 0] - 1
         r, back = row(q.p), smooth(zed(q.p), 600, 640)
         c = mixed(HAIR, HAIR_LOW, np.maximum(0.7 * smooth(r + 26 * back, 90, 150), dark))
-        c = mixed(c, HAIR_LIT, 0.45 * smooth(-x, 0.45, 0.5) * smooth(v, 0.2, 0.4) * (1 - smooth(r, 84, 112)))
+        c = mixed(c, HAIR_LIT, 0.9 * smooth(-x + 0.3 * v, 0.28, 0.32) * smooth(v, 0.2, 0.4) * (1 - smooth(r, 96, 124)))
         c = mixed(c, HAIR_LOW, 0.8 * smooth(x - 0.5 + 0.35 * v, -0.02, 0.02) * smooth(v, 0.12, 0.3))
         if gloss:  # one patch on its lit half, ending in three tongues
             a = np.abs(np.arctan2(off(q.p), -(zed(q.p) - 600)))
@@ -349,7 +373,8 @@ def lock_paint(seed, gloss=True, dark=0.0):
             t = np.clip((v - a) / (b - a), 0, 1)
             w = 0.045 * np.clip(4 * t * (1 - t), 0, 1) ** 0.6
             c = mixed(c, STRAND, (1 - smooth(np.abs(x - at_ * (1 - 0.5 * v)), w, w + 0.035)) * (w > 0.004) * 0.7)
-        return mixed(c, STRAND, smooth(np.abs(x), 0.93, 0.97) * 0.95 * smooth(v, 0.1, 0.25))
+        c = mixed(c, STRAND, smooth(np.abs(x), 0.93, 0.97) * 0.95 * smooth(v, 0.1, 0.25))
+        return mixed(c, UNDER, smooth(-x, 0.985, 0.995) * under)  # the strip its underside samples
 
     return paint
 
@@ -408,7 +433,11 @@ else:  # thrown back from the forehead, a few strands fallen forward
     for sg, k_ in ((1, "L"), (-1, "R")):
         at_("f_back" + k_, 13, (sg * 40, 80, 566), (sg * 46, 66, 562), (sg * 50, 56, 572), (sg * 54, 58, 594), (sg * 60, 72, 616))
 at_("crownL", 11, (4, 38, 580), (14, 27.5, 590), (29, 25.5, 605), (45, 34, 622))
-at_("crownB", 12, (-2, 38, 590), (-3, 26, 606), (-3, 25.5, 628), (-6, 36, 655))
+
+
+# A head with a crown to it: the hair stands higher over the brow than the sheets have it, and lies closer at the sides (the shell).
+up_ = lambda r: r - 6.5 * (1 - smooth(r, 26, 74))
+tall = lambda c: np.stack([c[:, 0], up_(c[:, 1]), c[:, 2]], 1)
 
 
 def spine(name, nv=17):
@@ -418,7 +447,7 @@ def spine(name, nv=17):
     s_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))])
     t = np.linspace(0, 1, nv) ** 0.95
     c = curve(np.concatenate([s_[:, None], q], 1), t * s_[-1])
-    p = XYZ(*c.T)
+    p = XYZ(*tall(c).T)
     out = unit(p - XYZ(0, np.clip(c[:, 1] + 8, 74, 118), 602))
     w = wide * np.where(t < peak, 0.14 + 0.86 * np.sin(np.clip(t / peak, 0, 1) * math.pi / 2), 1 - (np.clip(t - peak, 0, 1) / (1 - peak)) ** 1.45)
     T = unit(np.gradient(p, axis=0))
@@ -450,7 +479,7 @@ def hair():
     A, R = np.meshgrid(a, rows)
     t = curve(SHELL, rows)
     m, d = (t[:, 1] + t[:, 2]) / 2, (t[:, 2] - t[:, 1]) / 2
-    v = XYZ((t[:, 0, None] - 1) * np.sign(np.sin(A)) * np.abs(np.sin(A)) ** 0.94, R + 0.8, m[:, None] - (d[:, None] - 1) * np.cos(A)).reshape(-1, 3)
+    v = XYZ((t[:, 0, None] - 1) * np.sign(np.sin(A)) * np.abs(np.sin(A)) ** 0.94, up_(R) + 0.8, m[:, None] - (d[:, None] - 1) * np.cos(A)).reshape(-1, 3)
     f = quads(len(a), len(rows))
     f = outward(v, f, np.stack([np.zeros(len(f)), v[f][..., 1].mean(1) - 0.02, Z(np.interp(row(v[f].mean(1)), rows, m))], 1))
     ang, r = np.degrees(np.abs(A)).ravel(), R.ravel()
@@ -476,6 +505,7 @@ def hair():
         """A lock as a leaf that wraps the head: its middle stands up, its edges lie down on what is under it."""
         p, w, T, N, B, t, long_ = geo or spine(name)
         nv, x = len(p), np.linspace(-1, 1, 9)
+        low_ = float(name.startswith(('nape', 'behind', 'back', 'over')))
         round_ = 52 * S
         rise = w[:, None] * thick * (1 - np.abs(x[None]) ** 2.2) - (w[:, None] * x[None]) ** 2 / (2 * round_)
         over = p[:, None] + B[:, None] * (w[:, None] * x)[..., None] + N[:, None] * rise[..., None]
@@ -487,8 +517,8 @@ def hair():
         f = outward(v, f, np.concatenate([np.repeat((p - N * w[:, None] * 0.02)[:, None], 9, 1).reshape(-1, 3), np.repeat((p + N * w[:, None] * 0.3)[:, None], 5, 1).reshape(-1, 3)])[f].mean(1))
         g = grid_uv(9, nv)  # toward its point a lock samples the middle of its chart only, or its neighbours shimmer through
         g[:, 0] = 0.5 + (g[:, 0] - 0.5) * np.clip(np.repeat(w / w.max(), 9) / 0.3, 0.06, 1)
-        uv = np.concatenate([g, np.stack([np.full(5 * nv, 0.04), np.repeat(np.linspace(0, 1, nv), 5)], 1)])
-        chart(f"lock_{name}", int(np.clip(w.max() / S * 9, 60, 200)), int(np.clip(long_ * 3.4, 80, 460)), lock_paint(sum(map(ord, name)), gloss))
+        uv = np.concatenate([g, np.stack([np.full(5 * nv, 0.001 if low_ else 0.04), np.repeat(np.linspace(0, 1, nv), 5)], 1)])
+        chart(f"lock_{name}", int(np.clip(w.max() / S * 9, 60, 200)), int(np.clip(long_ * 3.4, 80, 460)), lock_paint(sum(map(ord, name)), gloss, under=low_))
         n = unit(normals(v, f) * 0.4 + np.concatenate([np.repeat(N, 9, 0), np.repeat(N, 5, 0)]) * 0.6)
         put(f"lock_{name}", v, f, uv, f"lock_{name}", head(len(v)) if hold is None else hold(np.concatenate([t.repeat(9), t.repeat(5)]), v), "hair", n=n, keep=keep)
 
@@ -565,6 +595,12 @@ def collars(bv, bw, arm):
 
     stand("collar", 20.8, ([0, 35, 60, 90, 180], [156.5, 156.5, 158, 158.5, 154.5]), ([0, 35, 60, 90, 180], [197, 196, 188, 184, 186]), lambda h: 36 - 0.4 * h, lambda h: 580.5 + 0.5 * h, lambda h: 651 - 2 * h, 2.6, outer)
     stand("stand", 2.6, ([0, 20, 60, 180], [170, 169.5, 166, 160]), ([0, 40, 60, 180], [201, 198, 192, 186]), lambda h: 31 - 2.2 * h, lambda h: 575.5 + 3.5 * h, lambda h: 645 - 1.5 * h, 1.6, inner)
+    # In the collar's slit one saw the ragged border between neck and jacket: a clean piece of throat before it.
+    a_, r2 = np.meshgrid(np.linspace(-0.2, 0.2, 9), np.linspace(162, 186, 7))
+    t_ = curve(TRUNK, r2.ravel()).reshape(*r2.shape, 3)
+    v = XYZ(t_[..., 0] * np.sin(a_), r2, (t_[..., 1] + t_[..., 2]) / 2 - ((t_[..., 2] - t_[..., 1]) / 2 + 1.2) * np.cos(a_)).reshape(-1, 3)
+    chart("throat", 32, 32, lambda q: np.repeat(NECK[None], len(q.uv), 0))
+    put("throat", v, outward(v, quads(9, 7), P(0, Y(175), Z(613))), grid_uv(9, 7), "throat", hold(v), "skin", n=unit(v - P(0, 1, 0) * v[:, 1:2] - P(0, 0, Z(613)) + P(0, 0.016, 0)), keep=True)
     # The neck runs on up behind the jaw and under the hair.
     ro = np.linspace(112, 174, 16)
     v = rings([[112, 32, 596, 648], [122, 30.6, 598, 645.5], [132, 28.6, 600, 642.5], [142, 26, 599, 639.6], [152, 23.8, 594, 637.4], [162, 22.4, 590, 636.4], [174, 22.4, 588.5, 636.4]], ro, 48)
@@ -603,6 +639,7 @@ def belt(bv, bw, arm):
         c = mixed(SILVER, SILVER_LIT, smooth(-(x * 0.5 + y), 1.0, 1.8) * 0.7)
         c = mixed(c, SILVER_LOW, smooth(x * 0.35 + y, 8.2, 9.0) * 0.55)
         c = mixed(c, SILVER_LIT, (1 - smooth(np.hypot((x + 5) / 3.4, (y + 6) / 1.8), 0.85, 1.1)))
+        c = halo(c, x, y, 6.0, SILVER_LOW * 0.62, SILVER_LOW)
         c = mixed(c, SILVER_LOW * 0.8, line(k - 13.9, 0.35) * 0.8)
         return mixed(c, INK, smooth(k, 16.4, 17.0))
 
@@ -616,6 +653,13 @@ def hem_white(c, d, wide, gap, thin, dark):
     c = mixed(c, TRIM, line(d - (wide + gap + thin / 2), thin / 2))
     c = mixed(c, INK, line(d - wide, 0.55) * 0.75)
     return mixed(c, TRIM, 1 - smooth(d, wide - 0.35, wide + 0.35))
+
+
+# The coat's folds: across (0 the front edge, 200 the back one), row. From the hem up, and from the belt down between them.
+COAT_FOLDS = [[(20, 860), (52, 860), (43, 730), (34, 590), (29, 486), (26, 610), (23, 740)], [(76, 860), (122, 860), (112, 760), (106, 640), (97, 520), (91, 436), (90, 560), (83, 700)], [(148, 860), (178, 860), (169, 730), (160, 600), (150, 470), (147, 600), (147, 740)],
+              [(36, 408), (54, 408), (48, 470), (45, 560), (41, 480)], [(118, 408), (142, 408), (133, 480), (127, 600), (122, 480)], [(172, 408), (190, 408), (183, 480), (180, 580), (176, 480)]]
+COAT_DEEPS = [[(24, 860), (36, 860), (33, 760), (29, 640), (26, 750)], [(84, 860), (103, 860), (98, 760), (93, 620), (88, 740)], [(153, 860), (165, 860), (160, 760), (153, 640), (152, 750)]]
+COAT_LIGHTS = [[(54, 860), (72, 860), (70, 740), (60, 560), (56, 720)], [(125, 860), (143, 860), (139, 720), (130, 540), (125, 700)], [(60, 408), (84, 408), (80, 500), (74, 590), (66, 500)]]
 
 
 def skirts():
@@ -653,15 +697,14 @@ def skirts():
     def paint(q):
         k, r = q.uv[:, 0], q.r
         c = np.repeat(COAT[None], len(k), 0)
-        for u, a, b, l in ((0.24, 0.012, 0.022, 414), (0.5, 0.018, 0.034, 440), (0.78, 0.016, 0.034, 414), (0.92, 0.008, 0.026, 470)):
-            f = np.interp(r, [l, HEM], [a, b]) * smooth(r, l - 10, l + 120)
-            d = k - u - 0.004 * np.sin(r * 0.012 + u * 9)
-            c = mixed(c, COAT_LOW, (1 - smooth(np.abs(d), f, f + 0.003)) * smooth(r, l - 5, l + 5) * 0.8)
-        c = mixed(c, COAT * 1.16, 0.6 * (1 - smooth(np.abs(k - 0.36), 0.012, 0.016)) * smooth(r, 460, 560))
+        w = k * 200
+        c = cut_folds(c, w, r, COAT_LIGHTS, COAT_LIT, 0.85)
+        c = cut_folds(c, w, r, COAT_FOLDS, COAT_LOW * 0.96)
+        c = cut_folds(c, w, r, COAT_DEEPS, COAT_DEEP)
         c = mixed(c, COAT_LOW * 0.75, 1 - smooth(r, 413, 416))  # the belt's shade
         c = mixed(c, INK, line(q.back, 0.5) * (r < 545) * 0.8)
         c = border(c, q, COAT)
-        c = mixed(c, TRIM_LOW, 0.55 * (c.min(1) > 180) * (np.sin(k * math.tau * 3.5 + 0.8) < -0.55))
+        c = mixed(c, TRIM_LOW, 0.55 * (c.min(1) > 180) * smooth(np.max([inside(f, k * 200, np.minimum(r, 846)) for f in COAT_FOLDS], 0), -0.35, 0.35))
         return c
 
     def lining(q):
@@ -719,6 +762,13 @@ def skirts():
         put("inner" + s, v, f if inward else f[:, ::-1], grid_uv(len(u), len(ro)), "inner", w.done(), "liner", n=np.repeat(P(sg, 0, 0)[None], len(v), 0), extra=dict(r=row(v), w=np.repeat(ahead + 1.5, len(u))), keep=60)
 
 
+# The cape's: across (-100 to 100, + his left), row.
+CAPE_FOLDS = [[(-88, 770), (-62, 770), (-66, 640), (-72, 480), (-79, 350), (-80, 520), (-84, 660)], [(-44, 770), (-12, 770), (-20, 640), (-27, 470), (-32, 300), (-36, 480), (-41, 640)], [(8, 770), (30, 770), (27, 650), (20, 500), (13, 390), (10, 540)], [(48, 770), (80, 770), (76, 640), (69, 480), (60, 330), (54, 500), (50, 640)],
+              [(-64, 184), (-40, 184), (-48, 280), (-54, 400), (-58, 290)], [(-6, 184), (20, 184), (10, 290), (2, 440), (-2, 300)], [(62, 184), (86, 184), (84, 280), (82, 420), (74, 290)]]
+CAPE_DEEPS = [[(-82, 770), (-71, 770), (-74, 640), (-78, 500), (-80, 640)], [(-38, 770), (-23, 770), (-28, 620), (-32, 460), (-36, 610)], [(55, 770), (69, 770), (66, 640), (61, 490), (57, 630)]]
+CAPE_LIGHTS = [[(-60, 770), (-47, 770), (-46, 640), (-52, 460), (-59, 620)], [(-9, 770), (5, 770), (4, 640), (-4, 480), (-10, 630)], [(33, 770), (46, 770), (45, 640), (38, 470), (33, 620)]]
+
+
 def cape(bv, bw, arm):
     NU, NV = 25, 31
     u_, r_ = np.meshgrid(np.linspace(-1, 1, NU), np.concatenate([np.linspace(185, 240, 6), np.linspace(262, 500, 9), np.linspace(520, 700, 7), np.linspace(712, 760, 9)]))
@@ -756,21 +806,20 @@ def cape(bv, bw, arm):
     def paint(q):
         u, r = q.u, q.r
         c = np.repeat(COAT[None] * 1.04, len(u), 0)
-        for at_, a, b in ((-0.78, 0.05, 0.07), (-0.36, 0.06, 0.06), (0.14, 0.10, 0.07), (0.60, 0.07, 0.07)):  # broad quiet folds, as sheet 03 has them
-            c = mixed(c, COAT_LOW, 0.85 * (1 - smooth(np.abs(u - at_ - 0.02 * np.sin(r * 0.01 + at_ * 5)), np.interp(r, [190, 750], [a, b]), np.interp(r, [190, 750], [a, b]) + 0.008)))
-        for at_ in (-0.58, 0.38, 0.84):
-            c = mixed(c, COAT * 1.2, 0.5 * (1 - smooth(np.abs(u - at_), 0.012, 0.02)) * smooth(r, 260, 360))
+        c = cut_folds(c, u * 100, r, CAPE_LIGHTS, COAT_LIT, 0.85)
+        c = cut_folds(c, u * 100, r, CAPE_FOLDS, COAT_LOW * 0.96)
+        c = cut_folds(c, u * 100, r, CAPE_DEEPS, COAT_DEEP)
         c = mixed(c, COAT_LOW * 0.8, 0.8 * (1 - smooth(r, 188, 192)))
         # White down both sides and round the tails; one side of each slit has it broad.
         on = smooth(r, 192, 198)
         gap = -np.max([inside(p, q.x, r) for p in CAPE_SLITS], 0)
         c = mixed(c, TRIM, line(q.side - 7.4, 1.2) * on)
         c = mixed(c, TRIM, line(q.hem - 23, 1.9) * (gap > 2.4) * (q.side > 5))
-        broad = np.minimum(np.minimum(q.hem - 14.5, q.side - 3.2), np.where((q.x < 32) & (q.x > 0) | (q.x < -20) & (q.x > -33.2), gap - 3.8, 9))
+        broad = np.minimum(np.minimum(q.hem - 14.5, q.side - 3.2), np.where((q.x < 24.5 + 7.5 * (r - 520) / 270) & (q.x > 0) | (q.x < -20) & (q.x > -33.2), gap - 3.8, 9))
         broad = np.where(r < 194, 9, broad)
         c = mixed(c, INK, line(broad, 0.6) * 0.8)
         c = mixed(c, TRIM, 1 - smooth(broad, -0.35, 0.35))
-        return mixed(c, TRIM_LOW, 0.5 * (c.min(1) > 180) * (np.sin(u * math.pi * 3.6 + 0.4) > 0.6))
+        return mixed(c, TRIM_LOW, 0.5 * (c.min(1) > 180) * smooth(np.max([inside(f, u * 100, r) for f in CAPE_FOLDS], 0), -0.35, 0.35))
 
     def lining(q):
         c = mixed(LINING, LINING_LOW, smooth(q.r, 640, 460) * 0.6)
@@ -812,6 +861,7 @@ def shoulders():
         c = mixed(c, STEEL_LOW, 0.8 * smooth(shade, -0.4, 0.4))
         c = mixed(c, STEEL_LOW * 0.8, line(q.edge - 4.0, 0.35) * 0.8)
         c = mixed(c, STEEL_LIT, 0.7 * (1 - smooth(q.edge, 2.8, 3.4)))
+        c = halo(c, z - 638, r - 226, 9.0, SILVER_LIT * 0.97, STEEL_LOW * 0.7)
         for rz, rr in ((610, 236), (666, 238)):  # rivets
             k = np.hypot(z - rz, r - rr)
             c = mixed(c, INK, (1 - smooth(k, 3.0, 3.5)) * 0.8)
@@ -1050,9 +1100,8 @@ def face():
         c = mixed(c, SKIN_LOW, 0.16 * smooth(a - curve(FACEW, r)[:, 0], -7, 0) * smooth(r, 96, 112) * (1 - smooth(r, 142, 156)))
         z = zed(q.p)
         ahead = 1 - smooth(z, 564, 572)
-        c = mixed(c, SKIN_LOW, 0.95 * smooth(within(FRINGE, o - 0.3, r - 1.2) - 2.6, -0.35, 0.35) * ahead * 0.75)  # the fringe's shade, hard-edged
+        c = mixed(c, SKIN_LOW, 0.95 * smooth(within(FRINGE, o + 1.6, r - 4.2) - 0.8, -0.3, 0.3) * ahead * 0.9)  # the fringe's shade, hard-edged
         c = mixed(c, SKIN_LOW, 0.95 * smooth(within(SIDES, z + 0.4, r - 1.2) - 1.6, -0.35, 0.35) * smooth(z, 584, 590) * 0.75)
-        c = mixed(c, SKIN_LOW, 0.4 * smooth(inside([(40, 124), (35, 130.5), (26, 144.5), (33.6, 138.4), (40, 133.5)], a, r), -0.25, 0.25))
         # Nose: a thin line down the bridge, a short dark one beneath; mouth: two strokes, a tint for the lower lip.
         nose, m4 = RGB(0xCF8F85, 0x5A2E30)
         c = mixed(c, nose, 0.75 * pen(f4((228.6, 358), (228.4, 377), (228.8, 396)), o, r, 0.24, 0.2) * smooth(np.abs(r - 122.6), 0.6, 1.6))
@@ -1088,7 +1137,8 @@ def face():
     _u, first = np.unique(same[rim], return_index=True)
     rim = rim[first]
     chart("jawink", 32, 32, lambda q: np.repeat(RGB(0x2A1518)[0][None], len(q.uv), 0))
-    chart("jaw", 32, 32, lambda q: np.repeat(mixed(SKIN, SKIN_LOW, 0.9)[None], len(q.uv), 0))
+    chart("jaw", 32, 32, lambda q: np.repeat(NECK[None], len(q.uv), 0))
+    chart("lobe", 32, 32, lambda q: np.repeat(mixed(SKIN, SKIN_LOW, 0.9)[None], len(q.uv), 0))
     for sg in (1, -1):
         e = rim[(np.sign(off(v1[rim])) == sg) & (row(v1[rim]) > 135) & (zed(v1[rim]) > 566) & (zed(v1[rim]) < 606)]
         e = e[np.argsort(-row(v1[e]) + zed(v1[e]) * 0.6)]
@@ -1127,11 +1177,18 @@ def face():
         f2 = np.array([[i, i + 1, i + k] for i in range(k - 1)] + [[i + 1, i + k + 1, i + k] for i in range(k - 1)])
         for name, far_ in (("jaw", close), ("lobe", lobe)):
             vv = np.concatenate([near_, far_])
-            put(f"{name}{sg}", vv, outward(vv, f2, P(sg * 0.02, 1.70, -0.12)), np.stack([np.tile(np.linspace(0, 1, k), 2), np.repeat([0.0, 1.0], k)], 1), "jaw", head(2 * k), "eye", morph=np.concatenate([m1[:, e], m1[:, e] * 0.5], 1), keep=True)
+            put(f"{name}{sg}", vv, outward(vv, f2, P(sg * 0.02, 1.70, -0.12)), np.stack([np.tile(np.linspace(0, 1, k), 2), np.repeat([0.0, 1.0], k)], 1), name, head(2 * k), "eye", morph=np.concatenate([m1[:, e], m1[:, e] * 0.5], 1), keep=True)
+
+        # Between cheek and ear one saw the hair behind them as dark specks: skin stands there, seen from ahead only.
+        vv = XYZ(sg * np.array([28, 41, 43, 40, 36, 28.0]), np.array([98, 98, 116, 126, 131, 131.0]), 607.0)
+        f2 = np.array([[0, i, i + 1] for i in range(1, 5)])
+        put(f"gap{sg}", vv, outward(vv, f2, P(0, vv[0, 1], 0.2)), np.stack([np.linspace(0, 1, 6), np.linspace(0, 1, 6) ** 2], 1), "lobe", head(6), "eye", morph=np.zeros((len(m1), 6, 3)), keep=True)
 
     # The ears are the base body's; what is hollow in them is drawn, as sheet 04 has it.
     HOLLOW = s4((1130, 336), (1134, 322), (1141, 311), (1149, 306), (1157, 314), (1160, 330), (1157, 346), (1149, 360), (1138, 364), (1128, 372), (1127, 360), (1135, 348), (1132, 340))
     LINES = [s4((1132, 328), (1139, 314), (1147, 307), (1155, 312), (1159, 326)), s4((1131, 331), (1143, 331), (1150, 341), (1150, 354), (1141, 361), (1129, 363), (1125, 371)), s4((1133, 334), (1137, 341), (1134, 350), (1127, 360))]
+
+    HOLLOW, LINES = rounded(HOLLOW, True), [rounded(l) for l in LINES]
 
     def ear(q):
         r, z = row(q.p), zed(q.p)
@@ -1174,18 +1231,18 @@ def face():
         x, y = (q.uv - 0.5).T * 2.24  # 1 at the rim
         k = np.hypot(x, y)
         night, deep, mid, low, glow = RGB(0x0B0E1C, 0x2B3A8C, 0x3F6FC2, 0x62AEE6, 0xB4E4FA)
-        c = mixed(deep, mid, smooth(y + 0.12 * np.cos(x * 5), -0.12, 0.06))
+        c = mixed(deep, mid, smooth(y + 0.12 * np.cos(x * 5), -0.06, 0.0))
         c = mixed(c, low, smooth(y - 0.16 - 0.08 * np.cos(x * 7.5), -0.05, 0.08))
-        c = mixed(c, glow, smooth(y - 0.46 - 0.1 * np.cos(x * 6), -0.08, 0.12) * 0.85)
+        c = mixed(c, glow, smooth(y - 0.46 - 0.1 * np.cos(x * 6), -0.03, 0.05) * 0.95)
         c = mixed(c, glow, 0.45 * smooth(np.sin(np.arctan2(y - 0.05, x) * 13), 0.6, 0.9) * smooth(k, 0.45, 0.6) * (y > -0.05) * (y < 0.5))
         c = mixed(c, night, 1 - smooth(np.hypot(x / 0.23, (y + 0.02) / 0.30), 0.92, 1.05))
-        c = mixed(c, night, smooth(k, 0.86, 0.93))
+        c = mixed(c, night, smooth(k, 0.83, 0.88))
         c = mixed(c, night, 0.55 * smooth(y, -0.42, -0.6))
         return np.concatenate([c, 255 * (1 - smooth(k, 0.98, 1.03))[:, None]], 1)
 
     def spark(q):
         x, y = q.ex * q.sg, q.er
-        a = 1 - smooth(np.hypot((x + 3.3 + 0.2 * y) / 1.35, (y + 1.1) / 0.85), 0.85, 1.05)
+        a = 1 - smooth(np.hypot((x + 3.3 + 0.2 * y) / 1.5, (y + 1.1) / 1.0), 0.85, 1.05)
         b = 0.7 * (1 - smooth(np.hypot((x - 3.0) / 0.6, (y - 2.6) / 0.6), 0.7, 1.1))
         return np.concatenate([np.full((len(x), 3), 255.0), 255 * np.maximum(a, b)[:, None]], 1)
 
@@ -1286,10 +1343,16 @@ if __name__ == "__main__":
     colliders = [("Bip_C_UpperChest", [P(0, 0.06, 0.012), P(0, -0.04, 0.012)], 0.1), ("Bip_C_Hips", [P(-0.045, -0.01, 0.0), P(0.045, -0.01, 0.0)], 0.105)]
     for s in "LR":
         colliders += [(f"Bip_{s}_UpperLeg", down(f"Bip_{s}_UpperLeg", f"Bip_{s}_LowerLeg", 5), 0.087), (f"Bip_{s}_LowerLeg", down(f"Bip_{s}_LowerLeg", f"Bip_{s}_Foot", 5), 0.066)]
+    # What the cape lies on when he stands: rounds along the back of the coat, or it sinks through the cloth and its trim breaks off.
+    hips = rig.TPOSE["Bip_C_Hips"]
+    for r_ in (450, 500, 550, 600, 650, 700):
+        k_ = np.interp(r_, [450, 700], [48, 62])
+        z_ = np.interp(r_, [451, 511, 571, 611, 671, 711], [663.5, 667.5, 674.5, 681, 689.5, 695])
+        colliders.append(("Bip_C_Hips", [XYZ(o_, r_, z_ - 17 - k_ - abs(o_) * 0.1) - hips for o_ in (-52, 0, 52)], k_ * S))
     named = lambda n, **k: dict(name=f"Eli_Painted_{n}", **k)
     sheet = model.write(OUT, "Elian",
         dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), lash=named("Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named("HAIR", shade=SHADE["hair"], outline=True), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84))),
         # stiffness, gravity, drag, radius, what it lies on
-        dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.022, [0, 1, 2, 3, 4, 5])))))), colliders)
+        dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
     if len(sys.argv) > 3:
         Image.fromarray(sheet[..., :3]).resize((2048, 2048)).save(sys.argv[3])

@@ -24,12 +24,14 @@ for (let a = 0; a <= 90; a += 15) VIEWS[`turn${a}`] = [a, 1.54, 0.42, 1.05];
 for (let a = 0; a < 360; a += 30) VIEWS[`round${a}`] = [a, 1.56, 0.6, 1];
 // A film of one turn, as the owner's reference is: SPIN=1 → spin000 … spin355, for ffmpeg.
 if (process.env.SPIN) for (let a = 0; a < 360; a += 5) VIEWS[`spin${String(a).padStart(3, '0')}`] = [a, 1.55, 0.5, 1];
+// The whole figure on one turn: WHOLE=1 → whole000 … whole350.
+if (process.env.WHOLE) for (let a = 0; a < 360; a += 10) VIEWS[`whole${String(a).padStart(3, '0')}`] = [a, 0.88, 1.84, 0.62];
 /** The views are set for a sheet 1.72 m tall; the heroine is 1.86 m. */
 const K = Number(process.env.TALL ?? 1.86) / 1.72;
 const browser = await launchChromium();
 const file = who.startsWith('/');
 const stance = file && process.env.STANCE !== 'game' && existsSync(process.env.POSE ?? `.${who}.pose.json`) ? readFileSync(process.env.POSE ?? `.${who}.pose.json`, 'utf8') : 'null';
-const all = Object.entries(VIEWS).filter(([v]) => (!only && (process.env.SPIN ? /^spin/ : /^(?!turn|round)/).test(v)) || only?.split(',').includes(v));
+const all = Object.entries(VIEWS).filter(([v]) => (!only && (process.env.SPIN || process.env.WHOLE ? /^(spin|whole)/ : /^(?!turn|round)/).test(v)) || only?.split(',').includes(v));
 const half = Math.ceil(all.length / 2);
 await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).map(async (views) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 1100 } });

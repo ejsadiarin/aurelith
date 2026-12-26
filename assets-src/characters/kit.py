@@ -322,6 +322,11 @@ def inside(poly, x, y):
     return np.where(odd, d, -d)
 
 
+def cut_folds(c, x, y, shapes, tone, k=0.9, soft=0.35):
+    """Folds as a painter cuts them: a few broad shapes with hard edges that run out in a point, never parallel stripes."""
+    return mixed(c, tone, k * smooth(np.max([inside(q, x, y) for q in shapes], 0), -soft, soft))
+
+
 def to_line(pts, x, y):
     """How far a point lies from a line of points."""
     d = np.full(x.shape, 1e9)

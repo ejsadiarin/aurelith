@@ -12,7 +12,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, extent, finer, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, shrink, smooth, spread, to_line, unit, wiggle
+from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, extent, finer, cut_folds, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, shrink, smooth, spread, to_line, unit, wiggle
 
 SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivory, lagoon, coral, midnight
 if SEA:
@@ -39,6 +39,7 @@ SHEET = {k: np.asarray(Image.open(f"{DIR}/{f}").convert("RGB")).astype(np.float3
 H4 = 2.235
 r4 = lambda r: 12 + (r - TOP) * H4
 
+CUT_FOLDS = "FOLDS" in os.environ
 PLUM, PLUM_LOW, VIOLET, CORSET, LEG, BOOT, WRAP, BELT = RGB(0x98447B, 0x713261, 0x412750, 0x3B2545, 0x382241, 0x362040, 0x4B2856, 0x33223B)
 GOLD, GOLD_LIT, GOLD_LOW, INK, LINING, SOLE_ = RGB(0xE8C27C, 0xF8E3AC, 0xC0904A, 0x1C1124, 0xB5AAD0, 0x35223F)
 SKIN, SKIN_LOW, IVORY, IVORY_LIT, IVORY_LOW, STRAND, LINE, NECK, OUTLINE = RGB(0xFFF0EA, 0xF5CCC3, 0xF1E9DC, 0xFDFAF4, 0xDCCFBD, 0xA08A70, 0x5C3B32, 0xEFC4BA, 0x4A1F22)
@@ -849,8 +850,13 @@ def coat(bv, bw, arm):
         w = q.w  # how wide the cloth is here, px
         c = np.repeat(PLUM[None] * 0.9, len(k), 0)
         c = mixed(c, PLUM_LOW * 0.7, 0.9 * (1 - smooth(r, 380, 381)))
-        # Long folds: broad, quiet stripes, as sheet 06 has them.
-        for u, a, b, l in ((0.2, 0.012, 0.03, 430), (0.42, 0.03, 0.062, 450), (0.63, 0.02, 0.045, 480), (0.84, 0.03, 0.05, 440)):
+        # Long folds: broad, quiet stripes, as sheet 06 has them; FOLDS=1, a trial: cut shapes that run out in a point, in three tones, as Elian's coat has them.
+        if CUT_FOLDS:
+            u_ = k * 200
+            c = cut_folds(c, u_, r, [[(48, 860), (66, 860), (62, 700), (53, 520), (50, 680)], [(116, 860), (134, 860), (128, 690), (119, 500), (116, 680)], [(62, 384), (82, 384), (78, 470), (72, 560), (66, 470)]], PLUM * 1.04, 0.8)
+            c = cut_folds(c, u_, r, [[(18, 860), (46, 860), (38, 720), (30, 570), (24, 440), (22, 580), (20, 730)], [(70, 860), (112, 860), (102, 740), (95, 610), (85, 420), (81, 560), (75, 710)], [(138, 860), (176, 860), (166, 720), (156, 580), (146, 450), (142, 590), (138, 730)], [(40, 384), (56, 384), (50, 440), (45, 520), (43, 440)], [(108, 384), (130, 384), (122, 460), (114, 570), (111, 460)], [(168, 384), (186, 384), (180, 460), (174, 550), (171, 460)]], PLUM_LOW * 0.96)
+            c = cut_folds(c, u_, r, [[(22, 860), (33, 860), (30, 740), (26, 610), (23, 740)], [(77, 860), (95, 860), (91, 740), (85, 580), (80, 720)], [(143, 860), (158, 860), (154, 740), (147, 610), (143, 740)]], PLUM_LOW * 0.76)
+        for u, a, b, l in () if CUT_FOLDS else ((0.2, 0.012, 0.03, 430), (0.42, 0.03, 0.062, 450), (0.63, 0.02, 0.045, 480), (0.84, 0.03, 0.05, 440)):
             f = np.interp(r, [l, HEM], [a, b]) * smooth(r, l - 10, l + 160)
             d = k - u - 0.006 * np.sin(r * 0.012 + u * 9)
             c = mixed(c, PLUM_LOW * 0.92, (1 - smooth(np.abs(d), f, f + 0.004)) * smooth(r, l - 5, l + 5) * 0.8)

@@ -49,6 +49,20 @@ changed on Seraphine (`seraphine.py`; `--old` builds her as she was):
 - **The head must be closed behind the jaw** (`jaw` in `elian.py`): from behind one looked into the face, at the teeth.
 - **A part whose points all share one place on its chart is never painted** and comes out grey: spread its UVs.
 
+## From the code-made pilot (2026-12-26)
+
+A reference of the owner's: a character written wholly in code (body tables, folds, brows and eyes as numbers, as our builders do it). Films in the private notes
+repo, `references/2026-12-26-code-made-pilot/`. What it does better, and where it is now in ours:
+
+- **Folds are cut shapes, not stripes**: `cut_folds` in `kit.py`: few broad polygons with hard edges that run out in a point, from the hem up and from the belt down between
+  them, in three tones (lit, shade, deep). Elian's coat, cape, jacket and sleeves; `FOLDS=1` builds Seraphine's coat with them (a trial).
+- **Hair has two clear tones and another colour underneath** (`UNDER` in `elian.py`), seen at the nape. Pure black swallows every lock: black needs blue in its light.
+- **The fringe throws a drawn shade on the forehead**, moved down and aside, or it hides behind the fringe itself.
+- **One sign of their own** (`halo` in `elian.py`, on shoulder steel and buckle).
+- **Look in the game's stance too** (`STANCE=game`): the drawing's stance hid that Elian's cape sank into his coat. A cape needs rounds along the back of the coat to lie on
+  (`colliders` at the end of `elian.py`).
+- A turntable of the whole figure: `WHOLE=1` before `sheet-look.ts`.
+
 ## What went wrong, and what each thing cost
 
 | Round | What the owner said | The real cause | What fixed it |
