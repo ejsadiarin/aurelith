@@ -10,6 +10,7 @@ import { ARENA } from '../world/TrainingArena';
 import type { WeaponFamily } from '../game/builds';
 import type { World } from '../world/World';
 import { attireFor, firstDyes } from '../game/attire';
+import type { OwnHero } from '../game/looks';
 import type { Attire, ClassId, HeroId, SpellId } from '../game/types';
 
 /**
@@ -49,13 +50,15 @@ export class TrainingMode extends InputController {
    * zone, straight into play (no intro), with the training panel open. The
    * main save is never read or written.
    */
-  startTraining(options: { classId?: ClassId; weapon?: WeaponFamily; hero?: HeroId } = {}): void {
+  startTraining(options: { classId?: ClassId; weapon?: WeaponFamily; hero?: HeroId; own?: OwnHero | null } = {}): void {
     const start = options.weapon ?? options.classId ?? this.pilgrim?.family ?? 'staff';
     const hero = options.hero ?? this.pilgrim?.heroId ?? 'seraphine';
+    // A choice of Seraphine or Elian is one too: only who says nothing stays as they are.
+    const own = options.own !== undefined ? options.own : options.hero ? null : (this.pilgrim?.own ?? null);
     this.trainingRun = true;
     this.ui.hideVictory();
     this.ui.hideDeath();
-    this.beginJourney(null, start, hero, true);
+    this.beginJourney(null, start, hero, true, own);
     this.mode = 'playing';
     this.introTime = INTRO_DURATION;
     this.ui.enterGame();
@@ -152,6 +155,8 @@ export class TrainingMode extends InputController {
   private async tryOn(hero: HeroId, attire: Attire, dye?: string): Promise<boolean> {
     const pilgrim = this.pilgrim;
     if (!pilgrim) return false;
+    // Their clothes are cut for Seraphine and Elian: whoever tries them on is one of the two.
+    if (pilgrim.own) await this.wearOwn(null);
     if (hero !== pilgrim.heroId) {
       if (!this.trainingRun) return false;
       pilgrim.heroId = hero;

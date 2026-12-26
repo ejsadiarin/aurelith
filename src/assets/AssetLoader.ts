@@ -145,22 +145,49 @@ export class AssetLoader {
   }
 
   /** three-vrm joins the shared GLTFLoader the first time a VRM is asked for. */
-  private async fetchVrm(url: string): Promise<VrmSource> {
+  private readyForVrm(): Promise<void> {
     this.vrmReady ??= import('@pixiv/three-vrm').then(({ VRMLoaderPlugin }) => {
       this.gltf.register((parser) => {
         dropSpringCenters(parser.json as SpringJson);
         return new VRMLoaderPlugin(parser, { autoUpdateHumanBones: false });
       });
     });
+    return this.vrmReady;
+  }
+
+  private async fetchVrm(url: string): Promise<VrmSource> {
+    void this.readyForVrm();
     const [data] = await Promise.all([new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(url), this.vrmReady]);
+    return this.vrmOf(data as ArrayBuffer, url);
+  }
+
+  private readonly pieces = new Map<string, Promise<ArrayBuffer>>();
+
+  /** #155: one VRM put together from several files; each file is fetched once and kept, a few hundred KB each. */
+  async loadJoined(urls: readonly string[], join: (parts: ArrayBuffer[]) => ArrayBuffer): Promise<VrmSource> {
+    const fetch = (url: string): Promise<ArrayBuffer> => {
+      let piece = this.pieces.get(url);
+      if (!piece) {
+        piece = new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(`${this.base}${url}`) as Promise<ArrayBuffer>;
+        this.pieces.set(url, piece);
+        piece.catch(() => this.pieces.delete(url));
+      }
+      return piece;
+    };
+    const parts = await Promise.all(urls.map(fetch));
+    await this.readyForVrm();
+    return this.vrmOf(join(parts), `${this.base}${urls[0]}`);
+  }
+
+  private vrmOf(data: ArrayBuffer, url: string): VrmSource {
     const instance = async (): Promise<VRM> => {
-      const gltf = await this.gltf.parseAsync(data as ArrayBuffer, THREE.LoaderUtils.extractUrlBase(url));
+      const gltf = await this.gltf.parseAsync(data, THREE.LoaderUtils.extractUrlBase(url));
       const vrm = gltf.userData.vrm as VRM | undefined;
       if (!vrm) throw new Error(`${url} has no VRM humanoid`);
       return vrm;
     };
     // A dev server answers a missing file with its index page: refuse that here, not mid-game.
-    if (new TextDecoder().decode(new Uint8Array(data as ArrayBuffer, 0, 4)) !== 'glTF') throw new Error(`${url} is not a VRM file`);
+    if (new TextDecoder().decode(new Uint8Array(data, 0, 4)) !== 'glTF') throw new Error(`${url} is not a VRM file`);
     return { instance };
   }
 

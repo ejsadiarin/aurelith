@@ -1,3 +1,4 @@
+import type { OwnHero } from '../game/looks';
 import { mood } from '../world/anime/moods';
 import { MatterView } from '../visuals/vfx/matter/MatterView';
 import { CAMERA } from './cameraRig';
@@ -212,12 +213,13 @@ export class Game extends SettingsLayer {
     start: ClassId | WeaponFamily = 'mage',
     heroId: HeroId = 'seraphine',
     sandbox = false,
+    own: OwnHero | null = null,
   ): void {
     this.leaveTraining();
     Pilgrim.clearSave();
     this.ui.hideVictory();
     this.ui.hideDeath();
-    this.beginJourney(null, start, heroId, sandbox);
+    this.beginJourney(null, start, heroId, sandbox, own);
   }
 
   protected continueJourney(): void {
@@ -237,6 +239,7 @@ export class Game extends SettingsLayer {
     start: ClassId | WeaponFamily = 'mage',
     heroId: HeroId = 'seraphine',
     sandbox = false,
+    own: OwnHero | null = null,
   ): void {
     this.started = true;
     this.ui.closePanels(false);
@@ -245,8 +248,10 @@ export class Game extends SettingsLayer {
     this.enemies.ambientEnabled = !this.trainingRun;
     document.body.classList.toggle('is-training', this.trainingRun);
     this.pilgrim = new Pilgrim(save, start, heroId, sandbox);
+    if (own) this.pilgrim.setOwn(own);
     this.pilgrim.muted = this.preferredMuted;
     mood.hour = mood.held ?? this.pilgrim.hour;
+    void this.wearOwn(this.pilgrim.own);
     this.mage.setHero(this.pilgrim.heroId);
     void this.wearAttire(this.pilgrim.attire);
     this.companions.restore();

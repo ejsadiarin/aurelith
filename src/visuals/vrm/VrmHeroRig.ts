@@ -38,7 +38,9 @@ import { SpringCloth } from '../hero/procedural/Cape';
 import { CelKit } from './celKit';
 import { buildVrmKits, CAPES, type VrmKits } from './kit';
 import { DrawnFace, faceUniforms, measureIris, measureLips } from './drawnFace';
-import type { FaceChoice } from '../../game/looks';
+import type { FaceChoice, Look } from '../../game/looks';
+import { setHair } from './hair';
+import { setSkin } from './skin';
 import { FaceFeatures, markFace } from './features';
 import { classify, smoothFaceNormals, tuneMaterials } from './materials';
 import { MANNERS } from './manner';
@@ -90,6 +92,8 @@ export class VrmHeroRig implements HeroBody {
   private readonly clothMaterials: MToonMaterial[] = [];
   private readonly eye = new THREE.Vector3();
   private hasEye = false;
+  /** #155: on the creator's stage nobody holds or wears a weapon. */
+  emptyHands = false;
   /** Bones changed since the last full matrix update. */
   private posed = true;
   private classId: ClassId = 'mage';
@@ -108,6 +112,8 @@ export class VrmHeroRig implements HeroBody {
     /** #149: what they wear; only the traveller's clothes come with a cape. */
     readonly attire: Attire = 'traveller',
     weapons: WeaponModels | null = null,
+    /** #155: made by the player. Each part keeps the sheet it came with, so no dye is laid over them. */
+    readonly created = false,
   ) {
     this.root.name = `vrm-${hero}`;
     this.model.name = 'vrm-model';
@@ -144,7 +150,7 @@ export class VrmHeroRig implements HeroBody {
     this.staff = new StaffStand(hero, bone('upperarm_r'), bone('lowerarm_r'), bone('hand_r'));
     // A model built from its own sheets (`Painted`) brings its cape with it, or has none (assets-src/characters/elian.py).
     if (attire === 'traveller' && !this.materials.some((m) => /Painted/.test(m.name))) this.addCape(context);
-    for (const material of this.materials) {
+    for (const material of created ? [] : this.materials) {
       if (!(material instanceof MToonMaterial) || classify(material.name) !== 'cloth') continue;
       this.clothMaterials.push(material);
       if (!/Gold/.test(material.name)) takeTints(material, this.tints, hero, attire);
@@ -249,6 +255,7 @@ export class VrmHeroRig implements HeroBody {
     this.grip.update(dt, this.family === 'twinblades' ? arm.held[1] : undefined, swing);
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
+    if (this.emptyHands) for (const object of arm.objects) object.visible = false;
     (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);
     const reeling = (input.stunned ?? 0) > 0;
     if (reeling || this.dizzy) (this.dizzy ??= new DizzyPose((name) => this.bones.get(name))).lay(dt, reeling, input.elapsed);
@@ -429,6 +436,13 @@ export class VrmHeroRig implements HeroBody {
       };
     });
     if (mouth.Face_SKIN && mouth.Eye_FACE) measureLips(mouth.Face_SKIN, mouth.Eye_FACE, this.faceBend);
+  }
+
+  /** #155: all of a look that needs no other files: colours and face. Any time, again and again. */
+  wearLook(look: Look): void {
+    setSkin(this.vrm.scene, look.skin, look.gender);
+    setHair(this.vrm.scene, { colour: look.hairColour, under: look.hairUnder });
+    this.setFace(look);
   }
 
   /** #155: the eyes, nose and mouth of a created hero. Any time, again and again: it starts from the face as built. */

@@ -81,6 +81,8 @@ export interface AurelithDebugApi {
   readonly terrain: ReturnType<Game['debugTerrain']>;
   /** The place's mood (#128): `state()`, `hold('aurora' | null)`, `quality(steps)` of the water's mirror. */
   readonly mood: ReturnType<Game['debugMood']>;
+  /** #155: `state()`, `wear(look | null, name?)`, `open()`, `set(look)`, `view('body' | 'face')`. */
+  readonly creator: ReturnType<Game['debugCreator']>;
   readonly emotes: ReturnType<Game['debugEmotes']>;
   readonly slices: ReturnType<Game['debugSlices']>;
   /** Voxel formations (#23): `info()`, `stats()`, `top(x, z)`, `carve`, `tunnel`, `cut`, `ops()`, `ready()`. */
@@ -196,6 +198,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get mood() {
       return game.debugMood();
+    },
+    get creator() {
+      return game.debugCreator();
     },
     get emotes() {
       return game.debugEmotes();

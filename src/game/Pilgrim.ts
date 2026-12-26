@@ -12,6 +12,7 @@ import {
   starterEquipment,
 } from './content';
 import { type Companion, sanitizeCompanions } from './companions';
+import { lookName, type OwnHero, sanitizeOwn } from './looks';
 import { attireFor, type Dyes, firstDyes, sanitizeDyes } from './attire';
 import { FIRST_HOUR, wrapHour } from '../world/anime/hours';
 import { canUnlockSkill, SKILL_NODES, skillById } from './skills';
@@ -85,8 +86,8 @@ export const BASE_MOVE_SPEED = 6.35;
  * 3 buffs (a six-art loadout migrates, `sanitizeLoadout`); v10 (#80) no classes: the
  * `staff` slot is `weapon` plus `offhand`, mastery and two builds; v14 (#160) `second`. Older saves migrate.
  */
-export const SAVE_VERSION = 17;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+export const SAVE_VERSION = 18;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
 export { BAG_CAPACITY };
 
 export interface AddItemResult {
@@ -138,6 +139,8 @@ function emptyItems(): Record<ItemSlot, string | null> {
 
 export class Pilgrim {
   heroId: HeroId = 'seraphine';
+  /** #155: a hero the player made; null: Seraphine or Elian. Set with `setOwn`. */
+  own: OwnHero | null = null;
   sandbox = false;
   level = 1;
   xp = 0;
@@ -290,7 +293,13 @@ export class Pilgrim {
   }
 
   get hero() {
-    return HEROES[this.heroId];
+    const hero = HEROES[this.heroId];
+    return this.own ? { ...hero, name: lookName(this.own.look, this.own.name) } : hero;
+  }
+
+  setOwn(own: OwnHero | null): void {
+    this.own = own;
+    if (own) this.heroId = own.look.gender === 'male' ? 'elian' : 'seraphine';
   }
 
   setHero(heroId: HeroId): void {
@@ -1093,6 +1102,7 @@ export class Pilgrim {
     this.companions = sanitizeCompanions(save.companions);
     this.dyes = sanitizeDyes(save.dyes, this.heroId);
     this.attire = attireFor(this.heroId, save.attire);
+    this.setOwn(sanitizeOwn(save.own));
     this.hour = isFiniteNumber(save.hour) ? wrapHour(save.hour) : FIRST_HOUR;
 
     if (save.shrinesLit && typeof save.shrinesLit === 'object') {
@@ -1151,6 +1161,7 @@ export class Pilgrim {
       version: SAVE_VERSION,
       classId: this.classId,
       heroId: this.heroId,
+      own: this.own,
       sandbox: this.sandbox,
       level: this.level,
       xp: this.xp,
@@ -1361,6 +1372,7 @@ export function migrateSave(save: SaveData): SaveData | null {
   const ruins = Array.isArray(world.ruins) ? world.ruins.filter((id): id is string => typeof id === 'string') : [];
   const voxel = Array.isArray(world.voxel) ? world.voxel.filter((op): op is number[] => Array.isArray(op) && op.every((v) => typeof v === 'number')) : [];
   const felled = Array.isArray(world.felled) ? world.felled.filter((id) => Number.isFinite(id)) : [];
+  // v17 → v18 (#155): no hero of one's own yet; Seraphine and Elian stay who they are.
   // v12 → v13 (#148): no companions yet.
   // v11 → v12 (#149): no attire yet; everyone starts in their traveller's clothes.
   // v10 → v11 (#138): no hour yet; `restore` starts it in the morning.

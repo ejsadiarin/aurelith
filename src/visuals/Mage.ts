@@ -31,6 +31,7 @@ import { WeaponTrail } from './vfx/WeaponTrail';
 import { StaffFx } from './hero/procedural/StaffFx';
 import { WeaponModels } from './hero/procedural/WeaponModels';
 import { vrmRigRequested } from './vrm/flag';
+import { type Look, partFiles } from '../game/looks';
 import type { FreeHandCast } from '../combat/freeHand';
 import { BLADE_SWINGS } from '../combat/bladeSwings';
 import { castSpeed, FAMILY, SECOND_DRAW, type WeaponFamily } from '../game/builds';
@@ -137,6 +138,9 @@ const _velocity = new THREE.Vector3();
 const _smearBase = new THREE.Vector3();
 const _smearTip = new THREE.Vector3();
 const _position = new THREE.Vector3();
+
+/** What a created hero's body can do besides (#155). */
+type CreatedBody = HeroBody & { wearLook(look: Look): void; emptyHands: boolean };
 
 export class Mage {
   /** #17: footsteps from the foot-IK plant events (skinned hero only). */
@@ -252,12 +256,12 @@ export class Mage {
    * (keeping the fallback) when the files are missing. `vrm` asks for the
    * anime heroes (#75); each falls back to the classic rig on its own.
    */
-  async attachAssets(assets: AssetLoader, vrm = vrmRigRequested()): Promise<boolean> {
+  async attachAssets(assets: AssetLoader, vrm = vrmRigRequested(), heroes: readonly HeroId[] = HERO_IDS): Promise<boolean> {
     const weaponsReady = WeaponModels.load(assets);
     const [anims, ...textures] = await Promise.all([
       assets.load<GLTF>('hero-anims'),
       ...Object.values(OUTFIT_TEXTURES).map((id) => assets.load<THREE.Texture>(id)),
-      ...HERO_IDS.map((hero) => assets.load<GLTF>(`hero-${hero}`)),
+      ...heroes.map((hero) => assets.load<GLTF>(`hero-${hero}`)),
     ]);
     if (!anims || anims.animations.length === 0) return false;
     const outfit: Partial<Record<OutfitTexture, THREE.Texture>> = {};
@@ -275,10 +279,11 @@ export class Mage {
     const weapons = await weaponsReady;
     // #75: ?rig=vrm. A hero without a usable VRM keeps the classic rig.
     const avatars = vrm
-      ? await import('./vrm').then((module) => module.loadVrmHeroes(HERO_IDS, assets, anims, this.mats, 'traveller', weapons)).catch(() => ({}) as Partial<Record<HeroId, HeroBody>>)
+      ? await import('./vrm').then((module) => module.loadVrmHeroes(heroes, assets, anims, this.mats, 'traveller', weapons)).catch(() => ({}) as Partial<Record<HeroId, HeroBody>>)
       : {};
     if (vrm) this.dress = async (hero, attire) => (await (await import('./vrm')).loadVrmHeroes([hero], assets, anims, this.mats, attire, weapons))[hero] ?? null;
-    for (const hero of HERO_IDS) {
+    if (vrm) this.create = async (look) => (await import('./vrm')).loadCreated(look, assets, anims, this.mats, weapons);
+    for (const hero of heroes) {
       let rig: HeroBody | undefined = avatars[hero];
       if (!rig) {
         const instance = assets.instance(`hero-${hero}`);
@@ -289,7 +294,7 @@ export class Mage {
       this.rigs[hero] = rig;
       this.wardrobe.set(`${hero}:traveller`, rig);
     }
-    if (!this.rigs.seraphine && !this.rigs.elian) return false;
+    if (heroes.length > 0 && !this.rigs.seraphine && !this.rigs.elian) return false;
     this.fallback?.dispose();
     this.fallback = null;
     this.applyLook();
@@ -307,6 +312,8 @@ export class Mage {
   async setAttire(attire: Attire, dye = this.dye): Promise<boolean> {
     this.attire = attire;
     this.dye = dye;
+    // A created hero wears what their look says.
+    if (this.look) return false;
     const { hero } = this;
     const key = `${hero}:${attire}`;
     let rig = this.wardrobe.get(key);
@@ -326,6 +333,66 @@ export class Mage {
     rig.dye = this.dye;
     this.applyLook();
     return true;
+  }
+
+  /** #155: a hero of the player's own instead of the two we know. */
+  private look: Look | null = null;
+  /** Bodies put on from now on show no weapon. */
+  emptyHands = false;
+  private created: { files: string; rig: CreatedBody } | null = null;
+  private create: ((look: Look) => Promise<CreatedBody>) | null = null;
+
+  /**
+   * Take on `look`, or be Seraphine or Elian again (null). Colours and faces change at once, other hair, ears or clothes when their
+   * files are in. Resolves false when they can't be had or another choice came in between.
+   */
+  async setLook(look: Look | null): Promise<boolean> {
+    this.look = look;
+    const last = this.created;
+    if (!look) {
+      this.created = null;
+      if (last) {
+        for (const hero of HERO_IDS) if (this.rigs[hero] === last.rig) this.rigs[hero] = this.wardrobe.get(`${hero}:traveller`);
+        last.rig.dispose();
+        this.applyLook();
+      }
+      return true;
+    }
+    this.hero = look.gender === 'male' ? 'elian' : 'seraphine';
+    const files = partFiles(look).join();
+    // Whoever has that body stands in until the first look is here.
+    if (!last) this.applyLook();
+    let next = last;
+    if (last?.files !== files) {
+      const rig = await this.create?.(look).catch((error: unknown) => {
+        console.warn("AURELITH assets: this look can't be put together", error);
+        return null;
+      });
+      if (!rig) return false;
+      this.welcome(rig);
+      await this.onDress?.(rig.root);
+      if (this.look !== look) {
+        rig.dispose();
+        return false;
+      }
+      next = { files, rig };
+    }
+    if (!next) return false;
+    next.rig.wearLook(look);
+    next.rig.emptyHands = this.emptyHands;
+    this.created = next;
+    for (const hero of HERO_IDS) if (last && this.rigs[hero] === last.rig) this.rigs[hero] = this.wardrobe.get(`${hero}:traveller`);
+    const worn = this.rigs[this.hero];
+    if (worn && worn !== next.rig) worn.root.visible = false;
+    this.rigs[this.hero] = next.rig;
+    if (last && last !== next) last.rig.dispose();
+    this.applyLook();
+    return true;
+  }
+
+  /** The files of the created hero that is worn, or null. */
+  get lookWorn(): string | null {
+    return this.created && this.rigs[this.hero] === this.created.rig ? this.created.files : null;
   }
 
   /** Own colours for what the hero wears now; null: every outfit as dyed. */
@@ -818,7 +885,8 @@ export class Mage {
   }
 
   dispose(): void {
-    for (const rig of new Set([...Object.values(this.rigs), ...this.wardrobe.values()])) rig?.dispose();
+    this.look = null;
+    for (const rig of new Set([...(this.created ? [this.created.rig] : []), ...Object.values(this.rigs), ...this.wardrobe.values()])) rig?.dispose();
     this.fallback?.dispose();
     this.fx.dispose();
     this.trail.dispose();

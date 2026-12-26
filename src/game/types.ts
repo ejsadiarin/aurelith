@@ -1,3 +1,4 @@
+import type { OwnHero } from './looks';
 import type { Companion } from './companions';
 import type { ConsumableId } from './inventory';
 import type { ArmourWeight, School, WeaponFamily } from './builds';
@@ -229,6 +230,8 @@ export interface SaveData {
   attire?: Attire;
   /** The colours of each set of clothes (`attire.ts`). */
   dyes?: Partial<Record<Attire, string>>;
+  /** #155 (save v18): a hero the player made; `heroId` then only says which body. */
+  own?: OwnHero | null;
   version: number;
   classId?: ClassId;
   heroId?: HeroId;

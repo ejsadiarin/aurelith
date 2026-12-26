@@ -10,12 +10,18 @@ import io
 import json
 import math
 import multiprocessing
+import re
 import struct
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 P = lambda *a: np.array(a, float)
+# --part face | hair | body (last on the line): only that part of a creator's hero (#155); the game joins one of each (src/visuals/vrm/join.ts)
+PART = sys.argv.pop(sys.argv.index("--part") + 1) if "--part" in sys.argv else None
+if PART:
+    sys.argv.remove("--part")
 unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 FINGERS = ("Index", "Middle", "Ring", "Little", "Thumb")
 ARM = ("Arm", "Hand", *FINGERS)
@@ -668,9 +674,44 @@ class Model:
     def recolour(self):
         return self.toe(self.bake()[..., :3])
 
+    def belongs(self, p):
+        """The face with its ears changes with the race, the hair with style and race, all the rest with the clothes."""
+        if p["material"] in ("hair", "under") or re.match(r"(tie|band|skull|nape|pin)$", p["name"]):
+            return "hair"
+        return "face" if re.match(r"(face|white|iris|mouth|spark|lash|brow|jaw|jawink|lobe|gap|ear)(-?\d.*)?$", p["name"]) else "body"
+
+    def only(self, part):
+        """Leave the other parts out, with their charts and the chains nothing hangs from, on the smallest sheet that holds the rest."""
+        rig = self.rig
+        self.parts = [p for p in self.parts if self.belongs(p) == part]
+        on = {p["chart"] for p in self.parts}
+        self.charts = {k: c for k, c in self.charts.items() if k in on}
+
+        def top(n):
+            while rig.PARENT[n] and rig.PARENT[n].startswith("Sec_"):
+                n = rig.PARENT[n]
+            return n
+
+        was = list(rig.NAMES)
+        used = {top(was[i]) for p in self.parts for i in np.unique(p["w"][0][p["w"][1] > 0]) if was[i].startswith("Sec_")}
+        rig.NAMES[:] = [n for n in was if not n.startswith("Sec_") or top(n) in used]
+        to = np.array([rig.NAMES.index(n) if n in rig.NAMES else 0 for n in was])
+        for p in self.parts:
+            p["w"] = (to[p["w"][0]], p["w"][1])
+        for self.size in (1024, 1536, 2048, 2560, 3072, 3584, 4096):
+            for c in self.charts.values():
+                c["at"] = None
+            try:
+                self.pack()
+                break
+            except AssertionError:
+                pass
+
     def write(self, out, title, materials, springs, colliders):
         """`materials`: key → name, shade, blend (None, 'cut', 'blend'), outline. `springs`: prefix → stiffness, gravity, drag, radius, collider groups."""
         rig, base = self.rig, self.rig.base
+        if PART:
+            self.only(PART)
         sheet = self.bake()
         order = list(rig.NAMES)
         A = np.stack([rig.BEND[n] for n in order])
@@ -759,7 +800,7 @@ class Model:
             g["binds"] = [dict(b, mesh=0) for b in g["binds"]]
         groups_ = [dict(node=index[n], colliders=[dict(offset=dict(x=float(p[0]), y=float(p[1]), z=float(-p[2])), radius=r) for p in pts]) for n, pts, r in colliders]
         roots = lambda pre: [index[n] for n in order if n.startswith("Sec_" + pre) and not rig.PARENT[n].startswith("Sec_" + pre)]
-        bones = [dict(comment=n, stiffiness=st, gravityPower=gr, gravityDir=dict(x=0, y=-1, z=0), dragForce=dr, center=-1, hitRadius=r, bones=roots(n), colliderGroups=on) for n, (st, gr, dr, r, on) in springs.items()]
+        bones = [dict(comment=n, stiffiness=st, gravityPower=gr, gravityDir=dict(x=0, y=-1, z=0), dragForce=dr, center=-1, hitRadius=r, bones=roots(n), colliderGroups=on) for n, (st, gr, dr, r, on) in springs.items() if not PART or roots(n)]
         vrm = dict(exporterVersion="aurelith kit.py", specVersion="0.0", meta=dict(V["meta"], title=title, texture=-1),
             humanoid=dict(V["humanoid"], humanBones=[dict(b, node=find(b["node"])) for b in V["humanoid"]["humanBones"] if base.J["nodes"][b["node"]]["name"][2:] in index]),
             firstPerson=dict(V["firstPerson"], firstPersonBone=index["Bip_C_Head"], meshAnnotations=[]), blendShapeMaster=shapes, materialProperties=props, secondaryAnimation=dict(boneGroups=bones, colliderGroups=groups_))
@@ -767,6 +808,10 @@ class Model:
             materials=[dict(name=materials[k]["name"], pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicFactor=0, roughnessFactor=0.9), extensions=dict(KHR_materials_unlit={}), **({"alphaMode": "BLEND"} if materials[k].get("blend") == "blend" else {})) for k in keys],
             textures=[dict(source=0, sampler=0)], samplers=[dict(magFilter=9729, minFilter=9987, wrapS=33071, wrapT=33071)], images=[dict(name="sheet", mimeType="image/png", bufferView=picture)],
             accessors=accs, bufferViews=views, buffers=[dict(byteLength=sum(map(len, blobs)))], extensions=dict(VRM=vrm))
+        if not faces:  # hair or clothes alone: no face, nothing to express
+            doc["meshes"], doc["nodes"][len(nodes) - 3] = meshes[1:], dict(name="Faceless")
+            nodes[len(nodes) - 2]["mesh"] = 0
+            shapes["blendShapeGroups"] = []
         js = json.dumps(doc).encode()
         js += b" " * (-len(js) % 4)
         data = b"".join(blobs)

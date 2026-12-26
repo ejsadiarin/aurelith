@@ -5,6 +5,7 @@ import { FACE_BEND } from '../visuals/vrm/drawnFace';
 import type { Beat, Mark } from '../game/ai/warden';
 import type { Attire } from '../game/types';
 import { sanitizeDyes } from '../game/attire';
+import { type Look, type OwnHero, sanitizeOwn } from '../game/looks';
 import type { ShotPath } from '../game/aimPath';
 import type { WeaponFamily } from '../game/builds';
 import { CAMERA } from './cameraRig';
@@ -467,17 +468,17 @@ export class GameBase {
 
     this.ui = new UI({
       // Title buttons are user gestures: enter immersive fullscreen there (#32).
-      onWeaponChosen: (weapon, heroId, sandbox) => {
+      onWeaponChosen: (weapon, heroId, sandbox, own) => {
         this.enterImmersive();
-        this.startNewJourney(weapon, heroId, sandbox);
+        this.startNewJourney(weapon, heroId, sandbox, own);
       },
       onContinue: () => {
         this.enterImmersive();
         this.continueJourney();
       },
-      onTraining: (heroId) => {
+      onTraining: (heroId, own) => {
         this.enterImmersive();
-        this.startTraining({ hero: heroId });
+        this.startTraining({ hero: heroId, own });
       },
       onSpell: (spell) => this.castFromUI(spell),
       canSwapSkills: () => this.canSwapSkills(),
@@ -497,6 +498,8 @@ export class GameBase {
       onAutoEquipChanged: (value) => this.setAutoEquip(value),
       onCompanion: (what, i, name) => this.tellCompanion(what, i, name),
       onAttire: (attire, dye) => void this.wearAttire(attire, dye),
+      heroAssets: () => this.assets,
+      onOwnHero: (own) => void this.wearOwn(own),
       onEquipItem: (itemId) => this.equipItem(itemId),
       onDiscardItem: (itemId) => this.discardItem(itemId),
       onUseItem: (uid) => this.useItem(uid),
@@ -578,13 +581,7 @@ export class GameBase {
   /** #148: orders from the backpack. */
   protected tellCompanion(_what: 'follow' | 'home' | 'rename' | 'release', _i: number, _name?: string): void {}
 
-  async wearAttire(attire: Attire, dye?: string): Promise<boolean> {
-    const { pilgrim } = this;
-    if (pilgrim) {
-      pilgrim.attire = attire;
-      if (dye) pilgrim.dyes = sanitizeDyes({ ...pilgrim.dyes, [attire]: dye }, pilgrim.heroId);
-    }
-    const colour = pilgrim?.dyes[attire] ?? dye;
+  private linkClothes(): void {
     this.mage.onDress = (root) => {
       root.visible = true;
       try {
@@ -593,6 +590,26 @@ export class GameBase {
         root.visible = false;
       }
     };
+  }
+
+  /** #155: be a hero of the player's own, or (null) Seraphine or Elian again. Before anything is worn. */
+  async wearOwn(own: OwnHero | null): Promise<boolean> {
+    this.pilgrim?.setOwn(own);
+    this.linkClothes();
+    const worn = await this.mage.setLook(own?.look ?? null);
+    if (this.pilgrim) this.ui.setPilgrim(this.pilgrim);
+    this.debugNeedsRender = true;
+    return worn;
+  }
+
+  async wearAttire(attire: Attire, dye?: string): Promise<boolean> {
+    const { pilgrim } = this;
+    if (pilgrim) {
+      pilgrim.attire = attire;
+      if (dye) pilgrim.dyes = sanitizeDyes({ ...pilgrim.dyes, [attire]: dye }, pilgrim.heroId);
+    }
+    const colour = pilgrim?.dyes[attire] ?? dye;
+    this.linkClothes();
     const worn = await this.mage.setAttire(attire, colour).catch(() => false);
     this.debugNeedsRender = true;
     return worn;
@@ -743,7 +760,9 @@ export class GameBase {
     const save = Pilgrim.load();
     this.preferredMuted = this.settings.get().audio.muted || Boolean(this.options.muted);
     if (save) {
-      if (save.heroId === 'seraphine' || save.heroId === 'elian') this.mage.setHero(save.heroId);
+      const own = sanitizeOwn(save.own);
+      if (own) void this.wearOwn(own);
+      else if (save.heroId === 'seraphine' || save.heroId === 'elian') this.mage.setHero(save.heroId);
       const held = save.equipped?.weapon?.family;
       if (held) this.mage.setWeapon(held, save.equipped?.offhand?.weight !== undefined, save.second);
       else if (save.classId) this.mage.setClass(save.classId);
@@ -1141,14 +1160,16 @@ export class GameBase {
   }
 
   /* Integration points implemented by later subsystem layers. */
-  protected startNewJourney(start?: ClassId | WeaponFamily, heroId?: HeroId, sandbox?: boolean): void {}
+  protected startNewJourney(start?: ClassId | WeaponFamily, heroId?: HeroId, sandbox?: boolean, own?: OwnHero | null): void {}
   protected continueJourney(): void {}
   protected beginJourney(
     save: SaveData | null,
     start?: ClassId | WeaponFamily,
     heroId?: HeroId,
     sandbox?: boolean,
+    own?: OwnHero | null,
   ): void {
+    void own;
     void save;
     void start;
     void heroId;
@@ -1170,7 +1191,7 @@ export class GameBase {
     void index;
     return false;
   }
-  startTraining(options: { classId?: ClassId; weapon?: WeaponFamily; hero?: HeroId } = {}): void {
+  startTraining(options: { classId?: ClassId; weapon?: WeaponFamily; hero?: HeroId; own?: OwnHero | null } = {}): void {
     void options;
   }
   protected toggleTrainingPanel(): void {}
@@ -1283,6 +1304,17 @@ export class GameBase {
 
   /** Physics debug/test surface (#5): world stats and queries, plus click-to-move. */
   /** The place's mood and sound (#128): hold one with `hold(id)`, let go with `hold(null)`. */
+  /** #155: a hero of one's own: `wear({ gender, race, … }, name)`, `wear(null)`, and the screen that makes one. */
+  debugCreator(): { state: () => unknown; wear: (look: unknown, name?: string) => Promise<boolean>; open: () => void; set: (look: Partial<Look>) => Promise<boolean>; view: (view: 'body' | 'face') => void } {
+    return {
+      state: () => ({ ...this.ui.creator.state, own: this.pilgrim?.own ?? null, worn: this.mage.lookWorn }),
+      wear: (look, name = '') => this.wearOwn(look === null ? null : sanitizeOwn({ look, name })),
+      open: () => this.ui.openCreator(),
+      set: (look) => this.ui.creator.set(look),
+      view: (view) => this.ui.creator.view(view),
+    };
+  }
+
   debugMood(): { state: () => { id: string; weights: Record<string, number>; lamps: number; sound: unknown }; hold: (id: MoodId | null) => void; wear: (attire: Attire, dye?: string) => Promise<boolean>; emote: (mood: Mood, seconds?: number) => void; hour: (h: number | null) => { hour: number; shares: number[]; light: number; night: number }; quality: (steps: number) => void } {
     return {
       state: () => ({ id: mood.id, weights: { ...mood.weights }, lamps: mood.lamps.length, sound: { ...this.audio.scapeStats } }),

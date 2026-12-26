@@ -32,6 +32,7 @@
     "pairs:check": "tsx scripts/pairs-check.ts",
     "emotes:check": "tsx scripts/emote-check.ts",
     "outfits:check": "tsx scripts/outfits-check.ts",
+    "creator:check": "tsx scripts/creator-check.ts",
     "assets:fx": "tsx scripts/assets/build-fx.ts",
     "assets:blender": "tsx scripts/assets/build-blender.ts",
     "assets:hero": "tsx scripts/assets/build-hero.ts",

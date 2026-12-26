@@ -14,6 +14,9 @@ import { parseGlb, readAccessor, Writer } from './build-vrm';
 
 const [from, hero] = process.argv.slice(2);
 const DIR = 'public/assets/models/vrm';
+/** #155: a part of a created hero (scripts/assets/build-created.ts). Its garments share one number of triangles; there are no other colours. */
+const CREATED = hero.startsWith('created/');
+const CLOTHES = 12500;
 
 /** How many triangles each material may keep, and how far its surface may move, m: the game allows a hero 45,000 with a weapon in hand. */
 const WARDROBE: Record<string, Array<[RegExp, number, number]>> = {
@@ -76,6 +79,8 @@ for (const group of vrm.blendShapeMaster.blendShapeGroups) {
 for (const group of vrm.blendShapeMaster.blendShapeGroups) for (const bind of group.binds) bind.index = used.indexOf(bind.index);
 
 let triangles = 0;
+const count = (at: number): number => json.accessors[at].count / 3;
+const cloth = json.meshes.flatMap((m: { primitives: any[] }) => m.primitives).filter((p: any) => /(?<!Liner)_CLOTH/.test(json.materials[p.material].name)).reduce((n: number, p: any) => n + count(p.indices), 0);
 for (const mesh of json.meshes) {
   for (const primitive of mesh.primitives) {
     const read = (at: number): Float32Array => readAccessor(json, bin, at).array;
@@ -101,7 +106,7 @@ for (const mesh of json.meshes) {
       }
       delete primitive.extras;
       const [, most, move] = BUDGET.find(([name]) => name.test(material.name))!;
-      [index] = MeshoptSimplifier.simplifyWithAttributes(index, p, 3, extra, 5, [0.15, 0.15, 0.15, 24, 24], still, Math.min(index.length / 3, most) * 3, move, /Under_HAIR/.test(material.name) ? ['ErrorAbsolute'] : ['LockBorder', 'ErrorAbsolute']);
+      [index] = MeshoptSimplifier.simplifyWithAttributes(index, p, 3, extra, 5, [0.15, 0.15, 0.15, 24, 24], still, Math.min(index.length / 3, CREATED && /(?<!Liner)_CLOTH/.test(material.name) ? Math.max(Math.round((CLOTHES * was) / cloth), 60) : most) * 3, move, /Under_HAIR/.test(material.name) ? ['ErrorAbsolute'] : ['LockBorder', 'ErrorAbsolute']);
     } else if (/Face_SKIN/.test(material.name)) {
       // Its expressions count as its shape: the eight that move it most go in beside its paint, in metres.
       const [p, normal, uv] = [read(a.POSITION), read(a.NORMAL), read(a.TEXCOORD_0)];
@@ -172,6 +177,8 @@ json.asset.extras = { source: 'assets-src/characters', license: 'CC0-1.0 (body)'
 const out = writer.finish(json);
 await writeFile(`${DIR}/${hero}.vrm`, out);
 console.log(`${hero}.vrm: ${out.length >> 10} KB (sheet ${sheet.length >> 10}) · ${triangles} triangles · ${used.length} morph targets`);
+
+if (CREATED) process.exit(0);
 
 const small = (image: sharp.Sharp): Promise<Buffer> => image.removeAlpha().webp({ quality: 84, smartSubsample: true }).toBuffer();
 const painted = ['ivory', 'lagoon', 'coral', 'midnight', 'warrior', 'ranger'].filter((name) => existsSync(`${from}.${name}.png`));

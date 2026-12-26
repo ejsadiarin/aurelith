@@ -98,7 +98,7 @@ check((await page.inputValue('#training-panel [data-paint="1"]')) === '#7a2be0',
 await click('[data-dye="ivory"]');
 await shoot('seaside-back');
 check((await pressed('[data-dye="ivory"]')) === 'true' && (await share('seaside-back', violet)) < 0.02, 'a ready-made colour takes their place');
-check((await page.evaluate("localStorage.getItem('aurelith.save')")) === null, 'the journey is not touched');
+check((await page.evaluate("localStorage.getItem('aurelith.save.v1')")) === null, 'the journey is not touched');
 check(errors.length === 0, `no console errors ${errors[0]?.slice(0, 200) ?? ''}`);
 await closeBrowser(browser);
 console.log(failed ? `${failed} failed` : 'OUTFITS PASS');

@@ -11,6 +11,8 @@ import { DYES, firstDyes } from '../../game/attire';
 import type { WeaponModels } from '../hero/procedural/WeaponModels';
 import { vrmOverride } from './flag';
 import { VrmHeroRig, type Outfits } from './VrmHeroRig';
+import { type Look, partFiles } from '../../game/looks';
+import { joinVrm } from './join';
 
 const ready = (texture: THREE.Texture): THREE.Texture => {
   texture.flipY = false;
@@ -19,6 +21,14 @@ const ready = (texture: THREE.Texture): THREE.Texture => {
   texture.needsUpdate = true;
   return texture;
 };
+
+/** #155: a hero of the player's own, put together from the files of their look. */
+export async function loadCreated(look: Look, assets: AssetLoader, anims: GLTF, mats: HeroMaterials, weapons: WeaponModels | null = null): Promise<VrmHeroRig> {
+  const source = await assets.loadJoined(partFiles(look).map((name) => `assets/models/vrm/created/${name}.vrm`), joinVrm);
+  const rig = new VrmHeroRig(look.gender === 'male' ? 'elian' : 'seraphine', await source.instance(), { root: anims.scene, clips: anims.animations }, mats, {}, 'traveller', weapons, true);
+  rig.wearLook(look);
+  return rig;
+}
 
 /** Every hero whose VRM loads; a missing or broken file leaves that hero to the classic rig. */
 export async function loadVrmHeroes(

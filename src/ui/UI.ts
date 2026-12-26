@@ -2,6 +2,9 @@ import { EffectRow } from './EffectRow';
 import { LOCOMOTION } from '../game/Locomotion';
 import type { Attire } from '../game/types';
 import { DYES } from '../game/attire';
+import { keepOwn, loadOwn, lookName, type OwnHero, sanitizeOwn } from '../game/looks';
+import type { AssetLoader } from '../assets/AssetLoader';
+import { Creator } from './Creator';
 import { STRINGS } from './strings';
 import { hasPicture, iconFor, paintIcon, pictured } from './icons';
 import { WorldMap } from './map/WorldMap';
@@ -81,10 +84,10 @@ export interface TargetInfo {
 }
 
 export interface UICallbacks {
-  onWeaponChosen: (weapon: WeaponFamily, heroId: HeroId, sandbox: boolean) => void;
+  onWeaponChosen: (weapon: WeaponFamily, heroId: HeroId, sandbox: boolean, own: OwnHero | null) => void;
   onContinue: () => void;
   /** Title-screen "Training Grounds" (#7). */
-  onTraining: (heroId: HeroId) => void;
+  onTraining: (heroId: HeroId, own: OwnHero | null) => void;
   onSpell: (spell: SpellId) => void;
   /** #176: may the skills on the keys change now? Not in a fight; it says so itself. */
   canSwapSkills: () => boolean;
@@ -105,6 +108,9 @@ export interface UICallbacks {
   onAutoEquipChanged: (value: boolean) => void;
   /** #149: other clothes, looks only. */
   onAttire: (attire: Attire, dye?: string) => void;
+  /** #155: what the creator's stage is built from, and the hero that comes out of it in the middle of a journey. */
+  heroAssets: () => AssetLoader;
+  onOwnHero: (own: OwnHero) => void;
   /** #148: an order to companion `i`, or its new name. */
   onCompanion: (what: 'follow' | 'home' | 'rename' | 'release', i: number, name?: string) => void;
   onEquipItem: (itemId: string) => void;
@@ -563,6 +569,8 @@ export class UI {
   setPilgrim(pilgrim: Pilgrim): void {
     this.pilgrim = pilgrim;
     this.selectedHero = pilgrim.heroId;
+    this.ownChosen = pilgrim.own !== null;
+    if (pilgrim.own) this.own = pilgrim.own;
     this.sandboxChoice = pilgrim.sandbox;
     this.autoEquipToggle.checked = pilgrim.autoEquip;
     this.showAttire(pilgrim.attire);
@@ -597,25 +605,28 @@ export class UI {
   private applyClassIdentity(): void {
     if (!this.pilgrim) return;
     const cls = HERO_CLASSES[this.pilgrim.classId];
-    const hero = HEROES[this.pilgrim.heroId];
+    const { hero, own } = this.pilgrim;
     this.hudName.textContent = hero.name;
     this.journalHeroName.textContent = hero.name;
     const family = this.pilgrim.family;
     const weapon = FAMILY[family].name;
     document.body.classList.toggle('shot-only', !this.pilgrim.hasSkills);
     this.hudTitle.textContent = weapon;
-    byId('hero-card').innerHTML = `<strong>${hero.name}</strong><span>${weapon}</span>`;
+    byId('hero-card').innerHTML = `<strong></strong><span>${weapon}</span>`;
+    // A name of the player's own is text, never markup.
+    byId('hero-card').querySelector('strong')!.textContent = hero.name;
+    byId('attire-list').classList.toggle('is-own', own !== null);
     // #151: slots that hold from the start what the page says they hold.
     for (const slot of this.spellSlots) if (slot.dataset.slot !== undefined) paintIcon(slot.querySelector('.slot-icon'), slot.dataset.spell || null);
     this.hudTitle.title = `${hero.name} · ${weapon}`;
     this.journalPath.textContent = `In hand · ${weapon}. ${WEAPON_INFO[family].line}`;
     this.vitalsPanel.classList.toggle('sandbox', this.pilgrim.sandbox);
-    this.portraitImage.src = HERO_PORTRAITS[this.pilgrim.heroId][this.pilgrim.classId];
+    this.portraitImage.src = own?.bust ?? HERO_PORTRAITS[this.pilgrim.heroId][this.pilgrim.classId];
     this.portraitImage.alt = `${hero.name} portrait`;
     document.documentElement.style.setProperty('--class-accent', cls.accent);
     document.documentElement.style.setProperty('--class-accent-rgb', cls.accentRgb);
     document.documentElement.style.setProperty('--hero-accent', hero.accent);
-    document.documentElement.style.setProperty('--hero-full', `url('${HERO_FULL[this.pilgrim.heroId][this.pilgrim.classId]}')`);
+    document.documentElement.style.setProperty('--hero-full', `url('${own?.full ?? HERO_FULL[this.pilgrim.heroId][this.pilgrim.classId]}')`);
     const basic = this.spellSlots.find((slot) => slot.dataset.spell === 'bolt');
     if (basic) {
       paintIcon(basic.querySelector('.slot-icon'), family === 'staff' ? 'bolt' : `item-${family}`);
@@ -702,7 +713,7 @@ export class UI {
   private beginWithWeapon(): void {
     this.sandboxChoice = this.sandboxToggle.checked;
     this.hideClassSelect();
-    this.callbacks.onWeaponChosen(this.chosenWeapon, this.selectedHero, this.sandboxChoice);
+    this.callbacks.onWeaponChosen(this.chosenWeapon, this.selectedHero, this.sandboxChoice, this.ownChosen ? this.own : null);
   }
 
   /** #152: the weapon on the stage, and what it does beside it. */
@@ -752,24 +763,53 @@ export class UI {
         <span class="hero-portrait" style="background-image:url('${HERO_PORTRAITS[id].mage}')"></span>
         <span class="hero-copy"><strong>${hero.name}</strong><small>${hero.tagline}</small></span>
       </button>`;
-    }).join('');
+    }).join('') + `<button class="hero-option" type="button" data-own aria-pressed="false" style="--hero-accent:#e6d3a0;--hero-accent-rgb:230, 211, 160">
+        <span class="hero-portrait"></span>
+        <span class="hero-copy"><strong></strong><small></small></span>
+      </button>`;
     for (const button of this.heroChoice.querySelectorAll<HTMLButtonElement>('.hero-option')) {
       button.addEventListener('click', () => {
         const id = button.dataset.hero as HeroId | undefined;
         if (id) this.selectHero(id);
+        // The first click brings your hero back, the next opens the creator.
+        else if (this.own && !this.ownChosen) this.selectHero(this.own.look.gender === 'male' ? 'elian' : 'seraphine', true);
+        else this.openCreator();
       });
     }
     this.updateHeroChoice();
   }
 
-  private selectHero(hero: HeroId): void {
+  /** #155: the hero the player made last, and whether it is the one chosen. */
+  private own: OwnHero | null = loadOwn();
+  private ownChosen = false;
+  readonly creator = new Creator(() => this.callbacks.heroAssets());
+
+  /** The creator, over the weapon choice or a paused journey. */
+  openCreator(): void {
+    const playing = document.body.classList.contains('in-game');
+    this.creator.open(playing ? (this.pilgrim?.own ?? null) : this.own, (own) => {
+      this.own = own;
+      keepOwn(own);
+      this.selectHero(own.look.gender === 'male' ? 'elian' : 'seraphine', true);
+      if (playing) this.callbacks.onOwnHero(own);
+    });
+  }
+
+  private selectHero(hero: HeroId, own = false): void {
     this.selectedHero = hero;
+    this.ownChosen = own;
     this.updateHeroChoice();
   }
 
   private updateHeroChoice(): void {
     for (const button of this.heroChoice.querySelectorAll<HTMLButtonElement>('.hero-option')) {
-      const active = button.dataset.hero === this.selectedHero;
+      const mine = button.dataset.own !== undefined;
+      const active = mine ? this.ownChosen : !this.ownChosen && button.dataset.hero === this.selectedHero;
+      if (mine) {
+        button.querySelector('strong')!.textContent = this.own ? lookName(this.own.look, this.own.name) : 'Your own';
+        button.querySelector('small')!.textContent = this.own ? (this.ownChosen ? 'Click to change' : 'Your hero') : 'Create a hero';
+        button.querySelector<HTMLElement>('.hero-portrait')!.style.backgroundImage = this.own?.bust ? `url('${this.own.bust}')` : '';
+      }
       button.classList.toggle('is-active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
@@ -821,6 +861,9 @@ export class UI {
     this.emotes.close();
     this.hasSave = hasSave;
     this.selectedHero = save?.heroId === 'elian' ? 'elian' : 'seraphine';
+    const savedOwn = sanitizeOwn(save?.own);
+    this.ownChosen = savedOwn !== null;
+    if (savedOwn) this.own = savedOwn;
     this.sandboxChoice = Boolean(save?.sandbox);
     this.hideConfirm();
     this.hideClassSelect(true);
@@ -846,7 +889,7 @@ export class UI {
       const minutes = Math.max(1, Math.round((save.playTime ?? 0) / 60));
       const held = save.equipped?.weapon?.family ?? (save.version < 10 ? undefined : 'runehands');
       const weaponName = FAMILY[held ?? (save.classId === 'warrior' ? 'longsword' : save.classId === 'ranger' ? 'bow' : 'staff')].name;
-      const heroName = HEROES[save.heroId === 'elian' ? 'elian' : 'seraphine'].name;
+      const heroName = savedOwn ? lookName(savedOwn.look, savedOwn.name) : HEROES[save.heroId === 'elian' ? 'elian' : 'seraphine'].name;
       const prefix = save.sandbox ? 'Sandbox · ' : '';
       this.titleSaveNote.textContent = save.bossDefeated
         ? `${prefix}${heroName} · ${weaponName} · Level ${save.level ?? 1} · The dawn remembers`
@@ -1146,7 +1189,7 @@ export class UI {
       else this.showClassSelect();
     });
     this.btnContinue.addEventListener('click', () => this.callbacks.onContinue());
-    this.btnTraining.addEventListener('click', () => this.callbacks.onTraining(this.selectedHero));
+    this.btnTraining.addEventListener('click', () => this.callbacks.onTraining(this.selectedHero, this.ownChosen ? this.own : null));
     this.btnTitleSound.addEventListener('click', () => this.callbacks.onToggleMute());
   }
 
@@ -1242,6 +1285,8 @@ export class UI {
     });
     this.panelScrim.addEventListener('click', () => this.closePanels());
 
+    this.registerOverlay({ isOpen: () => this.creator.isOpen, close: () => this.creator.close() });
+    byId('btn-change-look').addEventListener('click', () => this.openCreator());
     byId('attire-list').addEventListener('click', (event) => {
       const at = event.target as HTMLElement;
       const dye = at.closest<HTMLElement>('[data-dye]')?.dataset.dye;

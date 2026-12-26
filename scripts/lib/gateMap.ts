@@ -262,6 +262,8 @@ export const GATES: readonly Gate[] = [
   { id: 'pairs', script: 'pairs:check', triggers: ['src/training/', 'src/ui/training.css', 'src/ui/SkillPicker.ts', 'src/ui/skillPicker.css', 'src/core/TrainingMode.ts', 'src/core/SecondHand.ts'], browser: true, parallel: true },
   // The Outfits tab: heroes, clothes, ready-made and own colours.
   { id: 'emotes', script: 'emotes:check', triggers: ['src/game/emotes.ts', 'src/ui/EmoteWheel.ts', 'src/ui/emoteWheel.css', 'src/visuals/vrm/VrmFace.ts'], browser: true, parallel: true },
+  // #155: the character creator, from the title into the world and back out of a save.
+  { id: 'creator', script: 'creator:check', triggers: ['src/ui/Creator.ts', 'src/ui/HeroStage.ts', 'src/ui/creator.css', 'src/game/looks.ts', 'src/visuals/vrm/', 'src/visuals/Mage.ts', 'public/assets/models/vrm/created/'], browser: true },
   { id: 'outfits', script: 'outfits:check', triggers: ['src/training/', 'src/ui/training.css', 'src/game/attire.ts', 'src/visuals/vrm/tint.ts', 'src/core/TrainingMode.ts'], browser: true, parallel: true },
   { id: 'second', script: 'second:check', triggers: ['src/combat/freeHand.ts', 'src/core/SecondHand.ts', 'src/game/builds.ts', 'src/game/Pilgrim.ts', 'src/visuals/hero/WeaponCarry.ts', 'src/ui/LoadoutView.ts', 'src/ui/weapons.ts'], browser: true },
   { id: 'village', script: 'village:check', triggers: ['src/world/village/', 'src/core/EncounterDirector.ts'], browser: true },

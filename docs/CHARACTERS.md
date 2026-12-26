@@ -102,6 +102,12 @@ repo, `references/2026-12-26-code-made-pilot/`. What it does better, and where i
   (`ROWS`, `HERS`, `HIS`), whose cloth lies on the shape of his jacket (`body()`), not on his bare muscles. Pieces to reuse: `torso`, `shirt`, `tails`, `sleeves`, `bells`, `collar`, `belt`, `hung`, `scarf`,
   `banner`, `capelet`, `cuirass`, `lames`, `bracers`, `greaves`, `boots`. Steel is shaded by drawn shapes; by its normals it gets blotches. A sleeve starts under the shoulder's cloth and comes out through it, or a step
   shows. `scripts/wear-sheet.ts` pictures many models in one browser; build with `OMP_NUM_THREADS=1`, three at a time (one build: 8–25 s). See them move with `scripts/wear-look.ts` (stand, walk, run, strikes, roll on one sheet, 5 s): the run from behind finds what stills hide.
+- **Parts** (`--part face|hair|body`, last on the line): `kit.py` `only` leaves the rest out, chains and charts too, on the smallest sheet that holds it. The face with its ears changes with the
+  race, the hair with style and race, the body with the outfit; no part may depend on another choice. `npx tsx scripts/assets/build-created.ts <her sheets> <his sheets> [him-hair …]` builds and packs all 36
+  (three minutes, 8.5 MB; a hero loads three of them), `src/visuals/vrm/join.ts` makes one VRM of them in memory. A new hairstyle or outfit: its id in `HAIRS` / `OUTFITS` (`src/game/looks.ts`), then that script.
+  See many at once: `npx tsx scripts/look-sheet.ts [seed]`.
+- A mass that curls back toward where it hangs from (a ponytail's tip) must take its weights from its length, not from depth alone, or its end stays stuck to the head. What hangs on a leaning back needs
+  colliders of its own (`colliders` in `outfits.py`).
 - Cloth spans creases (`ease` in `kit.py`, and the span in `underwear`, `trunks`); it never shows what lies between the thighs.
 
 ## What went wrong, and what each thing cost
