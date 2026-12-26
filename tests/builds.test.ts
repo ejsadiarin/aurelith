@@ -256,10 +256,12 @@ describe('builds (#80)', () => {
     expect(new Pilgrim({ ...p.toSave(), attire: 'crown' as never }).attire).toBe('traveller');
     // Colours: her swimsuit is ivory until another is chosen.
     expect(p.dyes).toMatchObject({ traveller: 'mage', seaside: 'ivory' });
-    // A save from before the new Seraphine moves to her drawn colours; Elian's stays by weapon.
+    // A save from before the new Seraphine moves to her drawn colours, and since v17 so does Elian's; a colour chosen after that stays.
     const old = { ...p.toSave(), version: 14, dyes: { traveller: 'weapon', seaside: 'coral' } };
     expect(new Pilgrim(old).dyes).toMatchObject({ traveller: 'mage', seaside: 'coral' });
-    expect(new Pilgrim({ ...old, heroId: 'elian' }).dyes.traveller).toBe('weapon');
+    expect(new Pilgrim({ ...old, heroId: 'elian' }).dyes.traveller).toBe('mage');
+    expect(new Pilgrim({ ...old, version: 16, heroId: 'elian' }).dyes.traveller).toBe('mage');
+    expect(new Pilgrim({ ...old, version: SAVE_VERSION, heroId: 'elian' }).dyes.traveller).toBe('weapon');
     p.dyes.seaside = 'coral';
     expect(new Pilgrim(p.toSave()).dyes.seaside).toBe('coral');
     expect(new Pilgrim({ ...p.toSave(), dyes: { seaside: 'plaid' } }).dyes.seaside).toBe('ivory');

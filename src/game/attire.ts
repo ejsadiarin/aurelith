@@ -20,7 +20,7 @@ const wardrobe = (plum: string, violet: string): readonly Dye[] => [
 export const DYES: Record<Attire, readonly Dye[]> = {
   traveller: [
     { id: 'weapon', name: 'By weapon', swatch: same('#8a6a86', '#4f8468') },
-    { id: 'mage', name: 'Dawn', swatch: { seraphine: ['#86476a', '#dcb468'], elian: ['#33405f', '#c6cfe0'] } },
+    { id: 'mage', name: 'Dawn', swatch: { seraphine: ['#86476a', '#dcb468'], elian: ['#223152', '#e6ebf7'] } },
     { id: 'warrior', name: 'Crimson', swatch: { seraphine: ['#a5353c', '#e0b660'], elian: ['#6e2430', '#d2ac62'] } },
     { id: 'ranger', name: 'Forest', swatch: { seraphine: ['#4b8265', '#c9a05a'], elian: ['#3a6350', '#c39a5c'] } },
   ],
@@ -50,7 +50,7 @@ export const PARTS: Record<HeroId, Record<Attire, ReadonlyArray<{ name: string; 
     town: [{ name: 'Bodice and skirt', colour: '#98447b', light: 0.136 }, { name: 'Corset and sleeves', colour: '#412750', light: 0.055 }],
     ritual: [{ name: 'Panels and sleeves', colour: '#6a3478', light: 0.075 }, { name: 'Mantle and tabards', colour: '#35204a', light: 0.045 }],
   },
-  elian: { traveller: [{ name: 'Coat', colour: '#222c46', light: 0.034 }], seaside: [{ name: 'Shirt and shorts', colour: '#2c7f9c', light: 0.185 }], field: [], town: [], ritual: [] },
+  elian: { traveller: [{ name: 'Coat', colour: '#223152', light: 0.075 }], seaside: [{ name: 'Shirt and shorts', colour: '#2c7f9c', light: 0.185 }], field: [], town: [], ritual: [] },
 };
 
 const SHADES: Partial<Record<Attire, Record<string, readonly string[]>>> = {
@@ -69,9 +69,9 @@ export function partColours(hero: HeroId, attire: Attire, dye: string): string[]
   return dye === 'weapon' || dye === firstDyes(hero)[attire] ? parts : [DYES[attire].find((d) => d.id === dye)?.swatch[hero][0] ?? parts[0]];
 }
 
-/** What each set of clothes is dyed. Elian's shirt was blue from the start; Seraphine's swimsuit is ivory, and she wears the plum of her model sheets with every weapon until another is chosen (#155). */
+/** What each set of clothes is dyed. Elian's shirt was blue from the start; Seraphine's swimsuit is ivory, and both wear the colours they were drawn in with every weapon until others are chosen (#155, #205). */
 export type Dyes = Record<Attire, string>;
-export const firstDyes = (hero: HeroId): Dyes => ({ traveller: hero === 'seraphine' ? 'mage' : 'weapon', seaside: hero === 'elian' ? 'lagoon' : 'ivory', field: 'mage', town: 'mage', ritual: 'mage' });
+export const firstDyes = (hero: HeroId): Dyes => ({ traveller: 'mage', seaside: hero === 'elian' ? 'lagoon' : 'ivory', field: 'mage', town: 'mage', ritual: 'mage' });
 
 export function sanitizeDyes(raw: unknown, hero: HeroId): Dyes {
   const out = firstDyes(hero);

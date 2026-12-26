@@ -16,13 +16,13 @@ async function hero(id: 'seraphine' | 'elian'): Promise<void> {
   await waitForPlaying(page, { timeout: 120_000 });
   await page.addStyleTag({ content: 'body * { visibility: hidden !important; } #game-root canvas { visibility: visible !important; }' });
   await debug(page, "__a.settings.preset('high')");
-  const eye = id === 'elian' ? 1.64 : 1.66;
+  const eye = id === 'elian' ? 1.7 : 1.66;
   for (const [look, weapon] of Object.entries(WIELD)) {
     await debug(page, `(async () => { __a.pause(); __a.mood.hour(10); __a.clearCamera(); __a.teleport(-70, -536); __a.builds.wield('${weapon}'); __a.arts.face(0.35); await __a.step(420, { render: false }); __a.arts.face(0.35); await __a.step(40, { render: false }); })()`);
-    await debug(page, `(async () => { const p = __a.state().player.pos; const a = 0.57; const y = ${eye - 0.32}; __a.camera({ x: p.x + Math.sin(a) * 1.35, y: p.y + y + 0.02, z: p.z + Math.cos(a) * 1.35 }, { x: p.x, y: p.y + y, z: p.z }); await __a.step(20); })()`);
+    await debug(page, `(async () => { const p = __a.state().player.pos; const a = 0.57; const y = ${eye - 0.32}; __a.camera({ x: p.x + Math.sin(a) * 1.35, y: p.y + y + 0.02, z: p.z + Math.cos(a) * 1.35 }, { x: p.x, y: p.y + y, z: p.z }); await __a.step(${look === 'ranger' && id === 'seraphine' ? 44 : 20}); })()`);  // she blinks at 20
     const shot = await page.screenshot();
     const save = (picture: sharp.Sharp, name: string): Promise<unknown> => picture.modulate({ brightness: 1.05, saturation: 1.05 }).webp({ quality: 84 }).toFile(`src/assets/vrm/${id}${id === 'seraphine' && look === 'mage' && name === 'bust' ? '' : `-${look}`}-${name}.webp`);
-    await save(sharp(shot).extract({ left: id === 'elian' ? 45 : { mage: 112, warrior: 196, ranger: 180 }[look as keyof typeof WIELD], top: id === 'elian' ? 0 : 60, width: 440, height: 440 }).resize(256, 256), 'bust');
+    await save(sharp(shot).extract({ left: (id === 'elian' ? { mage: 120, warrior: 206, ranger: 186 } : { mage: 112, warrior: 196, ranger: 180 })[look as keyof typeof WIELD], top: id === 'elian' ? 0 : 60, width: 440, height: 440 }).resize(256, 256), 'bust');
     await save(sharp(shot).resize(480, 640), 'full');
   }
   await closeBrowser(browser);

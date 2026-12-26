@@ -30,7 +30,7 @@ changed on Seraphine (`seraphine.py`; `--old` builds her as she was):
 - **Hair**: a third of the strokes, twice as broad, a flat shade on one side of each clump, a shade behind the side locks, the fringe drawn to end in points
   (it used to be cut off at one row), gloss in patches with tongues.
 - **Triangles**: the rounder face costs 3,200; `pack-painted.ts` takes most back where it is flat, its expressions counted as part of its shape. The base outfit
-  must stay near 35,400: the staff adds 9,200 and `smoke` stops at 45,000. Elian's file (`elian-drawn.vrm`) is at 35,900.
+  must stay near 35,400: the staff adds 9,200 and `smoke` stops at 45,000. Elian's file is at 35,650.
 - **Far eye**: past three quarters its lashes stood out before the nose's bridge: `FACE_FAR` in `drawnFace.ts` sinks them.
 - **Elian** the same way: ears and jaw rounded, the eye whites' outer corners behind the cheek.
 - **Short hair is a table of large locks** (`LOCKS` in `elian.py`), all grown from the whorl: each a broad leaf with a name, a middle line and one patch of gloss, over a
@@ -55,10 +55,14 @@ A reference of the owner's: a character written wholly in code (body tables, fol
 repo, `references/2026-12-26-code-made-pilot/`. What it does better, and where it is now in ours:
 
 - **Folds are cut shapes, not stripes**: `cut_folds` in `kit.py`: few broad polygons with hard edges that run out in a point, from the hem up and from the belt down between
-  them, in three tones (lit, shade, deep). Elian's coat, cape, jacket and sleeves; `FOLDS=1` builds Seraphine's coat with them (a trial).
+  them, in three tones (lit, shade, deep). Elian's coat, cape, jacket and sleeves; and Seraphine's.
+- **Seraphine since then** (`PLAIN=1` builds her as she was): a lilac underside to her hair, rosier shade in it, her fringe's shade on the brow, irises with clear edges. The
+  underside is a hair material (`Under_HAIR`), never the cloth's lining, or a dyed coat dyes her hair.
 - **Hair has two clear tones and another colour underneath** (`UNDER` in `elian.py`), seen at the nape. Pure black swallows every lock: black needs blue in its light.
 - **The fringe throws a drawn shade on the forehead**, moved down and aside, or it hides behind the fringe itself.
 - **One sign of their own** (`halo` in `elian.py`, on shoulder steel and buckle).
+- **The chin and the jaw are one curve** (`UNDERSIDE` in `elian.py`): moving the chin forward left a step of 6 px behind it, which read as a chipped chin from the side and at three
+  quarters. Print the lowest point for every depth (`under the chin, as it was` in the build's log): it must never jump.
 - **Look in the game's stance too** (`STANCE=game`): the drawing's stance hid that Elian's cape sank into his coat. A cape needs rounds along the back of the coat to lie on
   (`colliders` at the end of `elian.py`).
 - A turntable of the whole figure: `WHOLE=1` before `sheet-look.ts`.
@@ -110,7 +114,7 @@ Later sheets overrule earlier ones for colours and trims. Check that front and s
 | --- | --- |
 | Shared: base body, rig, weights, cutting, charts, baking, VRM writer | `assets-src/characters/kit.py` |
 | Seraphine: her tables, parts and paint; `--seaside [ivory\|lagoon\|coral\|midnight]` for the beach | `assets-src/characters/seraphine.py` |
-| Elian: his own tables, parts and paint on the male base; a first full version, `elian-drawn.vrm`, waits for the owner's word | `assets-src/characters/elian.py` |
+| Elian: his own tables, parts and paint on the male base; the game's Elian since 2026-12-26 (approved). `DYES=1` also paints Crimson and Forest; the beach outfit is still the older model | `assets-src/characters/elian.py` |
 | A coat split in front that falls open round a raised thigh (`Sec_Flap_*`) | `src/visuals/vrm/OpenCoat.ts` |
 | Where each character's figures stand on the sheets: add yours here first | `scripts/sheet_layout.py` |
 | Pictures in the drawing's stance, beside the sheets, measured | `scripts/sheet-look.ts`, `scripts/sheet-look.py`, `scripts/sheet-diff.py` (outlines), `scripts/sheet-tone.py` (colours) |
@@ -123,7 +127,7 @@ A new character gets a file of its own like `seraphine.py`, with its own tables;
 set. The face's expression shapes and the blush mask expect the base body's face: keep its points and warp them.
 
 ```bash
-# Elian: python3 assets-src/characters/elian.py <his sheets> .cache/eli.vrm; HERO=elian TALL=1.96 before sheet-look.ts; pack as elian-drawn
+# Elian: python3 assets-src/characters/elian.py <his sheets> .cache/eli.vrm; HERO=elian TALL=1.96 before sheet-look.ts; DYES=1 and pack as elian
 D=~/personal/aurelith-notes/references/2026-12-25-seraphine-sheets
 setsid ./node_modules/.bin/vite --port 5181 --strictPort > .logs/vite5181.log 2>&1 &     # the lab
 python3 assets-src/characters/seraphine.py $D .cache/seraphine-sheet.vrm sheet.png       # 20 s

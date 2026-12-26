@@ -48,7 +48,7 @@ export const ASSETS: readonly AssetEntry[] = [
   // #75 anime heroes behind ?rig=vrm: VRoid's CC0 samples, regraded and packed
   // by scripts/assets/build-vrm.ts; Seraphine is built from her model sheets (#155, assets-src/characters, pack-painted.ts).
   { id: 'vrm-seraphine', url: 'assets/models/vrm/seraphine.vrm', kind: 'vrm', group: 'lazy', bytes: 950_000 },
-  { id: 'vrm-elian', url: 'assets/models/vrm/elian.vrm', kind: 'vrm', group: 'lazy', bytes: 682_000 },
+  { id: 'vrm-elian', url: 'assets/models/vrm/elian.vrm', kind: 'vrm', group: 'lazy', bytes: 820_000 },
   // #149: the same two dressed for the sea; fetched when they are first worn.
   { id: 'vrm-seraphine-seaside', url: 'assets/models/vrm/seraphine-seaside.vrm', kind: 'vrm', group: 'lazy', bytes: 930_000 },
   // Her wardrobe (assets-src/characters/wardrobe.py).
@@ -70,8 +70,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'vrm-elian-seaside-midnight', url: 'assets/models/vrm/elian-seaside-midnight.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
   { id: 'vrm-seraphine-warrior', url: 'assets/models/vrm/seraphine-warrior.webp', kind: 'texture', group: 'lazy', bytes: 128_000 },
   { id: 'vrm-seraphine-ranger', url: 'assets/models/vrm/seraphine-ranger.webp', kind: 'texture', group: 'lazy', bytes: 133_000 },
-  { id: 'vrm-elian-warrior', url: 'assets/models/vrm/elian-warrior.webp', kind: 'texture', group: 'lazy', bytes: 50_000 },
-  { id: 'vrm-elian-ranger', url: 'assets/models/vrm/elian-ranger.webp', kind: 'texture', group: 'lazy', bytes: 45_000 },
+  { id: 'vrm-elian-warrior', url: 'assets/models/vrm/elian-warrior.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
+  { id: 'vrm-elian-ranger', url: 'assets/models/vrm/elian-ranger.webp', kind: 'texture', group: 'lazy', bytes: 150_000 },
   // #14 Hollow roster: KayKit Character Pack Skeletons (CC0), built by
   // scripts/assets/build-hollow.ts. One clip library drives every character.
   // The Hollow as anime characters (#124); the older roster below loads only when these are missing.

@@ -17,19 +17,21 @@ const DIR = 'public/assets/models/vrm';
 
 /** How many triangles each material may keep, and how far its surface may move, m: the game allows a hero 45,000 with a weapon in hand. */
 const WARDROBE: Record<string, Array<[RegExp, number, number]>> = {
-  field: [[/Liner/, 2900, 0.006], [/HAIR/, 10300, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 12300, 0.002]],
-  town: [[/Liner/, 5000, 0.006], [/HAIR/, 10000, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 10500, 0.002]],
+  field: [[/Liner/, 2900, 0.006], [/HAIR/, 9000, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 12300, 0.002]],
+  town: [[/Liner/, 5000, 0.006], [/HAIR/, 8700, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 10500, 0.002]],
   // Elian from his sheets (elian.py): steel on his shoulders, skirts and a cape whose linings keep every triangle.
-  drawn: [[/Liner/, 4000, 0.006], [/HAIR/, 9000, 0.0025], [/Skin_SKIN/, 3600, 0.0015], [/Steel/, 1400, 0.0012], [/Gold/, 300, 0.002], [/_CLOTH/, 9000, 0.0025]],
-  ritual: [[/Liner/, 4000, 0.006], [/HAIR/, 9500, 0.002], [/Skin_SKIN/, 4200, 0.001], [/_CLOTH/, 11000, 0.002]],
+  elian: [[/Liner/, 4000, 0.006], [/HAIR/, 9000, 0.0025], [/Skin_SKIN/, 3600, 0.0015], [/Steel/, 1400, 0.0012], [/Gold/, 300, 0.002], [/_CLOTH/, 9000, 0.0025]],
+  ritual: [[/Liner/, 4000, 0.006], [/HAIR/, 8200, 0.002], [/Skin_SKIN/, 4200, 0.001], [/_CLOTH/, 11000, 0.002]],
 };
 const BUDGET: Array<[RegExp, number, number]> = [
   // A face is cut finer than its flat cheeks need (kit.rounder): what is left keeps its outline to a fifth of a millimetre.
   [/Face_SKIN/, 1700, 0.0002],
-  ...(WARDROBE[hero.split('-')[1]] ?? (hero.endsWith('-seaside')
+  // Behind all the rest: it may lose points along its edge too.
+  [/Under_HAIR/, 900, 0.0025],
+  ...(WARDROBE[hero.split('-')[1] ?? hero] ?? (hero.endsWith('-seaside')
   // More skin shows at the beach, bare feet with their toes, and there is less cloth.
-  ? [[/Liner/, 4650, 0.006], [/HAIR/, 11300, 0.002], [/Skin_SKIN/, 7300, 0.003], [/Pale_CLOTH/, 3000, 0.003], [/_CLOTH/, 4300, 0.004]]
-  : [[/Liner/, 2400, 0.006], [/HAIR/, 11300, 0.002], [/Skin_SKIN/, 4500, 0.001], [/_CLOTH/, 11500, 0.002]]))];
+  ? [[/Liner/, 4650, 0.006], [/HAIR/, 9950, 0.002], [/Skin_SKIN/, 7300, 0.003], [/Pale_CLOTH/, 3000, 0.003], [/_CLOTH/, 4300, 0.004]]
+  : [[/Liner/, 2400, 0.006], [/HAIR/, 9950, 0.002], [/Skin_SKIN/, 4500, 0.001], [/_CLOTH/, 11500, 0.002]]))];
 
 /** What the plum, the violets and the lavender become: hue of the plum, hue of the violets, how strong, how light. */
 const DYES: Record<string, [number, number, number, number]> = { warrior: [354, 344, 1.0, 1.0], ranger: [152, 166, 0.72, 0.86] };
@@ -99,7 +101,7 @@ for (const mesh of json.meshes) {
       }
       delete primitive.extras;
       const [, most, move] = BUDGET.find(([name]) => name.test(material.name))!;
-      [index] = MeshoptSimplifier.simplifyWithAttributes(index, p, 3, extra, 5, [0.15, 0.15, 0.15, 24, 24], still, Math.min(index.length / 3, most) * 3, move, ['LockBorder', 'ErrorAbsolute']);
+      [index] = MeshoptSimplifier.simplifyWithAttributes(index, p, 3, extra, 5, [0.15, 0.15, 0.15, 24, 24], still, Math.min(index.length / 3, most) * 3, move, /Under_HAIR/.test(material.name) ? ['ErrorAbsolute'] : ['LockBorder', 'ErrorAbsolute']);
     } else if (/Face_SKIN/.test(material.name)) {
       // Its expressions count as its shape: the eight that move it most go in beside its paint, in metres.
       const [p, normal, uv] = [read(a.POSITION), read(a.NORMAL), read(a.TEXCOORD_0)];
@@ -172,9 +174,9 @@ await writeFile(`${DIR}/${hero}.vrm`, out);
 console.log(`${hero}.vrm: ${out.length >> 10} KB (sheet ${sheet.length >> 10}) · ${triangles} triangles · ${used.length} morph targets`);
 
 const small = (image: sharp.Sharp): Promise<Buffer> => image.removeAlpha().webp({ quality: 84, smartSubsample: true }).toBuffer();
-const painted = ['ivory', 'lagoon', 'coral', 'midnight'].filter((name) => existsSync(`${from}.${name}.png`));
+const painted = ['ivory', 'lagoon', 'coral', 'midnight', 'warrior', 'ranger'].filter((name) => existsSync(`${from}.${name}.png`));
 const colours: Array<[string, () => Promise<Buffer>]> = painted.map((name) => [name, () => small(sharp(`${from}.${name}.png`).resize(2048, 2048))]);
-// Elian's navy lies outside the hues the dyes turn: his other colours come when he has some.
+// Elian's navy lies outside the hues the dyes turn: his builder paints his other colours (DYES=1).
 if (!painted.length && !hero.startsWith('elian')) {
   const { data, info } = await sharp(picture).resize(2048, 2048).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   for (const [name, to] of Object.entries(DYES)) colours.push([name, () => small(sharp(dye(data, to), { raw: { width: info.width, height: info.height, channels: 4 } }))]);

@@ -596,7 +596,7 @@ def collars(bv, bw, arm):
     stand("collar", 20.8, ([0, 35, 60, 90, 180], [156.5, 156.5, 158, 158.5, 154.5]), ([0, 35, 60, 90, 180], [197, 196, 188, 184, 186]), lambda h: 36 - 0.4 * h, lambda h: 580.5 + 0.5 * h, lambda h: 651 - 2 * h, 2.6, outer)
     stand("stand", 2.6, ([0, 20, 60, 180], [170, 169.5, 166, 160]), ([0, 40, 60, 180], [201, 198, 192, 186]), lambda h: 31 - 2.2 * h, lambda h: 575.5 + 3.5 * h, lambda h: 645 - 1.5 * h, 1.6, inner)
     # In the collar's slit one saw the ragged border between neck and jacket: a clean piece of throat before it.
-    a_, r2 = np.meshgrid(np.linspace(-0.2, 0.2, 9), np.linspace(162, 186, 7))
+    a_, r2 = np.meshgrid(np.linspace(-0.2, 0.2, 9), np.linspace(168, 186, 7))
     t_ = curve(TRUNK, r2.ravel()).reshape(*r2.shape, 3)
     v = XYZ(t_[..., 0] * np.sin(a_), r2, (t_[..., 1] + t_[..., 2]) / 2 - ((t_[..., 2] - t_[..., 1]) / 2 + 1.2) * np.cos(a_)).reshape(-1, 3)
     chart("throat", 32, 32, lambda q: np.repeat(NECK[None], len(q.uv), 0))
@@ -1016,6 +1016,8 @@ FACEW = [[50, 43], [68, 43], [84, 42.6], [98, 41.4], [108, 40.2], [118, 38.9], [
 PROFILE = [[84, 555], [96, 554.2], [103, 556.6], [108, 557.4], [113, 556], [119, 553], [125, 549.4], [131, 545.6], [132.8, 545.6], [136, 549], [140, 553.2], [144, 553.6], [147.4, 556.8], [151, 557.6], [155, 559.4], [158, 558.8], [161, 558], [163.6, 558.2], [165.4, 559.6], [166.3, 563]]
 #      the jaw's edge from the chin to the lobe, in the side view: (z, row): a corner under the ear, then up
 JAW = [[564, 166.3], [570, 165.7], [582, 161], [594, 154.8], [600, 149], [604, 141.5], [607, 133.5], [608.4, 130]]
+#      its lowest edge as one curve, from under the chin back to the corner: (z, row). A step here reads as a chipped chin from the side.
+UNDERSIDE = [[559, 162.1], [561, 164.1], [563, 165.3], [565.5, 166.0], [568, 166.1], [571, 165.5], [575, 164.2], [580, 162.0], [586, 159.3], [592, 156.4], [597, 153.2], [600, 150.0], [602, 147.2]]
 EYE = (20.8, 107.6)  # off, row
 EYES = 1.04
 IRIS = (5.3 * EYES, 4.5 * EYES)
@@ -1066,9 +1068,13 @@ def face():
         out[..., 2] -= 4.6 * S * smooth(r, 156, 166) * smooth(zed(out), 568, 574) * (1 - smooth(zed(out), 584, 596))
         z = zed(out)
         out[..., 1] += np.maximum(r - np.interp(z, *np.array(JAW).T) - 0.4, 0) * smooth(z, 569, 574) * 0.9 * S
+        if low is not None:
+            r, z = row(out), zed(out)
+            to, was = curve(UNDERSIDE, z)[..., 0], np.interp(z, *low.T)
+            out[..., 1] -= (to - was) * smooth(r, was - 17, was) * smooth(z, 557.5, 560) * (1 - smooth(z, 600, 602.5)) * S
         return out
 
-    side = np.array([[0, 0], [999, 0]], float)
+    side, low = np.array([[0, 0], [999, 0]], float), None
     q = warp(v)[np.unique(tri[skin[0]])]
     q = q[np.abs(off(q)) < 2.5]
     rr = np.arange(84, 167, 2.5)
@@ -1077,6 +1083,19 @@ def face():
     print("profile, row: as it was, as drawn", [(int(a), round(float(b)), round(float(np.interp(a, *np.array(PROFILE).T)))) for a, b in zip(rr[good][::4], edge[good][::4])])
     d = np.interp(rr[good], *np.array(PROFILE).T) - edge[good]
     side = np.stack([rr[good], np.convolve(np.pad(d, 1, "edge"), [0.25, 0.5, 0.25], "valid")], 1)
+    # Where that edge runs without it: down the middle under the chin, then along the open edge.
+    v1, fs = warp(v), tri[skin[0]]
+    _q, same = np.unique(np.round(v1 * 2e4).astype(np.int64), axis=0, return_inverse=True)
+    e_ = np.concatenate([fs[:, [0, 1]], fs[:, [1, 2]], fs[:, [2, 0]]])
+    _u, first, cnt = np.unique(np.sort(same.ravel()[e_], 1), axis=0, return_index=True, return_counts=True)
+    edge_, low_ = v1[np.unique(e_[first[cnt == 1]])], v1[np.unique(fs)]
+    edge_ = edge_[(row(edge_) > 147) & (zed(edge_) > 577) & (zed(edge_) < 602)]
+    low_ = low_[(row(low_) > 158) & (zed(low_) > 558) & (zed(low_) < 577)]
+    bins = [low_[(zed(low_) >= a) & (zed(low_) < a + 1.5)] for a in np.arange(558, 577, 1.5)]
+    low_ = np.stack([b[np.argmax(row(b))] for b in bins if len(b)])
+    low = np.concatenate([np.stack([zed(a), row(a)], 1) for a in (low_, edge_)])
+    low = low[np.argsort(low[:, 0])]
+    print("under the chin, as it was", low.round(1).tolist())
     v1 = warp(v)
     m1 = np.stack([warp(v + d) - v1 for d in morph]) * SMALL
     if "DUMP" in os.environ:
@@ -1137,7 +1156,7 @@ def face():
     _u, first = np.unique(same[rim], return_index=True)
     rim = rim[first]
     chart("jawink", 32, 32, lambda q: np.repeat(RGB(0x2A1518)[0][None], len(q.uv), 0))
-    chart("jaw", 32, 32, lambda q: np.repeat(NECK[None], len(q.uv), 0))
+    chart("jaw", 32, 32, lambda q: np.repeat(NECK[None] * [1.0, 0.93, 0.92], len(q.uv), 0))
     chart("lobe", 32, 32, lambda q: np.repeat(mixed(SKIN, SKIN_LOW, 0.9)[None], len(q.uv), 0))
     for sg in (1, -1):
         e = rim[(np.sign(off(v1[rim])) == sg) & (row(v1[rim]) > 135) & (zed(v1[rim]) > 566) & (zed(v1[rim]) < 606)]
@@ -1173,7 +1192,7 @@ def face():
         # up at the lobe a second one bridges to the ear: hair showed between them
         lobe = near_.copy()
         lobe[:, 0] = X(sg * (np.abs(off(near_)) + 5 * (1 - smooth(row(near_), 128, 134))))
-        lobe[:, 2] = near_[:, 2] + 4 * S
+        lobe[:, 2] = near_[:, 2] + (0.2 + 3.8 * (1 - smooth(row(near_), 129, 136))) * S
         f2 = np.array([[i, i + 1, i + k] for i in range(k - 1)] + [[i + 1, i + k + 1, i + k] for i in range(k - 1)])
         for name, far_ in (("jaw", close), ("lobe", lobe)):
             vv = np.concatenate([near_, far_])
@@ -1354,5 +1373,16 @@ if __name__ == "__main__":
         dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), lash=named("Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named("HAIR", shade=SHADE["hair"], outline=True), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84))),
         # stiffness, gravity, drag, radius, what it lies on
         dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
+    # The other colours of the same clothes: only the picture differs, <out>.<dye>.png. Hue, how strong, how light; the borders' own colour.
+    if "DYES" in os.environ:
+        import colorsys
+        NAVY = {k: globals()[k] for k in "JACKET JACKET_LIT JACKET_LOW SLEEVE SLEEVE_LOW COLLAR COAT COAT_LOW COAT_LIT COAT_DEEP LINING LINING_LOW STEEL STEEL_LIT STEEL_LOW".split()}
+        for dye, hue, strong, light, trim, low in (("warrior", 352, 1.12, 1.18, 0xEBD6A6, 0xC9A768), ("ranger", 156, 0.78, 1.0, 0xE9DDB8, 0xBFAE7C)):
+            for k, c in NAVY.items():
+                _h, s_, v_ = colorsys.rgb_to_hsv(*(c / 255))
+                metal = k.startswith("STEEL")
+                globals()[k] = np.array(colorsys.hsv_to_rgb(hue / 360, min(s_ * strong * (0.45 if metal else 1), 1), min(v_ * light * (0.92 if metal else 1), 1))) * 255
+            TRIM, TRIM_LOW = RGB(trim, low)
+            Image.fromarray(model.recolour()).save(f"{OUT}.{dye}.png")
     if len(sys.argv) > 3:
         Image.fromarray(sheet[..., :3]).resize((2048, 2048)).save(sys.argv[3])

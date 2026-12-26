@@ -39,10 +39,15 @@ SHEET = {k: np.asarray(Image.open(f"{DIR}/{f}").convert("RGB")).astype(np.float3
 H4 = 2.235
 r4 = lambda r: 12 + (r - TOP) * H4
 
-CUT_FOLDS = "FOLDS" in os.environ
+# Since 2026-12-26 (#205, approved); PLAIN=1 builds her as she was before: her hair with a colour underneath and deeper clumps, its shade on the brow, eyes with clear edges, cut folds.
+ALIVE = "PLAIN" not in os.environ
+CUT_FOLDS = ALIVE
 PLUM, PLUM_LOW, VIOLET, CORSET, LEG, BOOT, WRAP, BELT = RGB(0x98447B, 0x713261, 0x412750, 0x3B2545, 0x382241, 0x362040, 0x4B2856, 0x33223B)
 GOLD, GOLD_LIT, GOLD_LOW, INK, LINING, SOLE_ = RGB(0xE8C27C, 0xF8E3AC, 0xC0904A, 0x1C1124, 0xB5AAD0, 0x35223F)
 SKIN, SKIN_LOW, IVORY, IVORY_LIT, IVORY_LOW, STRAND, LINE, NECK, OUTLINE = RGB(0xFFF0EA, 0xF5CCC3, 0xF1E9DC, 0xFDFAF4, 0xDCCFBD, 0xA08A70, 0x5C3B32, 0xEFC4BA, 0x4A1F22)
+UNDER, UNDER_LOW = RGB(0xCFA6C4, 0xB184AA)
+if ALIVE:
+    IVORY_LOW = RGB(0xDDC4BC)[0]
 if OUTFIT:
     import wardrobe
 
@@ -541,9 +546,9 @@ def hair(bv, bw, arm, cheek):
 
     chart("crown", 2200, 1250, crown)
     put("crown", v, f, uv, "crown", held(v), "hair", n=n)
-    chart("inside", 64, 256, lambda q: mixed(IVORY_LOW, IVORY_LOW * 0.86, 0.5 + 0.5 * np.sin(q.uv[:, 0] * 90)))
+    chart("inside", 64, 256, lambda q: mixed(IVORY_LOW, mixed(UNDER, UNDER_LOW, smooth(np.sin(q.uv[:, 0] * 90), 0.2, 0.5)), smooth(row(q.p), 98, 104)) if ALIVE else mixed(IVORY_LOW, IVORY_LOW * 0.86, 0.5 + 0.5 * np.sin(q.uv[:, 0] * 90)))
     inn = v - n * (0.0004 + 0.0031 * smooth(rim, 0, 2.5))[:, None]
-    put("inside", inn, f[:, ::-1], uv, "inside", held(inn), "liner", n=-n)
+    put("inside", inn, f[:, ::-1], uv, "inside", held(inn), "under" if ALIVE else "liner", n=-n)  # hair, not cloth: no dye reaches it
 
     fv = cheek[np.abs(off(cheek)) > 8]
 
@@ -597,7 +602,7 @@ def hair(bv, bw, arm, cheek):
 
     made = {}
     rl, rw = (150, 180, 212, 244, 282), (140, 172, 206, 240, 280)
-    chart("lock", 440, 1050, strands(11, 18, dark=0.6, long=5)); chart("lockb", 260, 560, strands(12, 10, dark=0.6, long=3)); chart("wisp", 360, 900, strands(13, 16, dark=0.6, long=4)); chart("trail", 360, 1100, strands(14, 16, dark=0.6, long=3))
+    chart("lock", 440, 1050, strands(11, 18, dark=0.6, long=5)); chart("lockb", 260, 560, strands(12, 10, dark=0.6, long=3)); chart("wisp", 360, 900, strands(13, 16, dark=0.6, long=4)); chart("trail", 360, 1100, (lambda under: (lambda q: under(q) * UNDER / IVORY) if ALIVE else under)(strands(14, 16, dark=0.6, long=3)))
     lock("lock", LOCK, "lock", lambda sg, v, q, ro: own("Lock", rl, sg, q, ro, v), 14, clear=True)
     follow = lambda pre, rr: lambda sg, v, q, ro: rig.column(made[pre, sg], "Bip_C_Head", np.interp(row(v), [rr[0] - 15, *[y + 12 for y in rr[:-1]]], np.arange(5))).done()
     lock("lockb", LOCK_B, "lockb", follow("Lock", rl), 8, clear=True)
@@ -850,12 +855,12 @@ def coat(bv, bw, arm):
         w = q.w  # how wide the cloth is here, px
         c = np.repeat(PLUM[None] * 0.9, len(k), 0)
         c = mixed(c, PLUM_LOW * 0.7, 0.9 * (1 - smooth(r, 380, 381)))
-        # Long folds: broad, quiet stripes, as sheet 06 has them; FOLDS=1, a trial: cut shapes that run out in a point, in three tones, as Elian's coat has them.
+        # Long folds: broad, quiet stripes, as sheet 06 has them; now cut shapes that run out in a point, in three tones, as Elian's coat has them.
         if CUT_FOLDS:
-            u_ = k * 200
-            c = cut_folds(c, u_, r, [[(48, 860), (66, 860), (62, 700), (53, 520), (50, 680)], [(116, 860), (134, 860), (128, 690), (119, 500), (116, 680)], [(62, 384), (82, 384), (78, 470), (72, 560), (66, 470)]], PLUM * 1.04, 0.8)
-            c = cut_folds(c, u_, r, [[(18, 860), (46, 860), (38, 720), (30, 570), (24, 440), (22, 580), (20, 730)], [(70, 860), (112, 860), (102, 740), (95, 610), (85, 420), (81, 560), (75, 710)], [(138, 860), (176, 860), (166, 720), (156, 580), (146, 450), (142, 590), (138, 730)], [(40, 384), (56, 384), (50, 440), (45, 520), (43, 440)], [(108, 384), (130, 384), (122, 460), (114, 570), (111, 460)], [(168, 384), (186, 384), (180, 460), (174, 550), (171, 460)]], PLUM_LOW * 0.96)
-            c = cut_folds(c, u_, r, [[(22, 860), (33, 860), (30, 740), (26, 610), (23, 740)], [(77, 860), (95, 860), (91, 740), (85, 580), (80, 720)], [(143, 860), (158, 860), (154, 740), (147, 610), (143, 740)]], PLUM_LOW * 0.76)
+            u_, rf = k * 200, np.interp(r, [380, HEM], [380, 846])  # a longer or shorter coat has the same folds, to its hem
+            c = cut_folds(c, u_, rf, [[(48, 860), (66, 860), (62, 700), (53, 520), (50, 680)], [(116, 860), (134, 860), (128, 690), (119, 500), (116, 680)], [(62, 384), (82, 384), (78, 470), (72, 560), (66, 470)]], PLUM * 1.04, 0.8)
+            c = cut_folds(c, u_, rf, [[(18, 860), (46, 860), (38, 720), (30, 570), (24, 440), (22, 580), (20, 730)], [(70, 860), (112, 860), (102, 740), (95, 610), (85, 420), (81, 560), (75, 710)], [(138, 860), (176, 860), (166, 720), (156, 580), (146, 450), (142, 590), (138, 730)], [(40, 384), (56, 384), (50, 440), (45, 520), (43, 440)], [(108, 384), (130, 384), (122, 460), (114, 570), (111, 460)], [(168, 384), (186, 384), (180, 460), (174, 550), (171, 460)]], PLUM_LOW * 0.96)
+            c = cut_folds(c, u_, rf, [[(22, 860), (33, 860), (30, 740), (26, 610), (23, 740)], [(77, 860), (95, 860), (91, 740), (85, 580), (80, 720)], [(143, 860), (158, 860), (154, 740), (147, 610), (143, 740)]], PLUM_LOW * 0.76)
         for u, a, b, l in () if CUT_FOLDS else ((0.2, 0.012, 0.03, 430), (0.42, 0.03, 0.062, 450), (0.63, 0.02, 0.045, 480), (0.84, 0.03, 0.05, 440)):
             f = np.interp(r, [l, HEM], [a, b]) * smooth(r, l - 10, l + 160)
             d = k - u - 0.006 * np.sin(r * 0.012 + u * 9)
@@ -1078,6 +1083,8 @@ def face():
         k = np.maximum(1 - smooth(np.hypot(o / 9.5, (r - 133.4) / 4), 0.75, 1), 1 - smooth(np.hypot(o / 3.4, (r - 120) / 6.2), 0.7, 1))
         c = np.repeat(SKIN[None], len(o), 0)
         c = mixed(c, SKIN_LOW, 0.62 * smooth(r, 93, 82))  # under the fringe
+        if ALIVE:
+            c = mixed(c, SKIN_LOW * [0.99, 0.95, 0.95], 0.85 * smooth(within(FRINGE, off(q.p) + 1.4, r - 3.6) - 0.6, -0.3, 0.3) * (1 - smooth(zed(q.p), 566, 574)))
         c = mixed(c, SKIN_LOW, 0.2 * smooth(a - curve(FACEW, r)[:, 0], -7, 0) * smooth(r, 84, 100) * (1 - smooth(r, 126, 138)))
         if not CLEAN:  # (seen from ahead, what lies under and behind the jaw is painted over its edge: there the light makes the shade)
             c = mixed(c, NECK, smooth(q.under, 0.72, 0.9) * smooth(r, 146, 149))  # beneath the jaw only
@@ -1113,6 +1120,9 @@ def face():
         bay = 0.18 + 0.1 * np.cos(x * 7.5)  # the light half ends in scallops
         c = mixed(c, low, smooth(y - bay, -0.05, 0.08))
         c = mixed(c, glow, smooth(y - 0.52 - 0.1 * np.cos(x * 6), -0.08, 0.12) * 0.8)
+        if ALIVE:
+            c = mixed(c, RGB(0x173F63)[0], 0.8 * (1 - smooth(y + 0.1 - 0.08 * np.cos(x * 5), -0.03, 0.03)))
+            c = mixed(c, RGB(0xC4F6EC)[0], smooth(y - 0.44 - 0.1 * np.cos(x * 6), -0.03, 0.04) * 0.9)
         c = mixed(c, mid, 0.5 * smooth(np.sin(np.arctan2(y - 0.1, x) * 14), 0.55, 0.9) * smooth(k, 0.45, 0.6) * (y < 0.4))
         p = np.hypot(x / 0.92, y - 0.16)
         c = mixed(c, RGB(0xA9E4E6)[0], (1 - smooth(np.abs(p - 0.30), 0.03, 0.07)) * smooth(y, -0.05, 0.25))
@@ -1564,7 +1574,7 @@ if __name__ == "__main__":
         Image.fromarray(model.recolour()).save(f"{OUT}.{DYE}.png")
         sys.exit()
     sheet = model.write(OUT, "Seraphine",
-        dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name="Ser_Painted_Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name="Ser_Painted_HAIR", shade=SHADE["hair"], outline=True), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92))),
+        dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name="Ser_Painted_Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name="Ser_Painted_HAIR", shade=SHADE["hair"], outline=True), under=dict(name="Ser_Painted_Under_HAIR", shade=(0.86, 0.84, 0.92)), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92))),
         # stiffness, gravity, drag, radius, what it lies on
         dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), **(dict(Sleeve=(0.7, 0.4, 0.4, 0.012, [1, 2, 3])) if OUTFIT == "ritual" else {}), Coat=(0.8, 0.45, 0.4, 0.012, [2, 3, 4, 5]) if SEA or OUTFIT == "town" else (1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
     if len(sys.argv) > 3:

@@ -1834,8 +1834,8 @@ async function main(): Promise<void> {
   const at = process.argv.indexOf('--only');
   const only = at >= 0 ? process.argv[at + 1].split(',') : null;
   const recipes = { ...RECIPES, 'seraphine-seaside': seaside(RECIPES.seraphine, 'seraphine'), 'elian-seaside': seaside(RECIPES.elian, 'elian'), ...enemyRecipes({ ramp, multiply, swatches, coatCloth }) };
-  // Seraphine is built from her model sheets now (assets-src/characters/seraphine.py): her older recipes run only when named.
-  for (const [id, recipe] of Object.entries(recipes)) if ((!only && !id.startsWith('seraphine')) || only?.includes(id) || (only?.[0] === 'enemies' && recipe.enemy)) await build(id, recipe);
+  // Both heroes are built from their model sheets now (assets-src/characters): their older recipes run only when named; his beach outfit still comes from here.
+  for (const [id, recipe] of Object.entries(recipes)) if ((!only && !id.startsWith('seraphine') && id !== 'elian') || only?.includes(id) || (only?.[0] === 'enemies' && recipe.enemy)) await build(id, recipe);
 }
 
 if (process.argv[1]?.endsWith('build-vrm.ts')) main().catch((error) => {

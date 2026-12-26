@@ -85,8 +85,8 @@ export const BASE_MOVE_SPEED = 6.35;
  * 3 buffs (a six-art loadout migrates, `sanitizeLoadout`); v10 (#80) no classes: the
  * `staff` slot is `weapon` plus `offhand`, mastery and two builds; v14 (#160) `second`. Older saves migrate.
  */
-export const SAVE_VERSION = 16;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+export const SAVE_VERSION = 17;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 export { BAG_CAPACITY };
 
 export interface AddItemResult {
@@ -1348,6 +1348,8 @@ export function migrateSave(save: SaveData): SaveData | null {
   const { inventory: _legacy, ...rest } = save;
   // v14 → v15 (#155): the new Seraphine starts in the plum she was drawn in, whatever she holds.
   if (save.version < 15 && save.heroId !== 'elian' && rest.dyes?.traveller === 'weapon') rest.dyes = { ...rest.dyes, traveller: 'mage' };
+  // v16 → v17 (#205): and the new Elian in his navy.
+  if (save.version < 17 && save.heroId === 'elian' && rest.dyes?.traveller === 'weapon') rest.dyes = { ...rest.dyes, traveller: 'mage' };
   void _legacy;
   if (save.version === 1) {
     // v1 → v2: the world had no persistent edits yet.
