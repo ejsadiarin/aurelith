@@ -18,8 +18,8 @@ SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivor
 if SEA:
     DYE = (sys.argv[sys.argv.index("--seaside") + 1 :] or ["ivory"])[0]
     sys.argv = sys.argv[: sys.argv.index("--seaside")]
-CLEAN = "--clean" in sys.argv  # the trial of 2026-12-26: one flat tone on a round face, hair in broad clumps (docs/CHARACTERS.md)
-sys.argv = [x for x in sys.argv if x != "--clean"]
+CLEAN = "--old" not in sys.argv  # since 2026-12-26: one flat tone on a round face, hair in broad clumps (docs/CHARACTERS.md); --old: as before
+sys.argv = [x for x in sys.argv if x != "--old"]
 OUTFIT = None  # her other clothes (wardrobe.py)
 if "--outfit" in sys.argv:
     OUTFIT = sys.argv[sys.argv.index("--outfit") + 1]
@@ -407,6 +407,8 @@ TIPS = [
     c2((415, 450), (505, 450), (505, 740), (490, 858), (458, 760), (426, 640)),
     c2((560, 450), (650, 450), (622, 690), (586, 815), (570, 730)),
 ]
+if CLEAN:  # the broad piece in its middle ends in points too
+    FRINGE[3] = f1((690, 250), (965, 250), (962, 640), (946, 790), (902, 968), (868, 868), (836, 972), (782, 850), (722, 700))
 within = lambda polys, x, y: np.max([inside(p, x, y) for p in polys], 0)
 
 
@@ -469,7 +471,12 @@ def crown(q):
         ln = np.maximum(ln, line(fan - at_ - 0.5 * np.sin(r * 0.09 + at_), 0.2, 0.18) * front * smooth(np.abs(r - 58), 4, 12))
     ln = np.maximum(ln, line(o + 0.25 * np.sin(r), 0.3, 0.2) * (r < 26) * (np.abs(a) < 1.57))  # the parting
     c = mixed(c, mixed(LINE, STRAND, 0.55), ln * 0.8)
-    d = np.where((np.abs(a) < 0.8) & (r > 48) & (r < 97), within(FRINGE, o, r), 9)
+    r_ = np.where(r > 70, 70 + (r - 70) * (max(y for p in FRINGE for _x, y in p) - 70) / 25.6, r) if CLEAN else r
+    if CLEAN:  # the side lock lies on the rest: its shade falls behind it
+        z = zed(q.p)
+        rear = np.interp(r, [44, 53, 62, 72, 82, 92, 98], [593, 598.5, 603.6, 609, 616, 623, 626])
+        c = mixed(c, IVORY_LOW * 0.95, 0.9 * smooth(z, rear - 8, rear - 7) * (1 - smooth(z - rear, 1 + 4 * smooth(r, 50, 80), 1.5 + 4 * smooth(r, 50, 80))) * smooth(r, 46, 60) * (np.abs(a) > 0.9))
+    d = np.where((np.abs(a) < 0.8) & (r > 48) & (r < 97), within(FRINGE, o, r_), 9)
     d = np.where((r > 250) & (np.abs(a) > 1.6), within(TIPS, o, r), d)
     c = mixed(c, mixed(LINE, np.array([166.0, 120, 104]), 0.4), (1 - smooth(d, 0.12, 0.4)) * 0.9)
     return c * (1 - 0.10 * smooth(r, 200, 430))[:, None]
@@ -498,7 +505,11 @@ def hair(bv, bw, arm, cheek):
     uv = np.stack([A.ravel() / math.tau * 0.98 + 0.5, np.interp(r, [18.7, 98, 434], [0, 0.42, 1])], 1)
     # What of it is hair: the fringe by its drawing, the sides to the ear, the length behind, its tips.
     o = off(v)
-    fringe = np.where(r > 48, within(FRINGE, o, r), 4)
+    # Its tips end where the brows allow: drawn up to there, not cut off there.
+    ends = max(y for p in FRINGE for _x, y in p)
+    print("the fringe ends at row", ends)
+    r_ = 70 + (r - 70) * (ends - 70) / (95.6 - 70) if CLEAN else r
+    fringe = np.where(r > 48, within(FRINGE, o, np.where(r > 70, r_, r)), 4)
     fringe = np.where(r < 46, 4, np.minimum(fringe, np.interp(np.abs(o), [35, 39, 46, 50, 60], [95.5, 93, 89, 80, 70]) - r))
     sides = np.minimum(np.interp(ang, [44, 52, 62, 74, 82, 90, 110], [91, 90, 88, 87, 92, 93, 97]) - r, 5)
     ahead = np.where(ang < 45, fringe, sides)

@@ -17,16 +17,19 @@ const DIR = 'public/assets/models/vrm';
 
 /** How many triangles each material may keep, and how far its surface may move, m: the game allows a hero 45,000 with a weapon in hand. */
 const WARDROBE: Record<string, Array<[RegExp, number, number]>> = {
-  field: [[/Liner/, 2900, 0.006], [/HAIR/, 11300, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 12300, 0.002]],
-  town: [[/Liner/, 5000, 0.006], [/HAIR/, 11000, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 10500, 0.002]],
+  field: [[/Liner/, 2900, 0.006], [/HAIR/, 10300, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 12300, 0.002]],
+  town: [[/Liner/, 5000, 0.006], [/HAIR/, 10000, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 10500, 0.002]],
   // Elian from his sheets (elian.py): steel on his shoulders, skirts and a cape whose linings keep every triangle.
   drawn: [[/Liner/, 4000, 0.006], [/HAIR/, 10100, 0.002], [/Skin_SKIN/, 4300, 0.001], [/Steel/, 1500, 0.0012], [/Gold/, 300, 0.002], [/_CLOTH/, 9700, 0.002]],
-  ritual: [[/Liner/, 4000, 0.006], [/HAIR/, 10500, 0.002], [/Skin_SKIN/, 4200, 0.001], [/_CLOTH/, 11000, 0.002]],
+  ritual: [[/Liner/, 4000, 0.006], [/HAIR/, 9500, 0.002], [/Skin_SKIN/, 4200, 0.001], [/_CLOTH/, 11000, 0.002]],
 };
-const BUDGET: Array<[RegExp, number, number]> = WARDROBE[hero.split('-')[1]] ?? (hero.endsWith('-seaside')
+const BUDGET: Array<[RegExp, number, number]> = [
+  // A face is cut finer than its flat cheeks need (kit.rounder): what is left keeps its outline to a tenth of a millimetre.
+  [/Face_SKIN/, 2500, 0.00012],
+  ...(WARDROBE[hero.split('-')[1]] ?? (hero.endsWith('-seaside')
   // More skin shows at the beach, bare feet with their toes, and there is less cloth.
   ? [[/Liner/, 4650, 0.006], [/HAIR/, 11300, 0.002], [/Skin_SKIN/, 7300, 0.003], [/Pale_CLOTH/, 3000, 0.003], [/_CLOTH/, 4300, 0.004]]
-  : [[/Liner/, 2400, 0.006], [/HAIR/, 12300, 0.002], [/Skin_SKIN/, 4500, 0.001], [/_CLOTH/, 11500, 0.002]]);
+  : [[/Liner/, 2400, 0.006], [/HAIR/, 11500, 0.002], [/Skin_SKIN/, 4500, 0.001], [/_CLOTH/, 11500, 0.002]]))];
 
 /** What the plum, the violets and the lavender become: hue of the plum, hue of the violets, how strong, how light. */
 const DYES: Record<string, [number, number, number, number]> = { warrior: [354, 344, 1.0, 1.0], ranger: [152, 166, 0.72, 0.86] };
@@ -97,6 +100,16 @@ for (const mesh of json.meshes) {
       delete primitive.extras;
       const [, most, move] = BUDGET.find(([name]) => name.test(material.name))!;
       [index] = MeshoptSimplifier.simplifyWithAttributes(index, p, 3, extra, 5, [0.15, 0.15, 0.15, 24, 24], still, Math.min(index.length / 3, most) * 3, move, ['LockBorder', 'ErrorAbsolute']);
+    } else if (/Face_SKIN/.test(material.name)) {
+      // Its expressions count as its shape: the eight that move it most go in beside its paint, in metres.
+      const [p, normal, uv] = [read(a.POSITION), read(a.NORMAL), read(a.TEXCOORD_0)];
+      const moves = used.map((t) => read(primitive.targets[t].POSITION)).map((d) => ({ d, far: d.reduce((m, x) => Math.max(m, Math.abs(x)), 0) }));
+      const eight = moves.sort((x, y) => y.far - x.far).slice(0, 8).map((x) => x.d);
+      const wide = 5 + eight.length * 3;
+      const extra = new Float32Array((p.length / 3) * wide);
+      for (let i = 0; i < p.length / 3; i++) extra.set([normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2], uv[i * 2], uv[i * 2 + 1], ...eight.flatMap((d) => [d[i * 3], d[i * 3 + 1], d[i * 3 + 2]])], i * wide);
+      const [, most, move] = BUDGET.find(([name]) => name.test(material.name))!;
+      [index] = MeshoptSimplifier.simplifyWithAttributes(index, p, 3, extra, wide, [0.002, 0.002, 0.002, 0.02, 0.02, ...eight.flatMap(() => [1, 1, 1])], null, Math.min(index.length / 3, most) * 3, move, ['LockBorder', 'ErrorAbsolute']);
     }
     console.log(`  ${material.name}: ${was} → ${index.length / 3}`);
     // Only the points that are still in use.

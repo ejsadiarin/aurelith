@@ -112,14 +112,14 @@ export function getWet(material: MToonMaterial, kind: Exclude<VrmMaterialClass, 
  * blush on the cheeks, soft with a few short strokes over it.
  */
 function finish(material: MToonMaterial, kind: VrmMaterialClass, blush: Blush, soak: Soak): void {
-  // A drawing has its light painted in: only a thread more from the sun.
+  // A drawing has its light painted in: only a thread more from the sun, in its own colour (black hair got an olive edge).
   const rim = { skin: 0.3, overlay: 0, hair: 0.42, cloth: 0.3 }[kind] * (/Painted/.test(material.name) ? 0.3 : 1);
   (material.uniforms as Record<string, THREE.IUniform>).uBlush = blush;
   const parts = [`
     vec3 inkL = normalize( ( viewMatrix * vec4( M_SUN_DIR, 0.0 ) ).xyz );
     float inkEdge = 1.0 - max( dot( viewDir, normal ), 0.0 );
     float inkSun = smoothstep( -0.05, 0.3, dot( normal, inkL ) );`];
-  if (rim > 0) parts.push(`col += ( diffuseColor.rgb * 0.7 + 0.3 ) * M_SUN * smoothstep( 0.66, 0.72, inkEdge ) * inkSun * ${f(rim)};`);
+  if (rim > 0) parts.push(`col += ( ${/Painted/.test(material.name) ? 'diffuseColor.rgb * 1.05' : 'diffuseColor.rgb * 0.7 + 0.3'} ) * M_SUN * smoothstep( 0.66, 0.72, inkEdge ) * inkSun * ${f(rim)};`);
   // Hair painted with its own gloss (assets-src/characters) needs no second one.
   if (kind === 'hair' && !/Painted/.test(material.name)) parts.push(`
     vec3 inkN = normalize( normal * mat3( viewMatrix ) );
@@ -200,7 +200,7 @@ export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }, soak: Soak 
       }
       finish(material, kind, blush, soak);
       // Painted hair keeps its locks where its drawings have them.
-      if (face) drawFace(material, face, kind === 'hair' && !painted ? 0.05 : 0, painted ? 0.2 : 0.95);
+      if (face) drawFace(material, face, kind === 'hair' && !painted ? 0.05 : 0, painted ? 0.2 : 0.95, painted && kind === 'overlay');
       material.vertexShader = material.vertexShader.replace('#include <shadowmap_vertex>', LIFTED_SHADOWS);
       for (const map of [material.map, material.shadeMultiplyTexture]) {
         if (map && map.anisotropy < 4) {

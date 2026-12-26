@@ -55,7 +55,7 @@ CAPE = [[185, 31, 653.5, 643], [196, 33.4, 660.5, 650], [212, 36, 670.5, 666], [
 CAPE_HEM = [(-140, 754), (-131, 749), (-100, 733), (-66, 729), (-32, 727), (0, 722), (31, 727), (66, 728), (100, 733), (127, 748), (140, 752)]
 CAPE_SLITS = [[(24, 520), (31.5, 790), (72, 790)], [(-33, 647), (-32, 790), (-88, 790)]]
 #        row   half width, front, back: the hair as one mass, without the locks that leave it
-SHELL = [[29.6, 0.5, 594, 597], [30.4, 10, 584, 607], [32.4, 20, 575, 617.5], [36.5, 32, 566, 628.5], [43.5, 43, 557, 640], [52.5, 50, 549.6, 649], [62, 53.6, 544.4, 654.6], [76, 56.6, 539, 659.6], [88, 57.4, 536.8, 661], [98, 56, 536.4, 660.4], [108, 52, 537, 657.4], [118, 46.5, 539, 654], [128, 41, 545, 650.4], [138, 36.5, 555, 646.4], [148, 32, 568, 642.6], [158, 28.6, 580, 640], [168, 26.5, 588, 639]]
+SHELL = [[29.6, 0.5, 594, 597], [30.4, 10, 584, 607], [32.4, 20, 575, 617.5], [36.5, 32, 566, 628.5], [43.5, 43, 557, 640], [52.5, 50, 549.6, 649], [62, 54.8, 544.4, 658], [76, 58.8, 539, 662.6], [88, 59.8, 536.8, 664.6], [98, 58.8, 536.4, 663], [108, 55, 537, 659.6], [118, 50.4, 539, 656], [128, 45, 545, 651.4], [138, 36.5, 555, 646.4], [148, 32, 568, 642.6], [158, 28.6, 580, 640], [168, 26.5, 588, 639]]
 
 # ---------------------------------------------------------------- the body and its bones
 
@@ -334,7 +334,9 @@ def lock_paint(seed, n_lines, r0=None, gloss=True):
             t = np.clip((v - a) / (b - a), 0, 1)
             w = np.clip(4 * t * (1 - t), 0, 1) ** 0.6
             c = mixed(c, STRAND, (1 - smooth(np.abs(x - at_ * (1 - 0.3 * v)), 0.05 * w, 0.05 * w + 0.05)) * (w > 0.02) * k)
-        return mixed(c, STRAND, smooth(np.abs(x), 0.955, 0.985) * 0.9)
+        # At its root it is part of the rest: ink and shade begin where it leaves.
+        c = mixed(c, STRAND, smooth(np.abs(x), 0.955, 0.985) * 0.9 * smooth(v, 0.22, 0.45))
+        return mixed(mixed(HAIR, HAIR_LOW, 0.75 * smooth(r + 26 * back, 84, 150)), c, smooth(v, 0.08, 0.32))
 
     return paint
 
@@ -343,13 +345,19 @@ def shine(c, q, seed):
     """The band of gloss round the head: tongues, long and short, that end in points."""
     r, a = row(q.p), np.arctan2(off(q.p), -(zed(q.p) - 600))
     mid = np.interp(np.abs(a), [0, 0.8, 1.6, 2.3, math.pi], [59, 56, 52, 50, 57])
-    u = a * 8.0
-    cell, f = np.floor(u), u - np.floor(u)
-    h = np.sin(cell * 12.9898 + 4.1) * 43758.5453
-    h = h - np.floor(h)
-    up, low = (2.5 + 6 * h) * (1 - np.abs(2 * f - 1) ** 1.5), (3.5 + 8 * ((h * 7.3) % 1)) * (1 - np.abs(2 * ((f * 2) % 1) - 1))
-    on = smooth(np.minimum(r - (mid - up), (mid + low) - r), -0.35, 0.35) * (h > 0.36)
-    return mixed(c, mixed(GLOSS, HAIR_LIT, 0.25 + 0.4 * ((h * 3.7) % 1)), on * 0.9)
+    # A few broad patches, each of some tongues of its own length, clear hair between them (as on his sheet, and on Seraphine).
+    rough = lambda k: np.abs(np.sin(k * 12.9898 + 4.1) * 43758.5453) % 1
+    u = a * 2.7 + 0.35
+    cell, x = np.floor(u), u - np.floor(u)
+    h = rough(cell)
+    wave = np.sin(x * math.pi) ** 0.5
+    y = x * (4 + np.floor(h * 3)) + h
+    t, z_ = np.floor(y), y - np.floor(y)
+    k = rough(t + cell * 7.3)
+    tooth = 0.3 + 0.7 * (1 - np.abs(2 * z_ - 1) ** 1.6)
+    up, low = (2.5 + 4.5 * k) * tooth * wave, (3.5 + 10 * rough(t * 3.1 + cell)) * tooth * wave
+    on = smooth(np.minimum(r - (mid - up), (mid + low) - r), -0.35, 0.35) * smooth(np.minimum(x, 1 - x), 0.05 + 0.1 * h, 0.1 + 0.1 * h)
+    return mixed(c, mixed(GLOSS, HAIR_LIT, 0.15 + 0.3 * k), on * 0.92)
 
 
 # ---------------------------------------------------------------- hair
@@ -475,7 +483,7 @@ def hair():
     # What leaves it: the locks of the outline, from the front (his left, his right), from the side (before, behind).
     def out(pts, zs, wide, thick=0.75, **k):
         q = np.array(f4(*pts))
-        strand(np.stack([q[:, 0], q[:, 1], np.interp(np.linspace(0, 1, len(q)), np.linspace(0, 1, len(zs)), zs)], 1), wide * 1.2, thick, **dict(dict(top=0.8, taper=0.9, sunk=7), **k))
+        strand(np.stack([q[:, 0], q[:, 1], np.interp(np.linspace(0, 1, len(q)), np.linspace(0, 1, len(zs)), zs)], 1), wide * 1.55, thick * 0.72, **dict(dict(top=0.8, taper=0.9, sunk=7), **k))
 
     out([(262, 118), (300, 114), (345, 146), (380, 180), (411, 194)], (590, 598, 604), 7.4, 0.62, lines=3, top=0.3)
     out([(196, 118), (150, 118), (108, 146), (76, 180), (45, 192)], (590, 598, 604), 7.4, 0.62, lines=3, top=0.3)
@@ -492,7 +500,7 @@ def hair():
         q = np.array(s4(*pts))
         x = np.interp(np.linspace(0, 1, len(q)), np.linspace(0, 1, len(os_)), os_)
         for sg in (1, -1) if both else (1,):
-            strand(np.stack([sg * x, q[:, 1], q[:, 0]], 1), wide * 1.2, thick, **dict(dict(top=0.8, taper=0.9, sunk=7), **k))
+            strand(np.stack([sg * x, q[:, 1], q[:, 0]], 1), wide * 1.55, thick * 0.72, **dict(dict(top=0.8, taper=0.9, sunk=7), **k))
 
     along_side([(1034, 122), (1000, 116), (960, 126), (922, 129)], (0, -10, -20), 6.0, 0.55)
     along_side([(985, 136), (950, 170), (930, 200), (907, 227)], (14, 22, 26), 6.4, 0.6)
@@ -507,7 +515,7 @@ def hair():
     along_side([(1222, 380), (1214, 420), (1210, 440), (1215, 460)], (12, 13, 13), 4.6, 0.55, both=True, sunk=12)
     for sg in (1, -1):  # and between back and side, for whoever stands at three quarters
         for q, wide in (([(26, 42, 622), (43, 56, 632), (54, 69, 637), (60, 77, 641)], 7.4), ([(34, 58, 636), (45, 78, 645), (50, 92, 648), (54, 102, 651)], 7.0), ([(30, 78, 645), (40, 98, 649), (45, 111, 648), (48, 119, 649)], 6.2), ([(44, 66, 618), (55, 88, 624), (58, 101, 626), (61, 109, 629)], 6.2)):
-            strand([(sg * o, r, z) for o, r, z in q], wide * 1.1, 0.6, top=0.7, taper=0.9, sunk=7)
+            strand([(sg * o, r, z) for o, r, z in q], wide * 1.45, 0.45, top=0.7, taper=0.9, sunk=7)
     # From the crown: one over each side, one back, and the curl that stands up (sheets 02 and 06 have it lean to his right).
     crown_ = lambda name, pts: (lambda nm: lambda t, v: rig.column(nm, "Bip_C_Head", t * (len(pts) - 0.4)).done())(rig.chain(name, pts, "Bip_C_Head"))
     tip = lambda name, q: crown_(name, [XYZ(*p) for p in q])

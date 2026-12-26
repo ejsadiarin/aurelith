@@ -21,7 +21,7 @@ for (const name of names) {
   const hero = HEROES.includes(name);
   const folk = FOLK.includes(name);
   const page = await browser.newPage({ viewport: { width: 900, height: 900 } });
-  await openGame(page, url, `play=1&${folk ? 'sandbox=1' : 'training=1'}&seed=1&debug=1&mute=1&hero=${hero ? name : 'elian'}`);
+  await openGame(page, url, `play=1&${folk ? 'sandbox=1' : 'training=1'}&seed=1&debug=1&mute=1&hero=${hero ? name : 'elian'}${process.env.LOOK_QUERY ?? ''}`);
   await waitForPlaying(page, { timeout: 60000 });
   await page.addStyleTag({ content: 'body > *:not(:has(canvas)):not(canvas), #ui, #aurelith-perf, .training-panel { opacity: 0 !important }' });
   await debug(page, "(async () => { __a.settings.preset('high'); __a.training.clear(); await __a.step(60); })()");

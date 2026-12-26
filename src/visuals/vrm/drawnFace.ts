@@ -5,6 +5,8 @@
  *  - flat: no perspective across the head, so a close-up doesn't swell the nose;
  *  - profile: the near eye, its lids and brow open from front to back, where a
  *    modelled eye shrinks to a sliver, and a lock hanging over it is tucked back;
+ *  - the far eye: past three quarters its lashes would stand out before the
+ *    bridge of the nose; they sink behind it (characters built from drawings);
  *  - from above: the face tips up a little out of its fringe.
  *
  * It works in the bind pose, before the skin moves: the watcher is brought into
@@ -67,6 +69,10 @@ vec3 drawnFace( vec3 p ) {
     off.z += 0.044 * tuck * exp( -low * low ) * profile;
   #endif
 
+  #ifdef FACE_FAR
+    off.z += 0.03 * smoothstep( 0.74, 0.86, abs( round.x ) ) * smoothstep( 0.0, 0.012, -side * off.x ) * hold;
+  #endif
+
   off.y -= off.z * above * 0.3;
 
   // Along the line of sight a point only changes size: put back what the lens took.
@@ -78,11 +84,11 @@ vec3 drawnFace( vec3 p ) {
 `;
 
 /** Give a material the bend. Its outline must have it too. `tuck`: side locks further out than this (m) are tucked off the near eye;
- * `open`: how far the near eye opens in profile. `'locks'`: whole strands move, as `measureLocks` found them (hair of few points would smear). */
-export function drawFace(material: MToonMaterial, uniforms: FaceUniforms, tuck: number | 'locks' = 0, open = 0.95): void {
+ * `open`: how far the near eye opens in profile. `far`: the far eye's lashes sink away past three quarters. `'locks'`: whole strands move, as `measureLocks` found them (hair of few points would smear). */
+export function drawFace(material: MToonMaterial, uniforms: FaceUniforms, tuck: number | 'locks' = 0, open = 0.95, far = false): void {
   shareFace(material, uniforms);
   material.vertexShader = material.vertexShader
-    .replace('#include <common>', `#include <common>\n#define EYE_OPEN ${open.toFixed(2)}\n${tuck === 'locks' ? '#define FACE_LOCKS\n' : tuck > 0 ? `#define FACE_TUCK ${tuck.toFixed(3)}\n` : ''}${PARS}`)
+    .replace('#include <common>', `#include <common>\n#define EYE_OPEN ${open.toFixed(2)}\n${far ? '#define FACE_FAR\n' : ''}${tuck === 'locks' ? '#define FACE_LOCKS\n' : tuck > 0 ? `#define FACE_TUCK ${tuck.toFixed(3)}\n` : ''}${PARS}`)
     .replace('#include <skinning_vertex>', 'transformed = drawnFace( transformed );\n#include <skinning_vertex>');
 }
 
