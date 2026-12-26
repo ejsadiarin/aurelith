@@ -14,7 +14,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, extent, finer, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, sample, smooth, to_line, unit
+from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, extent, finer, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, smooth, to_line, unit
 
 OUT = sys.argv[2]
 SOLE, TALL, CZ = 1004.0, 1.96, 610.0
@@ -355,16 +355,17 @@ def shine(c, q, seed):
 # ---------------------------------------------------------------- hair
 
 FRINGE = [
-    f4((100, 60), (204, 60), (204, 300), (212, 334), (222, 358), (205, 338), (192, 308), (181, 268), (170, 288), (160, 306), (150, 320), (138, 328), (131, 340), (131, 352), (141, 385), (126, 370), (112, 350), (96, 330), (60, 320), (40, 60)),
+    f4((100, 60), (204, 60), (204, 300), (212, 334), (222, 358), (205, 338), (192, 308), (181, 268), (170, 288), (160, 306), (150, 320), (138, 328), (127, 340), (125, 352), (131, 385), (119, 370), (112, 350), (96, 330), (60, 320), (40, 60)),
     f4((196, 60), (268, 60), (262, 296), (256, 324), (255, 342), (264, 371), (240, 357), (222, 340), (211, 322), (203, 300)),
     f4((250, 60), (300, 60), (272, 264), (266, 298), (262, 322), (261, 340), (267, 361), (257, 345), (253, 320)),
-    f4((266, 60), (420, 60), (396, 330), (352, 340), (340, 368), (321, 384), (329, 360), (331, 344), (322, 361), (325, 340), (312, 324), (299, 308), (284, 287), (272, 264)),
+    f4((266, 60), (420, 60), (396, 330), (352, 340), (340, 368), (331, 384), (337, 360), (337, 344), (331, 361), (331, 340), (312, 324), (299, 308), (284, 287), (272, 264)),
 ]
 #        the sides, seen from his left: (z, row)
 SIDES = [
     s4((930, 40), (1330, 40), (1330, 330), (1262, 340), (1240, 372), (1228, 400), (1215, 425), (1205, 466), (1194, 440), (1185, 458), (1172, 412), (1160, 434), (1160, 415), (1146, 388), (1168, 352), (1166, 322), (1152, 300), (1138, 304), (1126, 316), (1119, 345), (1107, 364), (1094, 335), (1090, 340), (1081, 366), (1080, 334), (1070, 322), (1056, 300), (1044, 306), (1032, 284), (1018, 296), (1008, 276), (994, 300), (976, 300), (962, 322), (930, 330)),
 ]
 BACK = [b4((1340, 40), (1710, 40), (1690, 330), (1640, 372), (1606, 420), (1598, 476), (1586, 452), (1573, 480), (1562, 450), (1541, 484), (1537, 464), (1524, 489), (1511, 462), (1509, 485), (1491, 450), (1489, 480), (1476, 448), (1456, 482), (1448, 455), (1442, 420), (1410, 372), (1360, 330))]
+TEMPLE = (556, 558, 562.5, 566, 572.5, 579, 587, 602)  # the face's own z at those distances from the middle, about the eyes' height
 within = lambda polys, x, y: np.max([inside(p, x, y) for p in polys], 0)
 
 
@@ -429,6 +430,12 @@ def hair():
     n = normals(v, f)
     v, w_, f = cut_along(v, np.concatenate([uv, n, g[:, None]], 1), f, g)
     uv, n, rim = w_[:, :2], unit(w_[:, 2:5]), w_[:, 5]
+    # Toward its tips the fringe lies down to the temples: standing off them, a lock crossed his eye for whoever stood at three quarters.
+    o, r, z = np.abs(off(v)), row(v), zed(v)
+    skin_ = np.interp(o, [0, 16, 22, 28, 34, 38, 41, 46], TEMPLE)
+    lay = smooth(r, 84, 112) * smooth(o, 15, 30) * (z < 604)
+    v[:, 2] += np.maximum(skin_ - 5.5 - z, 0) * lay * S
+    n = unit(normals(v, f) * 0.5 + n * 0.5)
     head = lambda k: Weights(rig, k).add("Bip_C_Head", 1.0).done()
     chart("crown", 1900, 760, crown)
     put("crown", v, f, uv, "crown", head(len(v)), "hair", n=n, extra=dict(edge=rim))
@@ -996,6 +1003,10 @@ def face():
         tri[base.material(p).split("_00_", 1)[-1] + str(i)] = base.acc(p["indices"]).reshape(-1, 3).astype(int)
     key = lambda k: next(n for n in tri if k in n)
     skin = sorted((k for k in tri if "SKIN" in k), key=lambda k: -len(tri[k]))
+    # The base body's face is coarse: its profile, jaw and ears were seen as straight pieces.
+    for k in skin[:2]:  # the face, the ears
+        v, tri[k], along = rounder(v, tri[k])
+        morph = along(morph)
     q = rig.head(v[np.unique(tri[skin[0]])])
     now = np.array([[k, np.abs(q[np.abs(row(q) - k) < 3, 0]).max() / S] for k in np.arange(54, 166, 4.0)])
     print("face, row: as it was, as drawn", [(int(k), int(h), int(np.interp(k, *np.array(FACEW).T))) for k, h in now[::2]])
@@ -1081,7 +1092,9 @@ def face():
     n = unit(normals(v1, f) * 0.3 + unit(v1 - XYZ(0, 104, 622)) * 0.7)
     n[:, 1] = np.maximum(n[:, 1], -0.12)  # chin and cheeks are one light tone: the shade begins under the jaw
     n = unit(n)
-    piece("face", f, lambda p: np.stack([0.5 + off(p) / 100, (row(p) - TOP_) / 110], 1), "face", "face", n=n, under=-calm(v1, f, 1)[:, 1])
+    # Seen from ahead the temples stand on edge: rolled out a little, or their paint combs into stripes.
+    flat = lambda p: off(p) + np.sign(off(p)) * 0.45 * np.maximum(zed(p) - 584, 0) * smooth(np.abs(off(p)), 24, 34) * (1 - smooth(row(p), 114, 126))
+    piece("face", f, lambda p: np.stack([0.5 + flat(p) / 100, (row(p) - TOP_) / 110], 1), "face", "face", n=n, under=-calm(v1, f, 1)[:, 1])
 
     # The jaw's drawn line: a ribbon of ink along the open edge of the face, from the chin's side to under the lobe. It thins out where the drawing lets go of it.
     fj = tri[skin[0]]
@@ -1095,7 +1108,7 @@ def face():
     rim = rim[first]
     chart("jawink", 32, 32, lambda q: np.repeat(RGB(0x2A1518)[0][None], len(q.uv), 0))
     for sg in (1, -1):
-        e = rim[(np.sign(off(v1[rim])) == sg) & (row(v1[rim]) > 129) & (zed(v1[rim]) > 566) & (zed(v1[rim]) < 612)]
+        e = rim[(np.sign(off(v1[rim])) == sg) & (row(v1[rim]) > 134.5) & (zed(v1[rim]) > 566) & (zed(v1[rim]) < 612)]
         e = e[np.argsort(-row(v1[e]) + zed(v1[e]) * 0.6)]
         print("jaw's edge", [(round(float(zed(p))), round(float(row(p))), round(float(off(p)))) for p in v1[e]])
         t0 = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(v1[e], axis=0), axis=1))])
@@ -1110,7 +1123,7 @@ def face():
         o_ = unit(P(sg * -1.0, -0.55, 0.0) - T * (T @ P(sg * -1.0, -0.55, 0.0))[:, None])
         side_ = np.cross(T, o_)
         u = t / t0[-1]
-        wide = np.interp(u, [0, 0.1, 0.3, 0.5, 0.62, 0.8, 0.95, 1], [0.05, 0.4, 0.42, 0.12, 0.1, 0.42, 0.36, 0.1]) * S
+        wide = np.interp(u, [0, 0.1, 0.3, 0.5, 0.62, 0.8, 0.95, 1], [0.05, 0.36, 0.42, 0.34, 0.32, 0.42, 0.36, 0.05]) * S
         vv = np.concatenate([mid + o_ * 0.35 * S + side_ * wide[:, None], mid + o_ * 0.35 * S - side_ * wide[:, None]])
         f2 = np.array([[i, i + 1, i + 40] for i in range(39)] + [[i + 1, i + 41, i + 40] for i in range(39)])
         f2 = np.concatenate([f2, f2[:, ::-1]])
@@ -1152,7 +1165,10 @@ def face():
         put(f"ear{sg}", v2[us], inv.reshape(-1, 3), uv(v2[us]), "ear", head(len(us)), "skin", n=nn, keep=True)
 
     chart("white", 64, 128, lambda q: mixed(RGB(0xAEB2C8)[0], RGB(0xF7F8FB)[0], smooth(q.uv[:, 1], 0.36, 0.5)))
-    piece("white", tri[key("EyeWhite")], lambda p: np.stack([np.clip(0.5 + off(p) / 100, 0, 1), np.clip((row(p) - 100) / 24, 0, 1)], 1), "white", "eye")
+    # Its outer corner lies behind the cheek, never through it.
+    vw = v1.copy()
+    vw[:, 2] += 1.7 * S * smooth(np.abs(off(v1)) - EYE[0], 7.5, 10)
+    piece("white", tri[key("EyeWhite")], lambda p: np.stack([np.clip(0.5 + off(p) / 100, 0, 1), np.clip((row(p) - 100) / 24, 0, 1)], 1), "white", "eye", verts=vw)
 
     def iris(q):
         x, y = (q.uv - 0.5).T * 2.24  # 1 at the rim

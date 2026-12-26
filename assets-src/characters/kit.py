@@ -269,6 +269,26 @@ def finer(v, f, extras):
     return mix(v), f, [mix(x) for x in extras]
 
 
+def rounder(v, f, most=0.14):
+    """Every triangle of `f` in four, the new points on the curve its corners' normals ask for (the edge of a PN triangle), not on the
+    straight edge: what was a polygon against the sky is round. Returns points, triangles, and a function that takes other values along."""
+    n = normals(v, f)
+    e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), 1)
+    u, ei = np.unique(e, axis=0, return_inverse=True)
+    ei = ei.ravel().reshape(3, -1).T + len(v)
+    a, b = u.T
+    d = v[b] - v[a]
+    dot = lambda x, y: (x * y).sum(-1, keepdims=True)
+    lift = (dot(d, n[b]) * n[b] - dot(d, n[a]) * n[a]) / 8
+    far = np.linalg.norm(lift, axis=1, keepdims=True)
+    lift *= np.minimum(1, most * np.linalg.norm(d, axis=1, keepdims=True) / np.maximum(far, 1e-9))
+    along = lambda x: np.concatenate([x, (x[..., a, :] + x[..., b, :]) / 2], -2)
+    out = along(v)
+    out[len(v):] += lift
+    f = np.concatenate([np.stack([f[:, 0], ei[:, 0], ei[:, 2]], 1), np.stack([f[:, 1], ei[:, 1], ei[:, 0]], 1), np.stack([f[:, 2], ei[:, 2], ei[:, 1]], 1), ei])
+    return out, f, along
+
+
 def cut_along(v, w, f, g):
     """Points `v` (with `w` going along) and triangles, cut where `g`, a value for every point, passes zero: what is above it stays."""
     g = np.where(np.abs(g) < 1e-4, 1e-4, g)
