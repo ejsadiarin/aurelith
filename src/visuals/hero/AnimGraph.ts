@@ -100,6 +100,8 @@ export interface GraphInput {
   turnRate: number;
   /** Ground acceleration along travel (m/s²), for the additive lean. */
   accel: number;
+  /** The speed being run up to, m/s: whoever sets off into a run runs from the first step. */
+  wanted?: number;
   /** #153: swimming, 0 upright … 1 stretched out; absent on land. */
   swim?: number;
   /** 0…1 under in a dive. */
@@ -193,11 +195,12 @@ const FINGER = /^(index|middle|pinky|ring|thumb)_0[1-3]_(l|r)$/;
  */
 const BLEND = {
   start: 0.2,
+  gait: 0.28,
   stop: 0.38,
   brake: 0.16,
   reverse: 0.26,
   footing: 0.3,
-  legs: 0.2,
+  legs: 0.26,
   jump: 0.12,
   fall: 0.28,
   land: 0.13,
@@ -351,7 +354,8 @@ export class AnimGraph {
   private phaseRate = 0;
   private speed = 0;
   /** Speed the gait mix follows: a step behind, so a jump in speed never jumps the pose. */
-  private shown = 0;
+  private readonly shown = spring();
+  private readonly rising = spring();
   /** Foot contact phases of the jog (left, right). */
   private contact: [number, number] = [0, 0.5];
   /** 0..1 crouch left over from a running landing. */
@@ -668,6 +672,11 @@ export class AnimGraph {
     return true;
   }
 
+  /** Shares of walk, jog and sprint, and the place in their cycle (motion probe). */
+  get gaitShares(): number[] {
+    return [this.gait.walk, this.gait.jog, this.gait.sprint, this.phase];
+  }
+
   /** Current base state (debug/metrics). */
   get state(): string {
     return this.state_;
@@ -838,7 +847,8 @@ export class AnimGraph {
       this.request(legs ? BLEND.brake : 0, this.overlaid ? 0 : BLEND.brake);
     } else if (this.braking && input.accel > -2) {
       this.braking = false;
-      this.shown = this.speed;
+      this.shown.x = Math.max(this.speed, input.wanted ?? 0);
+      this.shown.v = 0;
       this.request(this.overlaid && !this.legsFree ? 0 : BLEND.start, this.overlaid ? 0 : BLEND.start);
     }
   }
@@ -999,7 +1009,7 @@ export class AnimGraph {
   private compose(dt: number, input: GraphInput): void {
     const action = this.action;
     const overlay = action ? action.clip : this.chargeClip;
-    const hurt = this.hurtTime < 0.36 ? smoothstep(0, 0.05, this.hurtTime) * (1 - smoothstep(0.1, 0.36, this.hurtTime)) * (overlay ? 0.25 : 0.85) : 0;
+    const hurt = this.hurtTime < 0.36 ? smoothstep(0, 0.07, this.hurtTime) * (1 - smoothstep(0.1, 0.36, this.hurtTime)) * (overlay ? 0.25 : 0.85) : 0;
     const legs = overlay && !this.legsFree ? 0 : 1;
     const torso = (overlay ? 0 : 1) * (1 - hurt);
     this.base(dt, input, legs, torso);
@@ -1016,7 +1026,7 @@ export class AnimGraph {
     const time = this.stateTime;
     switch (this.state_) {
       case 'loco':
-        this.locomotion(dt, legs, torso);
+        this.locomotion(dt, input.wanted ?? 0, legs, torso);
         break;
       case 'air':
         this.airborne(input, legs, torso);
@@ -1083,9 +1093,9 @@ export class AnimGraph {
     }
   }
 
-  private locomotion(dt: number, legs: number, torso: number): void {
+  private locomotion(dt: number, wanted: number, legs: number, torso: number): void {
     if (!this.moving) {
-      this.shown = 0;
+      this.shown.x = this.shown.v = 0;
       this.warp = 0;
       this.gait.idle = 1;
       this.gait.walk = this.gait.jog = this.gait.sprint = 0;
@@ -1095,8 +1105,17 @@ export class AnimGraph {
       return;
     }
     // While braking the stride keeps its shape: only the body slows over it.
-    this.shown = damp(this.shown, this.speed, 16, dt);
-    const shown = this.braking ? Math.max(this.brakeSpeed, this.speed) : Math.max(this.shown, GAIT_ANCHORS.walk * 0.6);
+    const toward = this.braking ? this.speed : Math.max(this.speed, wanted);
+    // The first step already has the gait it is going to: passing through walk and jog in 0.3 s threw the elbows about.
+    if (this.shown.x <= 0) this.shown.x = toward;
+    else if (toward - this.shown.x > 2.5 && !this.braking) {
+      // From a walk into a run: the same, carried over like a start.
+      this.shown.x = toward;
+      this.shown.v = 0;
+      this.request(this.overlaid && !this.legsFree ? 0 : BLEND.gait, this.overlaid ? 0 : BLEND.gait);
+    }
+    stepSpring(this.shown, toward, 3, 1, dt);
+    const shown = this.braking ? Math.max(this.brakeSpeed, this.speed) : Math.max(this.shown.x, GAIT_ANCHORS.walk * 0.6);
     gaitWeights(shown, this.gaits, this.gait);
     this.face(true);
     let stride = 0;
@@ -1113,7 +1132,9 @@ export class AnimGraph {
     // The body comes upright over the braking leg as it slows.
     // A pivot speeds up again before the brake lets go: hold what was reached.
     this.upright = this.braking ? Math.max(this.upright, 1 - this.speed / this.brakeSpeed) : 0;
-    const upright = smoothstep(0, 1, this.upright) * 0.85;
+    // Through a spring: where the skid turns into a run the climb stops from one frame to the next.
+    if (!this.braking) this.rising.x = this.rising.v = 0;
+    const upright = clamp(stepSpring(this.rising, smoothstep(0, 1, this.upright) * 0.85, 4, 1, dt), 0, 1);
     if (upright > 0) {
       this.loop(this.idleClip(), this.clock, legs * upright, torso * upright, 'base', 1);
       legs *= 1 - upright;
@@ -1151,7 +1172,8 @@ export class AnimGraph {
   private directional(legs: number, torso: number, ahead: number): void {
     this.gait.idle = this.gait.walk = this.gait.jog = 0;
     this.gait.sprint = 1;
-    this.shown = GAIT_ANCHORS.sprint;
+    this.shown.x = GAIT_ANCHORS.sprint;
+    this.shown.v = 0;
     this.face(false);
     this.stride(wrap01(this.contact[0] - ahead * 0.2), 0, legs, torso);
   }

@@ -158,6 +158,8 @@ export class LocomotionModel {
   gait: Gait = 'idle';
   /** True while a sprint reversal is skidding. */
   pivoting = false;
+  /** The speed being run up to, m/s; 0 while stopping or skidding. The stride takes its gait from it. */
+  wanted = 0;
   /** Smoothed signed acceleration along the heading, m/s². */
   accel = 0;
   /** Smoothed heading angular velocity, rad/s. */
@@ -249,6 +251,7 @@ export class LocomotionModel {
     }
 
     let speed = this.speedValue;
+    this.wanted = this.pivoting ? 0 : target;
     if (this.pivoting) {
       // Skid along the old heading, then flip and drive out.
       speed = approach(speed, 0, L.pivot.decel * dt);

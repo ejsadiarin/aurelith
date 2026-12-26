@@ -120,7 +120,7 @@ export const FAMILIES = {
     /** Lands this far short of the one it was aimed at: the axe comes down on them. */
     short: 1.9,
     radius: 4.6,
-    damage: 3.5,
+    damage: 3,
     /** Left of that at the rim (share). */
     rim: 0.65,
   },

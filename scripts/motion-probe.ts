@@ -218,8 +218,9 @@ const skills = (family: WeaponFamily): Case => ({
 
 const CASES: Case[] = [
   ...(Object.keys(SKILLS) as WeaponFamily[]).map(skills),
-  steady('jog', ['KeyW']),
-  steady('sprint', ['ShiftLeft', 'KeyW']),
+  // WASD runs, Ctrl walks, Shift is the dash (#87): the evade cases have that.
+  steady('run', ['KeyW']),
+  steady('walk', ['ControlLeft', 'KeyW']),
   {
     id: 'start',
     classId: 'mage',
@@ -240,18 +241,6 @@ const CASES: Case[] = [
       await t.steps(0.05);
       await t.up('KeyW');
       await t.steps(0.9);
-    },
-  },
-  {
-    id: 'stop-sprint',
-    classId: 'mage',
-    run: async (t) => {
-      await t.down('ShiftLeft', 'KeyW');
-      await t.settle(1.5);
-      await t.begin();
-      await t.steps(0.05);
-      await t.up('KeyW', 'ShiftLeft');
-      await t.steps(1);
     },
   },
   {
@@ -282,19 +271,6 @@ const CASES: Case[] = [
     },
   },
   {
-    id: 'pivot-sprint',
-    classId: 'mage',
-    run: async (t) => {
-      await t.down('ShiftLeft', 'KeyW');
-      await t.settle(1.5);
-      await t.begin();
-      await t.steps(0.05);
-      await t.up('KeyW');
-      await t.down('KeyS');
-      await t.steps(0.9);
-    },
-  },
-  {
     id: 'turn-standing',
     classId: 'mage',
     view: 'quarter',
@@ -308,15 +284,15 @@ const CASES: Case[] = [
     },
   },
   {
-    id: 'jog-sprint-jog',
+    id: 'run-walk-run',
     classId: 'mage',
     run: async (t) => {
       await t.down('KeyW');
       await t.settle(0.8);
       await t.begin();
-      await t.down('ShiftLeft');
+      await t.down('ControlLeft');
       await t.steps(1.1);
-      await t.up('ShiftLeft');
+      await t.up('ControlLeft');
       await t.steps(0.7);
     },
   },
@@ -431,6 +407,7 @@ const CASES: Case[] = [
       await t.steps(3.2);
     },
   },
+  // A mark leaves the hero free to turn (#178): this is running about with one, not strafing.
   {
     id: 'lock-circle',
     classId: 'warrior',
@@ -466,15 +443,15 @@ const CASES: Case[] = [
  */
 const LIMIT = { body: 9, legs: 30 };
 const LIMITS: Record<string, Partial<typeof LIMIT>> = {
-  sprint: { legs: 48 },
-  'jog-sprint-jog': { legs: 48 },
   'evade-blades': { legs: 48 },
   // The same roll the Sunblade dodge had.
   'evade-bow': { legs: 48 },
-  // Which foot is down when the turn starts depends on the cases before it: 28.8 alone, 31.9 in the full run.
-  // Still far inside what a plain sprint stride does (48).
-  'pivot-sprint': { body: 16, legs: 36 },
+  // Skids from a full run now, and which foot is down when they start depends on the cases before.
+  turn180: { legs: 36 },
+  'lock-circle': { legs: 36 },
   'hit-run': { body: 17 },
+  // Up out of Nova's crouch into a full run: the planted foot is let go late or early by where the idle stood (24 to 47).
+  'cast-move': { legs: 48 },
   knockdown: { body: 20 },
   'cast-cast': { body: 17 },
   'attack-staff': { body: 18 },
@@ -497,8 +474,6 @@ const LIMITS: Record<string, Partial<typeof LIMIT>> = {
   'skills-greataxe': { body: 60 },
   'skills-katana': { body: 60 },
 };
-/** Degrees the locked hero may look past its target, on average. */
-const FACING = 10;
 
 /** The quickest basic windup when the limits were set (#86): kept, so retiming a weapon can't move what is judged. */
 const BASIC_WINDUP = 0.09;
@@ -530,7 +505,7 @@ async function main(): Promise<void> {
   const browser = await launchChromium(false);
   const page = await browser.newPage({ viewport: { width: 640, height: 400 } });
   const errors = captureErrors(page);
-  const summary: Record<string, CaseMetrics & { facing?: number }> = {};
+  const summary: Record<string, CaseMetrics> = {};
   try {
     await openGame(page, url ?? preview!.url, 'play=1&training=1&seed=5&debug=1&mute=1&quality=low');
     await waitForPlaying(page, { timeout: 120_000 });
@@ -553,16 +528,6 @@ async function main(): Promise<void> {
       await take.settle(1.4);
       const m = analyse(samples, windupOf);
       summary[c.id] = m;
-      if (c.id === 'lock-circle') {
-        // How far the hero looks away from the locked dummy while it moves.
-        const first = samples[0].root;
-        let sum = 0;
-        for (const s of samples) {
-          const want = Math.atan2(first[0] - s.root[0], first[2] - 6 - s.root[2]);
-          sum += Math.abs(Math.atan2(Math.sin(want - s.yaw), Math.cos(want - s.yaw)));
-        }
-        summary[c.id].facing = ((sum / samples.length) * 180) / Math.PI;
-      }
       writeFileSync(join(OUT, `${TAG}-${c.id}.json`), JSON.stringify(samples));
       if (STRIPS) await strip(take.tiles, `${TAG}-${c.id}`);
       if (CLIPS) {
@@ -573,7 +538,7 @@ async function main(): Promise<void> {
           .toFile(join(OUT, `${TAG}-${c.id}.webp`));
       }
       console.log(
-        `${c.id.padEnd(16)} body ${m.jolt.toFixed(1).padStart(5)} (pops ${String(m.pops).padStart(2)}) · legs ${m.legs.toFixed(1).padStart(5)} · mean ${m.joltMean.toFixed(2).padStart(5)} · strike ${m.strike.toFixed(1).padStart(5)} · head ${m.head.toFixed(2)} m/s · slide ${m.slide.toFixed(1)} cm (mean ${m.slideMean.toFixed(1)})${summary[c.id].facing === undefined ? '' : ` · off target ${summary[c.id].facing!.toFixed(0)}°`} · ${m.joltAt} · ${m.legsAt}`,
+        `${c.id.padEnd(16)} body ${m.jolt.toFixed(1).padStart(5)} (pops ${String(m.pops).padStart(2)}) · legs ${m.legs.toFixed(1).padStart(5)} · mean ${m.joltMean.toFixed(2).padStart(5)} · strike ${m.strike.toFixed(1).padStart(5)} · head ${m.head.toFixed(2)} m/s · slide ${m.slide.toFixed(1)} cm (mean ${m.slideMean.toFixed(1)}) · ${m.joltAt} · ${m.legsAt}`,
       );
     }
     if (HZ === 60) {
@@ -582,7 +547,6 @@ async function main(): Promise<void> {
         const over: string[] = [];
         if (m.jolt > limit.body) over.push(`body ${m.jolt.toFixed(1)} > ${limit.body} (${m.joltAt})`);
         if (m.legs > limit.legs) over.push(`legs ${m.legs.toFixed(1)} > ${limit.legs} (${m.legsAt})`);
-        if ((m.facing ?? 0) > FACING) over.push(`${m.facing!.toFixed(0)}° off the target`);
         if (over.length) {
           console.log(`FAIL ${id}: ${over.join(', ')}`);
           process.exitCode = 1;

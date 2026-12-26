@@ -711,6 +711,7 @@ export class PlayerController extends CameraDirector {
       verticalSpeed: this.airborne ? this.jumpVelocity : 0,
       dashing: this.dash !== null && !this.dash.skill,
       accel: this.loco.accel,
+      wanted: this.loco.wanted,
       engaged: !this.swim.active && (this.weaponWanted() || this.flight.active),
       swim: this.swim.active ? Math.max(this.swim.stretched, this.swim.under) : undefined,
       dive: this.swim.under,

@@ -20,7 +20,7 @@ export const BLADES = {
     opens: 0.08,
     /** Nothing cut: this long without defence (s). */
     missOpen: 0.4,
-    damage: 3.9,
+    damage: 2.9,
   },
   /** The answer finds its target broken (`BROKEN_DAMAGE`), so it does more than this says. */
   stillwater: { window: 0.6, reach: 9, halfWidth: 1.4, step: 2.6, damage: 1.6 },
@@ -36,11 +36,12 @@ export const BLADES = {
     damage: 0.16,
     lastDamage: 0.8,
     push: 2.4,
-    speed: 0.34,
+    /** Of the run: a walking pace (1.7 m/s). */
+    speed: 0.2,
   },
   shieldrush: { brace: 0.16, length: 7, dash: 0.44, halfWidth: 1, damage: 2.4, slamDamage: 1, slamStagger: 1.6, /** Lighter than this and it is carried. */ carry: 0.3 },
-  oath: { window: 0.8, range: 4.8, halfAngle: 0.95, base: 1.1, most: 4.2, /** Share of the hero's health that fills it. */ full: 0.24 },
-  sunder: { windup: 0.42, length: 15, halfWidth: 2.3, speed: 40, damage: 4.2 },
+  oath: { window: 0.8, range: 4.8, halfAngle: 0.95, base: 1, most: 3.7, /** Share of the hero's health that fills it. */ full: 0.24 },
+  sunder: { windup: 0.42, length: 15, halfWidth: 2.3, speed: 40, damage: 3.7 },
   rally: { seconds: 8, perBlow: 0.02, cap: 0.12 },
 } as const;
 

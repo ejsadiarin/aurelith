@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import type { WeaponFamily } from '../../game/builds';
-import { damp } from '../characters/ProceduralKit';
+import { spring, stepSpring } from '../anim/springs';
 import type { AnimGraph } from './AnimGraph';
 import { reach, setWorld } from './WeaponPose';
 import type { Held } from './procedural/Arms';
@@ -35,8 +35,12 @@ const WAND_UP = new THREE.Vector3(0, 1, 0).applyEuler(new THREE.Euler(0.75, 0, 0
 /** How far the shaft may slide through the hand to stand on the ground, m. */
 const SLIDE = 0.55;
 
+/** How quickly the arm goes out to its hold and leaves it, Hz: springs, so it neither starts nor stops with a jerk. */
+const TAKE = { long: 1.75, wand: 0.9 };
+const LEAVE = { long: 2.4, wand: 1.7 };
+
 export class StaffStand {
-  weight = 0;
+  private readonly held = spring();
   /** How far the shaft is slid through the hand now, m. */
   private slide = 0;
   private readonly length: number;
@@ -77,6 +81,10 @@ export class StaffStand {
     return home;
   }
 
+  get weight(): number {
+    return THREE.MathUtils.clamp(this.held.x, 0, 1);
+  }
+
   /** `taken`: how far a two-handed stance or a swing has the arms already. */
   update(dt: number, held: Held | undefined, family: WeaponFamily, graph: AnimGraph, root: THREE.Object3D, speed: number, taken: number): void {
     const long = family === 'staff' || family === 'spear';
@@ -84,7 +92,9 @@ export class StaffStand {
     const quiet = (long || (wand && !graph.relaxed)) && (graph.state === 'loco' || graph.state === 'fidget' || graph.state === 'land' || graph.state === 'interact') && !graph.upperActive;
     const want = quiet ? (1 - taken) * (1 - THREE.MathUtils.smoothstep(speed, 0.6, 3.4)) : 0;
     this.slide = 0;
-    this.weight = damp(this.weight, want, want < this.weight ? (wand ? 7 : 13) : wand ? 3.5 : 7, dt);
+    // A swing that has the arms already leads them: let go sooner, or two hands pull.
+    const hz = want >= this.held.x ? TAKE : LEAVE;
+    stepSpring(this.held, want, long && taken > 0.1 && hz === LEAVE ? 4.5 : hz[wand ? 'wand' : 'long'], 1, dt);
     if (!held) return;
     const object = held.object;
     const home = this.homeOf(object);
@@ -92,7 +102,7 @@ export class StaffStand {
       if (long) object.position.copy(home.at);
       return;
     }
-    const w = this.weight * this.weight * (3 - 2 * this.weight);
+    const w = this.weight;
     root.updateWorldMatrix(true, false);
     root.getWorldQuaternion(_root);
     this.hand.updateWorldMatrix(true, false);

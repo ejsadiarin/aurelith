@@ -72,6 +72,8 @@ export interface MageMotion {
   verticalSpeed?: number;
   /** Ground acceleration along travel, m/s². */
   accel?: number;
+  /** The speed being run up to, m/s. */
+  wanted?: number;
   /** The run is lost: play the death state and hold it. */
   dead?: boolean;
   /** The run is won: play the victory state. */
@@ -822,6 +824,7 @@ export class Mage {
     input.victory = motion.victory ?? false;
     input.turnRate = this.turnRate;
     input.accel = motion.accel ?? this.accel;
+    input.wanted = motion.wanted ?? 0;
     input.localVelocityX = this.velocity.x * cos - this.velocity.z * sin;
     input.localVelocityZ = this.velocity.x * sin + this.velocity.z * cos;
     if (motion.strafe === false && input.grounded) {

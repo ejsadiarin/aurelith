@@ -30,7 +30,7 @@ export interface GaitWeights {
 export const IDLE_BLEND_FRACTION = 0.45;
 
 /**
- * Weights for idle/walk/jog/sprint at `speed`. Piecewise linear between the
+ * Weights for idle/walk/jog/sprint at `speed`. Eased between the
  * gait anchors (clamped beyond them) and an idle cross-blend at low speed.
  * Always sums to 1.
  */
@@ -54,7 +54,9 @@ export function gaitWeights(speed: number, clips: readonly GaitClip[], out: Gait
     const a = sorted[i];
     const b = sorted[i + 1];
     if (s <= b.anchor) {
-      const t = (s - a.anchor) / Math.max(0.0001, b.anchor - a.anchor);
+      // Eased: a runner passes all three gaits in 0.3 s, and a straight ramp's corners at the anchors jerk the elbows.
+      const x = (s - a.anchor) / Math.max(0.0001, b.anchor - a.anchor);
+      const t = x * x * (3 - 2 * x);
       out[a.id] = moving * (1 - t);
       out[b.id] = moving * t;
       return out;

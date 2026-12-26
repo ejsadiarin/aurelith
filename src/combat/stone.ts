@@ -53,7 +53,7 @@ export const STONE = {
     blocks: 7,
     hp: 4,
     life: 8,
-    damage: 3.6,
+    damage: 3.1,
     aside: 1.1,
     launch: 6,
   },

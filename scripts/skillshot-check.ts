@@ -797,7 +797,8 @@ for (let i = 0; i < 3; i++) {
         results.push(!c.active && c.lastEnd === 'ground' ? 'ground ✓' : `ground ✗ (${c.lastEnd})`);
       } else results.push('ground: no chase');
       await step(30);
-      const [other] = await debug<number[]>(page, `__a.training.spawn('sentinel', ${pos.x + 8}, ${pos.z - dz})`);
+      // To the left: on the right the training panel lies over it and takes the click.
+      const [other] = await debug<number[]>(page, `__a.training.spawn('sentinel', ${pos.x - 6}, ${pos.z - dz})`);
       await step(4, true);
       if (await restart()) {
         const o = await debug<{ x: number; y: number; z: number }>(page, `__a.state().enemies.find((e) => e.id === ${other}).pos`);

@@ -21,6 +21,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
+import { REPEATS } from '../src/game/content';
 import { defaultLoadout } from '../src/game/loadout';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 import { wield } from './lib/wield';
@@ -494,13 +495,19 @@ async function main(): Promise<void> {
           await step(18, false);
           await debug(page, `(() => { const s = __a.state(); __a.blades.strikeHero(s.player.maxHp * ${blade.blow}, ${dummy.x}, ${dummy.z}, s.enemies[0].id); })()`);
         }
+        // Frostbreak is two casts, ice and burst: weighed as the pair, at the price of both.
+        const pair = id === 'frostbreak';
+        if (pair) {
+          await step(50, false);
+          await debug(page, `__a.cast('${id}', { target: { x: ${dummy.x}, z: ${dummy.z} } })`);
+        }
         await step(300, false);
         const stats = await debug<Stats>(page, '__a.training.stats()');
         // Expected damage: a random critical would double a one-hit art's number.
         const mult = await debug<number>(page, '__a.arts.critMultiplier()');
         // (The log keeps the last 30 hits: remove the crit excess from the total.)
         const expected = stats.total - stats.log.reduce((sum, l) => sum + (l.crit ? l.amount * (1 - 1 / mult) : 0), 0);
-        return (expected * (reference / power)) / costs[id];
+        return (expected * (reference / power)) / (costs[id] * (pair ? 1 + REPEATS.frostbreak!.cost : 1));
       };
       // ARTS_WEIGH=cyclone,updraft: only these of the newer ones, beside the arts the median comes from.
       const weighed = process.env.ARTS_WEIGH?.split(',');

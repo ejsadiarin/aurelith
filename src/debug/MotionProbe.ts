@@ -56,6 +56,8 @@ export interface MotionSample {
   at: number;
   /** Toe-ball clearances over the ground (left, right). */
   ball: number[];
+  /** The gait shown (walk, jog, sprint shares) and where in its cycle it is. */
+  gait: number[];
   /** Tag set by the script (`mark`). */
   mark: string;
 }
@@ -129,6 +131,7 @@ export class MotionProbe {
       phase: action.phase,
       at: action.time,
       ball: [...rig.footIk.ballClearances],
+      gait: rig.graph.gaitShares,
       mark: this.tag,
     });
     this.tag = '';
