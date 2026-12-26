@@ -1382,7 +1382,7 @@ def underwear(bv, bw, arm, b):
     side = smooth(a, 44, 54)
     over = np.interp(a, [0, 14, 26, 38, 50, 60], [227, 226, 222, 221, 225, 230]) * (1 - back) + np.interp(a, [0, 60], [240, 244]) * back
     over = over * (1 - side) + curve([[540, 222], [570, 226], [585, 243], [605, 253], [632, 255], [655, 249], [700, 242]], z)[:, 0] * side
-    strap = np.minimum(4.6 - np.abs(a - np.interp(r, [188, 222], [35, 32])), 232 - r)
+    strap = np.minimum(4.6 - np.abs(a - np.interp(r, [188, 222], [35, 32])), np.minimum(232 - r, r - 150))  # it ends on the shoulder, or a scrap lies on the neck
     d_ = np.clip(6 - np.abs(r - over - strap), 0, None)
     top = np.minimum(np.maximum(r - over, strap) + d_ * d_ / 24, 285 - r)  # the strap grows out of the top in a curve
     sleeveless = (0.34 - b["along"]) * 60  # not by the weights: they end in steps under the arm

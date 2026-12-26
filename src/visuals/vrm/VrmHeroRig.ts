@@ -256,7 +256,7 @@ export class VrmHeroRig implements HeroBody {
     this.dress?.update(dt, this.family, input.stance?.drawn ?? 1, input.glow ?? 0);
     this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);
     const lids = (name: string): number => this.vrm.expressionManager?.getValue(name) ?? 0;
-    this.faceBend.uFaceShut.value = Math.max(lids('blink'), lids('happy'), lids('angry') * 0.35, lids('sad') * 0.4);
+    this.faceBend.uFaceShut.value = Math.max(Math.min(lids('blink') + lids('happy'), 1), lids('angry') * 0.35, lids('sad') * 0.4);
     this.graph.watched = this.hasEye && this.eye.distanceTo(this.root.getWorldPosition(_watch)) < 3.2;
     this.vrm.nodeConstraintManager?.update();
     this.skirt?.update(dt, input.grounded ? input.speed : Math.max(input.speed, 3.6));

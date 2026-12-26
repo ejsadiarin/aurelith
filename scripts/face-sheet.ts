@@ -44,7 +44,7 @@ for (const { turn, mood } of rows) {
       for (const [name, weight] of ${JSON.stringify(mood)}) x.setValue(name, weight);
       x.update();
       const shut = (n) => x.getValue(n) ?? 0;
-      r.faceBend.uFaceShut.value = Math.max(shut('blink'), shut('happy'), shut('angry') * 0.35, shut('sad') * 0.4);
+      r.faceBend.uFaceShut.value = Math.max(Math.min(shut('blink') + shut('happy'), 1), shut('angry') * 0.35, shut('sad') * 0.4);
       __lab.camera({ x: ${Math.sin(a) * 20}, y: ${middle}, z: ${Math.cos(a) * 20} }, { x: 0, y: ${middle}, z: 0 }, ${(Math.atan(tall / 2 / 20) * 360) / Math.PI});
     })()`);
     shots.push((await page.screenshot()).toString('base64'));

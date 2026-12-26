@@ -100,6 +100,8 @@ vec3 drawnFace( vec3 p ) {
   #ifdef FACE_FAR
     float ahead = smoothstep( 0.72, 1.0, abs( round.x ) ) * smoothstep( 0.45, 0.0, round.y ) * step( 0.0, side * off.x ) * hold;
     off += faceIris * vec3( 1.0, 0.42 + 1.1 * uFaceShut, 1.0 - smoothstep( 0.3, 0.6, uFaceShut ) ) * ahead;
+    // Fully closed, the iris goes back into the head (its own move leads forward, the lash's doesn't), or a laugh lifts its rim over the lid.
+    off.z += 0.012 * step( faceIris.z, -0.0001 ) * smoothstep( 0.86, 0.97, uFaceShut );
     off.z += 0.03 * smoothstep( 0.74, 0.86, abs( round.x ) ) * smoothstep( 0.0, 0.012, -side * off.x ) * hold;
   #endif
 
