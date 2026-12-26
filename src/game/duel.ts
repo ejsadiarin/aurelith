@@ -57,7 +57,7 @@ export class Ledger {
   /** Blows of the other one's that did nothing: guarded or evaded; and those met at the very moment. */
   defended = 0;
   perfect = 0;
-  /** Blows taken while winding up or recovering. */
+  /** Blows taken in the middle of a skill of their own; plain attacks do not count. */
   caughtOpen = 0;
   taken = 0;
 

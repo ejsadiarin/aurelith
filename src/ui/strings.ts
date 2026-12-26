@@ -58,7 +58,7 @@ export const STRINGS = {
     casts: 'Uses',
     perfect: 'Perfect defences',
     defended: 'Blows guarded or evaded',
-    open: 'Hit while winding up or recovering',
+    open: 'Hit during a skill of their own',
     again: 'Again',
     done: 'Done',
   },

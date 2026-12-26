@@ -178,6 +178,7 @@ export class DuelMode extends DuelBody {
     else if (turn === 'round') this.beginRound();
     else if (turn === 'over') {
       this.lastSummary = this.summary();
+      this.ui.hideBanner();
       this.duelHud?.showSummary(this.lastSummary);
     }
   }

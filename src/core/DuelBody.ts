@@ -79,6 +79,8 @@ export class DuelBody extends InputController {
     const before = pilgrim.hp + pilgrim.shield;
     const timely = this.perfectCount + this.parryCount;
     const { phase } = this.readDoing();
+    // Plain blows go on all the time: only a skill of one's own is a risk worth counting.
+    const skill = this.mage.action.id !== null && this.mage.action.id !== 'basic';
     _from.set(foe.pos.x, foe.pos.y + 1, foe.pos.z);
     const near = Math.hypot(foe.pos.x - this.playerPos.x, foe.pos.z - this.playerPos.z) < ARMS_LENGTH;
     this.taking = blow;
@@ -94,7 +96,7 @@ export class DuelBody extends InputController {
     if (dealt > 0) {
       duel.ledgers[otherSide(this.duelSide)].hit(blow.source, dealt);
       mine.taken++;
-      if (phase === 'windup' || phase === 'active' || phase === 'recovery') mine.caughtOpen++;
+      if (skill && (phase === 'windup' || phase === 'active' || phase === 'recovery')) mine.caughtOpen++;
     } else {
       mine.defended++;
       if (this.perfectCount + this.parryCount > timely) mine.perfect++;

@@ -1909,6 +1909,13 @@ export class UI {
     }, duration);
   }
 
+  /** Take the banner away at once: something else is to be read there. */
+  hideBanner(): void {
+    window.clearTimeout(this.bannerTimer);
+    this.banner.classList.remove('is-visible');
+    this.banner.classList.add('hidden');
+  }
+
   setQuest(quest: QuestState): void {
     this.quest = quest;
     const litCount = (Object.keys(quest.lit) as ShrineId[]).filter((id) => quest.lit[id]).length;

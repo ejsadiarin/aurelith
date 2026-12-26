@@ -41,5 +41,5 @@
 .duel-sides dt { opacity: 0.78; }
 .duel-sides dd { margin: 0; font-variant-numeric: tabular-nums; }
 .duel-summary footer { display: flex; justify-content: center; gap: 10px; margin-top: 16px; }
-.duel-summary footer button { min-width: 130px; justify-content: center; }
+.duel-summary footer button { min-width: 150px; min-height: 44px; padding: 0 20px; font-size: 15px; justify-content: center; }
 @media (max-width: 720px) { .duel-sides { grid-template-columns: 1fr; } }
