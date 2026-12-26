@@ -615,9 +615,40 @@ class Model:
         with multiprocessing.get_context("fork").Pool(5) as pool:
             for name, img in zip(names, pool.imap(_paint, names)):
                 x, y = self.charts[name]["at"]
+                if self.keyed(name):
+                    img = self.toned(name, img)
                 # Its edge runs on into the margin: no dark seam where two ends of a chart meet.
                 sheet[y - 4 : y + img.shape[0] + 4, x - 4 : x + img.shape[1] + 4] = np.pad(img, ((4, 4), (4, 4), (0, 0)), "edge")
         return sheet
+
+    keys = None  # (materials, ramp of the hair, ramp of its underside): bake these as tones, and the game gives them their colour (src/visuals/vrm/hair.ts)
+
+    def keyed(self, name):
+        return self.keys and (name == "brow" or any(p["chart"] == name and p["material"] in self.keys[0] for p in self.parts))
+
+    def toned(self, name, img):
+        """Hair as tones: how light each point is on the way from ink (0) to gloss (1); its underside and the brows in magenta."""
+        c, far, at_ = img[..., :3].reshape(-1, 3).astype(np.float32), [], []
+        for ramp in self.keys[1:] if name != "brow" else self.keys[1:2]:
+            t, q = np.array([k for k, _ in ramp], np.float32), np.array([x for _, x in ramp], np.float32)
+            best, tone = np.full(len(c), 1e9, np.float32), np.zeros(len(c), np.float32)
+            for i in range(len(t) - 1):
+                e = q[i + 1] - q[i]
+                k = np.clip((c - q[i]) @ e / max(float(e @ e), 1e-6), 0, 1)
+                d = np.linalg.norm(c - q[i] - k[:, None] * e, axis=1)
+                tone, best = np.where(d < best, t[i] + k * (t[i + 1] - t[i]), tone), np.minimum(best, d)
+            far.append(best); at_.append(tone)
+        if name == "brow":
+            under, tone = np.ones(len(c), np.float32), np.interp(c.mean(1), [c.mean(1).min(), max(c.mean(1).max(), c.mean(1).min() + 1)], [0.35, 0.7])
+            if np.ptp(c.mean(1)) < 4:
+                tone[:] = 0.7
+        else:
+            under = smooth(far[0] / np.maximum(far[0] + far[1], 1e-6), 0.35, 0.65)
+            tone = at_[0] * (1 - under) + at_[1] * under
+        v = (0.1 + 0.9 * tone) * 255
+        out = img.copy()
+        out[..., :3] = np.clip(np.stack([v, v * (1 - under), v], 1) + 0.5, 0, 255).reshape(*img.shape[:2], 3)
+        return out
 
     def toe(self, rgb):
         # The game's film curve (Khronos neutral) takes the least of the three channels down, so darks turn garish: the paint
@@ -627,7 +658,12 @@ class Model:
         low = c.min(-1, keepdims=True)
         c = c + (np.where(low < 0.04, np.sqrt(low / 6.25), low + 0.04) - low) * self.lift
         c = np.clip(c, 0, 1)
-        return (np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055) * 255 + 0.5).astype(np.uint8)
+        out = (np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055) * 255 + 0.5).astype(np.uint8)
+        for name, q in self.charts.items():
+            if self.keyed(name):  # tones, not colours
+                (x, y), w, h = q["at"], q["w"], q["h"]
+                out[y - 4 : y + h + 4, x - 4 : x + w + 4] = rgb[y - 4 : y + h + 4, x - 4 : x + w + 4]
+        return out
 
     def recolour(self):
         return self.toe(self.bake()[..., :3])

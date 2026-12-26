@@ -879,8 +879,33 @@ elif CUT == "tied":  # combed back and tied at the back of the head; two strands
         at_("up6" + k_, 12, (sg * 24, 148, 642), (sg * 25, 133, 650), (sg * 21, 117, 659), (sg * 12, 104, 665), (sg * 2, 95, 668), peak=0.45)
     at_("f_long", 6.5, (12, 34, 580), (22, 46, 557), (32, 60, 550), (39, 80, 552), (41, 104, 557), (38, 130, 560), (34, 150, 562))
     at_("f_thin", 4.5, (8, 35, 578), (-4, 46, 555), (-18, 58, 546), (-29, 74, 545), (-34, 94, 549), (-33, 114, 553))
-elif CUT == "buzz":  # no locks: the cap alone
+elif CUT == "buzz":  # cropped in layers: short sharp tufts over a close cap, faded at the sides
     LOCKS.clear()
+    rnd_ = np.random.default_rng(12)
+    # row where a layer ends, how many tufts, how long, how far its tips stand off, how wide
+    for j_, (r_, n_, long_, up__, wide_) in enumerate([(97, 17, 21, 1.0, 6.4), (87, 18, 24, 2.0, 6.2), (77, 17, 25, 2.8, 6.4), (67, 16, 25, 3.6, 6.4), (57, 14, 24, 4.2, 6.4), (48, 12, 21, 4.8, 6.2), (40, 8, 17, 5.0, 6.0)]):
+        for i_ in range(n_):
+            a_ = -180 + 360 * (i_ + 0.5 * (j_ % 2) + rnd_.uniform(-0.3, 0.3)) / n_
+            end_ = r_ + rnd_.uniform(-3.5, 3.5)
+            if abs(a_) < 84 or end_ > 88 and abs(a_) < 100:
+                continue
+            side_ = rnd_.uniform(-7, 7) + 6 * math.copysign(1, a_) * (abs(a_) < 150)
+            start_ = max(end_ - long_ * rnd_.uniform(0.85, 1.1), 27.4)
+            at__ = [(a_ + side_ * t_**1.4, start_ + (end_ - start_) * t_, -0.9 + (up__ * rnd_.uniform(0.7, 1.25) + 0.9) * t_**1.5) for t_ in (0, 0.33, 0.66, 1.0)]
+            LOCKS[f"crop{j_}_{i_}"] = (wide_ * rnd_.uniform(0.8, 1.2), 0.3, "round", at__)
+    # Before the ears it is swept up and back from a bare, sharp hairline: nothing hangs on the brow (owner).
+    for j_, (up__, n_, long_, stand_) in enumerate([(-0.5, 13, 19, 4.2), (9, 12, 18, 5.0), (18, 10, 16, 5.6), (26, 8, 13, 5.6)]):
+        for i_ in range(n_):
+            a_ = -58 + 116 * (i_ + 0.5 + rnd_.uniform(-0.22, 0.22)) / n_
+            start_ = float(np.interp(abs(a_), [0, 27, 36, 50, 62, 80], [62, 62, 74, 78.5, 84, 90])) - up__
+            if start_ < 33:
+                continue
+            end_ = max(start_ - long_ * rnd_.uniform(0.85, 1.15), 27.6)
+            back_ = math.copysign(9 + 26 * float(smooth(abs(a_), 25, 75)), a_ + 5)  # the sides run backward more than up
+            end_ += 9 * float(smooth(abs(a_), 35, 75))
+            stand__ = stand_ * (1 - 0.72 * float(smooth(abs(a_), 26, 50)))  # tight at the sides
+            at__ = [(a_ + back_ * t_, start_ + (end_ - start_) * t_, -0.8 + (stand__ * rnd_.uniform(0.75, 1.2) + 0.8) * t_**1.3) for t_ in (0, 0.33, 0.66, 1.0)]
+            LOCKS[f"swept{j_}_{i_}"] = (5.6 * rnd_.uniform(0.8, 1.2), 0.32, "round", at__)
 elif CUT == "samurai":  # all of it drawn up tight to a knot high on the crown, two strands fallen out at the brow
     LOCKS.clear()
     KNOT = np.array([0.0, 42, 641])
@@ -997,7 +1022,8 @@ def hair():
         if EARS == "elf":  # clear of the long ear
             edge -= 7 * smooth(ang, 70, 84) * smooth(ang, 124, 108)
     elif CUT == "buzz":  # a clean line: brow, a corner at the temple, down before the ear and round behind it
-        edge = curve([[0, 63], [14, 62.6], [25, 64], [32, 69.5], [38, 76], [47, 80.5], [56, 86], [65, 98], [72, 104], [84, 103.5], [96, 103.5], [107, 111], [121, 125], [142, 136.5], [162, 140], [180, 141]], ang)[:, 0]
+        edge = np.interp(ang, [0, 27, 31, 36.5, 51, 57, 64, 70, 84, 96], [62.5, 63, 67, 77.5, 80.5, 87, 101, 104, 103.5, 103.5])
+        edge = np.where(ang > 96, curve([[90, 103.5], [96, 103.5], [107, 111], [121, 125], [142, 136.5], [162, 140], [180, 141]], np.maximum(ang, 90))[:, 0], edge)
     edge = edge + 0 * (1 - np.abs(2 * ((ang / 10.5) % 1) - 1)) * smooth(ang, 56, 64)  # it ends in points too
     g = np.minimum(edge - r, 6)
     n = normals(v, f)
@@ -1012,11 +1038,11 @@ def hair():
     chart("crown", 700, 420, crown)
     put("crown", v, f, uv, "crown", head(len(v)), "hair", n=n, extra=dict(edge=rim))
     chart("inside", 64, 64, lambda q: np.repeat(HAIR_LOW[None] * 0.8, len(q.uv), 0))
-    put("inside", v - n * 0.0012, f[:, ::-1], uv, "inside", head(len(v)), "liner", n=-n, keep=700)
+    put("inside", v - n * 0.0012, f[:, ::-1], uv, "inside", head(len(v)), "under" if BASE else "liner", n=-n, keep=700)
 
-    def lay(name, hold=None, thick=0.2, gloss=True, geo=None, keep=170):
+    def lay(name, hold=None, thick=0.2, gloss=True, geo=None, keep=170, nv=17):
         """A lock as a leaf that wraps the head: its middle stands up, its edges lie down on what is under it."""
-        p, w, T, N, B, t, long_ = geo or spine(name)
+        p, w, T, N, B, t, long_ = geo or spine(name, nv)
         nv, x = len(p), np.linspace(-1, 1, 9)
         low_ = float(name.startswith(('nape', 'behind', 'back', 'over')))
         round_ = 52 * S
@@ -1072,6 +1098,9 @@ def hair():
             chart(f"tail{i}", 150, 420, lock_paint(70 + i, gloss=False))
             put(f"tail{i}", v, f, uv, f"tail{i}", swings(t, v), "hair")
     for name in LOCKS:
+        if CUT == "buzz":
+            lay(name, thick=0.26, nv=8, keep=60, gloss=sum(map(ord, name)) % 5 == 0)
+            continue
         lay(name, thick=0.08 if CUT in ("tied", "back", "samurai") and name.startswith(("up", "tm")) else 0.2)
 
 
@@ -1968,10 +1997,13 @@ if __name__ == "__main__":
     if SEA and not BASE and DYE != "lagoon":  # another colour of the same clothes: only the picture differs
         Image.fromarray(model.recolour()).save(f"{OUT}.{DYE}.png")
         sys.exit()
+    if BASE:  # his hair takes any colour
+        model.keys = (("hair", "under"), [(0, STRAND), (0.5, HAIR_LOW), (0.7, HAIR), (0.85, HAIR_LIT), (1, GLOSS)], [(0.5, UNDER * 0.8), (0.7, UNDER)])
+    key_ = "Keyed_" if BASE else ""
     sheet = model.write(OUT, "Elian",
-        {k: m for k, m in dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named("Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named("HAIR", shade=SHADE["hair"], outline=True), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84)), nail=named("Nail_Liner_CLOTH", shade=(0.80, 0.80, 0.84))).items() if any(q["material"] == k for q in model.parts)},
+        {k: m for k, m in dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named(key_ + "Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named(key_ + "HAIR", shade=SHADE["hair"], outline=True), under=named(key_ + "Under_HAIR", shade=(0.80, 0.80, 0.84)), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84)), nail=named("Nail_Liner_CLOTH", shade=(0.80, 0.80, 0.84))).items() if any(q["material"] == k for q in model.parts)},
         # stiffness, gravity, drag, radius, what it lies on
-        (dict(LongHair=(1.1, 0.05, 0.4, 0.015, [0])) if CUT == "tied" else {}) if BASE else dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
+        (dict(LongHair=(1.1, 0.05, 0.4, 0.015, [0])) if CUT in ("tied", "samurai") else {}) if BASE else dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
     # The other colours of the same clothes: only the picture differs, <out>.<dye>.png. Hue, how strong, how light; the borders' own colour.
     if "DYES" in os.environ and not SEA:
         import colorsys

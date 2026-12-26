@@ -250,12 +250,14 @@ def body():
             (0, 322, 3.5, 36, -1.1, -1), (11, 318, 8, 34, 0.8, -1), (27, 330, 5, 34, -0.9, -1),  # belly
             (0, 300, 6, 70, -2.0, 1), (17, 300, 10, 60, 1.2, 1), (34, 226, 15, 18, 1.4, 1),  # the back's furrow, shoulder blades
             (47, 548, 14, 46, 1.6, -1), (30, 622, 8, 20, 1.6, -1), (40, 570, 16, 44, 1.2, 1), (38, 662, 8, 9, 1.4, -1),  # thigh, knee
-            (44, 732, 14, 30, 1.4, 1)], S)
+            (44, 732, 14, 30, 1.4, 1),
+            (34, 441, 25, 25, 7.5, 1), (38, 482, 24, 9, -2.2, 1), (0, 446, 6, 24, -2.4, 1), (0, 388, 26, 16, -1.2, 1)], S)  # the seat: round, a soft fold under it, a hollow above
         lean = a - np.interp(r, [203, 335, 434], [65, 107, 152])
         v = v * (1 - k_) + k_ * swell(v0, n, lean, r, [(4, 226, 14, 18, 1.0, 0)], S)
     n = calm(v, f, 22)
     if BASE:  # the light falls on each form of its own there; arms and legs stay smooth
         k = smooth(row(v), 214, 230) * (1 - smooth(row(v), 284, 296)) * (arm < 0.2)
+        k = np.maximum(k, 0.8 * smooth(row(v), 404, 418) * (1 - smooth(row(v), 482, 496)) * (arm < 0.2) * smooth(n[:, 2], 0.05, 0.4))
         n = unit(n + (calm(v, f, 5) - n) * k[:, None])
     if SEA:
         return v, w0, arm, dict(f=f, n=n, uv=uv, along=along)
@@ -1390,6 +1392,10 @@ def underwear(bv, bw, arm, b):
                 for l in ([(6, 276), (14, 271.5), (26, 274)], [(52, 262), (46, 268), (38, 273)]):  # folds that gather at the band
                     c = mixed(c, SEAM, 0.3 * fr * pen(l, a, r, 0.8, 0.5))
             c = mixed(c, CLOTH_LOW, 0.55 * smooth(np.abs(q.n[:, 0]), 0.80, 0.86) * (r > 240))
+            if name == "briefs":  # behind: each side a round form, its lower half in shade
+                bk = smooth(q.n[:, 2], 0.0, 0.3)
+                c = mixed(c, CLOTH_LOW, 0.7 * bk * smooth(r - np.interp(a, [0, 5, 14, 28, 44, 56, 66], [432, 446, 456, 460, 454, 440, 420]), -0.8, 0.8))
+                c = mixed(c, CLOTH_LOW, 0.6 * bk * smooth(1.0 + 1.8 * smooth(r, 416, 440) - a, -0.9, 0.9) * smooth(r, 410, 424))
             y = bands(r, a)
             c = mixed(c, BAND, smooth(y, -0.25, 0.25))
             c = mixed(c, SEAM, 0.7 * line(y, 0.3))
@@ -1458,6 +1464,7 @@ def bare_skin(bv, bw, b, under):
                     [(60, 362), (52, 376), (38, 392), (46, 388), (57, 377)],  # the hip bone
                     [(5, 192.5), (22, 187), (46, 184), (24, 190)])  # the collarbone
             c = say(c, a, 0.6 * back, [(17, 212), (21, 234), (38, 249), (56, 245), (39, 255), (22, 246)])
+            c = say(c, a, 0.7 * (1 - fr) * on, [(14, 477), (28, 480), (44, 474), (60, 456), (47, 480), (28, 487)])  # under the seat
             c = say(c, d_, 0.42 * leg * fr, [(25, 505), (24, 560), (14, 640), (19, 566)])  # the thigh's one long line
             c = say(c, d_, 0.45 * leg * (1 - fr), [(-17, 772), (0, 790), (17, 768), (8, 806), (0, 812), (-8, 806)])
             c = mixed(c, SKIN_LOW * 0.92, 0.9 * fr * on * pen([(0, 358), (0.2, 361), (0, 364.5)], o, r, 0.8, 0.3))  # the navel
@@ -1809,8 +1816,13 @@ if __name__ == "__main__":
     if SEA and not BASE and DYE != "ivory":  # another colour of the same clothes: only the picture differs
         Image.fromarray(model.recolour()).save(f"{OUT}.{DYE}.png")
         sys.exit()
+    if BASE:  # her hair takes any colour
+        dyed = lambda c: np.asarray(c, float) * UNDER / IVORY
+        model.keys = (("hair", "under"), [(0, LINE), (0.25, STRAND), (0.5, IVORY_LOW), (0.7, IVORY), (0.85, IVORY_LIT), (1, np.array([255.0, 254, 251]))],
+            [(0, dyed(LINE)), (0.25, dyed(STRAND)), (0.5, UNDER_LOW), (0.7, UNDER), (0.85, dyed(IVORY_LIT))])
+    key_ = "Keyed_" if BASE else ""
     sheet = model.write(OUT, "Seraphine",
-        dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name="Ser_Painted_Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name="Ser_Painted_HAIR", shade=SHADE["hair"], outline=True), under=dict(name="Ser_Painted_Under_HAIR", shade=(0.86, 0.84, 0.92)), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92)), **(dict(nail=dict(name="Ser_Painted_Nail_Liner_CLOTH", shade=(0.86, 0.84, 0.92))) if BASE else {})),
+        dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name=f"Ser_Painted_{key_}Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name=f"Ser_Painted_{key_}HAIR", shade=SHADE["hair"], outline=True), under=dict(name=f"Ser_Painted_{key_}Under_HAIR", shade=(0.86, 0.84, 0.92)), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92)), **(dict(nail=dict(name="Ser_Painted_Nail_Liner_CLOTH", shade=(0.86, 0.84, 0.92))) if BASE else {})),
         # stiffness, gravity, drag, radius, what it lies on
         dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), **(dict(Sleeve=(0.7, 0.4, 0.4, 0.012, [1, 2, 3])) if OUTFIT == "ritual" else {}), Coat=(0.8, 0.45, 0.4, 0.012, [2, 3, 4, 5]) if SEA or OUTFIT == "town" else (1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
     if len(sys.argv) > 3:

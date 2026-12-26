@@ -14,3 +14,25 @@ export const SKINS: Record<SkinId, { name: string; colour: number | null }> = {
   ebony: { name: 'Ebony', colour: 0x6b4433 },
 };
 export const SKIN_IDS = Object.keys(SKINS) as SkinId[];
+
+/** Hair takes any colour (`#rrggbb`), and another one underneath; these are only the ready-made ones. */
+export const HAIR_COLOURS: ReadonlyArray<{ name: string; colour: number }> = [
+  { name: 'Ivory', colour: 0xf1e9dc },
+  { name: 'Silver', colour: 0xc9ced8 },
+  { name: 'Honey', colour: 0xe2b566 },
+  { name: 'Chestnut', colour: 0x7a4a30 },
+  { name: 'Copper', colour: 0xc2602f },
+  { name: 'Crimson', colour: 0x9c2436 },
+  { name: 'Rose', colour: 0xe79ab0 },
+  { name: 'Lilac', colour: 0xb79ad6 },
+  { name: 'Azure', colour: 0x4f86cf },
+  { name: 'Jade', colour: 0x4c9a7e },
+  { name: 'Umber', colour: 0x3b2a26 },
+  { name: 'Raven', colour: 0x1a1d29 },
+];
+
+/** What a hero's hair is coloured with. `null`: as Seraphine's or Elian's is painted; no `under`: the hair's own shade. */
+export interface HairChoice {
+  colour: number | null;
+  under?: number | null;
+}

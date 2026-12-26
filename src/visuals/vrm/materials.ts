@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { MToonMaterial, type VRM } from '@pixiv/three-vrm';
 import { drawFace, type FaceUniforms } from './drawnFace';
+import { takeHair } from './hair';
 
 export type VrmMaterialClass = 'skin' | 'overlay' | 'hair' | 'cloth';
 
@@ -201,6 +202,7 @@ export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }, soak: Soak 
       finish(material, kind, blush, soak);
       // Painted hair keeps its locks where its drawings have them.
       if (face) drawFace(material, face, kind === 'hair' && !painted ? 0.05 : 0, painted ? 0.2 : 0.95, painted && kind === 'overlay', painted);
+      takeHair(material);
       material.vertexShader = material.vertexShader.replace('#include <shadowmap_vertex>', LIFTED_SHADOWS);
       for (const map of [material.map, material.shadeMultiplyTexture]) {
         if (map && map.anisotropy < 4) {
