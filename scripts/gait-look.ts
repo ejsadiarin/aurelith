@@ -1,7 +1,7 @@
 /**
  * One hero beside themselves, each column another clip (#143), at the same ground speed.
- *   npx tsx scripts/gait-look.ts <name> <hero> <speed> [--strip] "<ours>=<theirs>:<much>[,…]" …     ("-" = as in the game)
- * → .shots/gait/<name>.jpg (rows: side and front, eight moments of the first two seconds) and <name>.mp4
+ *   npx tsx scripts/gait-look.ts <name> <hero> <speed> [--strip] "<ours>=<theirs>:<much>[:<stride>][,…]" …     ("-" = as in the game)
+ * → .shots/gait/<name>.jpg (rows: side and front, six moments, a tenth of a second apart) and <name>.mp4
  * LIB=<glb>: a clip library under review instead of the game's. SMOKE_URL: a dev server that is up.
  */
 import { spawnSync } from 'node:child_process';
@@ -14,10 +14,10 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const rows = columns.map((c) => ({
   hero: hero === 'both' ? (c.startsWith('elian') ? 'elian' : 'seraphine') : hero,
-  takes: Object.fromEntries(c.replace(/^(elian|seraphine)\/?/, '').split(',').filter((t) => t.includes('=')).map((t) => {
+  takes: c === '-' ? undefined as never : Object.fromEntries(c.replace(/^(elian|seraphine)\/?/, '').split(',').filter((t) => t.includes('=')).map((t) => {
     const [ours, rest] = t.split('=');
-    const [from, much] = rest.split(':');
-    return [ours, { from, much: Number(much ?? 0) }];
+    const [from, much, stride] = rest.split(':');
+    return [ours, { from, much: Number(much ?? 0), stride: Number(stride ?? 1) }];
   })),
 }));
 const browser = await launchChromium();
@@ -43,5 +43,5 @@ const run = (...args: string[]): void => void spawnSync('ffmpeg', ['-y', '-logle
 run('-framerate', '30', '-i', `${out}/front-%03d.jpg`, '-framerate', '30', '-i', `${out}/side-%03d.jpg`, '-filter_complex', '[0][1]vstack,scale=trunc(iw/2)*2:trunc(ih/2)*2', '-pix_fmt', 'yuv420p', `${out}.mp4`);
 // Each column cut out of six moments, the side views over the front views.
 const w = Math.max(900, 300 * rows.length);
-for (const view of ['side', 'front']) run('-i', `${out}/${view}-%03d.jpg`, '-vf', `select='not(mod(n,5))',scale=${Math.round(w / 1.5)}:-1,tile=1x6`, '-frames:v', '1', `${out}-${view}.jpg`);
+for (const view of ['side', 'front']) run('-i', `${out}/${view}-%03d.jpg`, '-vf', `select='not(mod(n,3))',scale=${Math.round(w / 1.5)}:-1,tile=1x6`, '-frames:v', '1', `${out}-${view}.jpg`);
 process.exit(0);

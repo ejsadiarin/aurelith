@@ -12,10 +12,11 @@
 import * as THREE from 'three';
 import type { HandShape } from '../../combat/swings';
 import { PoseInertia, quintic } from '../anim/Inertia';
+import { spring, stepSpring } from '../anim/springs';
 import { BODY, BODY_CHANNELS, elbowPole, swingPose, type SwingPath, type SwingPose } from '../anim/swingPath';
 import { clamp, damp } from '../characters/ProceduralKit';
 import type { AnimGraph } from './AnimGraph';
-import type { TwoHand } from './procedural/Arms';
+import { SHIELD_RUN, type Hold, type RunHold, type TwoHand } from './procedural/Arms';
 import { handGrip, type KitContext } from './procedural/Gear';
 
 /** The swing being played, as the `Mage` hands it to the rig. */
@@ -32,12 +33,23 @@ export interface SwingState {
 }
 
 type Side = 'l' | 'r';
-type Source = 'clip' | 'stance' | 'haft' | 'swing';
+type Source = 'clip' | 'stance' | 'haft' | 'swing' | 'run' | 'past';
 
 /** Seconds a hand takes to come back to the clip or up to the ready stance. */
 const LET_GO = 0.4;
 const LET_GO_FAST = 0.16;
 const TAKE_HOLD = 0.42;
+const TAKE_RUN = 0.52;
+/** #213: from this speed on what is held has its own place (a two-handed stance: until it lets go), and how much of the arm's swing stays in it. */
+const RUN_FROM = 1.1;
+const STANCE_UNTIL = 2.4;
+/** …and coming to a stop it waits for this: over a braking leg the hilt would be in the thigh. */
+const STANCE_AGAIN = { speed: 0.5, after: 0.32 };
+const RUN_SWING = 0.2;
+/** How much further out a hand swings past a scabbard at its hip, m. */
+const PAST_SHEATH = 0.15;
+/** Behind the hand: a low arm lies along the swings' own rule for the elbow, which then turns over from one frame to the next. */
+const RUN_ELBOW = new THREE.Vector3(-0.75, -0.3, -0.8);
 /** Seconds the torso and feet take back to the clip. */
 const BODY_END = 0.42;
 /** #99: the same with a body clip under the swing: as long as the graph takes to leave it, so its steps and ours cancel out. */
@@ -72,6 +84,7 @@ const _bend = new THREE.Vector3();
 const _from = new THREE.Vector3();
 const _to = new THREE.Vector3();
 const _axis = new THREE.Vector3();
+const _arm = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
 
 /** Set a bone's world rotation. */
 export function setWorld(bone: THREE.Object3D, world: THREE.Quaternion): void {
@@ -168,11 +181,21 @@ class Hand {
   readonly poleFrom = new THREE.Vector3(0, -1, 0);
   /** The ready stance's own elbow direction, if it has one. */
   elbow: THREE.Vector3 | null = null;
+  /** Where the shoulder is from the chest, this frame, last frame, and mostly. */
+  readonly root = new THREE.Vector3();
+  readonly lastRoot = new THREE.Vector3();
+  readonly midRoot = new THREE.Vector3();
+  /** The clip's arm, only moved aside: its own elbow stays. */
+  loose = false;
+  /** The running blend began at the clip's own arm. */
+  offClip = false;
   /** The clip's own hand, this frame and last. */
   readonly clipP = new THREE.Vector3();
   readonly clipQ = new THREE.Quaternion();
   readonly lastP = new THREE.Vector3();
   readonly lastQ = new THREE.Quaternion();
+  /** The middle of the clip's swing. */
+  readonly middle = new THREE.Vector3();
 
   constructor(
     readonly side: Side,
@@ -200,6 +223,7 @@ class Hand {
       this.inertia.blendPosition(seconds, this.beforeP, this.p, dt);
       this.left = this.span = seconds;
       this.poleFrom.copy(this.pole);
+      this.offClip = this.source === 'clip' && (source === 'run' || source === 'past');
       this.source = source;
       this.key = key;
     } else this.left = Math.max(0, this.left - dt);
@@ -243,7 +267,13 @@ export class WeaponPose {
   private haftTurn = 0;
   /** A shield hangs on the left forearm: that has to roll with the hand, or it shows the enemy its straps. */
   shield = false;
+  /** A scabbard hangs at the left hip: that hand swings past outside it. */
+  sheathed = false;
   private roll = 0;
+  private readonly rolling = spring();
+  private twist: number | null = null;
+  private running = false;
+  private stopped = 0;
   private readonly wristRest = new THREE.Quaternion();
   private bodyKey = -1;
   private standing = 1;
@@ -438,16 +468,26 @@ export class WeaponPose {
   }
 
   /** Both arms onto the weapon. Call after foot IK, when the chest is final. */
-  arms(dt: number, stance: TwoHand | undefined, swing: SwingState | null, graph: AnimGraph, speed: number, root: THREE.Object3D): void {
+  arms(dt: number, stance: TwoHand | undefined, swing: SwingState | null, graph: AnimGraph, speed: number, root: THREE.Object3D, run?: RunHold, wanted = 0): void {
     const { right, left, chest } = this;
     if (!right || !left || !chest) return;
-    const ready = !swing && stance !== undefined && speed < 2.4 && !graph.upperActive && (graph.state === 'loco' || graph.state === 'fidget');
+    if (speed > STANCE_UNTIL || wanted > STANCE_UNTIL) this.running = true;
+    else if (wanted > 0) this.running = false;
+    this.stopped = speed < STANCE_AGAIN.speed ? this.stopped + dt : 0;
+    if (this.stopped > (stance ? STANCE_AGAIN.after : 0)) this.running = false;
+    const ready = !swing && stance !== undefined && !this.running && !graph.upperActive && (graph.state === 'loco' || graph.state === 'fidget');
+    const runs = !swing && !ready && !graph.upperActive && (this.running || speed > RUN_FROM || run?.still === true) && (graph.state === 'loco' || graph.state === 'fidget' || graph.state === 'air' || graph.state === 'land');
+    const runR = runs ? run?.r : undefined;
+    const runL = runs ? (this.shield ? SHIELD_RUN : run?.l) : undefined;
     const spec = swing?.path.spec;
-    const sourceR: Source = swing ? 'swing' : ready ? 'stance' : 'clip';
+    const past = !swing && !ready && !runL && this.sheathed && !graph.upperActive && (graph.state === 'loco' || graph.state === 'land');
+    const sourceR: Source = swing ? 'swing' : ready ? 'stance' : runR ? 'run' : 'clip';
     // Only poses that say which way the shield faces.
-    this.roll = damp(this.roll, this.shield && spec?.left === 'own' && spec.keys[0].lf !== undefined ? 1 : 0, 22, dt);
-    const sourceL: Source = (spec ? spec.left === 'haft' : ready) ? 'haft' : spec?.left === 'own' ? 'swing' : 'clip';
-    this.weight = damp(this.weight, sourceR === 'clip' ? 0 : 1, sourceR === 'clip' ? 8 : 14, dt);
+    // On a spring: taken up at full speed, the forearm jerked round in its first frame.
+    this.roll = clamp(stepSpring(this.rolling, this.shield && (runL || (spec?.left === 'own' && spec.keys[0].lf !== undefined)) ? 1 : 0, 4, 1, dt), 0, 1);
+    const sourceL: Source = (spec ? spec.left === 'haft' : ready) ? 'haft' : spec?.left === 'own' ? 'swing' : runL ? 'run' : past ? 'past' : 'clip';
+    const taken = sourceR !== 'clip' || (runL !== undefined && !this.shield);
+    this.weight = damp(this.weight, taken ? 1 : 0, taken ? 14 : 8, dt);
 
     root.updateWorldMatrix(true, false);
     chest.updateWorldMatrix(true, false);
@@ -456,8 +496,8 @@ export class WeaponPose {
     if (swing && graph.flip(_q)) _root.multiply(_q);
     _rootInv.copy(_root).invert();
     chest.getWorldPosition(_chest);
-    this.read(right);
-    this.read(left);
+    this.read(right, dt);
+    this.read(left, dt);
     const { pose: goal, before } = this;
     if (swing) {
       this.place(swing, swing.time, goal);
@@ -469,13 +509,16 @@ export class WeaponPose {
       goal.twist = stance.twist;
     }
     const letGo = graph.upperActive ? LET_GO_FAST : LET_GO;
-    const seconds = (source: Source): number => (source === 'clip' ? letGo : swing ? swing.blend : TAKE_HOLD);
+    const seconds = (source: Source): number => (source === 'clip' ? letGo : swing ? swing.blend : source === 'run' ? TAKE_RUN : TAKE_HOLD);
     const key = swing ? swing.key : 0;
 
-    if (sourceR === 'clip') right.set(right.clipP, right.clipQ, right.lastP, right.lastQ);
+    if (runR) this.carry(right, runR);
+    else if (sourceR === 'clip') right.set(right.clipP, right.clipQ, right.lastP, right.lastQ);
     else if (swing) right.set(goal.right, goal.rightQ, before.right, before.rightQ);
     else right.set(goal.right, goal.rightQ);
-    right.elbow = left.elbow = (ready && stance?.elbow) || null;
+    right.elbow = (ready && stance?.elbow) || (runR ? RUN_ELBOW : null);
+    left.elbow = (ready && stance?.elbow) || (runL ? RUN_ELBOW : null);
+    left.loose = past;
     right.follow(sourceR, sourceR === 'swing' ? key : 0, seconds(sourceR), dt);
     this.solve(right);
 
@@ -500,7 +543,12 @@ export class WeaponPose {
       left.set(_p, _q);
     } else {
       this.haftKey = -2;
-      if (sourceL === 'clip') left.set(left.clipP, left.clipQ, left.lastP, left.lastQ);
+      if (runL) this.carry(left, runL);
+      else if (past) {
+        _p.copy(left.clipP).setX(left.clipP.x + PAST_SHEATH * this.scale);
+        _from.copy(left.lastP).setX(left.lastP.x + PAST_SHEATH * this.scale);
+        left.set(_p, left.clipQ, _from, left.lastQ);
+      } else if (sourceL === 'clip') left.set(left.clipP, left.clipQ, left.lastP, left.lastQ);
       else left.set(goal.left, goal.leftQ, before.left, before.leftQ);
     }
     left.follow(sourceL, sourceL === 'swing' ? key : 0, seconds(sourceL), dt);
@@ -531,20 +579,39 @@ export class WeaponPose {
     out.leftQ.premultiply(this.aimQ);
   }
 
+  /** #213: on the run the hand keeps its place; a little of the arm's swing stays. */
+  private carry(hand: Hand, hold: Hold): void {
+    _p.subVectors(hand.clipP, hand.middle).multiplyScalar(RUN_SWING);
+    _from.subVectors(hand.lastP, hand.middle).multiplyScalar(RUN_SWING);
+    // Never inward: that is where the body is.
+    _p.x *= 0.3;
+    _from.x *= 0.3;
+    // It goes along with its own shoulder: a flinch or a twist of the chest moves the arm, it does not fold it.
+    _p.add(hand.root).sub(hand.midRoot);
+    _from.add(hand.lastRoot).sub(hand.midRoot);
+    _p.addScaledVector(hold.at, this.scale);
+    _from.addScaledVector(hold.at, this.scale);
+    hand.set(_p, hold.frame, _from, hold.frame);
+  }
+
   /** The clip's own grip, chest-relative in hero space. */
-  private read(hand: Hand): void {
+  private read(hand: Hand, dt: number): void {
     hand.lastP.copy(hand.clipP);
     hand.lastQ.copy(hand.clipQ);
     hand.hand.updateWorldMatrix(true, false);
     hand.hand.getWorldQuaternion(hand.clipQ).multiply(hand.frame).premultiply(_rootInv);
     hand.clipP.copy(hand.offset).applyMatrix4(hand.hand.matrixWorld).sub(_chest).applyQuaternion(_rootInv);
+    hand.lastRoot.copy(hand.root);
+    hand.upper.getWorldPosition(hand.root).sub(_chest).applyQuaternion(_rootInv);
+    hand.midRoot.lerp(hand.root, 1 - Math.exp(-2.5 * dt));
+    hand.middle.lerp(hand.clipP, 1 - Math.exp(-2.5 * dt));
   }
 
   /** Put a hand's grip where `follow` says. */
   private solve(hand: Hand): void {
     const clip = hand.source === 'clip';
     hand.upper.updateWorldMatrix(true, true);
-    if (clip) {
+    if (clip || hand.loose) {
       // The clip's elbow, so letting go ends exactly on its arm.
       hand.upper.getWorldPosition(_s);
       hand.lower.getWorldPosition(_e);
@@ -554,7 +621,7 @@ export class WeaponPose {
       _pole.addScaledVector(_dir, -_pole.dot(_dir));
       if (_pole.lengthSq() > 1e-5) _pole.normalize().applyQuaternion(_rootInv);
       else _pole.copy(hand.pole);
-      if (hand.left <= 0) {
+      if (clip && hand.left <= 0) {
         hand.pole.copy(_pole);
         return;
       }
@@ -564,7 +631,7 @@ export class WeaponPose {
     _q2.copy(hand.frame).invert();
     _q.multiply(_q2);
     _wrist.sub(_p.copy(hand.offset).applyQuaternion(_q).multiplyScalar(hand.hand.getWorldScale(_h).x));
-    if (!clip) {
+    if (!clip && !hand.loose) {
       hand.upper.getWorldPosition(_s);
       if (hand.elbow) _pole.copy(hand.elbow).setX(hand.side === 'l' ? -hand.elbow.x : hand.elbow.x).normalize();
       else elbowPole(hand.side, _p.subVectors(_wrist, _s).applyQuaternion(_rootInv), _pole);
@@ -575,9 +642,25 @@ export class WeaponPose {
     if (hand.pole.lengthSq() < 1e-4) hand.pole.copy(_pole);
     hand.pole.normalize();
     _pole.copy(hand.pole).applyQuaternion(_root);
+    // Letting go, the clip's own arm comes in before the end, and it goes out as slowly when a hold on the run takes over: the reach never quite stretches an arm, and that last bit was a jerk.
+    const own = clip ? THREE.MathUtils.smoothstep(u, 0.25, 1) : hand.offClip && hand.side === 'l' ? 1 - THREE.MathUtils.smoothstep(u, 0, 0.7) : 0;
+    if (own > 0) {
+      _arm[0].copy(hand.upper.quaternion);
+      _arm[1].copy(hand.lower.quaternion);
+      _arm[2].copy(hand.hand.quaternion);
+    }
     reach(hand.upper, hand.lower, hand.hand, _wrist, _pole);
     setWorld(hand.hand, _q);
-    if (hand.side === 'l' && this.roll > 0.01) this.rollForearm(hand);
+    if (own > 0) {
+      hand.upper.quaternion.slerp(_arm[0], own);
+      hand.lower.quaternion.slerp(_arm[1], own);
+      hand.hand.quaternion.slerp(_arm[2], own);
+      hand.upper.updateWorldMatrix(false, true);
+    }
+    if (hand.side === 'l') {
+      if (this.roll > 0.01) this.rollForearm(hand);
+      else this.twist = null;
+    }
   }
 
   /** Hand the wrist's twist about the forearm to the forearm itself. `_q` is the hand's world turn. */
@@ -587,6 +670,9 @@ export class WeaponPose {
     let twist = 2 * Math.atan2(_dir.x * _q2.x + _dir.y * _q2.y + _dir.z * _q2.z, _q2.w);
     if (twist > Math.PI) twist -= Math.PI * 2;
     else if (twist < -Math.PI) twist += Math.PI * 2;
+    // The same way round as a frame ago: half taken over, a turn past 180° jumped to the other side.
+    if (this.twist !== null) twist += Math.PI * 2 * Math.round((this.twist - twist) / (Math.PI * 2));
+    this.twist = twist;
     hand.lower.quaternion.multiply(_q2.setFromAxisAngle(_dir, twist * this.roll));
     hand.lower.updateWorldMatrix(false, true);
     setWorld(hand.hand, _q);

@@ -449,7 +449,8 @@ const LIMITS: Record<string, Partial<typeof LIMIT>> = {
   // Skids from a full run now, and which foot is down when they start depends on the cases before.
   turn180: { legs: 36 },
   'lock-circle': { legs: 36 },
-  'hit-run': { body: 17 },
+  // The weapon keeps its place while the chest flinches (#213), so the elbow gives instead.
+  'hit-run': { body: 20 },
   // Up out of Nova's crouch into a full run: the planted foot is let go late or early by where the idle stood (24 to 47).
   'cast-move': { legs: 48 },
   knockdown: { body: 20 },
