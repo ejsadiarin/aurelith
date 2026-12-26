@@ -2008,6 +2008,8 @@ if __name__ == "__main__":
         k_ = np.interp(r_, [450, 700], [48, 62])
         z_ = np.interp(r_, [451, 511, 571, 611, 671, 711], [663.5, 667.5, 674.5, 681, 689.5, 695])
         colliders.append(("Bip_C_Hips", [XYZ(o_, r_, z_ - 17 - k_ - abs(o_) * 0.1) - hips for o_ in (-52, 0, 52)], k_ * S))
+    if WEAR:
+        colliders += outfits.colliders(sys.modules[__name__], colliders, True)
     named = lambda n, **k: dict(name=f"Eli_Painted_{n}", **k)
     if SEA and not BASE and DYE != "lagoon":  # another colour of the same clothes: only the picture differs
         Image.fromarray(model.recolour()).save(f"{OUT}.{DYE}.png")

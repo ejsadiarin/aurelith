@@ -773,7 +773,7 @@ def hair(bv, bw, arm, cheek):
 
         def swings(v):
             """The arch stands with the head; from its bend down the tail swings."""
-            r = np.where(zed(v) < 716, 40, row(v))
+            r = np.where((zed(v) < 716) & (row(v) < 90), 40, row(v))  # only above: the tail's tip curls in as far
             return rig.column(joints, "Bip_C_Head", np.interp(r, [58, 100, 155, 215, 275, 335], np.arange(6)), Weights(rig, len(v)), np.ones(len(v))).done()
 
         chart("tail", 700, 1300, strands(31, 40, dark=0.7, wide=0.8, long=5))
@@ -1835,10 +1835,12 @@ if __name__ == "__main__":
     down = lambda a, b, k: [(rig.TPOSE[b] - rig.TPOSE[a]) * t for t in np.linspace(0, 1, k)]
     colliders = [("Bip_C_UpperChest", [P(0, 0.05, 0.01), P(0, -0.03, 0.01)], 0.09), ("Bip_C_Hips", [P(-0.04, -0.01, 0.0), P(0.04, -0.01, 0.0)], 0.108)]
     for s in "LR":
-        colliders += [(f"Bip_{s}_UpperLeg", down(f"Bip_{s}_UpperLeg", f"Bip_{s}_LowerLeg", 5), 0.073), (f"Bip_{s}_LowerLeg", down(f"Bip_{s}_LowerLeg", f"Bip_{s}_Foot", 5), 0.054)]
+        colliders += [(f"Bip_{s}_UpperLeg", down(f"Bip_{s}_UpperLeg", f"Bip_{s}_LowerLeg", 5), 0.086 if WEAR else 0.073), (f"Bip_{s}_LowerLeg", down(f"Bip_{s}_LowerLeg", f"Bip_{s}_Foot", 5), 0.072 if WEAR else 0.054)]
     if SEA and not BASE and DYE != "ivory":  # another colour of the same clothes: only the picture differs
         Image.fromarray(model.recolour()).save(f"{OUT}.{DYE}.png")
         sys.exit()
+    if WEAR:
+        colliders += outfits.colliders(sys.modules[__name__], colliders, False)
     if BASE:  # her hair takes any colour
         dyed = lambda c: np.asarray(c, float) * UNDER / IVORY
         model.keys = (("hair", "under"), [(0, LINE), (0.25, STRAND), (0.5, IVORY_LOW), (0.7, IVORY), (0.85, IVORY_LIT), (1, np.array([255.0, 254, 251]))],
@@ -1847,6 +1849,6 @@ if __name__ == "__main__":
     sheet = model.write(OUT, "Seraphine",
         dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name=f"Ser_Painted_{key_}Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name=f"Ser_Painted_{key_}HAIR", shade=SHADE["hair"], outline=True), under=dict(name=f"Ser_Painted_{key_}Under_HAIR", shade=(0.86, 0.84, 0.92)), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92)), **(dict(nail=dict(name="Ser_Painted_Nail_Liner_CLOTH", shade=(0.86, 0.84, 0.92))) if BASE else {}), **(outfits.materials("Ser") if WEAR else {})),
         # stiffness, gravity, drag, radius, what it lies on
-        dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), **(outfits.springs(rig) if WEAR else {}), **(dict(Sleeve=(0.7, 0.4, 0.4, 0.012, [1, 2, 3])) if OUTFIT == "ritual" else {}), Coat=(0.8, 0.45, 0.4, 0.012, [2, 3, 4, 5]) if SEA or OUTFIT == "town" else (1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
+        dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), **(outfits.springs(rig) if WEAR else {}), **(dict(Sleeve=(0.7, 0.4, 0.4, 0.012, [1, 2, 3])) if OUTFIT == "ritual" else {}), Coat=(1.2, 0.2, 0.38, 0.03, [2, 3, 4, 5]) if WEAR else (0.8, 0.45, 0.4, 0.012, [2, 3, 4, 5]) if SEA or OUTFIT == "town" else (1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
     if len(sys.argv) > 3:
         Image.fromarray(sheet[..., :3]).resize((2048, 2048)).save(sys.argv[3])

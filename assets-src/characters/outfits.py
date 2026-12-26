@@ -11,9 +11,26 @@ from kit import P, Weights, curve, cut_along, cut_folds, ease, grid_uv, line, mi
 from wardrobe import RGB, Tailor
 
 
+BACK = []  # the colliders a hanging scarf's end lies on
+
+
+def colliders(h, have, him):
+    """Large rounds just under a hanging scarf's end, or it sinks into the back of whoever leans forward."""
+    BACK.clear()
+    if not any(n.startswith("Sec_Scarf_") for n in h.rig.NAMES):
+        return []
+    way, big, out = HANGS[him], 60, []
+    for r in np.arange(way[1][1] + 14, way[-1][1] + 20, 24):
+        bone = "Bip_C_UpperChest" if r < 315 else "Bip_C_Spine" if r < 390 else "Bip_C_Hips"
+        z = np.interp(r, way[:, 1], way[:, 2]) - 0.014 / h.S - 2 - big
+        BACK.append(len(have) + len(out))
+        out.append((bone, [h.XYZ(np.interp(r, way[:, 1], way[:, 0]), r, z) - h.rig.TPOSE[bone]], big * h.S))
+    return out
+
+
 def springs(rig, **more):
     """stiffness, gravity, drag, radius, what it lies on: only for the chains this outfit brought."""
-    all_ = dict(Scarf=(0.7, 0.35, 0.4, 0.014, [0, 1]), Sleeve=(0.7, 0.4, 0.4, 0.012, [1, 2, 3]), **more)
+    all_ = dict(Scarf=(0.7, 0.35, 0.4, 0.014, [0, 1, *BACK]), Sleeve=(0.7, 0.4, 0.4, 0.012, [1, 2, 3]), **more)
     return {k: v for k, v in all_.items() if any(n.startswith("Sec_" + k) for n in rig.NAMES)}
 
 
@@ -516,6 +533,11 @@ def pouch(w, name, turn, size, weight, mid, away, ang):
     h.put(name, p, outward(p, f, np.stack([np.full(len(f), c[0]), p[f][..., 1].mean(1), np.full(len(f), c[2])], 1)), grid_uv(29, 9), name, weight(p), "warm")
 
 
+# the way a scarf's end hangs down her back, and his
+HANGS = {False: np.array([(17, 168, 655), (21, 182, 667), (24, 205, 676), (26, 240, 678), (28, 285, 676), (30, 330, 676), (32, 372, 681)], float),
+         True: np.array([(24, 182, 646), (29, 196, 664), (33, 222, 683), (36, 260, 688), (38, 310, 684), (40, 360, 679), (42, 408, 681)], float)}
+
+
 def scarf(w, hold, col, low, lit, stripe, end=True):
     """Wound twice round the neck, one end down her back."""
     h, S = w.h, w.h.S
@@ -544,9 +566,7 @@ def scarf(w, hold, col, low, lit, stripe, end=True):
     if not end:
         return
     # The end that hangs: over the left shoulder blade, on a chain of its own.
-    line_ = np.array([(17, 168, 655), (21, 182, 667), (24, 205, 676), (26, 240, 678), (28, 285, 676), (30, 330, 676), (32, 372, 681)], float)
-    if w.him:
-        line_ = np.array([(24, 182, 646), (29, 196, 664), (33, 222, 683), (36, 260, 688), (38, 310, 684), (40, 360, 679), (42, 408, 681)], float)
+    line_ = HANGS[w.him]
     s = np.linspace(0, len(line_) - 1, 22)
     c = np.stack([curve(np.c_[np.arange(len(line_)), line_], s)[:, i] for i in range(3)], 1)
     half = np.interp(s / s[-1], [0, 0.12, 0.5, 1], [6, 9.5, 12.5, 15.5])

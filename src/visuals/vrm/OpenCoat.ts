@@ -84,7 +84,7 @@ export class OpenCoat {
           const m = (inverse(bone) as THREE.Matrix4).clone().invert();
           const at = new THREE.Vector3().setFromMatrixPosition(m);
           const turn = Math.atan2(sign * at.x, middle - at.z);
-          return { bone, rest: m, at, turn, back: /Sec_Flap_[LR]s/.test(bone.name) ? 1 - 0.65 * THREE.MathUtils.smoothstep(turn, 2.2, 3.1) : 0 };
+          return { bone, rest: m, at, turn, back: /Sec_Flap_[LR]s/.test(bone.name) ? 1 - 0.4 * THREE.MathUtils.smoothstep(turn, 2.2, 3.1) : 0 };
         });
       if (flaps.length < 2) return null;
       sides.push({ flaps, thigh, inverse: rest, joint: new THREE.Vector3().setFromMatrixPosition(rest.clone().invert()), sign, amount: 0 });
