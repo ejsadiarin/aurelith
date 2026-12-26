@@ -91,6 +91,7 @@ repo, `references/2026-12-26-code-made-pilot/`. What it does better, and where i
 - **Hair colours**: with `--base` hair and brows are baked as tones, not colours (`Model.keys`, `toned` in `kit.py`; the file alone looks grey and magenta), and `src/visuals/vrm/hair.ts`
   makes six colours from the chosen one (`hairRamp`), another for the underside, and brows to match. No colour chosen: exactly the two heroes' own. `COLOUR=c2602f UNDER=24407f` before
   `sheet-look.ts` shows one. A new hair part must be in the material `hair` or `under`, painted from the builder's own hair colours.
+- **The seat** (`full`, `wide` in `body`): one long curve with the back and the thigh, moved straight back; a hill pushed out along the normals looked stuck on. The fold follows the form.
 - Cloth spans creases (`ease` in `kit.py`, and the span in `underwear`, `trunks`); it never shows what lies between the thighs.
 
 ## What went wrong, and what each thing cost

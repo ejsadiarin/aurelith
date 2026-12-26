@@ -250,8 +250,13 @@ def body():
             (0, 322, 3.5, 36, -1.1, -1), (11, 318, 8, 34, 0.8, -1), (27, 330, 5, 34, -0.9, -1),  # belly
             (0, 300, 6, 70, -2.0, 1), (17, 300, 10, 60, 1.2, 1), (34, 226, 15, 18, 1.4, 1),  # the back's furrow, shoulder blades
             (47, 548, 14, 46, 1.6, -1), (30, 622, 8, 20, 1.6, -1), (40, 570, 16, 44, 1.2, 1), (38, 662, 8, 9, 1.4, -1),  # thigh, knee
-            (44, 732, 14, 30, 1.4, 1),
-            (34, 441, 25, 25, 7.5, 1), (38, 482, 24, 9, -2.2, 1), (0, 446, 6, 24, -2.4, 1), (0, 388, 26, 16, -1.2, 1)], S)  # the seat: round, a soft fold under it, a hollow above
+            (44, 732, 14, 30, 1.4, 1)], S)
+        # The seat is one long curve with the back and the thigh: out of the small of the back, fullest low, round into the fold.
+        full = curve([[352, 0], [372, 0.8], [390, 3.6], [408, 8.0], [424, 11.6], [440, 13.6], [454, 13.7], [467, 12.0], [479, 9.0], [490, 6.2], [502, 4.4], [518, 3.6], [545, 3.0], [580, 1.6], [620, 0]], np.clip(r, 352, 620))[:, 0]
+        wide = curve([[0, 0.42], [7, 0.66], [16, 0.92], [30, 1.0], [44, 0.92], [56, 0.68], [68, 0.34], [80, 0.06], [90, 0]], np.clip(a, 0, 90))[:, 0]
+        on_ = (1 - k_[:, 0]) * smooth(n[:, 2], -0.25, 0.45)
+        v = v + P(0, 0, S) * (full * wide * on_)[:, None]
+        v[:, 0] += np.sign(v[:, 0]) * S * 2.6 * np.exp(-(((r - 446) / 34) ** 2)) * smooth(a, 40, 74) * (1 - k_[:, 0])  # and the hip goes with it
         lean = a - np.interp(r, [203, 335, 434], [65, 107, 152])
         v = v * (1 - k_) + k_ * swell(v0, n, lean, r, [(4, 226, 14, 18, 1.0, 0)], S)
     n = calm(v, f, 22)
@@ -480,11 +485,16 @@ if HAIR in ("back", "pony", "bob"):  # no long lock covers the fringe's ends the
     FRINGE += [[(sg * 27, 40), (sg * 50, 40), (sg * 48, 90), (sg * 41, 93), (sg * 37, 97), (sg * 33, 84)] for sg in (1, -1)]
 REACH = 25.6  # how far below row 70 the fringe's longest point comes down
 if HAIR == "hime":  # one straight cut above the eyes, one across the back
-    cut_ = lambda x: 92.0 - 2.6 * (x / 48) ** 2
-    slit = lambda x, up, w: [(x + w, cut_(x + w)), (x + 0.15, cut_(x) - up), (x - w, cut_(x - w))]  # where a strand parts from the next
-    FRINGE = [[(-62, 30), (62, 30), (62, 86), (44, cut_(44)), (31, cut_(31)), *slit(20.5, 3.4, 0.45), (13, cut_(13)), *slit(6.4, 2.4, 0.35), (0, cut_(0)), *slit(-12.4, 3.8, 0.45), (-19, cut_(-19)), *slit(-26.6, 2.6, 0.35), (-44, cut_(-44)), (-62, 86)]]
+    # Straight, but of strands: gaps of their own height and breadth between them, and no two end quite level.
+    gaps = [(-33, 7, 0.8), (-24.5, 15, 1.5), (-15, 8, 0.8), (-6.5, 18, 1.7), (3.5, 9, 0.9), (11.5, 14, 1.4), (21, 19, 1.8), (30, 8, 0.9)]
+    ends_ = [90.4, 91.6, 92.4, 91.4, 92.4, 91.8, 92.6, 91.2, 90.6]
+    cut_ = lambda x, k: ends_[k] - 2.2 * (x / 48) ** 2
+    line_ = [(-62, 86), (-44, 88.2)]
+    for k, (x, up, w) in enumerate(gaps):
+        line_ += [(x - w, cut_(x - w, k)), (x - 0.45 * w, cut_(x, k) - up * 0.55), (x + 0.2, cut_(x, k) - up), (x + 0.5 * w, cut_(x, k) - up * 0.5), (x + w, cut_(x + w, k + 1))]
+    FRINGE = [[(62, 30), (-62, 30), *line_, (44, 88.4), (62, 86)]]
     TIPS = [[(-90, 60), (90, 60), (90, 420), (40, 423), (0, 424), (-40, 423), (-90, 420)]]
-    REACH = 22.0
+    REACH = max(y for _x, y in FRINGE[0]) - 70
 within = lambda polys, x, y: np.max([inside(p, x, y) for p in polys], 0)
 
 
@@ -1378,7 +1388,7 @@ def underwear(bv, bw, arm, b):
     sleeveless = (0.34 - b["along"]) * 60  # not by the weights: they end in steps under the arm
     top = np.minimum(top, sleeveless)
     waist = 389 + 4 * (1 - np.clip(a / 60, 0, 1) ** 2) * (1 - back)
-    leg = np.interp(a, [0, 8, 20, 36, 52, 66, 76], [478, 466, 455, 441, 428, 418, 414]) * (1 - back) + np.interp(a, [0, 10, 30, 48, 62, 76], [482, 474, 465, 452, 434, 416]) * back
+    leg = np.interp(a, [0, 8, 20, 36, 52, 66, 76], [478, 466, 455, 441, 428, 418, 414]) * (1 - back) + np.interp(a, [0, 10, 30, 48, 62, 76], [485, 482, 474, 460, 441, 418]) * back
     low = np.minimum(np.minimum(r - waist, leg - r), sleeveless)
 
     def cotton(name, bands):
@@ -1394,8 +1404,8 @@ def underwear(bv, bw, arm, b):
             c = mixed(c, CLOTH_LOW, 0.55 * smooth(np.abs(q.n[:, 0]), 0.80, 0.86) * (r > 240))
             if name == "briefs":  # behind: each side a round form, its lower half in shade
                 bk = smooth(q.n[:, 2], 0.0, 0.3)
-                c = mixed(c, CLOTH_LOW, 0.7 * bk * smooth(r - np.interp(a, [0, 5, 14, 28, 44, 56, 66], [432, 446, 456, 460, 454, 440, 420]), -0.8, 0.8))
-                c = mixed(c, CLOTH_LOW, 0.6 * bk * smooth(1.0 + 1.8 * smooth(r, 416, 440) - a, -0.9, 0.9) * smooth(r, 410, 424))
+                c = mixed(c, CLOTH_LOW, 0.62 * bk * smooth(r - curve([[0, 440], [6, 452], [16, 461], [30, 464], [44, 458], [56, 444], [70, 420]], np.clip(a, 0, 70))[:, 0], -1.6, 1.6))
+                c = mixed(c, CLOTH_LOW, 0.6 * bk * smooth(0.2 + 2.2 * smooth(r, 412, 462) - a, -1.2, 1.2) * smooth(r, 408, 426))
             y = bands(r, a)
             c = mixed(c, BAND, smooth(y, -0.25, 0.25))
             c = mixed(c, SEAM, 0.7 * line(y, 0.3))
@@ -1464,7 +1474,7 @@ def bare_skin(bv, bw, b, under):
                     [(60, 362), (52, 376), (38, 392), (46, 388), (57, 377)],  # the hip bone
                     [(5, 192.5), (22, 187), (46, 184), (24, 190)])  # the collarbone
             c = say(c, a, 0.6 * back, [(17, 212), (21, 234), (38, 249), (56, 245), (39, 255), (22, 246)])
-            c = say(c, a, 0.7 * (1 - fr) * on, [(14, 477), (28, 480), (44, 474), (60, 456), (47, 480), (28, 487)])  # under the seat
+            c = mixed(c, SKIN_LOW, 0.62 * smooth(nz, 0.0, 0.3) * on * pen([(6, 488), (20, 491), (35, 489), (50, 480), (60, 468)], a, r, 2.0, 1.1))  # under the seat
             c = say(c, d_, 0.42 * leg * fr, [(25, 505), (24, 560), (14, 640), (19, 566)])  # the thigh's one long line
             c = say(c, d_, 0.45 * leg * (1 - fr), [(-17, 772), (0, 790), (17, 768), (8, 806), (0, 812), (-8, 806)])
             c = mixed(c, SKIN_LOW * 0.92, 0.9 * fr * on * pen([(0, 358), (0.2, 361), (0, 364.5)], o, r, 0.8, 0.3))  # the navel
