@@ -12,12 +12,16 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, extent, finer, cut_folds, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, shrink, smooth, spread, to_line, unit, wiggle
+from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, finer, cut_folds, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, shrink, smooth, spread, to_line, unit, wiggle
 
 SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivory, lagoon, coral, midnight
 if SEA:
     DYE = (sys.argv[sys.argv.index("--seaside") + 1 :] or ["ivory"])[0]
     sys.argv = sys.argv[: sys.argv.index("--seaside")]
+BASE = "--base" in sys.argv  # the creator's base body (#155): barefoot, in plain underwear, as tall as every created hero
+if BASE:
+    sys.argv.remove("--base")
+SEA = SEA or BASE  # bare feet and her own skin
 CLEAN = "--old" not in sys.argv  # since 2026-12-26: one flat tone on a round face, hair in broad clumps (docs/CHARACTERS.md); --old: as before
 sys.argv = [x for x in sys.argv if x != "--old"]
 OUTFIT = None  # her other clothes (wardrobe.py)
@@ -25,9 +29,9 @@ if "--outfit" in sys.argv:
     OUTFIT = sys.argv[sys.argv.index("--outfit") + 1]
     sys.argv = sys.argv[: sys.argv.index("--outfit")]
 DIR, OUT = sys.argv[1], sys.argv[2]
-SOLE, TOP, TALL, CX, CZ = 1000.0, 19.0, 1.86, 260.0, 620.0
+SOLE, TOP, TALL, CX, CZ = 1000.0, 19.0, 1.947 if BASE else 1.86, 260.0, 620.0  # the base is 1.90 m barefoot
 S = TALL / (SOLE - TOP)
-FOOT = 1.12  # the bare foot against the base body's
+FOOT = 1.12 * TALL / 1.86  # the bare foot against the base body's
 GROUND = 925 + 0.087 * FOOT / S if SEA else SOLE  # the row she stands on: barefoot she is as much smaller as her heels were high
 Y = lambda r: (GROUND - np.asarray(r, float)) * S
 X = lambda o: -np.asarray(o, float) * S
@@ -182,6 +186,14 @@ def body():
         np.add.at(q, e[:, 0], m[e[:, 1]])
         np.add.at(q, e[:, 1], m[e[:, 0]])
         m = m + (q / np.maximum(deg, 1) - m) * soft * 0.6
+    if BASE:  # nothing covers her ribs: one clean plane from under the bust to the waist
+        r = row(m)
+        soft = (smooth(r, 288, 298) * (1 - smooth(r, 350, 380)) * (np.abs(off(m)) < 66))[:, None]
+        for step in range(36):
+            q = np.zeros_like(m)
+            np.add.at(q, e[:, 0], m[e[:, 1]])
+            np.add.at(q, e[:, 1], m[e[:, 0]])
+            m = m + (q / np.maximum(deg, 1) - m) * soft * (0.6 if step % 2 == 0 else -0.6)
     if SEA:  # The foot is a smooth shape; its front ends in a wall that the toes cover.
         soft = smooth(row(m), 896, 916)[:, None]
         for step in range(24):
@@ -1222,6 +1234,62 @@ def face():
 
 # ---------------------------------------------------------------- by the sea (#149): a one-piece, a wrapped skirt, flowers, gold
 
+def underwear(bv, bw, arm, b):
+    """What a hero wears before anything is chosen (#155): a plain top on two straps and plain briefs, soft cotton with a broad band."""
+    CLOTH, CLOTH_LOW, BAND, SEAM = RGB(0x9A8FB4, 0x7C709C, 0xEFE9F4, 0x5C5078)
+    r, a, z, f = row(bv), np.abs(off(bv)), zed(bv), b["f"]
+    t = curve(TRUNK, r)
+    back = smooth(z - (t[:, 1] + t[:, 2]) / 2, -6, 6)
+    # Under the arms the edge is told by the depth, or it runs in steps there.
+    side = smooth(a, 44, 54)
+    over = np.interp(a, [0, 14, 26, 38, 50, 60], [226, 224.5, 220, 221, 226, 230]) * (1 - back) + np.interp(a, [0, 60], [240, 244]) * back
+    over = over * (1 - side) + curve([[540, 222], [570, 226], [585, 243], [605, 253], [632, 255], [655, 249], [700, 242]], z)[:, 0] * side
+    strap = np.minimum(4.6 - np.abs(a - np.interp(r, [188, 222], [35, 32])), 232 - r)
+    top = np.minimum(np.maximum(r - over, strap), 285 - r)
+    sleeveless = (0.34 - b["along"]) * 60  # not by the weights: they end in steps under the arm
+    top = np.minimum(top, sleeveless)
+    waist = 389 + 4 * (1 - np.clip(a / 60, 0, 1) ** 2) * (1 - back)
+    leg = np.interp(a, [0, 8, 20, 36, 52, 66, 76], [478, 466, 455, 441, 428, 418, 414]) * (1 - back) + np.interp(a, [0, 10, 30, 48, 62, 76], [482, 474, 465, 452, 434, 416]) * back
+    low = np.minimum(np.minimum(r - waist, leg - r), sleeveless)
+
+    def cotton(name, bands):
+        def paint(q):
+            r, o, g = row(q.p), off(q.p), q.g
+            c = np.repeat(CLOTH[None], len(r), 0) * lit(q, 0.05)[:, None]
+            a, fr = np.abs(o), 1 - smooth(q.n[:, 2], 0.0, 0.25)
+            if name == "top":
+                c = mixed(c, CLOTH_LOW, 0.6 * fr * smooth(r - np.interp(a, [0, 9, 25, 43, 53, 61], [274, 273, 269, 261, 265, 285]), -0.5, 0.5))
+            c = mixed(c, CLOTH_LOW, 0.55 * smooth(np.abs(q.n[:, 0]), 0.80, 0.86) * (r > 240))
+            y = bands(r, a)
+            c = mixed(c, BAND, smooth(y, -0.25, 0.25))
+            c = mixed(c, SEAM, 0.7 * line(y, 0.3))
+            return mixed(c, SEAM, 0.55 * line(g - 2.0, 0.28) * (y < -0.5) * (r > 233))
+        return paint
+
+    for name, g, lift_, bands in (("top", top, 0.0034, lambda r, a: r - 277), ("briefs", low, 0.0034, lambda r, a: 397 + 4 * (1 - np.clip(a / 60, 0, 1) ** 2) - r)):
+        n = b["n"]
+        if name == "briefs":  # one plain, quiet surface from hip to hip
+            k = (smooth(r, 418, 436) * smooth(a, 26, 12) * (1 - back))[:, None]
+            n = unit(n + (unit(np.stack([bv[:, 0] * 3.0, np.full(len(bv), -0.12), np.full(len(bv), -1.0)], 1)) - n) * k)
+            # The cloth spans from thigh to thigh: it does not follow what lies between them.
+            rows = np.arange(420, 482, 6.0)
+            edge = np.array([z[(np.abs(r - q) < 9) & (a > 17) & (a < 34) & (back < 0.6) & (arm < 0.1)].min() for q in rows])
+            span = np.interp(r, rows, edge) - 0.6
+            shift = np.where((r > 418) & (a < 24) & (back < 0.6), np.maximum(z - span, 0) * smooth(r, 418, 430) * (1 - smooth(r, 440, 458)), 0)
+            at_ = bv - P(0, 0, 1) * (shift * S)[:, None]
+            at_ = ease(at_, f, smooth(r, 420, 434) * (1 - smooth(r, 442, 456)) * smooth(a, 26, 16) * (1 - back), 10)
+        else:
+            at_ = bv
+        ext = np.concatenate([b["uv"], n, np.clip(g, -9, 9)[:, None], bw], 1)
+        sv, sw, sf = cut_along(at_ + b["n"] * lift_, ext, f, g)
+        chart(name, 900, 900, cotton(name, bands))
+        ww = Weights(rig, len(sv))
+        ww.w[:, : bw.shape[1]] = sw[:, 6:]
+        put(name, sv, sf, sw[:, :2], name, ww.done(), "pale", n=unit(sw[:, 2:5]), extra=dict(g=sw[:, 5]))
+    g = np.maximum(top, low)
+    bare_skin(bv, bw, b, g[f].min(1) > 4)
+
+
 SEAS = dict(  # cloth, its shade, side panel, trim, skirt above, below, its folds, blossoms, their hearts
     ivory=(0xFCF8F2, 0xE6D4CE, 0xF1E8DE, 0xE0B25C, 0x62C6BA, 0x1F6C9C, 0x1A4F78, 0xFFF8F0, 0xF2BC5E),
     lagoon=(0x2B72A6, 0x1B5080, 0x46BCB4, 0xEAC678, 0x62C6BA, 0x1F6C9C, 0x1A4F78, 0xFFF8F0, 0xF2BC5E),
@@ -1231,50 +1299,11 @@ SEAS = dict(  # cloth, its shade, side panel, trim, skirt above, below, its fold
 SKIRT = [[366, 64.5, 561, 657], [372, 67, 560.5, 659], [388, 76, 562, 665], [405, 83, 564, 671], [430, 90, 564, 681], [460, 94, 564, 686], [520, 98, 563.5, 689], [600, 104, 562.5, 693], [700, 113, 561, 700], [850, 127, 554, 709]]
 
 
-def seaside(bv, bw, arm, b):
-    SUIT, SUIT_LOW, PANEL, TRIM, HIGH, LOW, FOLDED, PETAL, HEART = RGB(*SEAS[DYE])
-    trim = lambda c, d, half: mixed(mixed(c, mixed(TRIM * 0.45, INK, 0.3), line(d, half + 0.45)), mixed(mixed(TRIM, np.array([255.0, 244, 214]), smooth(-d / half, 0.1, 0.75) * 0.55), TRIM * 0.8, smooth(d / half, 0.35, 0.95) * 0.7), line(d, half))
+def bare_skin(bv, bw, b, under):
+    """Her own skin with feet, toes and nails, but for the triangles `under` her clothes."""
     full = Weights(rig, len(bv))
     full.w[:, : bw.shape[1]] = bw
-    r, a, z, f = row(bv), np.abs(off(bv)), zed(bv), b["f"]
-    t = curve(TRUNK, r)
-    front = 1 - smooth(z - (t[:, 1] + t[:, 2]) / 2 - 2, -3, 3)
-
-    # How far within the garment a point is, px: a high neck that closes behind it, free shoulders, legs like short trousers.
-    half = np.interp(r, [150, 172, 180, 190, 204, 220, 236, 260], [22, 22, 25, 30, 38, 47, 54, 54])
-    before = np.minimum(half - a, r - 161)
-    collar = 6 - np.abs(r - 167)
-    # Under the arm the edge is told by its depth: the side is too upright there for a width to say where it runs.
-    under_arm = r - curve([[530, 224], [540, 229], [548, 238], [558, 248], [572, 256], [592, 260.5], [612, 262], [700, 263]], z)[:, 0]
-    g = np.minimum(np.maximum(before * front + collar * (1 - front), under_arm), 506 + 5 * np.cos(np.clip((a - 44) / 40, -1.5, 1.5) * 2) - r)
-    g = np.minimum(g, (0.3 - arm) * 40)
-    ext = np.concatenate([b["uv"], b["n"], np.clip(g, -9, 9)[:, None], bw], 1)
-    sv, sw, sf = cut_along(bv + b["n"] * 0.0036, ext, f, g)
-
-    def cloth(q):
-        r, o, z = row(q.p), off(q.p), zed(q.p)
-        a, nz = np.abs(o), q.n[:, 2]
-        fr = 1 - smooth(nz, 0.0, 0.25)
-        c = np.repeat(SUIT[None], len(r), 0) * lit(q, 0.06)[:, None]
-        turn_ = np.arctan2(a, np.abs(z - 612)) - np.interp(r, [250, 330, 400], [1.02, 0.98, 1.05])
-        side = turn_ * np.interp(r, [250, 330, 400], [62, 46, 72])
-        c = mixed(c, PANEL, smooth(side, -0.3, 0.3) * (r > 246))
-        # The soft shade her other clothes have too: under the bust, at the waist's sides.
-        bs = np.interp(a, [0, 9, 25, 43, 53, 61], [276, 275, 271, 262, 266, 288])
-        c = mixed(c, SUIT_LOW, 0.55 * fr * smooth(r - bs, -0.5, 0.5) * smooth(r, 300, 284))
-        c = mixed(c, SUIT_LOW, 0.5 * smooth(a - np.interp(r, [290, 325, 372], [43, 36, 52]), -0.4, 0.4) * smooth(r, 288, 300) * (nz < 0.4))
-        for l in ([(6, 178), (12, 190), (15, 206)], [(16, 177), (23, 188), (29, 200)], [(2, 180), (4, 196), (5, 214)], [(47, 250), (39, 243), (30, 243)]):
-            c = mixed(c, SUIT_LOW, 0.8 * fr * pen(l, a, r, 0.6))
-        # Seams from the neck down to the waist, one down each side.
-        seam = a - curve([[172, 13], [200, 25], [232, 35], [262, 35], [290, 28], [325, 22.5], [372, 28]], np.clip(r, 172, 372))[:, 0]
-        c = np.where((fr > 0.5)[:, None], trim(c, seam, 0.75), c)
-        c = np.where((r > 247)[:, None], trim(c, side, 0.75), c)
-        return trim(c, q.g - 1.5, 1.6)
-
-    chart("sea", 1800, 1800, cloth)
-    ww = Weights(rig, len(sv))
-    ww.w[:, : bw.shape[1]] = sw[:, 6:]
-    put("onepiece", sv, sf, sw[:, :2], "sea", ww.done(), "pale", n=unit(sw[:, 2:5]), extra=dict(g=sw[:, 5]))
+    r, f = row(bv), b["f"]
 
     # Her own skin wherever the cloth leaves it.
     def bare(q):
@@ -1285,6 +1314,11 @@ def seaside(bv, bw, arm, b):
         c = mixed(c, mixed(NECK, SKIN_LOW, 0.4), smooth(r, 158, 146) * (t < 0))
         c = mixed(c, SKIN_LOW, 0.4 * smooth(q.n[:, 1], 0.0, -0.55) * (t > 0))  # the arm's underside
         c = mixed(c, SKIN_LOW, 0.55 * fr * pen([(24, 190), (40, 187.5), (57, 188)], a, r, 0.7, 0.5) * (t < 0.2))  # collarbone
+        if BASE:  # waist and back, a few quiet lines
+            on = t < 0.05
+            c = mixed(c, SKIN_LOW, 0.5 * fr * on * pen([(0, 292), (0.3, 318), (0, 344)], o, r, 0.5, 0.5))
+            c = mixed(c, SKIN_LOW * 0.92, 0.9 * fr * on * pen([(0, 358), (0.2, 361), (0, 364.5)], o, r, 0.8, 0.3))  # the navel
+            c = mixed(c, SKIN_LOW, 0.5 * (1 - fr) * on * pen([(0, 205), (0.4, 290), (0, 372)], o, r, 0.9, 0.5))
         c = mixed(c, SKIN_LOW, 0.4 * np.exp(-(((t - 0.98) / 0.07) ** 2)) * smooth(nz, 0, 0.6))  # the elbow
         c = mixed(c, SKIN_LOW, 0.35 * np.exp(-(((t - 0.12) / 0.14) ** 2)) * (t > 0) * smooth(np.abs(q.n[:, 0]), 0.3, 0.9))  # a little sun on the shoulder
         d = a - np.interp(r, [640, 690], [38.3, 42])
@@ -1300,7 +1334,6 @@ def seaside(bv, bw, arm, b):
         c = mixed(c, SKIN_LOW, 0.5 * smooth(q.n[:, 1], -0.2, -0.7) * (r > 930))
         return c
 
-    under = (g[f].min(1) > 12) | ((r[f].min(1) > 268) & (r[f].max(1) < 480) & (arm[f].max(1) < 0.1))  # hidden for good
     chart("body", 1500, 1500, bare)
     feet_ = r[f].min(1) > 884
     for name, on, most in (("bare", ~under & ~feet_, None), ("feet", feet_, 1900)):
@@ -1351,6 +1384,55 @@ def seaside(bv, bw, arm, b):
             np_, nf = nv.reshape(-1, 3), quads(15, 3)
             nf = nf[np.array([len(np.unique(np.round(np_[g], 7), axis=0)) == 3 for g in nf])]
             put(f"nail{i}{sg}", np_, outward(np_, nf, np.repeat((np_.mean(0) - P(0, 0.01, 0))[None], len(nf), 0)), np.stack([nx.ravel() * 0.5 + 0.5, ny.ravel() * 0.5 + 0.5], 1), "nail", foot(np_), "liner", keep=True)
+
+
+def seaside(bv, bw, arm, b):
+    SUIT, SUIT_LOW, PANEL, TRIM, HIGH, LOW, FOLDED, PETAL, HEART = RGB(*SEAS[DYE])
+    trim = lambda c, d, half: mixed(mixed(c, mixed(TRIM * 0.45, INK, 0.3), line(d, half + 0.45)), mixed(mixed(TRIM, np.array([255.0, 244, 214]), smooth(-d / half, 0.1, 0.75) * 0.55), TRIM * 0.8, smooth(d / half, 0.35, 0.95) * 0.7), line(d, half))
+    full = Weights(rig, len(bv))
+    full.w[:, : bw.shape[1]] = bw
+    r, a, z, f = row(bv), np.abs(off(bv)), zed(bv), b["f"]
+    t = curve(TRUNK, r)
+    front = 1 - smooth(z - (t[:, 1] + t[:, 2]) / 2 - 2, -3, 3)
+
+    # How far within the garment a point is, px: a high neck that closes behind it, free shoulders, legs like short trousers.
+    half = np.interp(r, [150, 172, 180, 190, 204, 220, 236, 260], [22, 22, 25, 30, 38, 47, 54, 54])
+    before = np.minimum(half - a, r - 161)
+    collar = 6 - np.abs(r - 167)
+    # Under the arm the edge is told by its depth: the side is too upright there for a width to say where it runs.
+    under_arm = r - curve([[530, 224], [540, 229], [548, 238], [558, 248], [572, 256], [592, 260.5], [612, 262], [700, 263]], z)[:, 0]
+    g = np.minimum(np.maximum(before * front + collar * (1 - front), under_arm), 506 + 5 * np.cos(np.clip((a - 44) / 40, -1.5, 1.5) * 2) - r)
+    g = np.minimum(g, (0.3 - arm) * 40)
+    ext = np.concatenate([b["uv"], b["n"], np.clip(g, -9, 9)[:, None], bw], 1)
+    sv, sw, sf = cut_along(bv + b["n"] * 0.0036, ext, f, g)
+
+    def cloth(q):
+        r, o, z = row(q.p), off(q.p), zed(q.p)
+        a, nz = np.abs(o), q.n[:, 2]
+        fr = 1 - smooth(nz, 0.0, 0.25)
+        c = np.repeat(SUIT[None], len(r), 0) * lit(q, 0.06)[:, None]
+        turn_ = np.arctan2(a, np.abs(z - 612)) - np.interp(r, [250, 330, 400], [1.02, 0.98, 1.05])
+        side = turn_ * np.interp(r, [250, 330, 400], [62, 46, 72])
+        c = mixed(c, PANEL, smooth(side, -0.3, 0.3) * (r > 246))
+        # The soft shade her other clothes have too: under the bust, at the waist's sides.
+        bs = np.interp(a, [0, 9, 25, 43, 53, 61], [276, 275, 271, 262, 266, 288])
+        c = mixed(c, SUIT_LOW, 0.55 * fr * smooth(r - bs, -0.5, 0.5) * smooth(r, 300, 284))
+        c = mixed(c, SUIT_LOW, 0.5 * smooth(a - np.interp(r, [290, 325, 372], [43, 36, 52]), -0.4, 0.4) * smooth(r, 288, 300) * (nz < 0.4))
+        for l in ([(6, 178), (12, 190), (15, 206)], [(16, 177), (23, 188), (29, 200)], [(2, 180), (4, 196), (5, 214)], [(47, 250), (39, 243), (30, 243)]):
+            c = mixed(c, SUIT_LOW, 0.8 * fr * pen(l, a, r, 0.6))
+        # Seams from the neck down to the waist, one down each side.
+        seam = a - curve([[172, 13], [200, 25], [232, 35], [262, 35], [290, 28], [325, 22.5], [372, 28]], np.clip(r, 172, 372))[:, 0]
+        c = np.where((fr > 0.5)[:, None], trim(c, seam, 0.75), c)
+        c = np.where((r > 247)[:, None], trim(c, side, 0.75), c)
+        return trim(c, q.g - 1.5, 1.6)
+
+    chart("sea", 1800, 1800, cloth)
+    ww = Weights(rig, len(sv))
+    ww.w[:, : bw.shape[1]] = sw[:, 6:]
+    put("onepiece", sv, sf, sw[:, :2], "sea", ww.done(), "pale", n=unit(sw[:, 2:5]), extra=dict(g=sw[:, 5]))
+
+    under = (g[f].min(1) > 12) | ((r[f].min(1) > 268) & (r[f].max(1) < 480) & (arm[f].max(1) < 0.1))  # hidden for good
+    bare_skin(bv, bw, b, under)
 
     # The skirt: wound once round her and tied on her left hip; its two ends part toward the hem.
     NU, NV, OPEN = 73, 21, math.radians(33)
@@ -1556,7 +1638,9 @@ if __name__ == "__main__":
     face()
     hair(bv, bw, arm, next(p for p in model.parts if p["name"] == "face")["v"])
     ears()
-    if SEA:
+    if BASE:
+        underwear(bv, bw, arm, bodied)
+    elif SEA:
         seaside(bv, bw, arm, bodied)
     elif OUTFIT != "base":
         girdle(bv, bw, arm)
@@ -1566,11 +1650,20 @@ if __name__ == "__main__":
         coat(bv, bw, arm)
     if not SEA:
         boots()
+    if BASE:  # her left foot, straight ahead and about its ankle: Elian's base body has none and takes this one, larger
+        mine = [q for q in model.parts if q["name"] == "feet" or q["name"].startswith(("toe", "nail")) and not q["name"].endswith("-1")]
+        out_ = {}
+        for i, q in enumerate(mine):
+            f_ = q["f"][(q["v"][q["f"]][..., 0] < 0).all(1)]
+            u_, j_ = np.unique(f_, return_inverse=True)
+            out_ |= {f"f{i}": j_.reshape(-1, 3).astype(np.int32), f"v{i}": (q["v"][u_] - rig.POSED["Bip_L_Foot"]).astype(np.float32), f"n{i}": q["n"][u_].astype(np.float32), f"uv{i}": np.asarray(q["uv"])[u_].astype(np.float32),
+                     f"px{i}": np.stack([off(q["v"][u_]), row(q["v"][u_]), zed(q["v"][u_])], 1).astype(np.float32)}
+        np.savez_compressed(os.path.join(os.path.dirname(os.path.abspath(__file__)), "foot.npz"), charts=[q["chart"] for q in mine], toe=rig.POSED["Bip_L_ToeBase"] - rig.POSED["Bip_L_Foot"], **out_)
     down = lambda a, b, k: [(rig.TPOSE[b] - rig.TPOSE[a]) * t for t in np.linspace(0, 1, k)]
     colliders = [("Bip_C_UpperChest", [P(0, 0.05, 0.01), P(0, -0.03, 0.01)], 0.09), ("Bip_C_Hips", [P(-0.04, -0.01, 0.0), P(0.04, -0.01, 0.0)], 0.108)]
     for s in "LR":
         colliders += [(f"Bip_{s}_UpperLeg", down(f"Bip_{s}_UpperLeg", f"Bip_{s}_LowerLeg", 5), 0.073), (f"Bip_{s}_LowerLeg", down(f"Bip_{s}_LowerLeg", f"Bip_{s}_Foot", 5), 0.054)]
-    if SEA and DYE != "ivory":  # another colour of the same clothes: only the picture differs
+    if SEA and not BASE and DYE != "ivory":  # another colour of the same clothes: only the picture differs
         Image.fromarray(model.recolour()).save(f"{OUT}.{DYE}.png")
         sys.exit()
     sheet = model.write(OUT, "Seraphine",

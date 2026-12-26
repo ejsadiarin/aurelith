@@ -240,6 +240,22 @@ def calm(v, f, times):
     return m[i]
 
 
+def ease(v, f, soft, times):
+    """Points drawn toward the middle of their neighbours, as strongly as `soft` says for each: creases go, the rest stays."""
+    _k, i = np.unique(np.round(v * 2e4).astype(np.int64), axis=0, return_inverse=True)
+    i = i.ravel()
+    m, k = np.zeros((i.max() + 1, 3)), np.zeros(i.max() + 1)
+    m[i], k[i] = v, soft
+    e = np.unique(np.sort(i[np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])], 1), axis=0)
+    deg = np.bincount(e.ravel(), minlength=len(m))[:, None]
+    for _ in range(times):
+        q = np.zeros_like(m)
+        np.add.at(q, e[:, 0], m[e[:, 1]])
+        np.add.at(q, e[:, 1], m[e[:, 0]])
+        m = m + (q / np.maximum(deg, 1) - m) * k[:, None] * 0.6
+    return m[i]
+
+
 def quads(nu, nv, closed=False):
     i, j = np.meshgrid(np.arange(nu if closed else nu - 1), np.arange(nv - 1))
     a, b = j * nu + i, j * nu + (i + 1) % nu

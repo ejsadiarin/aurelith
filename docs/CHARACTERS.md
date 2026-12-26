@@ -67,6 +67,15 @@ repo, `references/2026-12-26-code-made-pilot/`. What it does better, and where i
   (`colliders` at the end of `elian.py`).
 - A turntable of the whole figure: `WHOLE=1` before `sheet-look.ts`.
 
+## The creator's base bodies (#155)
+
+`--base` on either builder makes the plain body of the character creator: barefoot, in simple underwear, 1.90 m for everyone. `seraphine.py --base` also writes
+`foot.npz`, her left foot, which `elian.py --base` puts on his ankles, larger (his base body has none): run hers first after changing her foot.
+
+- A chart that goes round a neck needs its own points at the seam, or the triangles across it smear over the paint on the other side.
+- Cut a garment by distance along the arm (`along`), not by the arm's weights: those end in steps.
+- Cloth spans creases (`ease` in `kit.py`, and the span in `underwear`, `trunks`); it never shows what lies between the thighs.
+
 ## What went wrong, and what each thing cost
 
 | Round | What the owner said | The real cause | What fixed it |

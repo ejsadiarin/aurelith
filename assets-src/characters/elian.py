@@ -14,14 +14,18 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, extent, finer, cut_folds, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, smooth, to_line, unit
+from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, finer, cut_folds, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, smooth, to_line, unit
 
 SEA = "--seaside" in sys.argv  # dressed for the beach; its colours: lagoon (the first), ivory, coral, midnight
 if SEA:
     DYE = (sys.argv[sys.argv.index("--seaside") + 1 :] or ["lagoon"])[0]
     sys.argv = sys.argv[: sys.argv.index("--seaside")]
+BASE = "--base" in sys.argv  # the creator's base body (#155): barefoot, in plain underwear, as tall as every created hero
+if BASE:
+    sys.argv.remove("--base")
+    SEA, DYE = True, "lagoon"
 OUT = sys.argv[2]
-SOLE, TALL, CZ = 1004.0, 1.96, 610.0
+SOLE, TALL, CZ = (996.0, 1.9375, 610.0) if BASE else (1004.0, 1.96, 610.0)  # the base is 1.90 m barefoot
 S = TALL / 981
 Y = lambda r: (SOLE - np.asarray(r, float)) * S
 X = lambda o: -np.asarray(o, float) * S
@@ -84,6 +88,11 @@ SPLAY = math.radians(21)
 for s, x in (("L", 1), ("R", -1)):
     m = lambda o, r, z: XYZ(x * o, r, z)
     posed |= {f"Bip_{s}_{n}": m(*q) for n, q in dict(Shoulder=(14, 204, 618), UpperArm=(90, 217, 638), LowerArm=ELBOW, Hand=WRIST, UpperLeg=(43.5, 465, 609), LowerLeg=(52.4, 692, 617), Foot=ANKLE, ToeBase=(62.8, 982, 566)).items()}
+if BASE:  # his bare feet are hers, larger and a little broader (written by seraphine.py --base)
+    BARE_FOOT = np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "foot.npz"))
+    FOOT_BY = P(1.24, 1.12, 1.15)
+    for s, x in (("L", 1), ("R", -1)):
+        posed[f"Bip_{s}_ToeBase"] = posed[f"Bip_{s}_Foot"] + BARE_FOOT["toe"] * FOOT_BY * P(x, 1, 1)
 rig = Rig(base, posed, 1.0 * TALL / 1.96, curl=0.16, head=HEAD, splay=SPLAY, thumb=-0.25)
 model = Model(rig)
 put, chart = model.put, model.chart
@@ -176,6 +185,14 @@ def body(own=False):
         np.add.at(q, e[:, 0], m[e[:, 1]])
         np.add.at(q, e[:, 1], m[e[:, 0]])
         m = m + (q / np.maximum(deg, 1) - m) * soft * (1.0 if step % 2 == 0 else -1.04)
+    if BASE:  # neck and shoulders are one clean line
+        r = row(m)
+        soft = (smooth(r, 156, 166) * (1 - smooth(r, 200, 218)) * (1 - smooth(np.abs(off(m)), 50, 72)))[:, None]
+        for _ in range(26):
+            q = np.zeros_like(m)
+            np.add.at(q, e[:, 0], m[e[:, 1]])
+            np.add.at(q, e[:, 1], m[e[:, 0]])
+            m = m + (q / np.maximum(deg, 1) - m) * soft * 0.6
     v = m[i]
     if SEA:
         n = calm(v, f, 6 if own else 20)
@@ -236,7 +253,7 @@ def seaside():
         for l in ([(3, 303), (14, 306), (25, 301)], [(3, 326), (14, 329), (24, 325)], [(3, 350), (13, 352), (22, 349)]):
             c = low(c, 0.45 * body_ * pen(l, a, r, 0.6, 0.5))
         c = low(c, 0.5 * body_ * pen([(30, 290), (29, 330), (24, 372), (14, 398)], a, r, 1.2, 0.6))
-        c = low(c, 0.6 * body_ * smooth(a - np.interp(r, [285, 312, 345, 372, 400], [58, 52, 45, 47, 53]), -0.5, 0.5) * smooth(r, 280, 300))  # the flank turns away
+        c = low(c, 0.6 * body_ * smooth(a - np.interp(r, [285, 312, 345, 372, 400], [74, 58, 46, 48, 54] if BASE else [58, 52, 45, 47, 53]), -0.5, 0.5) * smooth(r, 280, 300) * ((r < 440) if BASE else 1))  # the flank turns away
         c = mixed(c, SKIN_LOW * 0.72, 0.9 * body_ * pen([(-0.3, 374), (0.3, 378), (0, 382)], o, r, 1.0, 0.4))  # navel
         back = smooth(nz, 0.1, 0.3) * (t < 0.2)
         c = low(c, 0.55 * back * pen([(0, 210), (0.6, 300), (0, 392)], o, r, 1.1, 0.6))
@@ -251,6 +268,8 @@ def seaside():
         c = low(c, 0.6 * fr * pen([(-11, 698), (0, 707), (11, 699)], d, r, 1.2, 0.5) * (r > 600))
         c = low(c, 0.5 * fr * smooth(d - 9, -0.4, 0.4) * smooth(r, 716, 740) * (1 - smooth(r, 820, 850)))
         c = low(c, 0.45 * smooth(nz, 0.3, 0.8) * np.exp(-(((r - 690) / 8) ** 2)))
+        if BASE:
+            return c
         c = low(c, 0.6 * smooth(r, 616, 612) * smooth(r, 480, 500))  # the shorts' shade
         # A cord round his neck, a band round his left wrist.
         cord = to_line([(23, 186), (20, 206), (13, 228), (2.5, 247)], a, r)
@@ -261,16 +280,35 @@ def seaside():
             c = mixed(c, k, (1 - smooth(np.abs((t - 1.8) * 130 - at_), 1.6, 2.0)) * (o > 0))
         return c
 
-    keep = (row(v[f]).min(1) < 925) & (row(v[f]).max(1) > 146)
+    keep = (row(v[f]).max(1) < (917 if BASE else 1e9)) & (row(v[f]).min(1) < 925) & (row(v[f]).max(1) > 146)
     throat = (r[f].mean(1) < 184) & (along[f].mean(1) < 0) & (np.abs(o)[f].mean(1) < np.where(r[f].mean(1) < 171, 60, 27))
     hidden = (r[f].min(1) > 424) & (r[f].max(1) < 590) & (arm[f].max(1) < 0.1)
+    if BASE:
+        hidden = (r[f].min(1) > 424) & (r[f].max(1) < 545) & (arm[f].max(1) < 0.1)
     # In the armpit there is no room for two layers: only the shirt is there.
-    hidden |= (r[f].min(1) > 206) & (r[f].max(1) < 306) & (np.abs(o)[f].min(1) > 64) & (along[f].max(1) < 0.36)
+    hidden |= (not BASE) & (r[f].min(1) > 206) & (r[f].max(1) < 306) & (np.abs(o)[f].min(1) > 64) & (along[f].max(1) < 0.36)
     chart("body", 1500, 1500, bare)
     put("bare", v, f[keep & ~throat & ~hidden], uv, "body", ww, "skin", n=n, extra=dict(arm=along), keep=False)
     a_ = np.arctan2(o, 613 - z)
     chart("neck", 900, 420, throat_)
-    put("neck", v, f[throat & (r[f].min(1) > 174)], np.stack([np.clip(0.5 + a_ / math.tau * 0.99, 0, 1), np.clip((r - 140) / 50, 0, 1)], 1), "neck", ww, "skin", n=unit(np.stack([v[:, 0], np.full(len(v), 0.016), v[:, 2] - Z(613)], 1)))
+    if BASE:  # the neck is seen all round: triangles across its nape get points of their own, or they smear over the throat's paint
+        fn = f[throat & (r[f].min(1) > 155)]
+        wide = np.ptp(a_[fn], axis=1) > math.pi
+        far = np.unique(fn[wide][a_[fn[wide]] < 0])
+        again = np.arange(len(v))
+        again[far] = len(v) + np.arange(len(far))
+        fn = np.concatenate([fn[~wide], np.where(a_[fn[wide]] < 0, again[fn[wide]], fn[wide])])
+        ix = np.concatenate([np.arange(len(v)), far])
+        turn_ = np.concatenate([a_, a_[far] + math.tau])
+        nw = Weights(rig, len(ix))
+        nw.w[:, : w0.shape[1]] = w0[ix]
+        put("neck", v[ix], fn, np.stack([np.clip(0.5 + turn_ / math.tau * 0.88, 0, 1), np.clip((r[ix] - 140) / 50, 0, 1)], 1), "neck", nw.done(), "skin", n=unit(np.stack([v[ix, 0], np.full(len(ix), 0.016), v[ix, 2] - Z(613)], 1)))
+    else:
+        put("neck", v, f[throat & (r[f].min(1) > 174)], np.stack([np.clip(0.5 + a_ / math.tau * 0.99, 0, 1), np.clip((r - 140) / 50, 0, 1)], 1), "neck", ww, "skin", n=unit(np.stack([v[:, 0], np.full(len(v), 0.016), v[:, 2] - Z(613)], 1)))
+
+    if BASE:
+        trunks(own, w0)
+        return own["v"], w0, arm
 
     # ---- the shirt: it hangs from chest and shoulders, wider than he is
     v, n = worn["v"].copy(), worn["n"]
@@ -415,6 +453,101 @@ def seaside():
     low = hf[r_[hf].min(1) > 560]
     put("shortsin", hv - hn * (0.0004 + 0.002 * smooth(hg, 0, 5))[:, None], low[:, ::-1], np.stack([np.clip((o_ + 125) / 250, 0, 1), np.clip((r_ - 392) / 233, 0, 1)], 1), "shortsin", hm, "liner", n=-hn)
     return own["v"], w0, arm
+
+
+def trunks(own, w0):
+    """What a hero wears before anything is chosen: plain fitted shorts to the middle of the thigh, dark, with a broad pale band."""
+    CLOTH, CLOTH_LOW, BAND, BAND_LOW, SEAM = RGB(0x3B4760, 0x2A3449, 0xE4E8F0, 0xBCC4D4, 0x1A2130)
+    v, f, arm = own["v"], own["f"], own["arm"]
+    r, a, z = row(v), np.abs(off(v)), zed(v)
+    back = smooth(z, 600, 612)
+    # Plain cloth spans from thigh to thigh: it does not follow what lies between them.
+    rows = np.arange(452, 530, 6.0)
+    edge = np.array([z[(np.abs(r - q) < 9) & (a > 22) & (a < 42) & (back < 0.6) & (arm < 0.1)].min() for q in rows])
+    k = smooth(r, 440, 458) * smooth(a, 30, 22) * (1 - smooth(back, 0.4, 0.6)) * (1 - smooth(r, 520, 545))
+    n = calm(v, f, 10)
+    n = unit(n + (unit(np.stack([v[:, 0] * 3.0, np.full(len(v), -0.1), np.full(len(v), -1.0)], 1)) - n) * k[:, None])
+    v = v - P(0, 0, 1) * ((z - np.interp(r, rows, edge)) * k * S)[:, None] + own["n"] * 0.0036
+    v = ease(v, f, smooth(r, 456, 474) * smooth(a, 32, 20) * (1 - smooth(r, 524, 545)) * (1 - 0.6 * back), 14)
+    g = np.minimum(np.minimum(r - (406 - 3 * back), 566 + 3 * np.cos((a - 48) / 14) - r), (0.3 - own["along"]) * 400)
+    v, w, f = cut_along(v, np.concatenate([n, np.clip(g, -30, 60)[:, None], w0], 1), f, g)
+
+    def cloth(q):
+        r, o, nz = row(q.p), off(q.p), q.n[:, 2]
+        a, fr = np.abs(o), 1 - smooth(nz, -0.05, 0.2)
+        c = np.repeat(CLOTH[None], len(r), 0) * lit(q, 0.1)[:, None]
+        c = cut_folds(c, a, r, [[(4, 508), (20, 512), (40, 528), (22, 520), (6, 516)], [(66, 474), (78, 500), (77, 540), (71, 510)]], CLOTH_LOW, 0.8 * fr)
+        c = cut_folds(c, a, r, [[(4, 494), (28, 508), (60, 503), (32, 517), (6, 508)]], CLOTH_LOW, 0.8 * (1 - fr))
+        c = mixed(c, SEAM, 0.8 * line(a - np.interp(r, [420, 470, 520], [26, 22, 6]), 0.35) * fr * (r > 420) * (r < 512))
+        c = mixed(c, SEAM, 0.7 * line(np.abs(nz), 0.03, 0.03) * (a > 50))
+        c = mixed(c, SEAM, 0.6 * line(q.g - 5, 0.35) * (r > 500))
+        band = 14 - q.g
+        c = np.where(((r < 440) & (band > 0))[:, None], mixed(BAND, BAND_LOW, 0.8 * line(band - 3.5, 0.8) + 0.5 * smooth(np.abs(q.n[:, 0]), 0.75, 0.85)), c)
+        return mixed(c, SEAM, 0.8 * line(band, 0.4) * (r < 440))
+
+    ww = Weights(rig, len(v))
+    ww.w[:, : w0.shape[1]] = w[:, 4:]
+    ww = ww.done()
+    n, g, r, o, z = unit(w[:, :3]), w[:, 3], row(v), off(v), zed(v)
+    ahead = n[f][..., 2].mean(1) < 0
+    for name, sel, deep in (("trunksfront", ahead, z - 590), ("trunksback", ~ahead, 622 - z)):
+        chart(name, 900, 700, cloth)
+        put(name, v, f[sel], np.stack([np.clip((o + np.sign(o) * 0.5 * np.maximum(deep, 0) * smooth(np.abs(o), 30, 60) + 125) / 250, 0, 1), np.clip((r - 400) / 175, 0, 1)], 1), name, ww, "cloth", n=n, extra=dict(g=g))
+
+
+def feet(bv):
+    """His bare feet, out of hers: set on his ankles, turned out with them, and led over into his own shins."""
+    def skin(q):
+        o, r, z = q.px.T
+        c = np.repeat(SKIN[None], len(r), 0)
+        c = mixed(c, SKIN_LOW, 0.12 * smooth(z, 578, 562) * (r > 925))
+        c = mixed(c, SKIN_LOW, 0.4 * smooth(z, 650, 662) * (r > 930))
+        c = mixed(c, SKIN_LOW, 0.5 * np.exp(-((np.hypot((z - 632) / 7, (r - 926) / 8) - 1) ** 2) / 0.12) * smooth(r, 924, 932) * smooth(np.abs(q.n[:, 0]), 0.6, 0.9))
+        for l in ([(30, 948), (33, 930), (36, 915)], [(44, 952), (42, 935), (40, 918)]):  # the instep's tendons
+            c = mixed(c, SKIN_LOW, 0.3 * pen(l, np.abs(o), r, 0.7, 0.5) * (z < 610))
+        return mixed(c, SKIN_LOW, 0.5 * smooth(q.n[:, 1], -0.2, -0.7) * (r > 930))
+
+    def toe(q):
+        y, a = q.uv[:, 1], (q.uv[:, 0] - 0.5) * math.tau
+        c = mixed(np.repeat(SKIN[None], len(y), 0), SKIN_LOW, 0.12 + 0.4 * smooth(y, 0.45, 1.0))
+        return mixed(c, SKIN_LOW, 0.6 * smooth(np.abs(a), 1.25, 1.9) * smooth(y, 0.25, 0.6))
+
+    def nail(q):
+        d = np.hypot(q.uv[:, 0] * 2 - 1, q.uv[:, 1] * 2 - 1)
+        return mixed(mixed(np.array([248.0, 208, 196]), np.array([253.0, 226, 214]), smooth(q.uv[:, 1], 0.8, 0.2)), np.array([204.0, 142, 128]), smooth(d, 0.84, 0.93))
+
+    shin_ = {}
+    for s, x in (("L", 1), ("R", -1)):  # the round his shin ends in
+        m = bv[(row(bv) > 897) & (row(bv) < 906) & (off(bv) * x > 0)]
+        lo, hi = m.min(0), m.max(0)
+        shin_[s] = ((lo + hi) / 2 - rig.POSED[f"Bip_{s}_Foot"], (hi - lo) / 2 / S)
+        print("shin", s, shin_[s], row(bv[off(bv) * x > 0]).max())
+    chart("foot", 700, 700, skin); chart("toe", 224, 224, toe); chart("nail", 96, 96, nail)
+    for s, x in (("L", 1), ("R", -1)):
+        ankle, bend = rig.POSED[f"Bip_{s}_Foot"], rig.BEND[f"Bip_{s}_Foot"]
+        for i, kind in enumerate(BARE_FOOT["charts"]):
+            v, n, uv, f, px = (BARE_FOOT[f"{k}{i}"].astype(float if k != "f" else int) for k in ("v", "n", "uv", "f", "px"))
+            v, n = v * FOOT_BY * P(x, 1, 1), unit(n / FOOT_BY * P(x, 1, 1))
+            if x < 0:
+                f = f[:, ::-1]
+            r = ANKLE[1] - v[:, 1] / S
+            if kind == "body":
+                f = f[r[f].min(1) > 890]
+                # Above the ankle it becomes the round of his shin, and ends just within it.
+                mid, half = shin_[s][0] * P(1, 0, 1), shin_[s][1]
+                d = (v - mid) / S
+                an = np.arctan2(d[:, 0] / half[0], d[:, 2] / half[2])
+                shin = np.interp(r, [890, 914, 920], [0.96, 0.985, 1.0])
+                to = mid + np.stack([half[0] * shin * np.sin(an), d[:, 1], half[2] * shin * np.cos(an)], 1) * S
+                k = (1 - smooth(r, 914, 938))[:, None]
+                v = v + (to - v) * k
+                n = unit(n + (unit(np.stack([np.sin(an), 0 * an, np.cos(an)], 1)) - n) * k)
+                uv = (uv - uv[np.unique(f)].min(0)) / np.ptp(uv[np.unique(f)], axis=0)
+            turned = smooth(r, 912, 942)[:, None]
+            p = ankle + v + (v @ bend.T - v) * turned
+            leg, tip = smooth(r, 922, 950), smooth(-px[:, 2], -590, -574) * (px[:, 1] > 930)
+            put(f"foot{i}{s}", p, f, uv, {"body": "foot"}.get(str(kind), str(kind)), Weights(rig, len(p)).add(f"Bip_{s}_LowerLeg", 1 - leg + 1e-6).add(f"Bip_{s}_Foot", leg * (1 - tip) + 1e-6).add(f"Bip_{s}_ToeBase", leg * tip + 1e-6).done(),
+                "liner" if kind == "nail" else "skin", n=unit(n + (n @ bend.T - n) * turned), extra=dict(px=px), keep=True if kind != "body" else 900)
 
 
 def pendant(bv, bw, arm):
@@ -840,7 +973,9 @@ def collars(bv, bw, arm):
         c = mixed(c, mixed(TRIM, TRIM_LOW, 0.7 * smooth(q.e, 12, 13)), 1 - smooth(d, 5.1, 5.5))
         return mixed(c, TRIM_LOW * 0.85, q.inn * 0.9)
 
-    if SEA:  # an open collar, folded down
+    if BASE:
+        pass
+    elif SEA:  # an open collar, folded down
         def soft(q):
             c = np.repeat(SHIRT[None], len(q.h), 0) * lit(q, 0.12)[:, None]
             c = mixed(c, SHIRT_LOW, 0.7 * smooth(q.inn, 0.4, 0.6))
@@ -858,8 +993,8 @@ def collars(bv, bw, arm):
         chart("throat", 32, 32, lambda q: np.repeat(NECK[None], len(q.uv), 0))
         put("throat", v, outward(v, quads(9, 7), P(0, Y(175), Z(613))), grid_uv(9, 7), "throat", hold(v), "skin", n=unit(v - P(0, 1, 0) * v[:, 1:2] - P(0, 0, Z(613)) + P(0, 0.016, 0)), keep=True)
     # The neck runs on up behind the jaw and under the hair.
-    ro = np.linspace(112, 184 if SEA else 174, 16)
-    low_ = [[162, 22.6, 589.4, 636.8], [170, 24.4, 586.2, 639.8], [176, 24.8, 585.2, 641.6], [184, 22, 589, 640]] if SEA else [[162, 22.4, 590, 636.4], [174, 22.4, 588.5, 636.4]]  # no collar hides where it meets the chest
+    ro = np.linspace(112, 160 if BASE else 184 if SEA else 174, 16)
+    low_ = [[162, 22.6, 589.4, 636.8], [170, 24.4, 586.2, 639.8], [176, 24.8, 585.2, 641.6], [184, 22, 589, 640]] if SEA and not BASE else [[156, 23, 591.4, 636.4], [160, 20, 595, 633], [184, 18, 596, 632]] if BASE else [[162, 22.4, 590, 636.4], [174, 22.4, 588.5, 636.4]]  # no collar hides where it meets the chest
     v = rings([[112, 32, 596, 648], [122, 30.6, 598, 645.5], [132, 28.6, 600, 642.5], [142, 26, 599, 639.6], [152, 23.8, 594, 637.4], *low_], ro, 48)
 
     chart("nape", 900, 340, throat_)
@@ -1634,7 +1769,9 @@ def face():
 if __name__ == "__main__":
     if SEA:
         bv, bw, arm = seaside()
-        face(); hair(); collars(bv, bw, arm); pendant(bv, bw, arm)
+        face(); hair(); collars(bv, bw, arm)
+        if not BASE:
+            pendant(bv, bw, arm)
     else:
         bv, bw, arm, bodied = body()
         chart("before", 1210, 1930, suit)
@@ -1650,7 +1787,7 @@ if __name__ == "__main__":
             skirts()
             if os.environ.get("CAPE") != "0":
                 cape(bv, bw, arm)
-    shoes()
+    feet(bv) if BASE else shoes()
     down = lambda a, b, k: [(rig.TPOSE[b] - rig.TPOSE[a]) * t for t in np.linspace(0, 1, k)]
     colliders = [("Bip_C_UpperChest", [P(0, 0.06, 0.012), P(0, -0.04, 0.012)], 0.1), ("Bip_C_Hips", [P(-0.045, -0.01, 0.0), P(0.045, -0.01, 0.0)], 0.105)]
     for s in "LR":
@@ -1662,13 +1799,13 @@ if __name__ == "__main__":
         z_ = np.interp(r_, [451, 511, 571, 611, 671, 711], [663.5, 667.5, 674.5, 681, 689.5, 695])
         colliders.append(("Bip_C_Hips", [XYZ(o_, r_, z_ - 17 - k_ - abs(o_) * 0.1) - hips for o_ in (-52, 0, 52)], k_ * S))
     named = lambda n, **k: dict(name=f"Eli_Painted_{n}", **k)
-    if SEA and DYE != "lagoon":  # another colour of the same clothes: only the picture differs
+    if SEA and not BASE and DYE != "lagoon":  # another colour of the same clothes: only the picture differs
         Image.fromarray(model.recolour()).save(f"{OUT}.{DYE}.png")
         sys.exit()
     sheet = model.write(OUT, "Elian",
         {k: m for k, m in dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), lash=named("Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named("HAIR", shade=SHADE["hair"], outline=True), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84))).items() if any(q["material"] == k for q in model.parts)},
         # stiffness, gravity, drag, radius, what it lies on
-        dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
+        {} if BASE else dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
     # The other colours of the same clothes: only the picture differs, <out>.<dye>.png. Hue, how strong, how light; the borders' own colour.
     if "DYES" in os.environ and not SEA:
         import colorsys
