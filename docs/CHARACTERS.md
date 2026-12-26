@@ -20,6 +20,19 @@ hero, a rival or a villager. Elian is next. It says what worked, what cost us ro
 5. **Look at every picture at full size** beside the sheet, from the front, the side, the back and three quarters, and then in the game.
 6. **Pack late.** Shrinking is a separate step that must not change the look.
 
+## Against "melted plastic" (owner, 2026-12-26; reference in the notes repo, `2026-12-26-anime-head-practices`)
+
+1. **Silhouette and head-to-body ratio first**, without clothes or details, good from every angle.
+2. **A clean, planar face.** One flat light tone up to the jaw's edge, blush on the cheeks only, no soft shade that models them (`n` in `face()`: mostly a
+   sphere's normals, never turned down). Profile and jaw are curves: `kit.rounder` cuts the base body's coarse face finer *on the curve*.
+3. **Hair in clumps**: fringe, side locks and back as separate masses with gaps between; few broad tapered strokes, one shaded side per clump, gloss in a few
+   patches with tongues. Many thin parallel lines read as a comb.
+4. **Collar, trims and hems in passes of their own**, so their edges stay crisp.
+5. **Look all the way round after every step**: `sheet-look.ts … turn0,turn30,turn60,turn90,round120,round180`.
+
+Paint on the face's chart (seen from ahead) must not depend on depth: what lies behind the jaw's edge shares its pixels, and blotches appear.
+Trial on Seraphine: `seraphine.py … --clean`.
+
 ## What went wrong, and what each thing cost
 
 | Round | What the owner said | The real cause | What fixed it |

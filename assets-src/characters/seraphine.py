@@ -12,12 +12,14 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, extent, finer, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, sample, shrink, smooth, spread, to_line, unit, wiggle
+from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, extent, finer, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, shrink, smooth, spread, to_line, unit, wiggle
 
 SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivory, lagoon, coral, midnight
 if SEA:
     DYE = (sys.argv[sys.argv.index("--seaside") + 1 :] or ["ivory"])[0]
     sys.argv = sys.argv[: sys.argv.index("--seaside")]
+CLEAN = "--clean" in sys.argv  # the trial of 2026-12-26: one flat tone on a round face, hair in broad clumps (docs/CHARACTERS.md)
+sys.argv = [x for x in sys.argv if x != "--clean"]
 OUTFIT = None  # her other clothes (wardrobe.py)
 if "--outfit" in sys.argv:
     OUTFIT = sys.argv[sys.argv.index("--outfit") + 1]
@@ -350,6 +352,8 @@ def suit(q):
 
 def strands(seed, n=26, dark=0.9, wide=1.0, long=0):
     """Hair on a lock: runs of light and shade down its length, a few fine lines."""
+    if CLEAN:  # few strokes, broad and tapered: a clump, not a comb
+        n, wide, dark, long = max(5, round(n * 0.34)), wide * 1.9, dark * 0.6, min(long, 2)
     rnd = np.random.default_rng(seed)
     runs = [(rnd.random(), rnd.uniform(0.012, 0.045) * wide, rnd.uniform(-0.05, 0.05) * wide, rnd.uniform(-0.2, 0.8), rnd.uniform(0.35, 0.9), rnd.random() * 6, rnd.uniform(0.45, 0.95)) for _ in range(n)]
 
@@ -367,7 +371,7 @@ def strands(seed, n=26, dark=0.9, wide=1.0, long=0):
             elif i % 3 == 1:
                 c = mixed(c, IVORY_LOW, (1 - smooth(np.abs(uu), w * pen * 0.7, w * pen * 0.85 + 0.0006)) * k * (pen > 0.02))
             else:
-                h = (0.0014 + 0.0045 * wide) * pen
+                h = (0.0014 + (0.0026 if CLEAN else 0.0045) * wide) * pen
                 c = mixed(c, STRAND, (1 - smooth(np.abs(uu), h * 0.5, h + 0.0004)) * k * dark * (pen > 0.02))
         if long:
             # What an animator draws last: one side of the lock in shade, and a few lines that run its whole length and split at the tip.
@@ -422,14 +426,17 @@ def crown(q):
     c = mixed(c2_, c1, front)
     # Long lines over the sides and down the back, each its own length, and the soft shade that lies along some.
     rnd = np.random.default_rng(5)
-    for i in range(34):
-        at_, top, end = -3.05 + 6.1 * (i + rnd.uniform(0.2, 0.8)) / 34, rnd.choice([21, 24, 60, 110, 170]), rnd.choice([120, 210, 300, 380, 440])
+    many = 15 if CLEAN else 34
+    for i in range(many):
+        at_, top, end = -3.05 + 6.1 * (i + rnd.uniform(0.2, 0.8)) / many, rnd.choice([21, 24, 60, 110, 170]), rnd.choice([120, 210, 300, 380, 440])
         if end < top + 60:
             end = top + 120
         t = np.clip((r - top) / (end - top), 0, 1)
         w = np.clip(4 * t * (1 - t), 0, 1) ** 0.5
         d = (side - at_ - 0.022 * np.sin(r * 0.03 + i)) * 52
         c = mixed(c, IVORY_LOW, (1 - smooth(np.abs(d - 1.2 * w), 1.1 * w, 1.1 * w + 0.3)) * (w > 0.02) * (1 - front) * (0.8 if i % 2 else 0.35))
+        if CLEAN:  # the side of the clump that turns away lies in one flat shade
+            c = mixed(c, IVORY_LOW, (1 - smooth(np.abs(d - 3.4 * w), 3.2 * w, 3.2 * w + 0.35)) * (w > 0.02) * (1 - front) * 0.6)
         c = mixed(c, STRAND, (1 - smooth(np.abs(d), 0.16 * w, 0.16 * w + 0.22)) * (w > 0.02) * (1 - front) * 0.75)
     # Shade where strands leave the parting and where they end.
     c = mixed(c, IVORY_LOW, 0.55 * smooth(r, 34, 24) * front)
@@ -438,7 +445,24 @@ def crown(q):
     jag = 3.2 * np.sin(fan * 0.55) + 2.2 * np.sin(fan * 1.31 + 1) + 1.4 * np.sin(fan * 2.9)
     jag2 = 3.0 * np.sin(a * 23) + 2.4 * np.sin(a * 47 + 1) + 1.5 * np.sin(a * 101)
     j = np.where(front > 0.5, jag, jag2)
-    c = mixed(c, IVORY_LIT, 0.5 * smooth(r - 44 - j * 0.7, -0.6, 0.6) * (1 - smooth(r - 53 - j * 1.2, -0.6, 0.6)))
+    if CLEAN:
+        # A few broad patches of light at one height, each of some tongues of its own length, with clear hair between them.
+        u = np.where(front > 0.5, fan / 15.0 + 0.3, a * 2.5)
+        cell, x = np.floor(u), u - np.floor(u)
+        rough = lambda k: np.abs(np.sin(k * 12.9898 + 4.1) * 43758.5453) % 1
+        h = rough(cell)
+        wave = np.sin(x * math.pi) ** 0.5  # a patch is highest in its middle
+        y = x * (4 + np.floor(h * 3)) + h
+        t, z_ = np.floor(y), y - np.floor(y)
+        k = rough(t + cell * 7.3)
+        tooth = 0.35 + 0.65 * (1 - np.abs(2 * z_ - 1) ** 1.6)
+        up = 47.5 - (3 + 4 * k) * tooth * wave - 1.5 * h
+        low = 47.5 + (3.5 + 10 * rough(t * 3.1 + cell)) * tooth * wave - 1.5 * h
+        on = smooth(np.minimum(r - up, low - r), -0.35, 0.35) * smooth(np.minimum(x, 1 - x), 0.06 + 0.1 * h, 0.12 + 0.1 * h)
+        c = mixed(c, IVORY_LOW, 0.16)
+        c = mixed(c, np.array([255.0, 253, 248]), on * 0.9)
+    else:
+        c = mixed(c, IVORY_LIT, 0.5 * smooth(r - 44 - j * 0.7, -0.6, 0.6) * (1 - smooth(r - 53 - j * 1.2, -0.6, 0.6)))
     # The fringe's border and the long lines the sheet has.
     ln = line(edge, 0.24, 0.2) * (np.abs(a) < 1.3) * (r > 22) * (r < 97)
     for at_ in (-26.5, -12.2, -5.4, 6.4, 12.6, 20.6):
@@ -972,6 +996,9 @@ def face():
         tri[base.material(p).split("_00_", 1)[-1] + str(i)] = base.acc(p["indices"]).reshape(-1, 3).astype(int)
     key = lambda k: next(n for n in tri if k in n)
     skin = sorted((k for k in tri if "SKIN" in k), key=lambda k: -len(tri[k]))
+    if CLEAN:  # its profile and jaw were straight pieces against the sky
+        v, tri[skin[0]], along = rounder(v, tri[skin[0]])
+        morph = along(morph)
     q = rig.head(v[np.unique(tri[skin[0]])])
     now = np.array([[k, np.abs(q[np.abs(row(q) - k) < 3, 0]).max() / S] for k in np.arange(54, 150, 4.0)])
     print("face, row: as it was, as drawn", [(int(k), int(h), int(np.interp(k, *np.array(FACEW).T))) for k, h in now[::2]])
@@ -1035,8 +1062,9 @@ def face():
         c = np.repeat(SKIN[None], len(o), 0)
         c = mixed(c, SKIN_LOW, 0.62 * smooth(r, 93, 82))  # under the fringe
         c = mixed(c, SKIN_LOW, 0.2 * smooth(a - curve(FACEW, r)[:, 0], -7, 0) * smooth(r, 84, 100) * (1 - smooth(r, 126, 138)))
-        c = mixed(c, NECK, smooth(q.under, 0.72, 0.9) * smooth(r, 146, 149))  # beneath the jaw only
-        c = mixed(c, mixed(NECK, SKIN_LOW, 0.4), smooth(zed(q.p), 604, 610) * smooth(r, 116, 122))  # behind the jaw it is neck
+        if not CLEAN:  # (seen from ahead, what lies under and behind the jaw is painted over its edge: there the light makes the shade)
+            c = mixed(c, NECK, smooth(q.under, 0.72, 0.9) * smooth(r, 146, 149))  # beneath the jaw only
+            c = mixed(c, mixed(NECK, SKIN_LOW, 0.4), smooth(zed(q.p), 604, 610) * smooth(r, 116, 122))  # behind the jaw it is neck
         c = c + (d - np.array([244, 226, 220.0])) * k[:, None] * 1.25
         # Round the eyes: rose above, the fold of the lid.
         ex, er = a - EYE[0], r - EYE[1]
@@ -1050,6 +1078,11 @@ def face():
     chart("face", cw, ch, paint, at=(int(x0), int(y0)))
     f = tri[skin[0]]
     n = unit(normals(v1, f) * 0.35 + unit(v1 - XYZ(0, 92, 628)) * 0.65)
+    if CLEAN:  # one light tone to the jaw's edge: no soft shade that models the cheeks
+        n = unit(normals(v1, f) * 0.12 + unit(v1 - XYZ(0, 92, 628)) * 0.88)
+        below = -calm(v1, f, 1)[:, 1]
+        n[:, 1] = np.where(below > 0.93, -0.9, np.maximum(n[:, 1], -0.08))
+        n = unit(n)
     piece("face", f, lambda p: np.stack([0.5 + off(p) / 96, (row(p) - 52) / 104], 1), "face", "face", n=n, under=-calm(v1, f, 1)[:, 1])
 
     chart("white", 64, 128, lambda q: mixed(RGB(0xBFC1D6)[0], RGB(0xFCFCFE)[0], smooth(q.uv[:, 1], 0.3, 0.52)))

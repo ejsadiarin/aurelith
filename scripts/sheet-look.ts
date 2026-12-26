@@ -20,12 +20,14 @@ const VIEWS: Record<string, [number, number, number, number]> = {
 };
 // The head all the way round, in steps: turn0 … turn90.
 for (let a = 0; a <= 90; a += 15) VIEWS[`turn${a}`] = [a, 1.54, 0.42, 1.05];
+// And with all of the hair, right round: round0 … round330 (the angles anime heads fail at).
+for (let a = 0; a < 360; a += 30) VIEWS[`round${a}`] = [a, 1.56, 0.6, 1];
 /** The views are set for a sheet 1.72 m tall; the heroine is 1.86 m. */
 const K = Number(process.env.TALL ?? 1.86) / 1.72;
 const browser = await launchChromium();
 const file = who.startsWith('/');
 const stance = file && process.env.STANCE !== 'game' && existsSync(process.env.POSE ?? `.${who}.pose.json`) ? readFileSync(process.env.POSE ?? `.${who}.pose.json`, 'utf8') : 'null';
-const all = Object.entries(VIEWS).filter(([v]) => (!only && !v.startsWith('turn')) || only.split(',').includes(v));
+const all = Object.entries(VIEWS).filter(([v]) => (!only && !/^(turn|round)/.test(v)) || only.split(',').includes(v));
 const half = Math.ceil(all.length / 2);
 await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).map(async (views) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 1100 } });
