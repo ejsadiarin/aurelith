@@ -14,7 +14,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, finer, cut_folds, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, smooth, to_line, unit
+from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, smooth, swell, to_line, unit
 
 SEA = "--seaside" in sys.argv  # dressed for the beach; its colours: lagoon (the first), ivory, coral, midnight
 if SEA:
@@ -112,6 +112,12 @@ LEGS_OWN = [[470, 42, 36, 547, 654], [488, 42.6, 36.6, 550, 651], [508, 43.6, 36
 ARMS_OWN = [[0.0, 24.5, 28], [0.3, 23.5, 26.5], [0.6, 20.5, 23.5], [0.8, 18, 20.5], [1.0, 16.6, 18.4], [1.2, 17.4, 18.6], [1.45, 15.4, 16.4], [1.7, 12.4, 13.4], [1.9, 10.6, 12.2], [2.0, 10.8, 12.6]]
 
 
+if BASE:  # a trained man: broad thighs and calves, arms with a clear upper and lower part
+    TRUNK_OWN = [[r, w * float(np.interp(r, [190, 215, 260, 300, 340, 420], [1, 1.02, 1.045, 1.03, 1.0, 1.0])), f, b] for r, w, f, b in TRUNK_OWN]
+    LEGS_OWN = [[470, 43, 38, 545, 657], [488, 44, 39.4, 547, 655], [508, 45.6, 40.6, 549.5, 651.5], [530, 47, 41, 553, 648.5], [548, 48, 40.2, 556, 647.5], [589, 49.4, 37, 562, 646.5], [629, 50, 33.6, 570, 644.5], [655, 50.6, 29, 578, 642], [675, 51.4, 26.6, 582.5, 642], [700, 53, 27.2, 587, 646.5], [735, 55.6, 30.4, 591, 655.5], [765, 57.4, 30.2, 595.4, 658.4], [800, 59.4, 26, 601.5, 653.5], [835, 60.8, 19.8, 605.5, 646.5], [865, 61.8, 16.2, 608, 641.4], [895, 62.5, 14.4, 609.8, 639.2], [905, 62.8, 14, 609.8, 639]]
+    ARMS_OWN = [[0.0, 26, 29], [0.2, 26.5, 30], [0.38, 24, 28], [0.58, 24.4, 29], [0.75, 21.6, 25.4], [0.9, 18, 20.6], [1.0, 17.4, 18.8], [1.2, 20.2, 20.6], [1.4, 18, 18.4], [1.65, 13.6, 14.6], [1.9, 10.8, 12.4], [2.0, 10.8, 12.6]]
+
+
 def body(own=False):
     """His body as his clothes shape it, or (`own`) as it is without them: the same points and triangles, so one fits into the other."""
     TRUNK, LEGS, SLEEVES = (TRUNK_OWN, LEGS_OWN, ARMS_OWN) if own else (globals()["TRUNK"], globals()["LEGS"], globals()["SLEEVES"])
@@ -195,6 +201,18 @@ def body(own=False):
             m = m + (q / np.maximum(deg, 1) - m) * soft * 0.6
     v = m[i]
     if SEA:
+        if BASE and own:
+            n, r, a = calm(v, f, 12), row(v), np.abs(off(v))
+            v0, k_ = v, smooth(arm, 0.2, 0.6)[:, None]
+            lean, d = a - np.interp(r, [217, 350, 476], [90, 125, 159.5]), a - curve(LEGS_OWN, np.maximum(r, 470))[:, 0]
+            v = swell(v0, n, np.where(r > 500, d, a), r, [
+                (36, 240, 26, 20, 3.2, -1), (0, 246, 6, 26, -2.4, -1),  # chest
+                (0, 335, 3.5, 50, -1.4, -1), (13, 330, 8, 46, 1.2, -1), (28, 335, 4.5, 46, -1.2, -1),  # belly
+                (0, 300, 7, 80, -2.4, 1), (20, 330, 11, 60, 1.6, 1), (44, 236, 20, 24, 2.4, 1), (62, 268, 14, 26, 1.8, 1),  # back
+                (14, 585, 12, 40, 2.2, -1), (-15, 632, 9, 20, 3.0, -1), (15, 636, 8, 20, 1.6, -1), (0, 676, 10, 10, 1.6, -1), (0, 600, 16, 40, 1.8, 1),  # thigh, knee
+                (-10, 740, 9, 28, 2.4, 1), (10, 732, 9, 26, 2.0, 1)], S)
+            v = v * (1 - k_) + k_ * swell(v0, n, lean, r, [(3, 238, 20, 22, 2.6, 0), (-5, 306, 11, 22, 2.8, -1), (6, 292, 11, 28, 2.8, 1), (9, 378, 9, 24, 1.8, 0)], S)
+            v = ease(v, f, smooth(a, 56, 66) * (1 - smooth(a, 92, 102)) * smooth(r, 205, 222) * (1 - smooth(r, 268, 290)) * smooth(zed(v), 634, 644), 10)  # behind the armpit
         n = calm(v, f, 6 if own else 20)
         return dict(v=v, f=f, n=n, uv=uv, w0=w0, arm=arm, along=along)
     keep = (row(v[f]).min(1) < 877) & (row(v[f]).max(1) > 146)
@@ -261,14 +279,29 @@ def seaside():
         lean = a - np.interp(r, [217, 350, 476], [90, 125, 159.5])
         c = low(c, 0.5 * (t > 0.2) * pen([(-14, 280), (0, 292), (14, 284)], lean, r, 0.9, 0.5) * smooth(np.abs(nz), 0.2, 0.4))
         c = low(c, 0.4 * np.exp(-(((t - 0.99) / 0.05) ** 2)) * smooth(nz, 0, 0.6))
-        c = low(c, 0.5 * (1 - smooth(np.abs(t - 1.35), 0.24, 0.3)) * smooth(lean, 7, 7.8) * (nz < 0.4))
+        c = low(c, 0.5 * (1 - smooth(np.abs(t - 1.35), 0.24, 0.3)) * smooth(lean, 7, 7.8) * (nz < 0.4) * (not BASE))
         # Knee and shin.
         d = a - np.interp(r, [640, 690, 760], [49, 51.6, 56.5])
         c = low(c, 0.5 * fr * pen([(-13, 672), (0, 665), (12, 672)], d, r, 0.9, 0.5) * (r > 600))
         c = low(c, 0.6 * fr * pen([(-11, 698), (0, 707), (11, 699)], d, r, 1.2, 0.5) * (r > 600))
-        c = low(c, 0.5 * fr * smooth(d - 9, -0.4, 0.4) * smooth(r, 716, 740) * (1 - smooth(r, 820, 850)))
+        c = low(c, 0.5 * fr * smooth(d - 9, -0.4, 0.4) * smooth(r, 716, 740) * (1 - smooth(r, 820, 850)) * (not BASE))
         c = low(c, 0.45 * smooth(nz, 0.3, 0.8) * np.exp(-(((r - 690) / 8) ** 2)))
         if BASE:
+            up, leg = t > 0.05, (r > 500) & (t < 0)
+            rear = smooth(nz, 0.0, 0.3)
+            d = a - np.interp(r, *np.array(LEGS_OWN)[:, :2].T)
+            say = lambda c, x, k, *shapes: forms(c, x, r, shapes, SKIN_LOW, k, 0.6)
+            # The arm: biceps before, the triceps' horseshoe behind, the forearm's long muscle.
+            c = say(c, lean, 0.75 * up * fr, [(6, 278), (10, 302), (8, 326), (-2, 342), (-13, 334), (-2, 347), (12, 332), (16, 300), (12, 276)], [(0, 356), (4, 384), (0, 432), (1, 384)], [(9, 354), (14, 384), (8, 440), (30, 440), (32, 360)])
+            c = say(c, lean, 0.8 * up * rear, [(-13, 284), (-11, 312), (-1, 330), (10, 312), (13, 280), (7, 304), (0, 315), (-6, 304)], [(2, 358), (0, 392), (2, 434), (-3, 392)])
+            # The thigh: its middle muscle, the drop within above the knee, the outer one; the calf's edge.
+            c = say(c, d, 0.7 * leg * fr, [(-6, 566), (-9, 606), (-4, 650), (-5, 606)], [(44, 540), (20, 556), (20, 606), (11, 660), (22, 648), (32, 622), (44, 590)], [(-30, 616), (-24, 642), (-10, 663), (-15, 645), (-20, 626)],
+                    [(-28, 716), (-20, 750), (-11, 820), (-16, 752), (-21, 716)], [(26, 686), (16, 716), (15, 750), (13, 795), (5, 868), (20, 850), (32, 800), (42, 730)])
+            # Behind: the thigh's two halves, the shade under the calf's two heads.
+            c = say(c, d, 0.65 * leg * rear, [(1, 566), (2.4, 620), (0, 668), (-2.4, 620)], [(0, 706), (1.8, 742), (0, 776), (-1.8, 742)], [(-28, 758), (-12, 790), (0, 776), (11, 785), (28, 748), (18, 806), (0, 832), (-18, 814)])
+            # The back: its furrow, shoulder blades, the edge of the broad muscle.
+            c = say(c, o, 0.6 * back, [(-1, 210), (1, 210), (3, 300), (1, 392), (-1, 392), (-3, 300)])
+            c = say(c, a, 0.7 * back, [(17, 210), (21, 238), (40, 255), (66, 248), (42, 265), (20, 250)], [(80, 262), (64, 296), (50, 346), (52, 400), (80, 400)])
             return c
         c = low(c, 0.6 * smooth(r, 616, 612) * smooth(r, 480, 500))  # the shorts' shade
         # A cord round his neck, a band round his left wrist.
@@ -292,7 +325,7 @@ def seaside():
     a_ = np.arctan2(o, 613 - z)
     chart("neck", 900, 420, throat_)
     if BASE:  # the neck is seen all round: triangles across its nape get points of their own, or they smear over the throat's paint
-        fn = f[throat & (r[f].min(1) > 155)]
+        fn = f[throat & (r[f].min(1) > 161)]
         wide = np.ptp(a_[fn], axis=1) > math.pi
         far = np.unique(fn[wide][a_[fn[wide]] < 0])
         again = np.arange(len(v))
@@ -492,7 +525,9 @@ def trunks(own, w0):
     ahead = n[f][..., 2].mean(1) < 0
     for name, sel, deep in (("trunksfront", ahead, z - 590), ("trunksback", ~ahead, 622 - z)):
         chart(name, 900, 700, cloth)
-        put(name, v, f[sel], np.stack([np.clip((o + np.sign(o) * 0.5 * np.maximum(deep, 0) * smooth(np.abs(o), 30, 60) + 125) / 250, 0, 1), np.clip((r - 400) / 175, 0, 1)], 1), name, ww, "cloth", n=n, extra=dict(g=g))
+        inked = (r[f].mean(1) < 462) | (np.abs(o)[f].mean(1) > 22) | (r[f].mean(1) > 535)  # no ink where the cloth folds in
+        for part, on, mat in ((name, inked, "cloth"), (name + "in", ~inked, "liner")):
+            put(part, v, f[sel & on], np.stack([np.clip((o + np.sign(o) * 0.5 * np.maximum(deep, 0) * smooth(np.abs(o), 30, 60) + 125) / 250, 0, 1), np.clip((r - 400) / 175, 0, 1)], 1), name, ww, mat, n=n, extra=dict(g=g))
 
 
 def feet(bv):
@@ -993,8 +1028,12 @@ def collars(bv, bw, arm):
         chart("throat", 32, 32, lambda q: np.repeat(NECK[None], len(q.uv), 0))
         put("throat", v, outward(v, quads(9, 7), P(0, Y(175), Z(613))), grid_uv(9, 7), "throat", hold(v), "skin", n=unit(v - P(0, 1, 0) * v[:, 1:2] - P(0, 0, Z(613)) + P(0, 0.016, 0)), keep=True)
     # The neck runs on up behind the jaw and under the hair.
-    ro = np.linspace(112, 160 if BASE else 184 if SEA else 174, 16)
-    low_ = [[162, 22.6, 589.4, 636.8], [170, 24.4, 586.2, 639.8], [176, 24.8, 585.2, 641.6], [184, 22, 589, 640]] if SEA and not BASE else [[156, 23, 591.4, 636.4], [160, 20, 595, 633], [184, 18, 596, 632]] if BASE else [[162, 22.4, 590, 636.4], [174, 22.4, 588.5, 636.4]]  # no collar hides where it meets the chest
+    if BASE:  # as round as his own neck where the two meet
+        m = bv[(np.abs(row(bv) - 165) < 4) & (np.abs(off(bv)) < 40) & (arm < 0.1)]
+        meet = [np.abs(off(m)).max(), zed(m).min(), zed(m).max()]
+        print("neck meets", meet)
+    ro = np.linspace(112, 170 if BASE else 184 if SEA else 174, 16)
+    low_ = [[162, 22.6, 589.4, 636.8], [170, 24.4, 586.2, 639.8], [176, 24.8, 585.2, 641.6], [184, 22, 589, 640]] if SEA and not BASE else [[162, *meet], [166, meet[0] - 0.3, meet[1] + 0.3, meet[2] - 0.3], [170, meet[0] - 2, meet[1] + 2, meet[2] - 2], [184, 18, 596, 632]] if BASE else [[162, 22.4, 590, 636.4], [174, 22.4, 588.5, 636.4]]  # no collar hides where it meets the chest
     v = rings([[112, 32, 596, 648], [122, 30.6, 598, 645.5], [132, 28.6, 600, 642.5], [142, 26, 599, 639.6], [152, 23.8, 594, 637.4], *low_], ro, 48)
 
     chart("nape", 900, 340, throat_)

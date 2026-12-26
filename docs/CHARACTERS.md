@@ -74,6 +74,9 @@ repo, `references/2026-12-26-code-made-pilot/`. What it does better, and where i
 
 - A chart that goes round a neck needs its own points at the seam, or the triangles across it smear over the paint on the other side.
 - Cut a garment by distance along the arm (`along`), not by the arm's weights: those end in steps.
+- **Definition** (owner: "more defined", biceps, triceps, legs): first the tables (width), then `swell` (soft hills along the normals), then `forms` (flat shade in shapes with
+  round outlines). Thin lines read as scratches and corners as tattoos: give each muscle a filled shape that runs out in a point.
+- Moves of trunk and arm are blended by the arm's weight, never switched, or the armpit tears.
 - Cloth spans creases (`ease` in `kit.py`, and the span in `underwear`, `trunks`); it never shows what lies between the thighs.
 
 ## What went wrong, and what each thing cost

@@ -256,6 +256,15 @@ def ease(v, f, soft, times):
     return m[i]
 
 
+def swell(v, n, x, r, muscles, unit_):
+    """Points pushed out along their normals: `muscles` = [(x, row, half breadth, half height, how far, side)], a soft hill each; side -1: before, 1: behind, 0: all round."""
+    h = np.zeros(len(v))
+    for cx, cr, bx, br, far, side in muscles:
+        k = np.exp(-(((x - cx) / bx) ** 2) - ((r - cr) / br) ** 2)
+        h += far * k * (smooth(n[:, 2] * side, 0.0, 0.5) if side else 1)
+    return v + n * (h * unit_)[:, None]
+
+
 def quads(nu, nv, closed=False):
     i, j = np.meshgrid(np.arange(nu if closed else nu - 1), np.arange(nv - 1))
     a, b = j * nu + i, j * nu + (i + 1) % nu
@@ -341,6 +350,22 @@ def inside(poly, x, y):
 def cut_folds(c, x, y, shapes, tone, k=0.9, soft=0.35):
     """Folds as a painter cuts them: a few broad shapes with hard edges that run out in a point, never parallel stripes."""
     return mixed(c, tone, k * smooth(np.max([inside(q, x, y) for q in shapes], 0), -soft, soft))
+
+
+def forms(c, x, y, shapes, tone, k=0.8, soft=0.5):
+    """Flat shade that tells a body's forms: a few shapes with round outlines (Catmull-Rom through their points), never thin lines."""
+    for pts in shapes:
+        p = np.array(pts, float)
+        a, b, d, e = np.roll(p, 1, 0), p, np.roll(p, -1, 0), np.roll(p, -2, 0)
+        t = np.linspace(0, 1, 7)[:-1, None, None]
+        q = 0.5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t**2 + (3 * b - a - 3 * d + e) * t**3)
+        q = q.transpose(1, 0, 2).reshape(-1, 2)
+        near_ = (x > q[:, 0].min() - 2) & (x < q[:, 0].max() + 2) & (y > q[:, 1].min() - 2) & (y < q[:, 1].max() + 2)
+        on = np.zeros(len(x))
+        if near_.any():
+            on[near_] = smooth(inside(q, x[near_], y[near_]), -soft, soft)
+        c = mixed(c, tone, on * k)
+    return c
 
 
 def to_line(pts, x, y):

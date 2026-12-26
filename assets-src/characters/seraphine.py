@@ -12,7 +12,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, finer, cut_folds, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, shrink, smooth, spread, to_line, unit, wiggle
+from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, shrink, smooth, spread, swell, to_line, unit, wiggle
 
 SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivory, lagoon, coral, midnight
 if SEA:
@@ -211,7 +211,19 @@ def body():
     v = m[i]
     if not SEA:
         f = f[row(v[f]).min(1) < 896]
-    n = calm(v, f, 22)
+    if BASE:  # what her clothes used to hide: a figure with clear, soft forms
+        n, r = calm(v, f, 22), row(v)
+        a = np.abs(off(v))
+        v0, k_ = v, smooth(arm, 0.2, 0.6)[:, None]
+        v = swell(v0, n, a, r, [
+            (29, 252, 17, 20, 4.0, -1), (0, 250, 8, 24, -7.0, -1),  # the bust, two forms with a valley between
+            (0, 322, 3.5, 36, -1.1, -1), (11, 318, 8, 34, 0.8, -1), (27, 330, 5, 34, -0.9, -1),  # belly
+            (0, 300, 6, 70, -2.0, 1), (17, 300, 10, 60, 1.2, 1), (34, 226, 15, 18, 1.4, 1),  # the back's furrow, shoulder blades
+            (47, 548, 14, 46, 1.6, -1), (30, 622, 8, 20, 1.6, -1), (40, 570, 16, 44, 1.2, 1), (38, 662, 8, 9, 1.4, -1),  # thigh, knee
+            (52, 738, 8, 30, 1.3, 1), (36, 728, 8, 26, 1.6, 1)], S)
+        lean = a - np.interp(r, [203, 335, 434], [65, 107, 152])
+        v = v * (1 - k_) + k_ * swell(v0, n, lean, r, [(4, 226, 14, 18, 1.6, 0), (-3, 282, 9, 24, 1.1, -1), (5, 268, 10, 26, 1.3, 1), (5, 362, 9, 22, 1.0, 0)], S)
+    n = calm(v, f, 9 if BASE else 22)
     if SEA:
         return v, w0, arm, dict(f=f, n=n, uv=uv, along=along)
     c = along[f].mean(1)
@@ -1245,7 +1257,8 @@ def underwear(bv, bw, arm, b):
     over = np.interp(a, [0, 14, 26, 38, 50, 60], [226, 224.5, 220, 221, 226, 230]) * (1 - back) + np.interp(a, [0, 60], [240, 244]) * back
     over = over * (1 - side) + curve([[540, 222], [570, 226], [585, 243], [605, 253], [632, 255], [655, 249], [700, 242]], z)[:, 0] * side
     strap = np.minimum(4.6 - np.abs(a - np.interp(r, [188, 222], [35, 32])), 232 - r)
-    top = np.minimum(np.maximum(r - over, strap), 285 - r)
+    d_ = np.clip(6 - np.abs(r - over - strap), 0, None)
+    top = np.minimum(np.maximum(r - over, strap) + d_ * d_ / 24, 285 - r)  # the strap grows out of the top in a curve
     sleeveless = (0.34 - b["along"]) * 60  # not by the weights: they end in steps under the arm
     top = np.minimum(top, sleeveless)
     waist = 389 + 4 * (1 - np.clip(a / 60, 0, 1) ** 2) * (1 - back)
@@ -1258,7 +1271,8 @@ def underwear(bv, bw, arm, b):
             c = np.repeat(CLOTH[None], len(r), 0) * lit(q, 0.05)[:, None]
             a, fr = np.abs(o), 1 - smooth(q.n[:, 2], 0.0, 0.25)
             if name == "top":
-                c = mixed(c, CLOTH_LOW, 0.6 * fr * smooth(r - np.interp(a, [0, 9, 25, 43, 53, 61], [274, 273, 269, 261, 265, 285]), -0.5, 0.5))
+                c = mixed(c, CLOTH_LOW, 0.75 * fr * smooth(r - np.interp(a, [0, 5, 14, 28, 42, 52, 60], [252, 262, 268, 270, 264, 254, 238]), -0.7, 0.7))
+                c = mixed(c, CLOTH_LOW, 0.6 * fr * smooth(2.6 * smooth(r, 230, 262) + 0.4 - a, -1.2, 1.2) * smooth(r, 228, 238))
             c = mixed(c, CLOTH_LOW, 0.55 * smooth(np.abs(q.n[:, 0]), 0.80, 0.86) * (r > 240))
             y = bands(r, a)
             c = mixed(c, BAND, smooth(y, -0.25, 0.25))
@@ -1285,7 +1299,11 @@ def underwear(bv, bw, arm, b):
         chart(name, 900, 900, cotton(name, bands))
         ww = Weights(rig, len(sv))
         ww.w[:, : bw.shape[1]] = sw[:, 6:]
-        put(name, sv, sf, sw[:, :2], name, ww.done(), "pale", n=unit(sw[:, 2:5]), extra=dict(g=sw[:, 5]))
+        # Where the cloth folds in between the thighs it gets no ink, or stray lines show there.
+        inked = (row(sv)[sf].mean(1) < 436) | (np.abs(off(sv))[sf].mean(1) > 20)
+        for part, on, mat in ((name, inked, "pale"), (name + "in", ~inked, "liner")):
+            if on.any():
+                put(part, sv, sf[on], sw[:, :2], name, ww.done(), mat, n=unit(sw[:, 2:5]), extra=dict(g=sw[:, 5]))
     g = np.maximum(top, low)
     bare_skin(bv, bw, b, g[f].min(1) > 4)
 
@@ -1316,7 +1334,20 @@ def bare_skin(bv, bw, b, under):
         c = mixed(c, SKIN_LOW, 0.55 * fr * pen([(24, 190), (40, 187.5), (57, 188)], a, r, 0.7, 0.5) * (t < 0.2))  # collarbone
         if BASE:  # waist and back, a few quiet lines
             on = t < 0.05
-            c = mixed(c, SKIN_LOW, 0.5 * fr * on * pen([(0, 292), (0.3, 318), (0, 344)], o, r, 0.5, 0.5))
+            back, up, leg = (1 - fr) * on, t > 0.05, r > 470
+            lean = a - np.interp(r, [203, 335, 434], [65, 107, 152])
+            d_ = a - curve(LEGS, np.maximum(r, 440))[:, 0]
+            say = lambda c, x, k, *shapes: forms(c, x, r, shapes, SKIN_LOW, k, 0.7)
+            c = say(c, o, 0.6 * fr * on, [(-0.6, 290), (0.6, 290), (1.6, 318), (0.6, 352), (-0.6, 352), (-1.6, 318)])
+            c = say(c, a, 0.6 * fr * on, [(24, 291), (27, 305), (28, 325), (25, 350), (17, 376), (22, 348), (24.5, 322)],
+                    [(60, 362), (52, 376), (38, 392), (46, 388), (57, 377)],  # the hip bone
+                    [(5, 192.5), (22, 187), (46, 184), (24, 190)])  # the collarbone
+            c = say(c, a, 0.6 * back, [(17, 212), (21, 234), (38, 249), (56, 245), (39, 255), (22, 246)])
+            c = say(c, lean, 0.5 * up, [(-10, 238), (1, 251), (13, 239), (1, 256)])
+            c = say(c, lean, 0.5 * up * fr, [(7, 262), (9, 290), (5, 320), (6, 290)])
+            c = say(c, lean, 0.55 * up * (1 - fr), [(-6, 266), (0, 288), (7, 268), (1, 296)])
+            c = say(c, d_, 0.5 * leg * fr, [(22, 510), (21, 560), (13, 628), (17, 560)], [(-16, 600), (-15, 624), (-7, 644), (-12, 624)], [(6, 694), (9, 750), (4, 850), (5, 760)])
+            c = say(c, d_, 0.5 * leg * (1 - fr), [(-1, 530), (1, 530), (1.5, 590), (0, 640), (-1.5, 590)], [(-19, 764), (-8, 784), (1, 773), (9, 780), (19, 754), (12, 800), (0, 812), (-12, 802)])
             c = mixed(c, SKIN_LOW * 0.92, 0.9 * fr * on * pen([(0, 358), (0.2, 361), (0, 364.5)], o, r, 0.8, 0.3))  # the navel
             c = mixed(c, SKIN_LOW, 0.5 * (1 - fr) * on * pen([(0, 205), (0.4, 290), (0, 372)], o, r, 0.9, 0.5))
         c = mixed(c, SKIN_LOW, 0.4 * np.exp(-(((t - 0.98) / 0.07) ** 2)) * smooth(nz, 0, 0.6))  # the elbow
