@@ -20,7 +20,7 @@ export const BODIES: readonly Body[] = ['bone', 'armour', 'stone', 'spirit', 'st
 export const MATTERS: readonly Matter[] = ['stone', 'wood', 'leaf', 'earth', 'grass', 'sand', 'snow', 'water', 'ice'];
 export const TOUCHES: readonly Touch[] = ['edge', 'axe', 'force', 'arrow'];
 
-const HOLLOW: Record<Exclude<ActorKind, 'dummy'>, Body> = { husk: 'bone', archer: 'bone', golem: 'stone', warden: 'armour', wisp: 'spirit', flyer: 'spirit' };
+const HOLLOW: Record<Exclude<ActorKind, 'dummy'>, Body> = { fighter: 'bone', husk: 'bone', archer: 'bone', golem: 'stone', warden: 'armour', wisp: 'spirit', flyer: 'spirit' };
 
 export function bodyOf(target: { kind: ActorKind; elite?: boolean; dummy?: { type: DummyType } }): Body {
   if (target.kind === 'dummy') return target.dummy?.type === 'bulwark' ? 'armour' : 'straw';

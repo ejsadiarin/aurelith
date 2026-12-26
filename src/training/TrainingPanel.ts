@@ -14,6 +14,8 @@ import { ATTIRES, DYES, PARTS, partColours, WARDROBE } from '../game/attire';
 import { HEROES } from '../game/heroes';
 import type { Attire, HeroId, SpellId } from '../game/types';
 import { PAIRS, PLAYSTYLES, type Playstyle } from './presets';
+import type { RivalLevel } from '../game/ai/rival';
+import { STRINGS } from '../ui/strings';
 import type { TrainingSnapshot } from './TrainingStats';
 
 export type TrainingToggle = 'noCooldowns' | 'infiniteFocus' | 'godMode' | 'hitboxes' | 'freezeDummies';
@@ -27,7 +29,7 @@ export const TOGGLE_LABELS: Record<TrainingToggle, { label: string; title: strin
 };
 
 /** #123: what one comes here for first. */
-const TABS = [['styles', 'Playstyles'], ['pairs', 'Pairs'], ['outfits', 'Outfits'], ['field', 'Field'], ['numbers', 'Numbers'], ['more', 'More']] as const;
+const TABS = [['styles', 'Playstyles'], ['pairs', 'Pairs'], ['duel', STRINGS.duel.tab], ['outfits', 'Outfits'], ['field', 'Field'], ['numbers', 'Numbers'], ['more', 'More']] as const;
 type TabId = (typeof TABS)[number][0];
 
 /** Who stands in the Grounds, in what. */
@@ -75,6 +77,9 @@ export interface TrainingPanelCallbacks {
   /** A colour of one's own for a part; `done` once the picker is let go. */
   paint: (part: number, colour: string, done: boolean) => void;
   exit: () => void;
+  /** #82. */
+  startDuel: (style: string, level: RivalLevel) => void;
+  stopDuel: () => void;
   collapsedChanged: (collapsed: boolean) => void;
 }
 
@@ -202,6 +207,19 @@ export class TrainingPanel {
           <ol class="tp-now" data-el="now"></ol>
           <h4>Ready-made pairs</h4>
           <div class="tp-styles">${PAIRS.map(styleCard).join('')}</div>
+        </div>
+        <div class="tp-page" data-page="duel" hidden>
+          <p class="tp-empty">${STRINGS.duel.intro}</p>
+          <h4>${STRINGS.duel.level}</h4>
+          <div class="tp-seg tp-three">
+            ${(Object.entries(STRINGS.duel.levels) as Array<[RivalLevel, string]>).map(([id, name]) => `<button type="button" class="tp-seg-btn" data-level="${id}" aria-pressed="${id === 'middle'}">${name}</button>`).join('')}
+          </div>
+          <button type="button" class="tp-btn tp-wide tp-create" data-act="duel">${STRINGS.duel.start}</button>
+          <h4>${STRINGS.duel.against}</h4>
+          <div class="tp-picks">
+            ${[...PLAYSTYLES, ...PAIRS].map((s, i) => `<button type="button" class="tp-pick" data-rival="${s.id}" title="${s.line}" aria-pressed="${i === 1}">${weaponIcon(s.family)}<b>${s.name}</b></button>`).join('')}
+          </div>
+          <p class="tp-empty">${STRINGS.duel.rules}</p>
         </div>
         <div class="tp-page" data-page="outfits" hidden>
           <h4>Who</h4>
@@ -359,7 +377,14 @@ export class TrainingPanel {
     else if (target.dataset.attire) this.callbacks.wear({ attire: target.dataset.attire as Attire });
     else if (target.dataset.dye) this.callbacks.wear({ dye: target.dataset.dye });
     else if (target.dataset.style) this.callbacks.playstyle(target.dataset.style);
-    else if (act === 'clear') this.callbacks.clearDummies();
+    else if (target.dataset.rival) this.chooseRival(target.dataset.rival);
+    else if (target.dataset.level) {
+      this.level = target.dataset.level as RivalLevel;
+      this.root.querySelectorAll('[data-level]').forEach((b) => b.setAttribute('aria-pressed', String(b === target)));
+    } else if (act === 'duel') {
+      if (this.duelOn) this.callbacks.stopDuel();
+      else this.callbacks.startDuel(this.rival, this.level);
+    } else if (act === 'clear') this.callbacks.clearDummies();
     else if (act === 'reset-world') this.callbacks.resetWorld();
     else if (act === 'reset-stats') this.callbacks.resetStats();
     else if (act === 'exit') this.callbacks.exit();
@@ -374,6 +399,21 @@ export class TrainingPanel {
   private onPaint(event: Event, done: boolean): void {
     const input = (event.target as HTMLElement).closest<HTMLInputElement>('input[data-paint]');
     if (input) this.callbacks.paint(Number(input.dataset.paint), input.value, done);
+  }
+
+  private rival: string = PLAYSTYLES[1].id;
+  private level: RivalLevel = 'middle';
+  private duelOn = false;
+
+  private chooseRival(id: string): void {
+    this.rival = id;
+    this.root.querySelectorAll<HTMLElement>('[data-rival]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rival === id)));
+  }
+
+  /** #82. */
+  setDuel(on: boolean): void {
+    this.duelOn = on;
+    this.root.querySelector('[data-act="duel"]')!.textContent = on ? STRINGS.duel.stop : STRINGS.duel.start;
   }
 
   /** Clothes are on their way. */

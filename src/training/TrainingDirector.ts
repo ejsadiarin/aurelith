@@ -6,6 +6,7 @@ import { DUMMY_ORDER, isDummyType, type DummyType } from '../game/Dummy';
 import type { PickSlot } from '../ui/SkillPicker';
 import { PARTS, partColours } from '../game/attire';
 import type { Attire, HeroId } from '../game/types';
+import type { RivalLevel } from '../game/ai/rival';
 import { HitboxOverlay } from './HitboxOverlay';
 import type { OutfitId } from '../game/looks';
 import { TrainingPanel, TIME_SCALES, type Look, type OwnLook, type TrainingToggle } from './TrainingPanel';
@@ -66,6 +67,9 @@ export interface TrainingHost {
   /** Own colours for the parts of what is worn; null: all outfits as dyed. */
   paint(colours: ReadonlyArray<string | null> | null): void;
   exit(): void;
+  /** #82. */
+  startDuel(style: string, level: RivalLevel): void;
+  stopDuel(): void;
 }
 
 export interface TrainingStatsReport extends TrainingSnapshot {
@@ -151,6 +155,8 @@ export class TrainingDirector {
       wearOutfit: (outfit) => this.host.wearOutfit(outfit),
       paint: (part, colour, done) => this.paint(part, colour, done),
       exit: () => this.host.exit(),
+      startDuel: (style, level) => this.host.startDuel(style, level),
+      stopDuel: () => this.host.stopDuel(),
       collapsedChanged: (collapsed) => {
         this.collapsed = collapsed;
         this.persist();
@@ -192,6 +198,11 @@ export class TrainingDirector {
     this.panel.setTimeScale(this.scale);
     if (showPanel) this.panel.setVisible(true);
     this.renderNow();
+  }
+
+  /** #82: a duel is on, or on its way. */
+  syncDuel(on: boolean): void {
+    this.panel.setDuel(on);
   }
 
   /** #85: the panel's weapon row, picker and art buttons follow what is held. */

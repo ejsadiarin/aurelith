@@ -363,6 +363,7 @@ export class GameBase {
   protected perfPaintAccumulator = 0;
 
   protected initBase(container: HTMLElement, options: GameOptions = {}): void {
+    if (this.initFighter()) return;
     this.options = options;
     this.container = container;
     this.timer.connect(document);
@@ -538,6 +539,11 @@ export class GameBase {
     }
 
     this.applyQualityScale();
+  }
+
+  /** #82: a rival joins the player's scene, world and sounds instead of building a game of its own. */
+  protected initFighter(): boolean {
+    return false;
   }
 
   private animeKit: AnimeKitData | null = null;
@@ -721,7 +727,7 @@ export class GameBase {
    * programs mid-play: the first Cleave on the Training slab linked the two
    * passes of the double-sided ring material in its impact frame.
    */
-  private compileScene(): Promise<unknown> {
+  protected compileScene(): Promise<unknown> {
     const previous = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.postFx.composer.inputBuffer);
     // compileAsync gathers the materials synchronously, so the stand-ins can hide again at once.

@@ -108,25 +108,40 @@ const _wet = new Float32Array(400);
 const _pool = new Float32Array(900);
 const _surface = { burning: 0, wet: 0, ice: 0, steam: 0 };
 
+/** #82: a second fighter's rules over the first one's ground, walls and shots. */
+export interface ElementSide {
+  /** Whose surfaces, cover, clashes and views are shared. */
+  readonly system: ElementSystem;
+  readonly owner: OwnerId;
+  readonly team: TeamId;
+}
+
 export class ElementSystem {
   readonly surfaces: SurfaceField;
-  readonly cover = new CoverField();
+  readonly cover: CoverField;
   readonly clash: ClashField;
   readonly bodies: CoverBodies;
-  readonly chips = new StatusChips();
+  readonly chips: StatusChips;
   readonly hero: ElementState = createElementState();
+  readonly owner: OwnerId;
+  readonly team: TeamId;
+  /** #82: the other fighter's rules while a duel runs: their walls answer to them, their defences meet these shots. */
+  foe: ElementSystem | null = null;
+  /** #82: what a fighter's blow landing on this hero right now carries (their wards ask). */
+  struckBy: ElementAttack | null = null;
   /** Movement multiplier of the hero's statuses. */
   heroSlow = 1;
   /** #104: set once the hero has a defence of that kind. */
   wards: WardRules | null = null;
   /** Reactions so far, by id (harness). */
   readonly counts: Record<string, number> = {};
-  private view: SurfaceView;
+  private ownView: SurfaceView;
   private readonly standIn: DebugSurfaceView;
   private readonly fx = createEffects();
   private readonly tickEvent: Extract<ElementEvent, { type: 'tick' }> = { type: 'tick', dt: 0 };
   private readonly touchEvent: Extract<ElementEvent, { type: 'touch' }> = { type: 'touch', surface: 'wet', burn: 0, owner: 0, team: 'dawn' };
-  private readonly by: PaintSource = { owner: HERO_OWNER, team: 'dawn', burn: 0 };
+  private readonly by: PaintSource;
+  private readonly rain: Extract<ElementEvent, { type: 'touch' }>;
   private readonly verdict: ClashVerdict = { outcome: 'burst', reaction: null, a: 0, b: 0, power: 0 };
   private readonly side: ClashSide = { power: 0, element: 'aether' };
   private contactTimer = 0;
@@ -138,11 +153,28 @@ export class ElementSystem {
   private incoming: EnemyAttackId | null = null;
   private readonly flush = (minX: number, minZ: number, maxX: number, maxZ: number): void => this.view.onChanged(minX, minZ, maxX, maxZ, this.surfaces);
 
-  constructor(private readonly host: ElementHost) {
+  constructor(private readonly host: ElementHost, private readonly half: ElementSide | null = null) {
+    this.owner = half?.owner ?? HERO_OWNER;
+    this.team = half?.team ?? 'dawn';
+    this.by = { owner: this.owner, team: this.team, burn: 0 };
+    this.rain = { type: 'touch', surface: 'wet', burn: 0, owner: this.owner, team: this.team };
+    if (half) {
+      const { surfaces, cover, clash, bodies, chips, standIn } = half.system;
+      this.surfaces = surfaces;
+      this.cover = cover;
+      this.clash = clash;
+      this.bodies = bodies;
+      this.chips = chips;
+      this.standIn = this.ownView = standIn;
+      host.enemies.elements = this;
+      return;
+    }
+    this.cover = new CoverField();
+    this.chips = new StatusChips();
     this.surfaces = new SurfaceField({ fuel: (x, z) => host.fuel(x, z), water: (x, z) => host.water(x, z) });
     this.bodies = new CoverBodies(this.cover, { physics: () => host.physics(), slices: () => host.slices() });
     this.standIn = new DebugSurfaceView(this.surfaces, (x, z) => host.heightAt(x, z));
-    this.view = this.standIn;
+    this.ownView = this.standIn;
     this.cover.onRaise = (cover) => {
       this.bodies.raise(cover);
       this.view.onCover('raise', cover);
@@ -154,11 +186,11 @@ export class ElementSystem {
     this.cover.onHit = (cover) => this.view.onCover('hit', cover);
     this.cover.onBreak = (cover, segment, fromX, fromZ, power, quiet) => {
       if (!quiet && cover.kind === 'ice' && cover.by === 'solar') {
-        this.melted(segment);
+        this.raiserOf(cover).melted(segment);
         return;
       }
       // #101: stone goes through ice and drives the pieces on (Stonebreaker sees to its own).
-      if (!quiet && cover.by === 'stone' && segment.look === 'glacier' && !this.bodies.push) this.onIceBurst?.(segment, fromX, fromZ);
+      if (!quiet && cover.by === 'stone' && segment.look === 'glacier' && !this.bodies.push) this.raiserOf(cover).onIceBurst?.(segment, fromX, fromZ);
       this.bodies.break(segment, fromX, fromZ, power, quiet);
       this.view.onCover('break', cover);
       if (!quiet) host.sound(cover.kind === 'stone' ? 'wall' : 'ice', segment.x, segment.y + 1, segment.z);
@@ -177,6 +209,15 @@ export class ElementSystem {
     this.clash.onBeamBroken = (owner) => host.enemies.breakEclipse(owner);
     host.scene.add(this.bodies.group, this.standIn.group, this.chips.mesh);
     host.enemies.elements = this;
+  }
+
+  private get view(): SurfaceView {
+    return this.half ? this.half.system.view : this.ownView;
+  }
+
+  /** The one whose skill raised that wall. */
+  private raiserOf(cover: Cover): ElementSystem {
+    return this.foe && cover.owner === this.foe.owner ? this.foe : this;
   }
 
   /** #101: a block of Glacier burst under stone; the blow came from (fromX, fromZ). */
@@ -227,7 +268,7 @@ export class ElementSystem {
    * their plain block of ice while `keepFrozen` is true.
    */
   setView(view: SurfaceView | null, keepFrozen = true): void {
-    this.view = view ?? this.standIn;
+    this.ownView = view ?? this.standIn;
     this.standIn.showTiles(view === null);
     this.keepFrozen = view === null || keepFrozen;
     // The new view starts from what is on the ground now.
@@ -251,7 +292,8 @@ export class ElementSystem {
   edge: EdgeElement | null = null;
   private readonly edged: ElementAttack = { element: 'aether', potency: 0, power: 0, ground: 0 };
 
-  private attack(art: string): ElementAttack | null {
+  /** What `art` carries now, the edge on the blade included. The object is reused. */
+  attack(art: string): ElementAttack | null {
     const a = attackOf(art, this.host.classId());
     if (!a || !this.edge || (a.element !== 'aether' && !TAKES_EDGE.has(art))) return a;
     return Object.assign(this.edged, a, { element: this.edge }, EDGES[this.edge]);
@@ -288,14 +330,14 @@ export class ElementSystem {
   }
 
   private heroPaint(): PaintSource {
-    this.by.owner = HERO_OWNER;
-    this.by.team = 'dawn';
+    this.by.owner = this.owner;
+    this.by.team = this.team;
     this.by.burn = this.host.spellPower() * ELEMENT_TUNING.groundBurn;
     return this.by;
   }
 
   private spec(art: string, a: ElementAttack, kind: ShotKind, radius: number, charge: number): LaunchSpec {
-    return { art, kind, element: a.element, team: 'dawn', owner: HERO_OWNER, power: Math.max(0.1, powerOf(a, charge)), radius };
+    return { art, kind, element: a.element, team: this.team, owner: this.owner, power: Math.max(0.1, powerOf(a, charge)), radius };
   }
 
   /** Something flies straight from `from` to `to` in `seconds`. Null for arts without an element. */
@@ -316,7 +358,8 @@ export class ElementSystem {
   /** False when a wall or another skill stopped it. */
   carry(shot: Shot | null, to: THREE.Vector3): boolean {
     if (!shot) return true;
-    if (this.wards && shot.team === 'hollow' && !shot.dead && !this.wards.shot(shot, to)) {
+    const wards = shot.team !== this.team ? this.wards : (this.foe?.wards ?? null);
+    if (wards && !shot.dead && !wards.shot(shot, to)) {
       shot.dead = true;
       return false;
     }
@@ -356,7 +399,9 @@ export class ElementSystem {
 
   /** A light touch of an element (a basic bolt) changes nothing that stands. */
   private pass(a: ElementAttack, ax: number, az: number, bx: number, bz: number, radius: number): void {
-    if (a.potency >= 1) this.wards?.art(a.element, ax, az, bx, bz, radius);
+    if (a.potency < 1) return;
+    this.wards?.art(a.element, ax, az, bx, bz, radius);
+    this.foe?.wards?.art(a.element, ax, az, bx, bz, radius);
   }
 
   /** A defence met an element: counted and shown like any other reaction. */
@@ -372,7 +417,7 @@ export class ElementSystem {
 
   /** A veil that froze stands on as ice, with every rule raised ice has. */
   wardIce(specs: readonly SegmentSpec[], own: RaiseOptions): Cover | null {
-    const cover = this.cover.raise('ice', specs.filter((s) => this.roomFor(s)), HERO_OWNER, 'dawn', (px, pz) => this.host.heightAt(px, pz), own);
+    const cover = this.cover.raise('ice', specs.filter((s) => this.roomFor(s)), this.owner, this.team, (px, pz) => this.host.heightAt(px, pz), own);
     if (cover) this.unseat(cover, 0);
     return cover;
   }
@@ -593,7 +638,7 @@ export class ElementSystem {
         this.host.enemies.react(e, _p.set(0, 0, 1), 0, 0, 0.35);
         if (e.elements.frozen.t > 0) return;
         e.elements.conductLock = STATUS.lock;
-        stepElements(e.elements, { type: 'hit', attack: ARC, weight: 'light', amount: 0, owner: HERO_OWNER, team: 'dawn' }, this.traits(e), this.fx);
+        stepElements(e.elements, { type: 'hit', attack: ARC, weight: 'light', amount: 0, owner: this.owner, team: this.team }, this.traits(e), this.fx);
       });
     }
   }
@@ -638,7 +683,7 @@ export class ElementSystem {
   chill(enemy: Enemy): void {
     const state = enemy.elements;
     const wasHeld = isHeld(state);
-    const fx = stepElements(state, { type: 'hit', attack: COLD, weight: 'light', amount: 0, owner: HERO_OWNER, team: 'dawn' }, this.traits(enemy), this.fx);
+    const fx = stepElements(state, { type: 'hit', attack: COLD, weight: 'light', amount: 0, owner: this.owner, team: this.team }, this.traits(enemy), this.fx);
     if (fx.reaction) {
       const { x, z } = enemy.pos;
       this.react(fx.reaction, x, enemy.pos.y + enemy.model.height * 0.55, z, Math.max(1, enemy.radius * 2), this.came('frost', x, z, true));
@@ -652,7 +697,7 @@ export class ElementSystem {
   soak(enemy: Enemy): void {
     const state = enemy.elements;
     if (state.frozen.t > 0) return;
-    const fx = stepElements(state, RAIN, this.traits(enemy), this.fx);
+    const fx = stepElements(state, this.rain, this.traits(enemy), this.fx);
     if (fx.reaction !== 'steam') return;
     const { x, z } = enemy.pos;
     this.react('steam', x, enemy.pos.y + 0.8, z, 1.2, this.came('tide', x, z, true));
@@ -660,7 +705,7 @@ export class ElementSystem {
 
   /** The same for the hero: a fire on them goes out. */
   soakHero(): void {
-    this.heroEvent(RAIN);
+    this.heroEvent(this.rain);
   }
 
   /** `dx, dz`: the way a line ran; without them something went off there, thrown from the hero. */
@@ -736,7 +781,7 @@ export class ElementSystem {
     if (!attack || !enemy.alive || amount <= 0) return amount;
     const state = enemy.elements;
     const wasHeld = isHeld(state);
-    const fx = stepElements(state, { type: 'hit', attack, weight, amount, owner: HERO_OWNER, team: 'dawn' }, this.traits(enemy), this.fx);
+    const fx = stepElements(state, { type: 'hit', attack, weight, amount, owner: this.owner, team: this.team }, this.traits(enemy), this.fx);
     const x = enemy.pos.x;
     const y = enemy.pos.y + enemy.model.height * 0.55;
     const z = enemy.pos.z;
@@ -791,7 +836,7 @@ export class ElementSystem {
         // The arc charges what it hits, but doesn't jump on from there.
         if (target.elements.frozen.t <= 0) {
           target.elements.conductLock = STATUS.lock;
-          stepElements(target.elements, { type: 'hit', attack: ARC, weight: 'light', amount: 0, owner: HERO_OWNER, team: 'dawn' }, this.traits(target), this.fx);
+          stepElements(target.elements, { type: 'hit', attack: ARC, weight: 'light', amount: 0, owner: this.owner, team: this.team }, this.traits(target), this.fx);
         }
       });
     }
@@ -801,7 +846,7 @@ export class ElementSystem {
   private spread(from: Enemy, pool: number, radius: number): void {
     for (const e of this.host.enemies.all) {
       if (!e.alive || e === from || Math.hypot(e.pos.x - from.pos.x, e.pos.z - from.pos.z) > radius + e.radius) continue;
-      const fx = stepElements(e.elements, { type: 'ignite', pool, owner: HERO_OWNER, team: 'dawn' }, this.traits(e), this.fx);
+      const fx = stepElements(e.elements, { type: 'ignite', pool, owner: this.owner, team: this.team }, this.traits(e), this.fx);
       if (!fx.gained) continue;
       // The fire crosses from the one that burned to this one.
       const how = this.came('gale', e.pos.x, e.pos.z, true);
@@ -834,26 +879,26 @@ export class ElementSystem {
    * Bastion: a curved wall centred on (x, z) facing (dirX, dirZ). Blocks that
    * would rise under the hero are left out. Returns the wall, or null.
    */
-  raiseBastion(x: number, z: number, dirX: number, dirZ: number, width: number = COVER.stone.width, team: TeamId = 'dawn', owner: OwnerId = HERO_OWNER): Cover | null {
+  raiseBastion(x: number, z: number, dirX: number, dirZ: number, width: number = COVER.stone.width, team: TeamId = this.team, owner: OwnerId = this.owner): Cover | null {
     const n = Math.max(3, Math.min(COVER.stone.segments, Math.round(width / (COVER.stone.width / COVER.stone.segments))));
     const specs = bastionArc(x, z, dirX, dirZ, width, (COVER.stone.bow * width) / COVER.stone.width, n).filter((s) => this.roomFor(s));
     const cover = this.cover.raise('stone', specs, owner, team, (px, pz) => this.host.heightAt(px, pz));
     if (!cover) return null;
     for (const s of specs) this.report(this.surfaces.paint('stone', s.x, s.z, s.halfWidth + 0.3, 1, this.by), 'stone');
-    this.unseat(cover, owner === HERO_OWNER ? this.host.spellPower() * ELEMENT_TUNING.bastionSP : 0);
+    this.unseat(cover, owner === this.owner ? this.host.spellPower() * ELEMENT_TUNING.bastionSP : 0);
     return cover;
   }
 
   /** #101: raise rock of another shape. `under`: also where the hero stands. Whoever is struck by it is the caller's business. */
   raiseRock(specs: readonly SegmentSpec[], own: RaiseOptions, under = false): Cover | null {
-    const cover = this.cover.raise('stone', under ? specs : specs.filter((s) => this.roomFor(s)), HERO_OWNER, 'dawn', (px, pz) => this.host.heightAt(px, pz), own);
+    const cover = this.cover.raise('stone', under ? specs : specs.filter((s) => this.roomFor(s)), this.owner, this.team, (px, pz) => this.host.heightAt(px, pz), own);
     if (cover) for (let i = 0; i < cover.used; i++) this.report(this.surfaces.paint('stone', cover.segments[i].x, cover.segments[i].z, cover.segments[i].halfWidth + 0.3, 1, this.heroPaint()), 'stone');
     return cover;
   }
 
   /** #101: ice of a skill's own (Icicle): stands like Nova's spikes. */
   raiseIce(specs: readonly SegmentSpec[], own: RaiseOptions): Cover | null {
-    return this.cover.raise('ice', specs.filter((s) => this.roomFor(s)), HERO_OWNER, 'dawn', (px, pz) => this.host.heightAt(px, pz), own);
+    return this.cover.raise('ice', specs.filter((s) => this.roomFor(s)), this.owner, this.team, (px, pz) => this.host.heightAt(px, pz), own);
   }
 
   /** #101: the block of raised stone nearest the hero within `reach`; `segment` says which. */
@@ -955,7 +1000,7 @@ export class ElementSystem {
       if (this.roomFor(spec)) specs.push(spec);
     }
     if (specs.length === 0) return;
-    const cover = this.cover.raise('ice', specs, HERO_OWNER, 'dawn', (px, pz) => this.host.heightAt(px, pz));
+    const cover = this.cover.raise('ice', specs, this.owner, this.team, (px, pz) => this.host.heightAt(px, pz));
     if (cover) this.unseat(cover, 0);
   }
 
@@ -1071,6 +1116,15 @@ export class ElementSystem {
   /** `dt` is the hero's time, `worldDt` everyone else's (witch time). */
   update(dt: number, worldDt: number, elapsed: number): void {
     this.clock += dt;
+    if (this.half) {
+      // #82: ground, walls and shots are the first fighter's to move on; here only the one this one fights.
+      this.contactTimer -= worldDt;
+      const contact = this.contactTimer <= 0;
+      if (contact) this.contactTimer += ELEMENT_TUNING.contactEvery;
+      for (const enemy of this.host.enemies.all) if (enemy.alive) this.updateEnemy(enemy, worldDt, contact);
+      this.updateHero(dt, contact);
+      return;
+    }
     this.clash.advance(dt);
     this.clash.resolve();
     this.wakes();
@@ -1097,7 +1151,10 @@ export class ElementSystem {
       _from.x = s.wx;
       _from.y = s.wy;
       _from.z = s.wz;
-      if (s.element === 'gale') this.onWind?.(s.x, s.z, s.x - s.wx, s.z - s.wz, s.radius + 1);
+      if (s.element === 'gale') {
+        this.onWind?.(s.x, s.z, s.x - s.wx, s.z - s.wz, s.radius + 1);
+        this.foe?.onWind?.(s.x, s.z, s.x - s.wx, s.z - s.wz, s.radius + 1);
+      }
       this.view.onPass?.(s.element, s.id, _from, s, s.radius, s.kind === 'wave' ? 'slit' : 'bore');
       s.wx = s.x;
       s.wy = s.y;
@@ -1132,7 +1189,7 @@ export class ElementSystem {
       enemy.onIce = false;
       const at = grounded ? this.surfaces.contact(enemy.pos.x, enemy.pos.z) : null;
       // A team's own fire doesn't burn it; water and ice don't care whose they are.
-      if (at?.kind && at.kind !== 'steam' && !(at.kind === 'burning' && at.team === 'hollow')) {
+      if (at?.kind && at.kind !== 'steam' && !(at.kind === 'burning' && at.team !== this.team)) {
         enemy.onIce = at.kind === 'ice';
         const e = this.touchEvent;
         e.surface = at.kind;
@@ -1159,6 +1216,11 @@ export class ElementSystem {
 
   private updateHero(dt: number, contact: boolean): void {
     const state = this.hero;
+    if (this.foe) {
+      // #82: in a duel `hero` is the very state the other one's rules work on: they tick it, and slow the body.
+      this.heroSlow = 1;
+      return;
+    }
     const p = this.host.heroPos;
     if (contact && p.y - this.host.heightAt(p.x, p.z) < 0.4) {
       const at = this.surfaces.contact(p.x, p.z);
@@ -1209,10 +1271,12 @@ export class ElementSystem {
 
   clear(): void {
     this.freezing.clear();
-    this.surfaces.clear();
-    this.clash.clear();
-    this.cover.clear();
-    this.bodies.update();
+    if (!this.half) {
+      this.surfaces.clear();
+      this.clash.clear();
+      this.cover.clear();
+      this.bodies.update();
+    }
     stepElements(this.hero, { type: 'clear' }, HERO_TRAITS, this.fx);
     this.heroSlow = 1;
     this.incoming = null;
@@ -1222,10 +1286,11 @@ export class ElementSystem {
       enemy.frozen = false;
       enemy.onIce = false;
     }
-    this.surfaces.flushDirty(this.flush);
+    if (!this.half) this.surfaces.flushDirty(this.flush);
   }
 
   dispose(): void {
+    if (this.half) return;
     this.cover.clear();
     this.bodies.dispose();
     this.standIn.dispose();
@@ -1242,7 +1307,6 @@ const CONE: ReadonlyArray<readonly [number, number]> = [
 /** What a jumped arc carries: a charge, no power. */
 const ARC: ElementAttack = { element: 'storm', potency: 1, power: 0, ground: 0 };
 const COLD: ElementAttack = { element: 'frost', potency: 1, power: 0, ground: 0 };
-const RAIN: Extract<ElementEvent, { type: 'touch' }> = { type: 'touch', surface: 'wet', burn: 0, owner: HERO_OWNER, team: 'dawn' };
 
 function put(x: number, y: number, z: number): typeof _view {
   _view.x = x;

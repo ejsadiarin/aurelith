@@ -132,6 +132,11 @@ export class UltimateArts extends ControlArts {
     this.seenParry = this.parryCount;
     this.seenCorona = this.corona.count;
     this.resonance.update(dt, this.inCombat);
+    this.showResonance();
+  }
+
+  /** The gauge on the portrait and the Ultimate's slot. */
+  protected showResonance(): void {
     this.resonanceArc ??= document.getElementById('hud-resonance') as SVGCircleElement | null;
     this.portraitFrame ??= this.resonanceArc?.closest('.portrait-frame') ?? null;
     const pct = Math.round(this.resonance.ratio * 100);

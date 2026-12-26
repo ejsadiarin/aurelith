@@ -119,6 +119,7 @@ export class EncounterDirector extends TidalStance {
 
   protected enemyDisplayName(enemy: Enemy): string {
     if (enemy.dummy) return enemy.dummy.config.name;
+    if (enemy.fighter) return enemy.fighter.name;
     if (enemy.kind === 'wisp') return 'Hollow Wisp';
     if (enemy.kind === 'golem') return 'Mossbound Golem';
     if (enemy.kind === 'husk') return enemy.elite ? 'Hollow Vanguard' : 'Hollow Husk';
@@ -1099,7 +1100,7 @@ export class EncounterDirector extends TidalStance {
       return;
     }
     this.lastCombatAt = this.elapsed;
-    const result = this.pilgrim.takeDamage(amount);
+    const result = this.pilgrim.takeDamage(this.blowLands(amount), this.blowGrace());
     if (result.actual <= 0 && result.absorbed <= 0) return;
     this.events.emit('playerHurt', {
       amount: Math.round(result.actual),
@@ -1134,6 +1135,16 @@ export class EncounterDirector extends TidalStance {
   }
 
   /** #83 Rallying Light: light blows hurt but do not move the hero. */
+  /** #82: a fighter's blow is past every guard: what its element makes of it. */
+  protected blowLands(amount: number): number {
+    return amount;
+  }
+
+  /** Seconds a hero cannot be hurt again after a blow. */
+  protected blowGrace(): number {
+    return 0.55;
+  }
+
   protected steadyFooting(): boolean {
     return false;
   }

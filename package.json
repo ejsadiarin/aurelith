@@ -30,6 +30,7 @@
     "props:check": "tsx scripts/props-check.ts",
     "second:check": "tsx scripts/second-check.ts",
     "pairs:check": "tsx scripts/pairs-check.ts",
+    "rivals:check": "tsx scripts/rivals-check.ts",
     "emotes:check": "tsx scripts/emote-check.ts",
     "outfits:check": "tsx scripts/outfits-check.ts",
     "creator:check": "tsx scripts/creator-check.ts",

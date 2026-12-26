@@ -100,6 +100,7 @@ export class Game extends SettingsLayer {
     const worldDt = dt * (this.mode === 'playing' ? this.worldTimeScale() : 1);
     if (!panelOpen) {
       this.pilgrim?.tick(dt, this.inCombat);
+      this.flyPilot(dt);
       this.updateTidalMode(dt);
       this.playerSpeed = this.updateMovement(dt);
       this.updateFacing(dt);

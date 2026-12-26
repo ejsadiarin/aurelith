@@ -1,6 +1,6 @@
 import { COURT, courtDistance } from '../world/court';
 import * as THREE from 'three';
-import { ElementSystem } from '../combat/elements/ElementSystem';
+import { ElementSystem, type ElementSide } from '../combat/elements/ElementSystem';
 import { wallPlan, type WallPlan } from '../game/aimShapes';
 import type { SurfaceView } from '../combat/elements/surfaceView';
 import { STATUS_IDS, type ElementId, type StatusId } from '../combat/elements/types';
@@ -20,6 +20,8 @@ import { rand } from './rng';
 export class ElementalCombat extends PlayerController {
   private elementStore: ElementSystem | null = null;
   private lastCrash = -1;
+  /** #82: what the other fighter's skills leave of the pace. */
+  protected duelSlow = 1;
   /** #77: the wall line drawn for Bastion (set around its cast by `SkillShots`). */
   protected wallLine: { ax: number; az: number; bx: number; bz: number } | null = null;
 
@@ -31,6 +33,11 @@ export class ElementalCombat extends PlayerController {
 
   protected get elements(): ElementSystem {
     return (this.elementStore ??= this.createElements());
+  }
+
+  /** #82: a rival's rules work on the player's ground. */
+  protected elementSide(): ElementSide | null {
+    return null;
   }
 
   private createElements(): ElementSystem {
@@ -68,7 +75,7 @@ export class ElementalCombat extends PlayerController {
         if (screen) this.ui.spawnCombatText(screen.x, screen.y, text, 'status');
       },
       callout: (enemy, text) => (enemy ? this.showEnemyStatus(enemy, text) : this.showPlayerStatus(text)),
-    });
+    }, this.elementSide());
     this.disposers.push(
       this.events.on('playerHurt', (hurt) => system.heroHurt(hurt.amount)),
       () => system.dispose(),
@@ -95,7 +102,7 @@ export class ElementalCombat extends PlayerController {
   }
 
   protected override speedScale(): number {
-    return super.speedScale() * this.elements.heroSlow;
+    return super.speedScale() * this.elements.heroSlow * this.duelSlow;
   }
 
   /** Once a frame while playing. */

@@ -715,6 +715,8 @@ export class PlayerController extends CameraDirector {
       engaged: !this.swim.active && (this.weaponWanted() || this.flight.active),
       swim: this.swim.active ? Math.max(this.swim.stretched, this.swim.under) : undefined,
       dive: this.swim.under,
+      // #82: a duel goes on over the fallen.
+      dead: this.pilgrim?.dead,
       wet: this.wading?.wet,
     });
     this.hearSheathe();

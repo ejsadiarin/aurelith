@@ -974,6 +974,19 @@ export class World {
     return mover;
   }
 
+  /** #82: a rival's body, as solid as the player's. */
+  get rivalMover(): CharacterMover {
+    const { physics } = this;
+    let mover = this.rivalMovers.get(physics);
+    if (!mover) {
+      mover = new CharacterMover(physics, 0.38, 1.75, 0.36, LAYER.PLAYER, LAYER.DEBRIS);
+      this.rivalMovers.set(physics, mover);
+    }
+    return mover;
+  }
+
+  private readonly rivalMovers = new Map<Physics, CharacterMover>();
+
   /** Shared enemy movement probes, one per (rounded) radius per zone. */
   enemyMover(radius: number): CharacterMover {
     const physics = this.physics;

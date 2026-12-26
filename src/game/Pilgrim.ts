@@ -846,7 +846,8 @@ export class Pilgrim {
     this.litShrines[id] = true;
   }
 
-  takeDamage(amount: number): DamageResult {
+  /** `grace`: seconds nothing more can hurt after it (none between fighters, whose skills strike many times: #82). */
+  takeDamage(amount: number, grace = 0.55): DamageResult {
     if (this.dead || this.invuln > 0) return { actual: 0, absorbed: 0, died: false };
     let remaining = Math.max(0, amount * (1 - this.stats.damageReduction));
     let absorbed = 0;
@@ -857,7 +858,7 @@ export class Pilgrim {
     }
     const actual = Math.min(this.hp, remaining);
     this.hp = Math.max(0, this.hp - remaining);
-    this.invuln = 0.55;
+    this.invuln = grace;
     if (this.hp <= 0) {
       this.dead = true;
       this.hp = 0;

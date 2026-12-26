@@ -30,6 +30,8 @@ import { createElementState, type ElementState } from '../combat/elements/status
 import type { ElementSystem } from '../combat/elements/ElementSystem';
 import type { EnemyAttackId } from '../combat/elements/table';
 import type { Shot } from '../combat/elements/clash';
+import { NORMAL, createEffects, stepElements } from '../combat/elements/status';
+import { DUEL, type Fighter } from './fighter';
 
 /** What EnemyManager needs from a model: Hollow and training dummies alike. */
 export interface EnemyVisual {
@@ -102,7 +104,7 @@ const FLYER_HOVER = 3.2;
 /** #77: a shooter without a clear shot looks for one this long, then shoots at what is in the way (s). */
 const BLIND_PATIENCE = 3;
 
-export type ActorKind = EnemyKind | 'dummy';
+export type ActorKind = EnemyKind | 'dummy' | 'fighter';
 
 export interface Enemy {
   id: number;
@@ -110,6 +112,8 @@ export interface Enemy {
   model: EnemyVisual;
   /** Present on Training Grounds dummies (#7). */
   dummy?: DummyState;
+  /** #82: a hero in a duel: this entry only stands for them. */
+  fighter?: Fighter;
   groupId: string;
   pos: THREE.Vector3;
   home: THREE.Vector3;
@@ -438,7 +442,7 @@ export const ECLIPSE = { windup: 1.2, duration: 3.2, turnRate: 0.45, range: 30, 
 function attackIdOf(enemy: Enemy): EnemyAttackId {
   if (enemy.dummy) return 'dummy';
   if (enemy.kind === 'husk') return enemy.elite ? 'vanguard' : 'husk';
-  return enemy.kind === 'dummy' ? 'dummy' : enemy.kind;
+  return enemy.kind === 'dummy' || enemy.kind === 'fighter' ? 'dummy' : enemy.kind;
 }
 
 function dampAngle(current: number, target: number, lambda: number, dt: number): number {
@@ -452,6 +456,31 @@ function distanceXZ(a: THREE.Vector3, b: THREE.Vector3): number {
   const dx = a.x - b.x;
   const dz = a.z - b.z;
   return Math.sqrt(dx * dx + dz * dz);
+}
+
+const _fx = createEffects();
+
+/** #82: stands where a fighter's own body is drawn: only the cursor finds it. */
+class FighterMark implements EnemyVisual {
+  readonly root = new THREE.Group();
+  readonly height = 1.75;
+  private readonly body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 1, 4, 10), new THREE.MeshBasicMaterial());
+
+  constructor() {
+    this.body.position.y = 0.92;
+    // Never drawn; a ray meets it all the same.
+    this.body.visible = false;
+    this.root.add(this.body);
+  }
+
+  update(): void {}
+  flash(): void {}
+  playDeath(): void {}
+
+  dispose(): void {
+    this.body.geometry.dispose();
+    this.body.material.dispose();
+  }
 }
 
 export class EnemyManager {
@@ -588,9 +617,10 @@ export class EnemyManager {
     return out;
   }
 
-  private createDummy(type: DummyType, x: number, z: number, groupId: string): Enemy {
+  private createDummy(type: DummyType, x: number, z: number, groupId: string, mark: FighterMark | null = null): Enemy {
     const config = DUMMY_TYPES[type];
-    const model = new DummyModel(type);
+    // A fighter's entry borrows only the shape of the record.
+    const model = (mark ?? new DummyModel(type)) as DummyModel;
     const lod = new DetailLod(model.root, 0.075);
     const y = this.world.heightAt(x, z);
     model.root.position.set(x, y, z);
@@ -682,8 +712,71 @@ export class EnemyManager {
     };
     enemy.bar = this.createBar(enemy);
     this.enemies.push(enemy);
-    this.vfx.impact(_v1.set(x, y + config.hover + 0.4, z), 0xffdf9a, 0.5 * config.scale);
+    if (!mark) this.vfx.impact(_v1.set(x, y + config.hover + 0.4, z), 0xffdf9a, 0.5 * config.scale);
     return enemy;
+  }
+
+  /** #82: the other fighter of a duel, as this one's skills see them. */
+  spawnFighter(fighter: Fighter, state: ElementState, bar = true): Enemy {
+    const [enemy] = [this.createDummy('sentinel', fighter.pos.x, fighter.pos.z, 'duel', new FighterMark())];
+    delete enemy.dummy;
+    Object.assign(enemy, { kind: 'fighter', fighter, elements: state, radius: 0.45, hp: fighter.hp, maxHp: fighter.maxHp, aggro: true, forcedAggro: true, airHeight: 0, poise: 1, maxPoise: 1 });
+    enemy.pos.copy(fighter.pos);
+    enemy.home.copy(fighter.pos);
+    if (!bar && enemy.bar) {
+      this.disposeBar(enemy);
+      enemy.bar = undefined;
+    }
+    return enemy;
+  }
+
+  /** The duel is over: the entry goes, and whoever aimed at it lets go. */
+  removeFighter(enemy: Enemy): void {
+    enemy.alive = false;
+    if (enemy.bar) this.disposeBar(enemy);
+    this.scars.detach(enemy.model.root);
+    enemy.model.dispose();
+    this.group.remove(enemy.model.root);
+    this.enemies = this.enemies.filter((e) => e !== enemy);
+    if (this.selected === enemy) this.selected = null;
+  }
+
+  private holdFighter(enemy: Enemy, fighter: Fighter, seconds: number): number {
+    const held = fighter.held(seconds);
+    if (held > 0) enemy.stunned = Math.max(enemy.stunned, held);
+    return held;
+  }
+
+  /** What the other one's skills did to the entry is passed on to the fighter; then it stands where they stand. `home` is where that was last. */
+  stepFighter(enemy: Enemy, fighter: Fighter, dt: number): void {
+    if (enemy.knockTimer > 0) {
+      enemy.pos.x += enemy.knockVX * dt;
+      enemy.pos.z += enemy.knockVZ * dt;
+      const damping = Math.exp(-3.2 * dt);
+      enemy.knockVX *= damping;
+      enemy.knockVZ *= damping;
+      enemy.knockTimer = Math.max(0, enemy.knockTimer - dt);
+    }
+    const dx = enemy.pos.x - enemy.home.x;
+    const dz = enemy.pos.z - enemy.home.z;
+    if (dx * dx + dz * dz > 1e-8) fighter.moved(dx, dz);
+    if (enemy.airVelocity > enemy.slideX + 0.01 && enemy.airVelocity > 0) fighter.lifted(enemy.airVelocity);
+    enemy.stunned = Math.max(0, enemy.stunned - dt);
+    enemy.broken = Math.max(0, enemy.broken - dt);
+    enemy.staggerTimer = 0;
+    enemy.slowTimer = Math.max(0, enemy.slowTimer - dt);
+    if (enemy.slowTimer === 0) enemy.slowFactor = 1;
+    fighter.slowed(Math.min(enemy.slowFactor, enemy.statusSlow), enemy.onIce);
+    enemy.pos.copy(fighter.pos);
+    enemy.home.copy(fighter.pos);
+    enemy.facing = fighter.facing;
+    enemy.hp = fighter.hp;
+    enemy.maxHp = fighter.maxHp;
+    enemy.airHeight = fighter.air;
+    // `slideX` remembers the speed it was left at: more than that is a lift.
+    enemy.airVelocity = enemy.slideX = fighter.airSpeed;
+    enemy.model.root.position.copy(enemy.pos);
+    enemy.model.root.rotation.y = enemy.facing;
   }
 
   /** Remove every training dummy (Clear dummies). */
@@ -745,6 +838,7 @@ export class EnemyManager {
 
   /** How far a blow moves it: 1 a husk, 0 rooted. */
   resistOf(enemy: Enemy): number {
+    if (enemy.fighter) return DUEL.push;
     return enemy.dummy ? enemy.dummy.config.resist : enemy.kind === 'warden' ? 0.22 : enemy.kind === 'golem' ? 0.55 : 1;
   }
 
@@ -1348,7 +1442,7 @@ export class EnemyManager {
     this.tokenTimer = 0.25;
     const candidates: TokenCandidate[] = [];
     for (const enemy of this.enemies) {
-      if (!enemy.alive || enemy.dummy || !enemy.aggro || !this.tune(enemy).melee) continue;
+      if (!enemy.alive || enemy.dummy || enemy.fighter || !enemy.aggro || !this.tune(enemy).melee) continue;
       const distance = distanceXZ(enemy.pos, player);
       if (distance > 16) continue;
       candidates.push({ id: enemy.id, distance, blocked: enemy.staggerTimer > 0.3 || enemy.airHeight > 0.3 });
@@ -1744,6 +1838,10 @@ export class EnemyManager {
   /** #15: a parried blow: the attacker is staggered and broken, its windup and telegraphs cancelled. */
   parried(enemy: Enemy): void {
     if (!enemy.alive) return;
+    if (enemy.fighter) {
+      enemy.broken = this.holdFighter(enemy, enemy.fighter, DUEL.parried);
+      return;
+    }
     this.cancelHazardsOf(enemy);
     if (enemy.dummy) {
       enemy.dummy.windup = 0;
@@ -1757,6 +1855,7 @@ export class EnemyManager {
   /** Stunned: it can neither move nor act. Heavier ones shake it off sooner; a boss is only halted for a breath. False: it did not take. */
   stun(enemy: Enemy, seconds: number): boolean {
     if (!enemy.alive || enemy.dying) return false;
+    if (enemy.fighter) return this.holdFighter(enemy, enemy.fighter, seconds) > 0;
     if (enemy.isBoss || enemy.unstunnable > 0) {
       enemy.staggerTimer = Math.max(enemy.staggerTimer, STUN.halt);
       return false;
@@ -1900,6 +1999,11 @@ export class EnemyManager {
   /** Per-entity hitstop: hold pose while the camera keeps moving (#6). */
   freeze(enemy: Enemy, seconds: number): void {
     if (!enemy.alive || enemy.dying) return;
+    if (enemy.fighter) {
+      // Hitstop never takes a fighter's hands from them; a bind (Chains, Silence) does.
+      if (seconds >= DUEL.bindFrom) this.holdFighter(enemy, enemy.fighter, Math.min(DUEL.bindMost, seconds));
+      return;
+    }
     enemy.freezeTimer = Math.max(enemy.freezeTimer, seconds);
   }
 
@@ -1918,6 +2022,16 @@ export class EnemyManager {
       launch = 0;
     }
     const resist = this.resistOf(enemy);
+    if (enemy.fighter) {
+      if (knockback > 0) {
+        enemy.knockVX = dir.x * knockback * resist * 8;
+        enemy.knockVZ = dir.z * knockback * resist * 8;
+        enemy.knockTimer = Math.max(enemy.knockTimer, 0.4 + knockback * 0.12);
+      }
+      if (launch > 0) enemy.airVelocity = Math.max(enemy.airVelocity, launch * DUEL.lift);
+      if (stagger >= DUEL.reelFrom) this.holdFighter(enemy, enemy.fighter, Math.min(DUEL.reelMost, stagger * DUEL.reel));
+      return;
+    }
     if (enemy.dummy) {
       enemy.dummy.model.impulse(dir, 1.2 + knockback * 1.1 + launch * 0.25 + stagger * 4);
     }
@@ -1962,6 +2076,13 @@ export class EnemyManager {
 
   /** #77: ice took hold: whatever it was doing stops, telegraph included. */
   onFrozen(enemy: Enemy): void {
+    if (enemy.fighter) {
+      const held = this.holdFighter(enemy, enemy.fighter, enemy.elements.frozen.t);
+      // Shaken off (again and again takes less and less): the ice goes with it.
+      if (held <= 0) stepElements(enemy.elements, { type: 'clear' }, NORMAL, _fx);
+      else enemy.elements.frozen.t = Math.min(enemy.elements.frozen.t, held);
+      return;
+    }
     this.cancelHazardsOf(enemy);
     if (enemy.dummy) {
       enemy.dummy.windup = 0;
@@ -1976,6 +2097,7 @@ export class EnemyManager {
   /** #77: damage over time: no flash, no flinch, no knockback; it can kill. */
   burn(enemy: Enemy, amount: number): number {
     if (!enemy.alive || enemy.dying) return 0;
+    if (enemy.fighter) return enemy.fighter.burned(amount);
     if (enemy.hp <= amount && !enemy.dummy?.config.immortal) {
       const left = enemy.hp;
       this.damage(enemy, enemy.hp, false, { dir: new THREE.Vector3(-Math.sin(enemy.facing), 0, -Math.cos(enemy.facing)), point: enemy.pos.clone(), weight: 'light', source: 'burning' });
@@ -2018,6 +2140,10 @@ export class EnemyManager {
   damage(enemy: Enemy, amount: number, crit: boolean, info?: HitInfo): boolean {
     if (!enemy.alive || enemy.dying) return false;
     if (info) enemy.lastHit = info;
+    if (enemy.fighter) {
+      enemy.fighter.struck({ amount, crit, source: info?.source ?? 'strike', weight: info?.weight ?? 'medium', point: info?.point ?? enemy.pos, attack: null, land: (n) => n });
+      return !enemy.fighter.alive;
+    }
     const rounded = Math.max(1, Math.round(amount));
     enemy.hp = Math.max(0, enemy.hp - rounded);
     if (enemy.dummy) {
@@ -2245,6 +2371,11 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       }
 
       if (!enemy.alive) continue;
+      if (enemy.fighter) {
+        this.stepFighter(enemy, enemy.fighter, dt);
+        this.updateBar(enemy, camera);
+        continue;
+      }
       _prev.copy(enemy.pos);
 
       if (enemy.freezeTimer > 0) {

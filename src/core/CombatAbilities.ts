@@ -899,8 +899,9 @@ export class CombatAbilities extends ElementalCombat {
     // Armour/guard (training dummies today) applies before the bus so damage
     // numbers and the DPS meter report what actually landed.
     amount = this.enemies.mitigate(enemy, amount * (this.pilgrim?.damageMultiplier(source) ?? 1), weight, crit);
+    const { fighter } = enemy;
     // #77: statuses and reactions of the blow's element.
-    amount = this.elements.onHit(enemy, amount, source, weight);
+    if (!fighter) amount = this.elements.onHit(enemy, amount, source, weight);
     const dir = new THREE.Vector3(enemy.pos.x - this.playerPos.x, 0, enemy.pos.z - this.playerPos.z);
     if (dir.lengthSq() < 1e-6) {
       dir.set(Math.sin(this.playerFacing), 0, Math.cos(this.playerFacing));
@@ -917,7 +918,15 @@ export class CombatAbilities extends ElementalCombat {
       weight,
       source,
     };
-    const killed = this.enemies.damage(enemy, amount, crit, info);
+    if (fighter) {
+      // #82: a hero is struck: their guards first, then the element, then their health.
+      enemy.lastHit = info;
+      const attack = this.elements.attack(source);
+      amount = fighter.struck({ amount, crit, source, weight, point: info.point, attack: attack && { ...attack }, land: (n) => this.elements.onHit(enemy, n, source, weight) });
+      if (amount <= 0) return !fighter.alive;
+      this.combatTimer = 6;
+    }
+    const killed = fighter ? !fighter.alive : this.enemies.damage(enemy, amount, crit, info);
     this.events.emit('hit', {
       target: enemy,
       amount: Math.max(1, Math.round(amount)),

@@ -681,8 +681,8 @@ export class Mage {
   }
 
   /** Current action (debug/metrics). */
-  get action(): { id: string | null; phase: string; time: number; cancelable: boolean } {
-    return { id: this.timeline.id, phase: this.timeline.phase, time: this.timeline.time, cancelable: this.timeline.cancelable };
+  get action(): { id: string | null; phase: string; time: number; cancelable: boolean; windup: number } {
+    return { id: this.timeline.id, phase: this.timeline.phase, time: this.timeline.time, cancelable: this.timeline.cancelable, windup: this.timeline.spec?.windup ?? 0 };
   }
 
   /** #68: the head joint in the world, for the close-up camera; false without a skinned hero. */

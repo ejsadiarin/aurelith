@@ -77,7 +77,7 @@ export interface TargetInfo {
   name: string;
   hp: number;
   maxHp: number;
-  kind: 'wisp' | 'golem' | 'warden' | 'husk' | 'archer' | 'flyer' | 'dummy';
+  kind: 'wisp' | 'golem' | 'warden' | 'husk' | 'archer' | 'flyer' | 'dummy' | 'fighter';
   level: number;
   /** How much stands between it and a break, 0–1. */
   poise: number;

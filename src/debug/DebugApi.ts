@@ -71,6 +71,8 @@ export interface AurelithDebugApi {
   readonly settings: ReturnType<Game['debugSettings']>;
   /** Training Grounds (#7): `spawn(type, x?, z?)`, `reset()`, `stats()`, `toggle(name, on)`. */
   readonly training: ReturnType<Game['debugTraining']>;
+  /** Rivals (#82): `start(style, level)`, `stop()`, `state()`, `force({ idle, press, at })`, `pilot(fn)`. */
+  readonly rival: ReturnType<Game['debugRival']>;
   /** Input guards (#32): `state()` → context menu / key capture counts, leave guard, fullscreen + lock. */
   readonly input: ReturnType<Game['debugInput']>;
   /** Skill shots + attack-move (#31): `state()`, `cursor(x, z)`, `project(x, y, z)`. */
@@ -186,6 +188,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     stressHits: (count, targetId) => game.debugStressHits(count, targetId),
     get training() {
       return game.debugTraining();
+    },
+    get rival() {
+      return game.debugRival();
     },
     get physics() {
       return game.debugPhysics();

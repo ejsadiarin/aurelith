@@ -485,7 +485,7 @@ export class AnimeArts extends ActionVerbs {
   }
 
   /** The rhythm tick: a ring on the target that closes over the window. */
-  private coronaRhythmTick(enemy: Enemy): void {
+  protected coronaRhythmTick(enemy: Enemy): void {
     const el = this.coronaTickEl();
     _c.set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.6, enemy.pos.z).project(this.camera);
     if (_c.z > 1) return;

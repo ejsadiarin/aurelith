@@ -132,6 +132,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // #82: duels: damage both ways, guards, the summary, nothing left behind, every style on the field.
+    id: 'rivals',
+    script: 'rivals:check',
+    triggers: ['src/core/DuelBody.ts', 'src/core/DuelMode.ts', 'src/core/RivalFighter.ts', 'src/core/facade.ts', 'src/game/fighter.ts', 'src/game/duel.ts', 'src/game/ai/rival.ts', 'src/ui/DuelHud.ts', 'src/ui/duel.css', 'src/training/presets.ts', 'src/combat/elements/ElementSystem.ts', 'scripts/lib/rivalPilots.ts'],
+    browser: true,
+  },
+  {
     // Zoltraak's kit: stacks, volleys, runes and Convergence with the real keys.
     id: 'arcane',
     script: 'arcane:check',

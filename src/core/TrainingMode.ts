@@ -1,6 +1,6 @@
 import { BUFF_SLOTS, SKILL_SLOTS, type UltimateId } from '../game/loadout';
 import { PAIRS, PLAYSTYLES, pairStyle, type Playstyle } from '../training/presets';
-import { InputController } from './InputController';
+import { DuelMode } from './DuelMode';
 import { TrainingDirector, type TrainingToggle } from '../training/TrainingDirector';
 import { isDummyType } from '../game/Dummy';
 import { INTRO_DURATION } from './GameSupport';
@@ -18,12 +18,13 @@ import type { Attire, ClassId, HeroId, SpellId } from '../game/types';
  * per-frame training rules and the debug surface. The director itself lives
  * in `src/training/`; this layer only connects it to the game state.
  */
-export class TrainingMode extends InputController {
+export class TrainingMode extends DuelMode {
   protected showcase: AssetShowcase | null = null;
 
   /** Per-frame Training Grounds work: rules, director, showcase. */
   protected updateTraining(dt: number): void {
     if (this.training?.active) this.applyTrainingRules();
+    if (this.duelling && !this.ui.hasOpenPanel()) this.updateDuel(dt);
     this.training?.update(dt);
     this.showcase?.update(dt);
   }
@@ -55,6 +56,7 @@ export class TrainingMode extends InputController {
     const hero = options.hero ?? this.pilgrim?.heroId ?? 'seraphine';
     // A choice of Seraphine or Elian is one too: only who says nothing stays as they are.
     const own = options.own !== undefined ? options.own : options.hero ? null : (this.pilgrim?.own ?? null);
+    this.stopDuel();
     this.trainingRun = true;
     this.ui.hideVictory();
     this.ui.hideDeath();
@@ -77,6 +79,7 @@ export class TrainingMode extends InputController {
 
   /** Close a training session and return the world to the valley. */
   protected leaveTraining(): void {
+    this.stopDuel();
     if (this.training?.active) this.training.deactivate();
     this.showcase?.dispose();
     this.showcase = null;
@@ -150,6 +153,8 @@ export class TrainingMode extends InputController {
         this.debugNeedsRender = true;
       },
       exit: () => this.returnToTitle(),
+      startDuel: (style, level) => void this.startDuel(style, level),
+      stopDuel: () => this.stopDuel(),
     });
     this.disposers.push(() => this.training?.dispose());
     return this.training;
@@ -205,6 +210,7 @@ export class TrainingMode extends InputController {
   }
 
   private takeStyle(first: WeaponFamily, second: WeaponFamily | null, style: Pick<Playstyle, 'skills' | 'buffs' | 'ultimate'> & { combo?: string }): boolean {
+    this.stopDuel();
     const pilgrim = this.pilgrim;
     // The second weapon first goes down, so that a longsword can take its shield back.
     if (!pilgrim || (pilgrim.second && !this.carrySecond(null)) || !this.wieldWeapon(first)) return false;
@@ -225,6 +231,11 @@ export class TrainingMode extends InputController {
     const training = this.training;
     const pilgrim = this.pilgrim;
     if (!training || !pilgrim) return;
+    if (this.duelling) {
+      // #82: both pay for what they do.
+      this.godMode = false;
+      return;
+    }
     if (training.toggles.noCooldowns) {
       // Not the basic attack: its cooldown is the weapon's own pace, and hammering would beat ten times a second.
       pilgrim.readyAll();

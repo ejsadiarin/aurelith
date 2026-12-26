@@ -70,7 +70,7 @@ const _hit = new THREE.Vector3();
 const _way = { x: 0, z: 0 };
 
 export class WardArts extends GuardArts implements WardRules {
-  private readonly barriers: Standing[] = [];
+  protected readonly barriers: Standing[] = [];
   private veil: Veil | null = null;
   private veilCharge = 0;
   private rime: Rime | null = null;
@@ -470,10 +470,11 @@ export class WardArts extends GuardArts implements WardRules {
   protected override onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {
     if (this.pilgrim && this.mode === 'playing') {
       const id = this.elements.landing;
-      const attack = id ? ENEMY_ELEMENTS[id] : null;
+      const attack = id ? ENEMY_ELEMENTS[id] : this.elements.struckBy;
       const element = attack?.element ?? 'aether';
       const shot = this.enemies.shooter !== null;
-      if (!shot && this.barriers.length > 0) {
+      // #82: between fighters a skill is met here, however it came.
+      if ((!shot || this.elements.struckBy) && this.barriers.length > 0) {
         // A shot was met in the air; a blow is met on its way in.
         const by = attacker?.pos ?? source;
         _from.set(by.x, this.playerPos.y + 1.1, by.z);

@@ -1,0 +1,244 @@
+/**
+ * Rivals (#82): duels in the Training Grounds against a computer opponent with the
+ * player's own skills. Production preview, fixed steps.
+ *
+ * Usage: npm run rivals:check   (RIVALS_ONLY=both,guards,summary,clean,styles,play  RIVALS_SEEDS=6  RIVALS_LEVEL=middle  RIVALS_SHOTS=0)
+ *  - both:    a cast costs the rival its own Focus and cooldown and not the player's; blows hurt both ways
+ *  - guards:  the player's parry turns the rival's blow, the rival's turns the player's
+ *  - summary: the numbers add up to the health that was lost; the main save is untouched
+ *  - clean:   several duels leave GPU resources and physics bodies as they were
+ *  - styles:  every playstyle and pair takes the field and uses its bar
+ *  - play:    mashing against weaving over seeds (not in the default run: some minutes)
+ */
+import type { Page } from '@playwright/test';
+import { RIVALS } from './lib/rivalPilots';
+import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { PAIRS, PLAYSTYLES } from '../src/training/presets';
+
+const DEFAULT = ['both', 'guards', 'summary', 'clean', 'styles'];
+const only = (process.env.RIVALS_ONLY ?? '').split(',').filter(Boolean);
+const runs = (part: string): boolean => (only.length ? only.includes(part) : DEFAULT.includes(part));
+const seeds = Number(process.env.RIVALS_SEEDS ?? 6);
+const shots = process.env.RIVALS_SHOTS !== '0';
+let failed = 0;
+const check = (ok: boolean, line: string): void => {
+  if (!ok) failed++;
+  console.log(`${ok ? '  ✓' : '  ✗'} ${line}`);
+};
+
+interface Row { art: string; damage: number; hits: number; casts: number }
+interface State {
+  phase: string;
+  round: number;
+  wins: { player: number; rival: number } | null;
+  seconds: number;
+  rival: { hp: number; maxHp: number; focus: number; bar: (string | null)[]; cooldowns: Record<string, number>; pos: { x: number; z: number }; dead: boolean; left: string[] } | null;
+  player: { hp: number; maxHp: number; focus: number; dead: boolean };
+  ledgers: { player: Row[]; rival: Row[] } | null;
+  defence: Record<'player' | 'rival', { perfect: number; defended: number; taken: number; caughtOpen: number; damage: number }> | null;
+  summary: { won: boolean; player: { damage: number }; rival: { damage: number } } | null;
+}
+
+const preview = await startPreview(4261);
+const browser = await launchChromium();
+
+async function enter(seed = 17): Promise<{ page: Page; errors: string[]; d: <T>(js: string) => Promise<T>; step: (n: number) => Promise<void>; state: () => Promise<State> }> {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = captureErrors(page);
+  const d = <T,>(js: string): Promise<T> => debug<T>(page, js);
+  await openGame(page, preview.url, `play=1&training=1&seed=${seed}&debug=1&mute=1&quality=low`);
+  await waitForPlaying(page);
+  await d(`(() => { __a.training.panel(false); __a.pause(); })()`);
+  return { page, errors, d, step: (n) => d(`__a.step(${n}, { render: false })`), state: () => d<State>(`__a.rival.state()`) };
+}
+type World = Awaited<ReturnType<typeof enter>>;
+
+async function begin(w: World, mine: string, theirs: string, level = 'middle', idle = true): Promise<void> {
+  await w.d(`__a.training.playstyle('${mine}')`);
+  if (!(await w.d<boolean>(`__a.rival.start('${theirs}', '${level}')`))) throw new Error(`no duel against ${theirs}`);
+  await w.d(`__a.rival.force({ idle: ${idle} })`);
+  await w.step(105);
+}
+/** The rival walks up (or is set down) `far` metres in front of the player. */
+const setRival = (w: World, far: number): Promise<unknown> => w.d(`(() => { const s = __a.rival.state(); __a.rival.force({ at: { x: s.player.x, z: s.player.z - ${far} } }); })()`);
+const press = (art: string, x = 'v.foe.x', z = 'v.foe.z'): string => `(() => { let done = false; __a.rival.pilot((v) => { if (done || v.busy) return null; done = true; return { press: '${art}', hold: 0.05, aimX: ${x}, aimZ: ${z} }; }); })()`;
+
+try {
+  if (runs('both')) {
+    console.log('both ways');
+    const w = await enter();
+    await begin(w, 'thunder', 'plain');
+    const a = await w.state();
+    check(a.phase === 'fight', `the round is on (${a.phase}), rival ${Math.round(a.rival!.hp)} hp, player ${Math.round(a.player.hp)} hp`);
+    await w.d(`__a.rival.force({ press: 'zoltraak' })`);
+    await w.step(60);
+    const b = await w.state();
+    const mine = await w.d<number>(`__a.state().cooldowns.zoltraak ?? 0`);
+    check(b.rival!.focus < a.rival!.focus && mine === 0 && b.player.focus >= a.player.focus - 0.01, `the rival's Zoltraak costs it ${(a.rival!.focus - b.rival!.focus).toFixed(1)} Focus, the player none; the player's own cooldown stays ${mine}`);
+    check(b.player.hp < a.player.hp, `it hurts the player: ${Math.round(a.player.hp)} → ${Math.round(b.player.hp)}`);
+    if (shots) await w.page.screenshot({ path: '.shots/rivals/both.png' });
+    await setRival(w, 8);
+    await w.d(press('flashcut'));
+    await w.step(60);
+    const c = await w.state();
+    check(c.rival!.hp < b.rival!.hp, `the player's Flashcut hurts the rival: ${Math.round(b.rival!.hp)} → ${Math.round(c.rival!.hp)}`);
+    check((c.rival!.cooldowns.zoltraak ?? 0) === 0 || c.rival!.focus >= b.rival!.focus, 'and costs the rival nothing');
+    check(w.errors.length === 0, `no page errors ${w.errors[0]?.slice(0, 200) ?? ''}`);
+    await w.page.close();
+  }
+
+  if (runs('guards')) {
+    console.log('guards');
+    const w = await enter(5);
+    await begin(w, 'thunder', 'oath');
+    await setRival(w, 3);
+    await w.step(2);
+    // The rival's Sunder; the player parries as it lands.
+    let turned = false;
+    for (let wait = 14; wait <= 34 && !turned; wait += 2) {
+      await begin(w, 'thunder', 'oath');
+      await setRival(w, 3);
+      await w.step(2);
+      const before = await w.state();
+      await w.d(`__a.rival.force({ press: 'sunder' })`);
+      await w.step(wait);
+      await w.d(press('parry'));
+      await w.step(60);
+      const after = await w.state();
+      turned = after.defence!.player.perfect > 0 && after.player.hp >= before.player.hp - 0.5;
+      if (turned) check(true, `the player's Parry ${wait} frames after the rival began its Sunder turns it (perfect ${after.defence!.player.perfect})`);
+    }
+    if (!turned) check(false, "the player's Parry turned none of the rival's Sunders");
+    turned = false;
+    for (let wait = 14; wait <= 34 && !turned; wait += 2) {
+      await begin(w, 'oath', 'thunder');
+      await setRival(w, 3);
+      await w.step(2);
+      const before = await w.state();
+      await w.d(press('sunder'));
+      await w.step(wait);
+      await w.d(`__a.rival.force({ press: 'parry' })`);
+      await w.step(60);
+      const after = await w.state();
+      turned = after.defence!.rival.perfect > 0 && after.rival!.hp >= before.rival!.hp - 0.5;
+      if (turned) check(true, `the rival's Parry ${wait} frames after the player's Sunder turns it (perfect ${after.defence!.rival.perfect})`);
+    }
+    if (!turned) check(false, "the rival's Parry turned none of the player's Sunders");
+    check(w.errors.length === 0, `no page errors ${w.errors[0]?.slice(0, 200) ?? ''}`);
+    await w.page.close();
+  }
+
+  if (runs('summary')) {
+    console.log('summary');
+    const w = await enter(23);
+    const save = await w.d<string | null>(`localStorage.getItem('aurelith.save.v1')`);
+    await begin(w, 'oath', 'thunder', 'hard', false);
+    // Health is watched from outside, frame by frame, and compared with the ledger.
+    await w.d(`(() => { const lost = { player: 0, rival: 0 }; let last = null; window.__lost = lost; __a.rival.pilot((v) => (v.basicReady ? { basic: true, moveX: v.foe.x - v.x, moveZ: v.foe.z - v.z } : { moveX: v.foe.x - v.x, moveZ: v.foe.z - v.z })); })()`);
+    let end = await w.state();
+    for (let i = 0; i < 200 && end.phase !== 'over'; i++) {
+      await w.step(60);
+      end = await w.state();
+    }
+    check(end.phase === 'over' && end.summary !== null, `the duel is decided after ${Math.round(end.seconds)} s, ${end.wins?.player} : ${end.wins?.rival}`);
+    const sum = (rows: Row[]): number => rows.reduce((n, r) => n + r.damage, 0);
+    if (end.summary && end.ledgers) {
+      check(Math.abs(sum(end.ledgers.rival) - end.summary.rival.damage) < 0.01, `the rival's skills add up: ${end.ledgers.rival.map((r) => `${r.art} ${Math.round(r.damage)}`).join(', ')}`);
+      // Whoever lost a round lost all of their health in it; nobody here heals.
+      const least = end.wins!.rival * end.player.maxHp;
+      check(end.summary.rival.damage >= least - 1 && end.summary.rival.damage <= least + end.player.maxHp * 1.6, `${Math.round(end.summary.rival.damage)} damage against ${end.wins!.rival} rounds of ${end.player.maxHp} health`);
+    }
+    const panel = await w.page.locator('.duel-summary').isVisible();
+    check(panel, 'the summary is on the screen');
+    await w.d(`__a.step(2)`);
+    if (shots) await w.page.screenshot({ path: '.shots/rivals/summary.png' });
+    await w.d(`__a.rival.pilot(null)`);
+    await w.d(`__a.rival.stop()`);
+    check((await w.d<string | null>(`localStorage.getItem('aurelith.save.v1')`)) === save, 'the main save is untouched');
+    check(w.errors.length === 0, `no page errors ${w.errors[0]?.slice(0, 200) ?? ''}`);
+    await w.page.close();
+  }
+
+  if (runs('clean')) {
+    console.log('nothing left behind');
+    const w = await enter(3);
+    const measure = async (): Promise<{ geometries: number; textures: number; bodies: number; colliders: number; enemies: number }> => {
+      await w.step(400);
+      await w.d(`__a.step(3)`);
+      return w.d(`(() => { const p = __a.perf(); const s = __a.physics.stats(); return { geometries: p.geometries, textures: p.textures, bodies: s.bodies, colliders: s.colliders ?? 0, enemies: __a.state().enemies.length }; })()`);
+    };
+    const round = async (): Promise<void> => {
+      for (const [mine, theirs] of [['thunder', 'winter'], ['plain', 'thousand']]) {
+        await begin(w, mine, theirs, 'hard', false);
+        await w.d(`__a.step(600)`);
+        await w.d(`__a.rival.stop()`);
+      }
+    };
+    await round();
+    const first = await measure();
+    for (let i = 0; i < 3; i++) await round();
+    const last = await measure();
+    check(last.enemies === 0, 'nobody is left standing');
+    check(last.geometries <= first.geometries + 2 && last.textures <= first.textures + 1, `GPU: ${first.geometries} → ${last.geometries} geometries, ${first.textures} → ${last.textures} textures over six more duels`);
+    check(last.bodies === first.bodies && last.colliders === first.colliders, `physics: ${first.bodies} → ${last.bodies} bodies, ${first.colliders} → ${last.colliders} colliders`);
+    check(w.errors.length === 0, `no page errors ${w.errors[0]?.slice(0, 200) ?? ''}`);
+    await w.page.close();
+  }
+
+  if (runs('styles')) {
+    console.log('every style takes the field');
+    const w = await enter(11);
+    for (const style of [...PLAYSTYLES, ...PAIRS]) {
+      await begin(w, 'oath', style.id, 'hard', false);
+      // The player only walks about and cannot fall.
+      await w.d(`(() => { let t = 0; __a.rival.pilot((v) => { t += 1 / 60; return { moveX: Math.sin(t * 0.7), moveZ: Math.cos(t * 0.9) }; }); })()`);
+      const used = new Map<string, Row>();
+      let seconds = 0;
+      let bar: (string | null)[] = [];
+      while (seconds < 40) {
+        await w.step(300);
+        seconds += 5;
+        const s = await w.state();
+        bar = s.rival?.bar ?? bar;
+        for (const r of s.ledgers?.rival ?? []) used.set(r.art, r);
+        if (s.phase === 'over') break;
+      }
+      const arts = bar.filter((a): a is string => a !== null);
+      const attacks = arts.filter((a) => (used.get(a)?.casts ?? 0) > 0);
+      const damage = [...used.values()].reduce((n, r) => n + r.damage, 0);
+      check(damage > 0 && attacks.length >= Math.min(4, arts.length - 2), `${style.name}: ${attacks.length} of ${arts.length} skills used, ${Math.round(damage)} damage in ${seconds} s · unused: ${arts.filter((a) => !attacks.includes(a)).join(' ') || 'none'}`);
+    }
+    check(w.errors.length === 0, `no page errors ${w.errors[0]?.slice(0, 200) ?? ''}`);
+    await w.page.close();
+  }
+
+  if (runs('play')) {
+    const level = process.env.RIVALS_LEVEL ?? 'middle';
+    for (const [mine, theirs] of [['thunder', 'thunder'], ['thunder', 'winter'], ['oath', 'thunder'], ['plain', 'oath']]) {
+      for (const how of ['mash', 'weave'] as const) {
+        let won = 0;
+        const lines: string[] = [];
+        for (let seed = 1; seed <= seeds; seed++) {
+          const w = await enter(seed);
+          await w.d(`__a.setSeed(${seed * 101})`);
+          await begin(w, mine, theirs, level, false);
+          await w.d(`__a.rival.pilot((${RIVALS[how]})(${seed}))`);
+          let s = await w.state();
+          for (let i = 0; i < 240 && s.phase !== 'over'; i++) {
+            await w.step(120);
+            s = await w.state();
+          }
+          if (s.wins!.player > s.wins!.rival) won++;
+          lines.push(`${s.wins!.player}:${s.wins!.rival}`);
+          await w.page.close();
+        }
+        console.log(`  ${mine} (${how}) against ${theirs}, ${level}: ${won} of ${seeds} won · ${lines.join(' ')}`);
+      }
+    }
+  }
+} finally {
+  await closeBrowser(browser);
+  await preview.stop();
+}
+console.log(failed ? `\n${failed} failed` : '\nrivals: all good');
+process.exit(failed ? 1 : 0);

@@ -228,7 +228,7 @@ export class ActionVerbs extends AttackMove {
     this.updateReticle();
   }
 
-  private updateReticle(): void {
+  protected updateReticle(): void {
     const target = this.lockTarget;
     if (!target) {
       if (this.reticle) this.reticle.hidden = true;

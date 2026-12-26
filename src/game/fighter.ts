@@ -1,0 +1,78 @@
+/**
+ * #82: two heroes against each other. Each one's skills see the other as an
+ * `Enemy` in a manager of their own; that entry (the `Enemy.fighter` puppet) has
+ * no body or thoughts, it stands for a hero who guards, evades and falls by the
+ * hero's own rules.
+ */
+import type * as THREE from 'three';
+import type { Enemy, HitWeight } from './Enemies';
+import type { ElementAttack } from '../combat/elements/table';
+
+/** What a blow, a throw and a hold do between fighters. The same for both: this is not where a skill is balanced. */
+export const DUEL = {
+  /** Skills are written against the health of the Hollow. */
+  damage: 0.3,
+  /** Share of a blow's shove and lift that moves a fighter. */
+  push: 0.6,
+  lift: 0.75,
+  /** A blow that staggers at least this long (s) makes a fighter reel, for so much of it, at most `reelMost`. */
+  reelFrom: 0.8,
+  reel: 0.6,
+  reelMost: 0.8,
+  /** Held still at least this long (s) is a bind, not the look of a blow; it lasts at most `bindMost`. */
+  bindFrom: 0.4,
+  bindMost: 1.2,
+  /** A parried fighter stands open this long (s). */
+  parried: 1.1,
+} as const;
+
+export interface FighterBlow {
+  /** Before the duel's own scale. */
+  amount: number;
+  crit: boolean;
+  source: string;
+  weight: HitWeight;
+  point: THREE.Vector3;
+  /** What the blow carries, for the wards it meets. */
+  attack: ElementAttack | null;
+  /** The guards are past: its element takes hold; returns the damage it really does. */
+  land(amount: number): number;
+}
+
+export interface Doing {
+  /** `reel`: stunned or on the ground, `guard`: a guard is up, `evade`: a dodge under way. */
+  phase: 'idle' | 'windup' | 'active' | 'recovery' | 'guard' | 'reel' | 'evade';
+  id: string | null;
+  /** Counts up with every action begun, so that two alike are told apart. */
+  serial: number;
+  /** Seconds until it lets go, while it winds up. */
+  left: number;
+}
+
+export interface Fighter {
+  /** Shown over the health of a marked one. */
+  readonly name: string;
+  readonly pos: THREE.Vector3;
+  readonly facing: number;
+  readonly alive: boolean;
+  readonly hp: number;
+  readonly maxHp: number;
+  /** Height over the ground, and the speed of it. */
+  readonly air: number;
+  readonly airSpeed: number;
+  /** What can be seen of what they are doing. The object is reused. */
+  readonly doing: Doing;
+  /** Resolve a blow; returns the damage that went through (0: guarded, evaded). */
+  struck(blow: FighterBlow): number;
+  /** Damage over time; never kills. */
+  burned(amount: number): number;
+  /** Shoved, drawn or carried by (dx, dz) metres. */
+  moved(dx: number, dz: number): void;
+  lifted(speed: number): void;
+  /** Seconds it will really hold (0: it did not take). */
+  held(seconds: number): number;
+  /** Movement multiplier of what lies on them. */
+  slowed(factor: number, onIce: boolean): void;
+}
+
+export type FighterEnemy = Enemy & { fighter: Fighter };
