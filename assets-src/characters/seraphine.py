@@ -12,7 +12,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounder, sample, shrink, smooth, spread, swell, to_line, unit, wiggle
+from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounder, sample, shrink, smooth, spread, swell, tress, to_line, unit, wiggle
 
 SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivory, lagoon, coral, midnight
 if SEA:
@@ -25,6 +25,10 @@ EARS = "elf"
 if "--ears" in sys.argv:  # elf (hers) or round
     EARS = sys.argv.pop(sys.argv.index("--ears") + 1)
     sys.argv.remove("--ears")
+HAIR = "long"
+if "--hair" in sys.argv:  # long (hers), back, pony, bob, waves
+    HAIR = sys.argv.pop(sys.argv.index("--hair") + 1)
+    sys.argv.remove("--hair")
 SEA = SEA or BASE  # bare feet and her own skin
 CLEAN = "--old" not in sys.argv  # since 2026-12-26: one flat tone on a round face, hair in broad clumps (docs/CHARACTERS.md); --old: as before
 sys.argv = [x for x in sys.argv if x != "--old"]
@@ -88,6 +92,20 @@ CURL = [(11, [(195, 690, 0.6), (250, 711, 3.6), (300, 731, 4.4), (350, 744, 4.2)
     (-24, [(225, 684, 0.6), (300, 706, 6), (360, 717, 7), (408, 718, 5.4), (446, 710, 3), (472, 696, 0.25)]),
     (41, [(180, 680, 0.5), (240, 703, 2.2), (290, 724, 2.4), (330, 737, 2), (358, 737, 1.4), (384, 729, 0.25)]),
     (-43, [(170, 678, 0.5), (230, 699, 2.2), (280, 719, 2.4), (318, 732, 2), (346, 733, 1.4), (370, 726, 0.25)])]
+if HAIR == "pony":  # drawn up: close to the skull down to the nape
+    SHELL = [q for q in SHELL if q[0] < 72] + [[75.4, 53, 561, 688], [90, 51, 565, 683], [104, 46.5, 569, 675], [116, 40, 575, 666], [126, 33, 582, 658], [136, 26, 590, 652], [146, 22, 596, 649], [434, 20, 600, 649]]
+elif HAIR == "bob":  # round the jaw, turned in at its ends
+    SHELL = [q for q in SHELL if q[0] < 80] + [[90, 55, 561, 690], [106, 56.5, 561, 688.5], [122, 57, 562, 684], [136, 55.5, 564.5, 677], [148, 52, 568, 669], [158, 47, 573, 661], [168, 42, 579, 653], [434, 30, 590, 650]]
+if HAIR in ("back", "pony", "bob"):
+    LOCK_B, WISP, WISP_B = None, None, None
+if HAIR in ("pony", "bob"):
+    TRAIL, SWEEP, CURL = [], [], []
+if HAIR == "back":  # nothing falls before the shoulders
+    LOCK = None
+elif HAIR == "pony":  # one short strand before each ear
+    LOCK = [[50, 35, 588, 1, 2], [60, 42, 588, 3.4, 6], [72, 46, 591, 4.4, 8], [86, 46, 596, 4.8, 8.4], [102, 42.6, 598, 4.8, 8], [120, 39, 596, 4.4, 7], [138, 36.6, 592, 3.6, 5.6], [154, 36.4, 588, 2.2, 3.4], [168, 38, 585, 0.3, 0.3]]
+elif HAIR == "bob":
+    LOCK = LOCK[:7] + [[126, 43, 603, 7.6, 12], [142, 40.5, 596, 6.8, 10.4], [156, 36.5, 589, 4.6, 7], [168, 32, 583, 0.4, 0.4]]
 #        row   front edge (off, z), outermost (off, z), back edge (off, z): the coat's panels
 COAT = [[360, 46, 577, 61, 611, 40, 652], [368, 48.5, 577, 66, 613, 42, 656], [380, 51.5, 576, 73.5, 617, 43, 661], [400, 55, 576, 83, 620, 44, 671], [420, 58, 576.5, 90.5, 622, 45, 679], [440, 60.5, 577.5, 97, 624, 45.5, 685], [460, 63, 579, 102, 626, 46, 690], [500, 67.5, 581.5, 107, 629, 46, 696], [556, 72.5, 584, 114, 632, 46, 701], [652, 79, 587, 127.5, 636, 46, 708], [748, 87, 589.5, 141.5, 640, 46, 716], [848, 95, 592, 154.5, 645, 46, 724]]
 HEM = wardrobe.LOOK[OUTFIT]["hem"] or 846.0 if OUTFIT else 846.0
@@ -450,7 +468,30 @@ TIPS = [
 ]
 if CLEAN:  # the broad piece in its middle ends in points too
     FRINGE[3] = f1((690, 250), (965, 250), (962, 640), (946, 790), (902, 968), (868, 868), (836, 972), (782, 850), (722, 700))
+if HAIR == "waves":  # parted: two curtains that leave the forehead free
+    FRINGE = [[(sg * x, y) for x, y in q] for sg in (1, -1) for q in ([(-3, 30), (-1, 55.5), (6, 63), (16, 74), (28, 87), (40, 98), (62, 104), (62, 30)],)]
+if HAIR in ("back", "pony", "bob"):  # no long lock covers the fringe's ends there
+    FRINGE += [[(sg * 27, 40), (sg * 50, 40), (sg * 48, 90), (sg * 41, 93), (sg * 37, 97), (sg * 33, 84)] for sg in (1, -1)]
 within = lambda polys, x, y: np.max([inside(p, x, y) for p in polys], 0)
+
+
+def bob_end(ang, r):
+    """How far a point of the bob lies above its ends: broad points, a little longer in front."""
+    x = ang / 17.0
+    saw = np.abs(2 * (x - np.floor(x)) - 1)
+    return np.interp(ang, [36, 60, 90, 130, 180], [168, 166, 161, 156, 153]) - 7.5 * saw**1.3 - r
+
+
+def waved(v):
+    """Loose waves: every strand swings out and in on its way down, neighbours together, and the whole stands wider."""
+    o, r, z = off(v), row(v), zed(v)
+    a = np.arctan2(o, 640 - z)
+    k = smooth(r, 96, 170)
+    ph = (r - 100) / 15.5 + 1.1 * np.sin(a * 2.0) + 0.5 * np.sin(a * 5 + 1)
+    before = smooth(620 - z, 0, 20)
+    out = k * (5.6 * np.sin(ph) + 7 * smooth(r, 130, 260))
+    dz = k * (4.2 * np.cos(ph) * (1 - before) - 2.4 * (1 + np.cos(ph)) * before + 4 * smooth(r, 150, 280) * (1 - before))
+    return XYZ(o + np.sign(o) * out * smooth(np.abs(o), 0, 14) + 2.5 * k * np.sin(ph) * (1 - smooth(np.abs(o), 0, 14)), r, z + dz)
 
 
 def crown(q):
@@ -459,13 +500,24 @@ def crown(q):
     a = (q.uv[:, 0] - 0.5) * math.tau / 0.98
     v = np.clip((r - 22.5) / 70, 0.004, 1.2)
     fan = o / v**0.3  # which of the fringe's strands this is: its place at the ends, px
+    TIED = HAIR == "pony"
+    if TIED:  # combed to where it is tied: turns round that pole, and how far from it
+        x_, y_, z_ = o, -(r - 78) * 1.15, zed(q.p) - 626
+        d_ = np.sqrt(x_**2 + y_**2 + z_**2) + 1e-6
+        py, pz = math.sin(math.radians(22)), math.cos(math.radians(22))
+        up, along_ = (y_ * pz - z_ * py) / d_, (y_ * py + z_ * pz) / d_
+        phi, psi = np.arctan2(x_ / d_, up), np.arccos(np.clip(along_, -1, 1))
     k = np.maximum(np.abs(a) - 0.0, 0)
     mk = lambda u, w: type("Q", (), dict(uv=np.stack([u, w], 1)))
     side = a + np.sign(a) * 0.5 * smooth(r, 75, 22) * np.sin(np.clip(np.abs(a), 0, math.pi))
     c1 = strands(21, 24, dark=0.6, wide=0.8)(mk(fan / 120 + 0.5, v * 0.9))
     c2_ = strands(22, 66, dark=0.6, wide=0.65)(mk(side / math.tau + 0.5, np.clip((r - 19) / 410, 0, 1) ** 0.6))
+    r_true = r
+    if TIED:
+        side, r = phi, 20 + psi * 95
+        c2_ = strands(22, 80, dark=0.6, wide=0.5)(mk(side / math.tau + 0.5, np.clip(psi / 2.6, 0, 1)))
     edge = np.abs(fan) - 35.5
-    front = (1 - smooth(edge, -0.4, 0.4)) * (np.abs(a) < 1.3) * (r < 97)
+    front = (1 - smooth(edge, -0.4, 0.4)) * (np.abs(a) < 1.3) * (r_true < 97)
     c = mixed(c2_, c1, front)
     # Long lines over the sides and down the back, each its own length, and the soft shade that lies along some.
     rnd = np.random.default_rng(5)
@@ -481,6 +533,7 @@ def crown(q):
         if CLEAN:  # the side of the clump that turns away lies in one flat shade
             c = mixed(c, IVORY_LOW, (1 - smooth(np.abs(d - 3.4 * w), 3.2 * w, 3.2 * w + 0.35)) * (w > 0.02) * (1 - front) * 0.6)
         c = mixed(c, STRAND, (1 - smooth(np.abs(d), 0.16 * w, 0.16 * w + 0.22)) * (w > 0.02) * (1 - front) * 0.75)
+    r = r_true
     # Shade where strands leave the parting and where they end.
     c = mixed(c, IVORY_LOW, 0.55 * smooth(r, 34, 24) * front)
     c = mixed(c, IVORY_LOW, 0.35 * smooth(r, 72, 92) * front)
@@ -516,24 +569,36 @@ def crown(q):
     if CLEAN:  # the side lock lies on the rest: its shade falls behind it
         z = zed(q.p)
         rear = np.interp(r, [44, 53, 62, 72, 82, 92, 98], [593, 598.5, 603.6, 609, 616, 623, 626])
-        c = mixed(c, IVORY_LOW * 0.95, 0.9 * smooth(z, rear - 8, rear - 7) * (1 - smooth(z - rear, 1 + 4 * smooth(r, 50, 80), 1.5 + 4 * smooth(r, 50, 80))) * smooth(r, 46, 60) * (np.abs(a) > 0.9))
+        c = mixed(c, IVORY_LOW * 0.95, 0.9 * smooth(z, rear - 8, rear - 7) * (1 - smooth(z - rear, 1 + 4 * smooth(r, 50, 80), 1.5 + 4 * smooth(r, 50, 80))) * smooth(r, 46, 60) * (np.abs(a) > 0.9) * (HAIR in ("long", "waves")))
     d = np.where((np.abs(a) < 0.8) & (r > 48) & (r < 97), within(FRINGE, o, r_), 9)
-    d = np.where((r > 250) & (np.abs(a) > 1.6), within(TIPS, o, r), d)
+    if HAIR in ("long", "back"):
+        d = np.where((r > 250) & (np.abs(a) > 1.6), within(TIPS, o, r), d)
+    elif HAIR == "bob":
+        d = np.where(r > 100, bob_end(np.degrees(np.abs(a)), r), d)
     c = mixed(c, mixed(LINE, np.array([166.0, 120, 104]), 0.4), (1 - smooth(d, 0.12, 0.4)) * 0.9)
     return c * (1 - 0.10 * smooth(r, 200, 430))[:, None]
 
 
 def hair(bv, bw, arm, cheek):
+    put = globals()["put"]
+    if HAIR == "waves":
+        plain = put
+
+        def put(name, v, f, *rest, n=None, **more):
+            v = waved(v)
+            plain(name, v, f, *rest, n=None if n is None else normals(v, f), **more)
+
     rows = np.concatenate([[18.7, 18.85, 19.1, 19.6, 20.4, 21.5, 22.8, 24.2], np.arange(26, 60, 2.4), np.arange(60, 98, 0.9), np.arange(99, 434, 5.0)])
     a = np.radians(np.concatenate([np.linspace(-180, -62, 41)[:-1], np.linspace(-62, 62, 166)[:-1], np.linspace(62, 180, 41)]))
     A, R = np.meshgrid(a, rows)
     t = curve(SHELL, rows)
     mid = np.where(rows < 96, (t[:, 1] + t[:, 2]) / 2, 0) + np.where(rows < 96, 0, FOLD(rows))
-    blend = smooth(rows, 60, 100)
+    blend = smooth(rows, 60, 100) * (HAIR != "bob")
     mid = (t[:, 1] + t[:, 2]) / 2 * (1 - blend) + FOLD(rows) * blend
     front = np.cos(A) > 0
     fr = mid[:, None] - (mid - t[:, 1])[:, None] * np.cos(A)
-    fr = np.where((rows > 98)[:, None], mid[:, None] - 26 * np.cos(A), fr)
+    if HAIR != "bob":
+        fr = np.where((rows > 98)[:, None], mid[:, None] - 26 * np.cos(A), fr)
     zz = np.where(front, fr, mid[:, None] - (t[:, 2] - mid)[:, None] * np.cos(A))
     # Straight curtains behind are no half pipe: flatter, with soft waves.
     x = t[:, 0, None] * np.sign(np.sin(A)) * np.abs(np.sin(A)) ** 0.92
@@ -557,6 +622,13 @@ def hair(bv, bw, arm, cheek):
         sides = np.minimum(np.interp(ang, [44, 52, 62, 74, 82, 90, 110], [91, 90, 91, 97, 100.5, 102, 104]) - r, 5)
     ahead = np.where(ang < 45, fringe, sides)
     behind = np.minimum((ang - np.interp(r, [80, 90, 112, 150, 432], [96, 97, 104, 100, 96] if EARS == "elf" else [80, 80, 84, 92, 96])) * 0.5, np.where(r < 235, 5, within(TIPS, o, r)))
+    if HAIR == "back":  # combed back over the ear: its edge climbs from behind the ear to the temple
+        ahead = np.where(ang < 45, fringe, np.minimum(np.interp(ang, [44, 52, 62, 74, 86, 97, 110], [84, 85, 87.5, 91, 96, 103, 112]) - r, 5))
+    elif HAIR == "pony":  # up from the nape
+        ahead = np.where(ang < 45, fringe, np.minimum(np.interp(ang, [44, 56, 70, 84, 98, 112, 130, 155, 180], [87, 90, 95, 102, 111, 121, 129, 135, 137]) - r, 5))
+        behind = np.full(len(r), -4.0)
+    elif HAIR == "bob":
+        behind = np.minimum((ang - np.interp(r, [84, 92, 104, 130, 150, 168], [42, 46, 47, 45, 41, 36])) * 0.8, bob_end(ang, r))
     g = np.maximum(ahead, behind)
     n = normals(v, f)
     v, w_, f = cut_along(v, np.concatenate([uv, n, np.clip(g, -4, 4)[:, None]], 1), f, g)
@@ -569,7 +641,7 @@ def hair(bv, bw, arm, cheek):
         h, m = curve(SHELL, np.array([float(ro)]))[0], float(FOLD(ro))
         return XYZ(h[0] * math.sin(q) * (0.8 if ro > 350 else 1), ro, m - (h[2] - m) * math.cos(q) if math.cos(q) < 0 else m - 26 * math.cos(q))
 
-    names = [rig.chain(f"LongHair_{i}_", [spot(q, ro) for ro in down], "Bip_C_Head") for i, q in enumerate(cols)]
+    names = [rig.chain(f"LongHair_{i}_", [spot(q, ro) for ro in down], "Bip_C_Head") for i, q in enumerate(cols)] if HAIR not in ("bob", "pony") else []
 
     def held(v):
         w, r = Weights(rig, len(v)), row(v)
@@ -581,6 +653,8 @@ def hair(bv, bw, arm, cheek):
             rig.column(names[c], "Bip_C_Head", d, w, np.clip(1 - np.abs(g - c), 0, 1))
         return w.done()
 
+    if HAIR in ("bob", "pony"):  # it moves with the head
+        held = lambda v: Weights(rig, len(v)).add("Bip_C_Head", 1.0).done()
     chart("crown", 2200, 1250, crown)
     put("crown", v, f, uv, "crown", held(v), "hair", n=n)
     chart("inside", 64, 256, lambda q: mixed(IVORY_LOW, mixed(UNDER, UNDER_LOW, smooth(np.sin(q.uv[:, 0] * 90), 0.2, 0.5)), smooth(row(q.p), 98, 104)) if ALIVE else mixed(IVORY_LOW, IVORY_LOW * 0.86, 0.5 + 0.5 * np.sin(q.uv[:, 0] * 90)))
@@ -640,11 +714,52 @@ def hair(bv, bw, arm, cheek):
     made = {}
     rl, rw = (150, 180, 212, 244, 282), (140, 172, 206, 240, 280)
     chart("lock", 440, 1050, strands(11, 18, dark=0.6, long=5)); chart("lockb", 260, 560, strands(12, 10, dark=0.6, long=3)); chart("wisp", 360, 900, strands(13, 16, dark=0.6, long=4)); chart("trail", 360, 1100, (lambda under: (lambda q: under(q) * UNDER / IVORY) if ALIVE else under)(strands(14, 16, dark=0.6, long=3)))
-    lock("lock", LOCK, "lock", lambda sg, v, q, ro: own("Lock", rl, sg, q, ro, v), 14, clear=True)
     follow = lambda pre, rr: lambda sg, v, q, ro: rig.column(made[pre, sg], "Bip_C_Head", np.interp(row(v), [rr[0] - 15, *[y + 12 for y in rr[:-1]]], np.arange(5))).done()
-    lock("lockb", LOCK_B, "lockb", follow("Lock", rl), 8, clear=True)
-    lock("wisp", WISP, "wisp", lambda sg, v, q, ro: own("Wisp", rw, sg, q, ro, v), 12)
-    lock("wispb", WISP_B, "lockb", follow("Wisp", rw), 8)
+    still = lambda sg, v, q, ro: Weights(rig, len(v)).add("Bip_C_Head", 1.0).done()
+    if LOCK:
+        lock("lock", LOCK, "lock", (lambda sg, v, q, ro: own("Lock", rl, sg, q, ro, v)) if HAIR in ("long", "waves") else still, 14, clear=True)
+    if LOCK_B:
+        lock("lockb", LOCK_B, "lockb", follow("Lock", rl), 8, clear=True)
+    if WISP:
+        lock("wisp", WISP, "wisp", lambda sg, v, q, ro: own("Wisp", rw, sg, q, ro, v), 12)
+        lock("wispb", WISP_B, "lockb", follow("Wisp", rw), 8)
+    if HAIR == "back":  # a strand from each temple, laid over the ear and in among the rest
+        for sg in (1, -1):
+            for i, line_ in enumerate(([(30, 58, 574, 1, 0.6), (42, 68, 582, 5, 1.6), (51, 79, 598, 7, 2.2), (55.5, 88, 622, 8, 2.4), (55.5, 100, 645, 8.4, 2.4), (54.5, 124, 660, 8.6, 2.4), (55, 170, 668, 8, 2.4), (57, 230, 676, 6.4, 2.2), (55, 290, 684, 3.6, 1.6), (52, 330, 690, 0.3, 0.3)],
+                                       [(39, 76, 574, 0.8, 0.4), (45.5, 83, 586, 3, 1.0), (51, 90, 604, 3.8, 1.4), (53.6, 98, 626, 4, 1.4), (54, 112, 645, 4, 1.4), (53.5, 140, 654, 3.4, 1.2), (54, 176, 659, 0.3, 0.3)])):
+                on = curve(SHELL, np.array([q[1] for q in line_]))
+                m, d = (on[:, 1] + on[:, 2]) / 2, (on[:, 2] - on[:, 1]) / 2
+                on = np.where(np.array([q[1] for q in line_]) < 104, on[:, 0] * np.clip(1 - np.abs((np.array([q[2] for q in line_]) - m) / d) ** 2.17, 0, 1) ** 0.46 + 0.5, 0)
+                v, f, uv_, _t = tress(XYZ, [(sg * (min(o_, k) if k else o_), *q) for (o_, *q), k in zip(line_, on)], (0, 90, 628))
+                put(f"tuck{i}{sg}", v, f, uv_, "wisp" if i == 0 else "lockb", held(v), "hair", keep=True)
+    if HAIR == "pony":
+        # The tail: one full mass, and strands of their own length round it; a gold ring where it is tied.
+        tail = [(0, 54, 684, 7, 7), (0, 45, 698, 11, 9), (0, 46, 714, 15, 12), (0, 64, 731, 19, 14), (0, 100, 741, 22.5, 15), (0, 150, 744, 24, 15), (0, 210, 740, 23.5, 14), (0, 270, 733, 20.5, 12.5), (0, 325, 726, 15, 10), (0, 370, 719, 8, 6), (0, 405, 711, 0.4, 0.4)]
+        joints = rig.chain("LongHair_T_", [XYZ(*q) for q in ((0, 64, 731), (0, 120, 742), (0, 180, 742), (0, 240, 736), (0, 300, 729), (0, 360, 721))], "Bip_C_Head")
+
+        def swings(v):
+            """The arch stands with the head; from its bend down the tail swings."""
+            r = np.where(zed(v) < 716, 40, row(v))
+            return rig.column(joints, "Bip_C_Head", np.interp(r, [58, 100, 155, 215, 275, 335], np.arange(6)), Weights(rig, len(v)), np.ones(len(v))).done()
+
+        chart("tail", 700, 1300, strands(31, 40, dark=0.7, wide=0.8, long=5))
+        v, f, uv_, _t = tress(XYZ, tail, (0, 200, 640), 24, 64)
+        put("tail", v, f, uv_, "tail", swings(v), "hair")
+        for i, (o_, z_, end, wide) in enumerate([(13, 4, 372, 9), (-14, 3, 388, 9.5), (20, -3, 330, 7), (-21, -2, 346, 7), (6, 9, 418, 9), (-7, 8, 428, 8.5), (0, -9, 440, 10)]):
+            u = np.linspace(0, 1, 9)
+            base_ = curve([[q[1] if k > 1 else 46 + k * 0.01, *q] for k, q in enumerate(tail)][2:], np.interp(u, [0, 1], [50, 398]))
+            r_ = np.interp(u, [0, 1], [50, end])
+            pts = [(o_ * math.sin(min(t * 2.6, 1.57)) * (1 - 0.35 * t**3) + 1.6 * math.sin(t * 7 + i), float(rr), float(b_[2]) + z_ * min(t * 3, 1) + 3 * math.sin(t * 5 + i), max(wide * math.sin(min(t * 3 + 0.12, 1.57)) * (1 - t**2.4), 0.3), max(4.4 * (1 - t**2), 0.3)) for t, rr, b_ in zip(u, r_, base_)]
+            v, f, uv_, _t = tress(XYZ, pts, (0, float(np.mean(r_)), 700), 10, 40)
+            put(f"strand{i}", v, f, uv_, "trail" if i in (6,) else "wisp", swings(v), "hair")
+        a_, b_ = np.meshgrid(np.linspace(0, math.tau, 25), np.linspace(0, math.tau, 9))
+        way = unit(P(0, 9 * S, 14 * S))
+        s2 = np.cross(way, P(1, 0, 0))
+        c = np.cos(a_)[..., None] * P(1, 0, 0) + np.sin(a_)[..., None] * s2
+        v = (XYZ(0, 50.5, 690) + (c * (9.4 + 1.7 * np.cos(b_))[..., None] + way * (3.6 * np.sin(b_))[..., None]) * S).reshape(-1, 3)
+        ff = quads(25, 9)
+        chart("tie", 128, 48, lambda q: mixed(mixed(GOLD, GOLD_LIT, smooth(np.sin(q.uv[:, 0] * 25), 0.4, 0.7) * 0.8), GOLD_LOW, smooth(np.abs(q.uv[:, 1] - 0.5), 0.2, 0.4) * 0.6))
+        put("tie", v, outward(v, ff, (XYZ(0, 50.5, 690) + c * 9.4 * S).reshape(-1, 3)[ff].mean(1)), grid_uv(25, 9), "tie", Weights(rig, len(v)).add("Bip_C_Head", 1.0).done(), "gold")
     for i, (sg, r0, r1, o0, o1, back, wide) in enumerate(TRAIL):
         ro = np.linspace(r0, r1, 46)
         u = (ro - r0) / (r1 - r0)
@@ -683,7 +798,9 @@ def hair(bv, bw, arm, cheek):
         f = outward(v, f, np.repeat(XYZ(ox, ro, zc), 13, 0)[f].mean(1))
         put(f"curl{i}", v, f, grid_uv(13, 54), "trail", held(v), "hair")
 
-    # The pin, on the fringe at her left.
+    if HAIR != "long":
+        return
+    # The pin, on the fringe at her left: Seraphine's own.
     pts = np.array([(330.5, 94.5), (359, 96.5), (366, 104.5), (352, 120.5), (353.3, 137), (350.4, 137), (344.5, 121), (357, 107.5), (331.5, 103.5)])
     o, r = (pts[:, 0] - 280.8) / H4, TOP + (pts[:, 1] - 12) / H4
 
@@ -742,6 +859,15 @@ def ears():
     else:
         human_ears()
 
+    if HAIR in ("pony", "back"):  # the hair leaves the head bare behind the ears: skin from there to the nape
+        ro = np.linspace(84, 147, 14)
+        t = curve([[84, 45, 572, 680], [97, 41.8, 574, 676], [108, 39.8, 576, 669], [118, 35.4, 579, 662], [127, 29.5, 585, 655], [137, 22.6, 593, 649.5], [147, 17.6, 602, 646]], ro)
+        a = np.radians(np.linspace(78, 282, 49))
+        m = (t[:, 1] + t[:, 2]) / 2
+        v = XYZ(t[:, 0, None] * np.sin(a), ro[:, None], m[:, None] - (t[:, 2] - m)[:, None] * np.cos(a)).reshape(-1, 3)
+        f = quads(49, 14)
+        chart("skull", 128, 128, lambda q: mixed(np.repeat(SKIN[None], len(q.p), 0), mixed(NECK, SKIN_LOW, 0.5), 0.55 * smooth(row(q.p), 100, 118)))
+        put("skull", v, outward(v, f, np.stack([np.zeros(len(f)), v[f][..., 1].mean(1), np.full(len(f), Z(620))], 1)), grid_uv(49, 14), "skull", Weights(rig, len(v)).add("Bip_C_Head", 1.0).done(), "skin")
     # The head behind the jaw: neck and nape run on up under the hair.
     ro = np.linspace(106, 151, 12)
     v = rings([[106, 36, 604, 668], [120, 31, 605, 660], [132, 24.5, 607, 653], [142, 18.6, 610, 648], [151, 16.4, 611.5, 645.5]], ro, 32)

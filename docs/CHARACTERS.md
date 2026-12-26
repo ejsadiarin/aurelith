@@ -81,6 +81,9 @@ repo, `references/2026-12-26-code-made-pilot/`. What it does better, and where i
 - **Skin colours**: six tones in `src/game/looks.ts`, multiplied in by `src/visuals/vrm/skin.ts`. Whatever is skin must be in a material named `…SKIN`, `…Flesh…` or `…Nail…`
   (`SKIN=honey` before `sheet-look.ts` shows one).
 - Her figure: forms that catch the light themselves (less smoothed normals there), not light spots painted on; arms and legs with almost no lines.
+- **Hair** (`--hair`): hers `long` (Seraphine's), `back`, `pony`, `bob`, `waves`: one shell cut to an outline (`SHELL`, `FRINGE`, `ahead`, `behind`) plus locks; his `a` (Elian's), `tied`,
+  `back`, `messy`: only `LOCKS` tables. `tress` in `kit.py` makes one lock along any way (ponytails, tucked strands). Locks combed back must follow the skull: the further out, the lower.
+  Hair that is tied up shows the head behind the ears: it needs skin there (`skull`). The gold pin is Seraphine's alone.
 - Cloth spans creases (`ease` in `kit.py`, and the span in `underwear`, `trunks`); it never shows what lies between the thighs.
 
 ## What went wrong, and what each thing cost

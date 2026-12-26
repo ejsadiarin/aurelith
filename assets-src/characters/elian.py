@@ -14,7 +14,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounded, rounder, sample, smooth, swell, to_line, unit
+from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounded, rounder, sample, smooth, swell, tress, to_line, unit
 
 SEA = "--seaside" in sys.argv  # dressed for the beach; its colours: lagoon (the first), ivory, coral, midnight
 if SEA:
@@ -28,6 +28,10 @@ EARS = "round"
 if "--ears" in sys.argv:  # round (his) or elf
     EARS = sys.argv.pop(sys.argv.index("--ears") + 1)
     sys.argv.remove("--ears")
+HAIR_CUT = os.environ.get("CUT", "a")
+if "--hair" in sys.argv:  # a (his, swept), tied, back, messy
+    HAIR_CUT = sys.argv.pop(sys.argv.index("--hair") + 1)
+    sys.argv.remove("--hair")
 OUT = sys.argv[2]
 SOLE, TALL, CZ = (996.0, 1.9375, 610.0) if BASE else (1004.0, 1.96, 610.0)  # the base is 1.90 m barefoot
 S = TALL / 981
@@ -807,7 +811,7 @@ def scalp(a, r, lift=0.0):
 
 # His hair is a few large locks that all grow from the whorl (owner: "make him more cleaner"). name: broadest half width, px; where along it is broadest;
 # then its middle line, as (angle, row, px off the head) or, before the face, as (off, row, z) behind "at".
-CUT = os.environ.get("CUT", "a")
+CUT = HAIR_CUT
 LOCKS = {}
 
 
@@ -837,6 +841,48 @@ if CUT == "a":  # parted over his left eye: a tousled sweep across the brow, the
     at_("f_temple", 13, (8, 28.5, 591), (-12, 37, 567), (-31, 51, 554), (-44, 69, 558), (-49, 90, 571), (-46, 116, 584))
     at_("f_back", 13, (13, 29.5, 588), (22, 38, 567), (35, 49, 557), (47, 64, 563), (54, 81, 580), (57, 98, 602))
     at_("f_strand", 5.5, (13, 32, 584), (19, 45, 560), (26, 59, 549), (31, 75, 548), (32, 91, 552), (27, 105, 556))
+elif CUT == "messy":  # short, every tip its own way
+    for n_ in ("top", "side", "rear", "ear", "over", "behind", "nape"):
+        del LOCKS[n_ + "L"], LOCKS[n_ + "R"]
+    del LOCKS["back"], LOCKS["crest"]
+    both("ear", 10, 0.55, [(56, 27.2, -1), (62, 48, 1), (70, 70, 2), (77, 88, 3), (80, 106, 5)], 4)
+    both("over", 13, 0.58, [(84, 27.2, -1), (88, 50, 1), (96, 72, 3), (107, 90, 6), (120, 106, 13)], -5)
+    both("behind", 14, 0.6, [(112, 27.2, -1), (118, 54, 1), (126, 82, 2), (134, 107, 6), (143, 125, 15)], 4)
+    both("nape", 13, 0.62, [(142, 27.2, -1), (146, 56, 1), (152, 90, 1), (158, 122, 4), (166, 144, 12)], -5)
+    LOCKS["back"] = (15, 0.62, "round", [(180, 27.2, -1), (181, 56, 1), (183, 90, 1), (180, 122, 3), (175, 148, 9)])
+    both("top", 12, 0.56, [(58, 27.2, -1), (70, 35, 5), (80, 43, 10), (90, 49, 16), (100, 53, 25)], 6)
+    both("side", 13, 0.58, [(92, 27.2, -1), (102, 45, 5), (112, 60, 9), (121, 73, 15), (128, 83, 25)], -7)
+    both("rear", 13, 0.58, [(126, 27.2, -1), (136, 47, 5), (146, 64, 9), (154, 79, 15), (160, 90, 25)], 8)
+    both("low", 13, 0.6, [(150, 40, 0), (155, 64, 4), (160, 84, 8), (167, 101, 14), (172, 112, 23)], -7)
+    LOCKS["crest"] = (12, 0.56, "round", [(170, 27.2, -1), (174, 38, 5), (180, 48, 10), (186, 56, 17), (191, 61, 27)])
+    at_("f_a", 11.5, (9, 30, 588), (4, 41, 563), (-5, 54, 547), (-14, 67, 541.5), (-19, 82, 543), (-17, 98, 548))
+    at_("f_b", 12, (6, 29.5, 588), (-10, 39, 565), (-25, 51, 552), (-36, 65, 553), (-43, 81, 563), (-49, 97, 577))
+    at_("f_c", 10.5, (12, 31, 587), (12, 43, 560), (10, 56, 545.5), (5, 69, 540.5), (1, 82, 542), (4, 100, 547))
+    at_("f_d", 11, (14, 30, 588), (22, 40, 565), (28, 52, 553), (31, 65, 551), (30, 79, 554), (22, 94, 553))
+    at_("f_e", 12, (16, 29, 590), (33, 39, 573), (45, 52, 566), (51, 67, 574), (54, 83, 588), (59, 98, 602))
+    at_("f_f", 5, (12, 34, 580), (20, 46, 558), (26, 59, 549), (33, 72, 549), (37, 86, 556), (43, 98, 563))
+    at_("up_a", 8.5, (4, 36, 582), (-2, 27, 592), (-12, 23, 604), (-24, 22.5, 617), (-36, 27, 628))
+elif CUT == "tied":  # combed back and tied at the back of the head; two strands left out before the face
+    LOCKS.clear()
+    knot = (91, 667)
+    for sg, k_ in ((1, "L"), (-1, "R")):
+        at_("up0" + k_, 11, (sg * 4, 66, 556), (sg * 6, 47, 551), (sg * 8, 32, 571), (sg * 9, 27, 602), (sg * 8, 38, 638), (sg * 5, 62, 660), (sg * 1, *knot), peak=0.42)
+        at_("up1" + k_, 12, (sg * 17, 68, 557), (sg * 21, 48, 556), (sg * 25, 34, 577), (sg * 27, 31, 606), (sg * 23, 44, 639), (sg * 13, 67, 660), (sg * 2, *knot), peak=0.42)
+        at_("up2" + k_, 13, (sg * 31, 74, 561), (sg * 38, 55, 566), (sg * 42, 43, 588), (sg * 43, 43, 613), (sg * 36, 56, 641), (sg * 20, 75, 660), (sg * 3, *knot), peak=0.42)
+        at_("up3" + k_, 14, (sg * 42, 82, 569), (sg * 49, 67, 583), (sg * 53, 61, 603), (sg * 52, 65, 626), (sg * 42, 76, 648), (sg * 22, 86, 662), (sg * 3, *knot), peak=0.42)
+        at_("up4" + k_, 14, (sg * 48, 93, 585), (sg * 53, 84, 598), (sg * 55.5, 83, 616), (sg * 52, 88, 636), (sg * 41, 93, 652), (sg * 21, 94, 663), (sg * 3, *knot), peak=0.45)
+        at_("up5" + k_, 13, (sg * 47, 113, 625), (sg * 47, 108, 637), (sg * 41, 107, 649), (sg * 27, 103, 660), (sg * 4, 95, 667), peak=0.45)
+        at_("up6" + k_, 12, (sg * 24, 148, 642), (sg * 25, 133, 650), (sg * 21, 117, 659), (sg * 12, 104, 665), (sg * 2, 95, 668), peak=0.45)
+    at_("f_long", 6.5, (12, 34, 580), (22, 46, 557), (32, 60, 550), (39, 80, 552), (41, 104, 557), (38, 130, 560), (34, 150, 562))
+    at_("f_thin", 4.5, (8, 35, 578), (-4, 46, 555), (-18, 58, 546), (-29, 74, 545), (-34, 94, 549), (-33, 114, 553))
+elif CUT == "back":  # thrown back from the forehead, all of it
+    for k_, o_ in enumerate((-33, -20, -7, 7, 20, 33)):
+        e_ = 5 * math.sin(k_ * 2.4)
+        d_ = (abs(o_) / 33) ** 2  # the skull falls away to the sides
+        at_(f"up{k_}", 11.5, (o_ * 0.96, 70 + 4 * d_, 557 + 7 * d_), (o_ * 1.04, 53 + 5 * d_, 550 + 11 * d_), (o_ * 1.1, 37.5 + 10 * d_, 562 + 10 * d_), (o_ * 1.12 + 1, 28.5 + 14 * d_, 585 + 3 * d_), (o_ * 1.14 + 1, 28 + 15 * d_, 612), (o_ * 1.16 + 2, 37 + 14 * d_, 638 + e_), (o_ * 1.16 + 3, 52 + 12 * d_, 654 + e_), peak=0.45)
+    for sg, k_ in ((1, "L"), (-1, "R")):
+        at_("tmp" + k_, 12, (sg * 41, 81, 567), (sg * 47, 66, 565), (sg * 51, 55, 576), (sg * 54, 55, 598), (sg * 58, 66, 621))
+        at_("tmq" + k_, 11, (sg * 47, 92, 580), (sg * 52, 78, 582), (sg * 55, 70, 596), (sg * 56.5, 74, 616), (sg * 60, 87, 634))
 else:  # thrown back from the forehead, a few strands fallen forward
     for k_, o_ in enumerate((-31, -18, -4, 11, 26)):
         at_(f"f_up{k_}", 11.5, (o_, 72, 556 + abs(o_) * 0.2), (o_ * 1.08, 58, 545 + abs(o_) * 0.25), (o_ * 1.14, 43, 550 + abs(o_) * 0.25), (o_ * 1.12, 30, 572), (o_ * 1.05, 24, 598), (o_ * 1.1 + 3, 27, 626))
@@ -844,7 +890,8 @@ else:  # thrown back from the forehead, a few strands fallen forward
     at_("f_strand", 5, (3, 60, 556), (8, 53, 543), (15, 63, 537), (20, 78, 540), (21, 92, 545), (17, 104, 550))
     for sg, k_ in ((1, "L"), (-1, "R")):
         at_("f_back" + k_, 13, (sg * 40, 80, 566), (sg * 46, 66, 562), (sg * 50, 56, 572), (sg * 54, 58, 594), (sg * 60, 72, 616))
-at_("crownL", 11, (4, 38, 580), (14, 27.5, 590), (29, 25.5, 605), (45, 34, 622))
+if CUT in "ab":
+    at_("crownL", 11, (4, 38, 580), (14, 27.5, 590), (29, 25.5, 605), (45, 34, 622))
 
 
 # A head with a crown to it: the hair stands higher over the brow than the sheets have it, and lies closer at the sides (the shell).
@@ -875,7 +922,7 @@ def outline(name):
 
 
 FRINGE = [outline(k)[0] for k in LOCKS if k.startswith("f_")] + [[(-60, 40), (60, 40), (50, 92), (38, 78), (22, 69), (0, 67), (-22, 69), (-38, 78), (-50, 92)]]
-SIDES = [outline(k)[1] for k in ("earL", "overL")]
+SIDES = [outline(k)[1] for k in ("earL", "overL", "up4L", "tmqL") if k in LOCKS][:2]
 
 
 def crown(q):
@@ -897,6 +944,8 @@ def hair():
     ang, r = np.degrees(np.abs(A)).ravel(), R.ravel()
     uv = np.stack([A.ravel() / math.tau * 0.98 + 0.5, np.interp(r, [26.4, 167], [0, 1])], 1)
     edge = np.interp(ang, [0, 12, 24, 31, 38, 48, 80, 100, 112, 124, 180], [66, 66, 70, 78, 88, 97, 103, 104, 106, 116, 141])
+    if CUT in ("tied", "back"):  # a hairline that is seen: fine points where the hair leaves the brow
+        edge = np.interp(ang, [0, 10, 20, 30, 40, 50, 60, 80, 100, 112, 124, 180], [66, 63.5, 64, 70, 80, 89, 95, 101, 106, 114, 128, 141]) + 4.5 * np.abs(2 * (ang / 7.3 % 1) - 1) ** 1.4 * smooth(ang, 66, 50) - 1.5
     edge = edge + 0 * (1 - np.abs(2 * ((ang / 10.5) % 1) - 1)) * smooth(ang, 56, 64)  # it ends in points too
     g = np.minimum(edge - r, 6)
     n = normals(v, f)
@@ -934,8 +983,25 @@ def hair():
         n = unit(normals(v, f) * 0.4 + np.concatenate([np.repeat(N, 9, 0), np.repeat(N, 5, 0)]) * 0.6)
         put(f"lock_{name}", v, f, uv, f"lock_{name}", head(len(v)) if hold is None else hold(np.concatenate([t.repeat(9), t.repeat(5)]), v), "hair", n=n, keep=keep)
 
+    if CUT == "tied":  # the tail swings from its band
+        joints = rig.chain("LongHair_T_", [XYZ(0, r_, z_) for r_, z_ in ((100, 684), (130, 690), (165, 686), (200, 680))], "Bip_C_Head")
+        swings = lambda _t, v: rig.column(joints, "Bip_C_Head", np.interp(row(v), [98, 118, 150, 185], np.arange(4)), Weights(rig, len(v)), np.ones(len(v))).done()
+        a_, b_ = np.meshgrid(np.linspace(0, math.tau, 21), np.linspace(0, math.tau, 8))
+        c = np.cos(a_)[..., None] * P(1, 0, 0) + np.sin(a_)[..., None] * unit(P(0, 1, 0.25))
+        way = unit(P(0, -0.25, 1))
+        cen = XYZ(0, 93.5, 671.5)
+        v = (cen + (c * (6.4 + 1.5 * np.cos(b_))[..., None] + way * (3.0 * np.sin(b_))[..., None]) * S).reshape(-1, 3)
+        chart("band", 96, 32, lambda q: np.repeat(STRAP[None], len(q.uv), 0))
+        put("band", v, outward(v, quads(21, 8), (cen + c * 6.4 * S).reshape(-1, 3)[quads(21, 8)].mean(1)), grid_uv(21, 8), "band", head(len(v)), "cloth")
+        for i, pts in enumerate(([(0, 92, 668, 4, 4), (0, 95, 682, 7, 5.6), (0, 112, 693, 9.4, 6.6), (1, 146, 692, 9.6, 6.2), (0, 182, 685, 7.6, 5), (-1, 214, 678, 4.4, 3.2), (-3, 240, 672, 0.3, 0.3)],
+                                 [(3, 92, 668, 2, 2), (6, 99, 684, 4.6, 3.6), (9.5, 122, 692, 5.6, 4.2), (10, 154, 688, 5, 3.6), (8, 184, 681, 2.8, 2.2), (9, 208, 676, 0.3, 0.3)],
+                                 [(-3, 92, 668, 2, 2), (-6, 98, 684, 4.6, 3.6), (-9, 120, 693, 5.6, 4.2), (-9.5, 148, 690, 5, 3.6), (-9, 174, 684, 2.8, 2.2), (-11, 194, 680, 0.3, 0.3)],
+                                 [(0, 95, 670, 2, 2), (1, 105, 688, 4.6, 3), (2, 132, 697, 5.4, 3.4), (3, 168, 692, 4.4, 2.8), (2, 200, 684, 2.4, 1.8), (4, 224, 678, 0.3, 0.3)])):
+            v, f, uv, t = tress(XYZ, pts, (0, float(np.mean([q[1] for q in pts])), 640), 10, 30)
+            chart(f"tail{i}", 150, 420, lock_paint(70 + i, gloss=False))
+            put(f"tail{i}", v, f, uv, f"tail{i}", swings(t, v), "hair")
     for name in LOCKS:
-        lay(name)
+        lay(name, thick=0.08 if CUT in ("tied", "back") and name.startswith(("up", "tm")) else 0.2)
 
 
 # ---------------------------------------------------------------- collar, belt, skirts, cape, shoulders, cuffs, shoes
@@ -1834,7 +1900,7 @@ if __name__ == "__main__":
     sheet = model.write(OUT, "Elian",
         {k: m for k, m in dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named("Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named("HAIR", shade=SHADE["hair"], outline=True), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84)), nail=named("Nail_Liner_CLOTH", shade=(0.80, 0.80, 0.84))).items() if any(q["material"] == k for q in model.parts)},
         # stiffness, gravity, drag, radius, what it lies on
-        {} if BASE else dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
+        (dict(LongHair=(1.1, 0.05, 0.4, 0.015, [0])) if CUT == "tied" else {}) if BASE else dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
     # The other colours of the same clothes: only the picture differs, <out>.<dye>.png. Hue, how strong, how light; the borders' own colour.
     if "DYES" in os.environ and not SEA:
         import colorsys

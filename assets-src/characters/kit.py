@@ -752,6 +752,28 @@ def _paint(name):
     return _MODEL._bake(name)
 
 
+def tress(XYZ, pts, out, nu=12, nv=44):
+    """One lock of hair along any way: `pts` = [(off, row, z, half breadth, half depth)] from its root to its tip, `out` = the point it turns its back on (off, row, z).
+    Points, triangles, chart (round it, down it), and how far down each point lies, 0 to 1."""
+    q = np.array(pts, float)
+    p = XYZ(*q[:, :3].T)
+    s_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    t = np.linspace(0, 1, nv)
+    c = curve(np.concatenate([s_[:, None], p, q[:, 3:5]], 1), t * s_[-1])
+    unit_ = abs(float(XYZ(1.0, 0.0, 0.0)[0] - XYZ(0.0, 0.0, 0.0)[0]))
+    p, w, h = c[:, :3], np.maximum(c[:, 3], 0.2) * unit_, np.maximum(c[:, 4], 0.2) * unit_
+    T = unit(np.gradient(p, axis=0))
+    o = unit(p - XYZ(*out))
+    N = unit(o - T * (o * T).sum(1, keepdims=True))
+    B = np.cross(T, N)
+    b = np.linspace(0, math.tau, nu + 1)
+    # Broad and flat, its back a little higher than its belly.
+    rise = np.where(np.cos(b) > 0, 1.0, 0.6) * np.cos(b) * (1 - 0.25 * np.sin(b) ** 2)
+    v = (p[:, None] + B[:, None] * (w[:, None] * np.sin(b))[..., None] + N[:, None] * (h[:, None] * rise)[..., None]).reshape(-1, 3)
+    f = quads(nu + 1, nv)
+    return v, outward(v, f, np.repeat(p, nu + 1, 0)[f].mean(1)), grid_uv(nu + 1, nv), np.repeat(t, nu + 1)
+
+
 # ---------------------------------------------------------------- ears, for every head
 
 
