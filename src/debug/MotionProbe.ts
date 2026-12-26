@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import type { Mage } from '../visuals/Mage';
+import type { Arms } from '../visuals/hero/procedural/Arms';
 
 /** Major joints by their rig name (UAL = Unreal humanoid naming). Fingers and leaves are ignored. */
 export const PROBE_BONES = [
@@ -148,6 +149,106 @@ export class MotionProbe {
     const from = new THREE.Vector3(x, this.mage.root.position.y, z);
     if (heavy) this.mage.knockdown(from);
     else this.mage.hurt(from);
+  }
+
+  private readonly still = new Map<THREE.SkinnedMesh, THREE.Mesh>();
+  /** The mesh as it is posed now, in world space: posing the skin again for every ray would take seconds. */
+  private posed(mesh: THREE.SkinnedMesh): THREE.Mesh {
+    const from = mesh.geometry.getAttribute('position');
+    let still = this.still.get(mesh);
+    if (!still || still.geometry.getAttribute('position').count !== from.count) {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(from.count * 3), 3));
+      geometry.setIndex(mesh.geometry.getIndex());
+      still = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+      still.userData.of = mesh;
+      this.still.set(mesh, still);
+    }
+    const to = still.geometry.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < from.count; i++) {
+      mesh.getVertexPosition(i, _v).applyMatrix4(mesh.matrixWorld);
+      to.setXYZ(i, _v.x, _v.y, _v.z);
+    }
+    still.geometry.computeBoundingSphere();
+    return still;
+  }
+
+  /**
+   * #213: what goes through the body now. A line down the middle of every weapon,
+   * scabbard and shield the hero carries is held against the posed skin, clothes and hair;
+   * each entry is `<thing>><bone it meets>`. The hand that holds it does not count.
+   */
+  through(): { hits: string[]; aim: number[][] } {
+    const rig = this.mage.rig as unknown as { root: THREE.Object3D; arms: Arms; bones: ReadonlyMap<string, THREE.Bone>; carry: { items: Record<string, Array<{ sheath: THREE.Object3D | null }>> } } | null;
+    if (!rig) return { hits: [], aim: [] };
+    this.mage.root.updateMatrixWorld(true);
+    this.mage.root.getWorldQuaternion(_root).invert();
+    const bodies: THREE.Mesh[] = [];
+    rig.root.traverseVisible((o) => {
+      const mesh = o as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      bodies.push(this.posed(mesh));
+    });
+    const hits = new Set<string>();
+    const aim: number[][] = [];
+    const seen = (o: THREE.Object3D | null): boolean => !o || (o.visible && seen(o.parent));
+    const ray = new THREE.Raycaster();
+    const line = (name: string, from: THREE.Vector3, to: THREE.Vector3, spare: RegExp): void => {
+      ray.set(from, _w.subVectors(to, from).normalize());
+      ray.far = from.distanceTo(to);
+      for (const hit of ray.intersectObjects(bodies, false)) {
+        const mesh = hit.object.userData.of as THREE.SkinnedMesh;
+        const index = mesh.geometry.getAttribute('skinIndex');
+        const weight = mesh.geometry.getAttribute('skinWeight');
+        const at = hit.face?.a ?? 0;
+        let best = 0;
+        for (let k = 1; k < 4; k++) if (weight.getComponent(at, k) > weight.getComponent(at, best)) best = k;
+        const bone = mesh.skeleton.bones[index.getComponent(at, best)].name;
+        if (!spare.test(bone)) hits.add(`${name}>${bone}`);
+      }
+    };
+    /** The box round a thing in its own space, weapons with their bind size. */
+    const box = (object: THREE.Object3D): THREE.Box3 => {
+      const inverse = object.matrixWorld.clone().invert();
+      const all = new THREE.Box3();
+      object.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh || !mesh.visible) return;
+        mesh.geometry.computeBoundingBox();
+        all.union((mesh.geometry.boundingBox as THREE.Box3).clone().applyMatrix4(mesh.matrixWorld.clone().premultiply(inverse)));
+      });
+      return all;
+    };
+    const drawn = this.mage.stanceState().drawn > 0.5;
+    for (const [family, arm] of Object.entries(rig.arms.families)) {
+      for (const [i, { object }] of arm.held.entries()) {
+        if (!seen(object)) continue;
+        const { min, max } = box(object);
+        // A wide sleeve hangs round the hand it belongs to.
+        const spare = /^(hand|index|middle|ring|pinky|thumb)_|Sleeve/;
+        const end = (y: number): THREE.Vector3 => object.localToWorld(new THREE.Vector3(0, y, 0));
+        // Away it lies in its scabbard, which is looked at below; the hilt is what stands out.
+        if (drawn || family === 'staff' || family === 'spear') {
+          line(family, end(0.09), end(max.y), spare);
+          // A katana's cord hangs below its pommel and may lie against the body.
+          line(family, end(-0.09), end(family === 'katana' ? -0.24 : min.y), spare);
+        } else line(`${family} at rest`, end(min.y), end(rig.carry.items[family]?.[i]?.sheath ? 0.05 : max.y), /^$/);
+        aim.push(_v.set(0, 1, 0).transformDirection(object.matrixWorld).applyQuaternion(_root).toArray());
+      }
+      for (const item of rig.carry.items[family] ?? []) {
+        if (!item.sheath || !seen(item.sheath)) continue;
+        const { min, max } = box(item.sheath);
+        const end = (y: number): THREE.Vector3 => (item.sheath as THREE.Object3D).localToWorld(new THREE.Vector3((min.x + max.x) / 2, y, (min.z + max.z) / 2));
+        line(`${family} scabbard`, end(min.y), end(max.y), /^$/);
+      }
+    }
+    if (seen(rig.arms.shield)) {
+      const { min, max } = box(rig.arms.shield);
+      const r = Math.min(max.x - min.x, max.y - min.y) * 0.47;
+      const at = (x: number, y: number): THREE.Vector3 => rig.arms.shield.localToWorld(new THREE.Vector3((min.x + max.x) / 2 + x, (min.y + max.y) / 2 + y, (min.z + max.z) / 2));
+      for (let k = 0; k < 6; k++) line('shield', at(Math.cos((k * Math.PI) / 6) * r, Math.sin((k * Math.PI) / 6) * r), at(-Math.cos((k * Math.PI) / 6) * r, -Math.sin((k * Math.PI) / 6) * r), /^(hand|lowerarm|index|middle|ring|pinky|thumb)_/);
+    }
+    return { hits: [...hits], aim };
   }
 
   /** Perform an ability pose without gameplay. */

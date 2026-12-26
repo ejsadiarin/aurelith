@@ -145,7 +145,7 @@ export class VrmHeroRig implements HeroBody {
     // Welded into one cel mesh and hull each; the rune bands are light, not steel.
     this.arms = buildArms(context, (piece) => this.cel.weld(piece));
     this.weaponPose = new WeaponPose(context);
-    this.carry = new WeaponCarry(context, this.arms, (piece) => this.cel.weld(piece), hero === 'elian' ? 0.045 : 0);
+    this.carry = new WeaponCarry(context, this.arms, (piece) => this.cel.weld(piece), hero === 'elian' ? 0.045 : 0.03);
     const bone = (name: string): THREE.Bone => this.bones.get(name) as THREE.Bone;
     this.staff = new StaffStand(hero, bone('upperarm_r'), bone('lowerarm_r'), bone('hand_r'));
     // A model built from its own sheets (`Painted`) brings its cape with it, or has none (assets-src/characters/elian.py).
@@ -246,10 +246,11 @@ export class VrmHeroRig implements HeroBody {
     // Long shafts are walked with, not worn: nobody swims (#153) or claps (#207) with one in the hand.
     const gesturing = this.graph.state === 'emote';
     if (this.family === 'staff' || this.family === 'spear') for (const held of arm.held) held.object.visible = !swims && !gesturing;
-    this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
+    this.weaponPose.sheathed = this.carry.atHip(this.family, this.other);
+    this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root, this.graph.relaxed && this.family !== 'staff' && this.family !== 'spear' ? undefined : arm.run, input.wanted);
     if (!swims) this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, this.weaponPose.weight);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
-    if (input.stance) this.carry.update(dt, input.stance, this.family, this.graph, this.root, this.other, swing);
+    if (input.stance) this.carry.update(dt, input.stance, this.family, this.graph, this.root, this.other, swing, this.weaponPose.weight);
     if (gesturing) this.graph.setGrip(false, false);
     this.staff.seat(arm.held[0]);
     this.grip.update(dt, this.family === 'twinblades' ? arm.held[1] : undefined, swing);

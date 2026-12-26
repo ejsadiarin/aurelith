@@ -201,12 +201,12 @@ export class WeaponCarry {
     add('katana', 'pelvis', v(hips.x + side + 0.03, hips.y + 0.1, hips.z + 0.17), katana, { edge: up }, { arm: 'r', pull: katana.clone().multiplyScalar(-0.3), arc: hipArc, sheath: scabbard('katana') });
     const worn = items.katana[0]?.sheath;
     if (worn) arms.families.katana.scabbard = { object: worn, position: worn.position.clone(), rest: worn.quaternion.clone() };
-    const sword = v(0.24, -0.74, -0.63).normalize();
+    const sword = v(0.34, -0.66, -0.67).normalize();
     add('longsword', 'pelvis', v(hips.x + side + 0.05, hips.y + 0.08, hips.z + 0.09), sword, { flat: v(1, 0, 0.3) }, { arm: 'r', pull: sword.clone().multiplyScalar(-0.34), arc: hipArc, sheath: scabbard('longsword') });
     // Twin longswords: crossed on the back, a hilt over each shoulder.
     for (const s of [1, -1] as const) {
       const blade = v(0.46 * s, -0.89, 0).normalize();
-      add('twinblades', 'spine_03', v(-0.2 * s, chest.y + 0.23, back - (s > 0 ? 0 : 0.038)), blade, { flat: rearward }, {
+      add('twinblades', 'spine_03', v(-0.165 * s, chest.y + 0.285, back - (s > 0 ? 0.035 : 0.073)), blade, { flat: rearward }, {
         arm: s > 0 ? 'r' : 'l',
         pull: blade.clone().multiplyScalar(-0.24),
         pole: v(-0.8 * s, 0.25, 0.5),
@@ -218,7 +218,7 @@ export class WeaponCarry {
     add('greataxe', 'spine_03', v(0.17, hips.y, back - 0.055), v(-0.48, 0.88, 0), { flat: rearward }, { arm: 'r', grab: 0.52, pull: v(0, 0.08, -0.05), pole: v(-0.85, 0.1, 0.45), arc: backArc });
     add('bow', 'spine_03', v(0.01, chest.y - 0.08, back - 0.07), v(0.56, 0.83, 0), { flat: v(0, 0, -1) }, { arm: 'l', grab: 0.34, pole: v(0.85, 0.1, 0.45), arc: v(0.38, 0.2, 0) });
     // Wand: tucked in the belt at the right hip, grip up.
-    add('wand', 'pelvis', v(hips.x - side + 0.01, hips.y + 0.12, hips.z - 0.1), v(-0.16, -0.95, -0.27), { flat: v(-1, 0, 0) }, { arm: 'r', pole: v(-0.7, -0.1, -0.7), arc: v(-0.12, 0, 0.1) });
+    add('wand', 'pelvis', v(hips.x - side - 0.01 - slim * 0.5, hips.y + 0.04, hips.z - 0.17), v(-0.16, -0.95, -0.27), { flat: v(-1, 0, 0) }, { arm: 'r', pole: v(-0.7, -0.1, -0.7), arc: v(-0.12, 0, 0.1) });
     // #160: the long shafts are walked with; only beside another weapon do they go on the back.
     add('staff', 'spine_03', v(chest.x - 0.13, chest.y - 0.34, back - 0.04), v(0.46, 0.89, 0), { flat: rearward }, {});
     add('spear', 'spine_03', v(chest.x - 0.13, chest.y - 0.34, back - 0.04), v(0.46, 0.89, 0), { flat: rearward }, {});
@@ -226,7 +226,7 @@ export class WeaponCarry {
     const shield = arms.shield;
     if (shield.parent) {
       // Face outward on the back.
-      this.shield = place({ object: shield, rest: shield.quaternion.clone() }, 'spine_03', v(0, chest.y - 0.24, back - 0.01), up, { flat: rearward }, { arc: v(0.34, 0.05, 0) });
+      this.shield = place({ object: shield, rest: shield.quaternion.clone() }, 'spine_03', v(0, chest.y - 0.065, back - 0.06), up, { flat: rearward }, { arc: v(0.34, 0.05, 0) });
     }
     this.items = items;
     this.sheathing = new Sheathing(ctx, KATANA_MOUTH);
@@ -248,6 +248,11 @@ export class WeaponCarry {
       item.held.object.position.copy(item.home);
       item.held.object.quaternion.copy(item.held.rest);
     }
+  }
+
+  /** #213: whether a scabbard hangs at the left hip. */
+  atHip(...worn: Array<WeaponFamily | null>): boolean {
+    return worn.some((family) => family === 'katana' || family === 'longsword');
   }
 
   /** #176: a weapon is put away and another taken up: both go on from where they are now. */
@@ -295,7 +300,7 @@ export class WeaponCarry {
   }
 
   /** `other`: the weapon that is worn while `family` is in use (#160); a staff or wand floats, led by the `swing` of the free hand (#176). */
-  update(dt: number, stance: Stance, family: WeaponFamily, graph: AnimGraph, root: THREE.Object3D, other: WeaponFamily | null = null, swing: SwingState | null = null): void {
+  update(dt: number, stance: Stance, family: WeaponFamily, graph: AnimGraph, root: THREE.Object3D, other: WeaponFamily | null = null, swing: SwingState | null = null, taken = 0): void {
     const arm = this.arms.families[family];
     const away = stance.relaxed && stance.reach < 0.3;
     // At rest the hands are open, but for the walking staff.
@@ -314,7 +319,7 @@ export class WeaponCarry {
       this.floating.update(dt, item.held, other, !stance.relaxed, swing, root);
     } else this.floating.rest();
     if (this.shield && this.arms.shield.visible) this.move(this.shield, stance);
-    if (walkingStaff(family) && stance.drawn < 1) this.plant(arm.held[0], 1 - stance.drawn);
+    if (walkingStaff(family) && stance.drawn < 1) this.plant(arm.held[0], (1 - stance.drawn) * (1 - taken) ** 3);
     // One that comes out of a scabbard is brought by the hand itself (`move`).
     for (const item of this.items[family]) if (!item.arm || family === 'wand') this.travel(item, dt, root);
     if (other) for (const item of this.items[other]) this.travel(item, dt, root);

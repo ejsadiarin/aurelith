@@ -4,7 +4,7 @@
  * and every program is linked by the boot warm-up. Both rigs use this.
  */
 import * as THREE from 'three';
-import { gripFrame } from '../../anim/swingPath';
+import { easyGrip, gripFrame } from '../../anim/swingPath';
 import { FAMILY, WEAPON_FAMILIES, type WeaponFamily } from '../../../game/builds';
 import { BowString } from './BowString';
 import {
@@ -49,6 +49,18 @@ export interface TwoHand {
   elbow?: THREE.Vector3;
 }
 
+/** #213: where a hand carries its weapon on the run (hero space, from the chest, for a 0.52 m arm). */
+export interface Hold {
+  at: THREE.Vector3;
+  frame: THREE.Quaternion;
+}
+export interface RunHold {
+  r?: Hold;
+  l?: Hold;
+  /** Held like this standing and walking too. */
+  still?: boolean;
+}
+
 export interface Arm {
   objects: THREE.Object3D[];
   held: Held[];
@@ -62,6 +74,8 @@ export interface Arm {
   offTip?: THREE.Object3D;
   uprights: Upright[];
   twoHand?: TwoHand;
+  /** #213: left to the clip's fists, a weapon swung round with the arms and through the body. */
+  run?: RunHold;
   /** #83: the one at the hip (hung there by `WeaponCarry`), for `ScabbardHold` to slip over the blade. */
   scabbard?: { object: THREE.Object3D; position: THREE.Vector3; rest: THREE.Quaternion; /** The left hand has it (`Sheathing`). */ busy?: boolean };
   /** Finger curl per hand. */
@@ -104,10 +118,29 @@ function atEase(grip: THREE.Vector3, shaft: THREE.Vector3, along: number, elbow:
 
 const TWO_HAND: Partial<Record<WeaponFamily, TwoHand>> = {
   // At ease before the waist, a little to the left: the elbows hang beside it, the forearms run straight into the hands.
-  katana: atEase(v(-0.055, -0.175, 0.265), v(0.14, 0.78, 0.62), -0.15, v(-0.62, -1, -0.15)),
+  katana: atEase(v(-0.055, -0.13, 0.335), v(0.14, 0.78, 0.62), -0.15, v(-0.62, -1, -0.15)),
   greataxe: twoHand(v(-0.19, -0.33, 0.21), v(0.6, 0.76, 0.22), 0.4, v(0.2, -0.1, -1), v(-0.2, 0.1, -1)),
   spear: twoHand(v(-0.24, -0.34, 0.09), v(0.46, 0.3, 0.83), 0.38, v(1, 0.3, -0.2), v(-0.3, 1, -0.2)),
 };
+
+const hold = (side: 'l' | 'r', at: THREE.Vector3, shaft: THREE.Vector3): Hold => ({ at, frame: easyGrip(side, at, shaft.normalize()) });
+/**
+ * On the run each weapon has its place beside the body, its point ahead and a
+ * little outward, so neither chest nor thighs ever come near it (#213).
+ */
+const RUN: Partial<Record<WeaponFamily, RunHold>> = {
+  katana: { r: hold('r', v(-0.35, -0.31, 0.21), v(-0.22, 0.34, 0.91)) },
+  longsword: { r: hold('r', v(-0.33, -0.34, 0.14), v(-0.26, 0.42, 0.87)), still: true },
+  twinblades: { r: hold('r', v(-0.34, -0.34, 0.1), v(-0.36, -0.16, 0.92)), l: hold('l', v(0.34, -0.34, 0.1), v(0.36, -0.16, 0.92)), still: true },
+  // Over the shoulder, its weight behind.
+  greataxe: { r: hold('r', v(-0.25, -0.1, 0.27), v(-0.24, 0.62, -0.75)) },
+  spear: { r: hold('r', v(-0.36, -0.36, 0.06), v(0.03, 0.14, 0.99)) },
+  staff: { r: hold('r', v(-0.4, -0.36, 0.06), v(0.02, 0.36, 0.93)) },
+  wand: { r: hold('r', v(-0.29, -0.28, 0.24), v(-0.2, 0.55, 0.81)), still: true },
+  bow: { l: hold('l', v(0.4, -0.32, 0.12), v(0.12, 0.42, 0.9)), still: true },
+};
+/** The shield on its forearm, before the left side. */
+export const SHIELD_RUN: Hold = { at: v(0.25, -0.1, 0.27), frame: gripFrame('l', v(0.36, 0.93, 0.06), v(-0.8, 0.3, 0.5)) };
 
 /** Carry angle while the arms are free (Euler about the hero root) and its pull. */
 const CARRY: Partial<Record<WeaponFamily, { x: number; z: number; weight: number }>> = {
@@ -150,6 +183,8 @@ export function buildArms(ctx: KitContext, finish: (piece: THREE.Object3D) => vo
       tip: built.tip,
       uprights: carried(family, main, 1),
       twoHand: TWO_HAND[family],
+      // Seraphine stands with her wand raised (`StaffStand`).
+      run: family === 'wand' && ctx.hero === 'seraphine' ? { ...RUN.wand, still: false } : RUN[family],
       fists: { r: grip === right, l: grip === left || TWO_HAND[family] !== undefined },
     };
   };

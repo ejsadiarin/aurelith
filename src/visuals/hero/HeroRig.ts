@@ -285,9 +285,10 @@ export class HeroRig implements HeroBody {
       idle: input.speed < 0.05 && this.graph.state === 'loco',
     });
     const arm = this.arms.families[this.family];
-    this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
+    this.weaponPose.sheathed = this.carry.atHip(this.family, this.other);
+    this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root, this.graph.relaxed && this.family !== 'staff' && this.family !== 'spear' ? undefined : arm.run, input.wanted);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
-    if (input.stance) this.carry.update(dt, input.stance, this.family, this.graph, this.root, this.other, swing);
+    if (input.stance) this.carry.update(dt, input.stance, this.family, this.graph, this.root, this.other, swing, this.weaponPose.weight);
     if (this.graph.state === 'emote') this.graph.setGrip(false, false);
     this.grip.update(dt, this.family === 'twinblades' ? arm.held[1] : undefined, swing);
     this.scabbard.update(dt, arm, swing);

@@ -88,6 +88,11 @@ function relaxedFingers(side: 'l' | 'r', grip: THREE.Vector3, shaft: THREE.Vecto
   return fingers.addScaledVector(hint, 0.35).normalize();
 }
 
+/** #213: the frame of a hand at `at` that holds something along `shaft` with an easy wrist, the body upright. */
+export function easyGrip(side: 'l' | 'r', at: THREE.Vector3, shaft: THREE.Vector3): THREE.Quaternion {
+  return gripFrame(side, shaft, relaxedFingers(side, at, shaft, 0, 0));
+}
+
 /** Rotation vector of `a → b`, the short way. */
 function logBetween(a: THREE.Quaternion, b: THREE.Quaternion): THREE.Vector3 {
   const q = b.clone().multiply(a.clone().invert());

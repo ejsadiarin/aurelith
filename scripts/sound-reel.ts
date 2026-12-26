@@ -18,6 +18,8 @@ import type { SpellId } from '../src/game/types';
 interface Scene {
   /** The player's own camera instead of a fixed one. */
   follow?: boolean;
+  /** The camera runs along beside the hero. */
+  chase?: boolean;
   /** Turned with the mouse beforehand to look along this yaw. */
   look?: number;
   title: string;
@@ -36,7 +38,7 @@ interface Scene {
 
 const reel = process.argv[2] ?? 'hits';
 const part = process.argv[3];
-const name = part ? `${reel}-${part[0]}` : reel;
+const name = `${part ? `${reel}-${part[0]}` : reel}${process.env.REEL_HERO ? `-${process.env.REEL_HERO}` : ''}`;
 const url = process.env.SOUND_URL ?? 'http://127.0.0.1:4171';
 const arm = (family: string): string => (family === 'runehands' ? "__a.builds.unequip('weapon')" : `__a.builds.armoury('weapon:${family}')`);
 const ahead = (kind: string, [x, z, yaw]: Scene['at'], d = 2.3): string => `window.__foe = __a.spawnEnemy('${kind}', ${x + Math.sin(yaw) * d}, ${z + Math.cos(yaw) * d}); __a.hollow.toughen(window.__foe, 5000); __a.hollow.hold(true)`;
@@ -170,6 +172,16 @@ function moving(): Scene[] {
   ];
 }
 
+/** #213: every weapon on the run: from the side out, about, and on past the camera. `REEL_HERO` picks who. */
+function run(): Scene[] {
+  const hold = (key: string, from: number, to: number): [number, string][] => [[from, `down:${key}`], [to, `up:${key}`]];
+  return Object.entries(NAMES).map(([family, title]): Scene => ({
+    title, note: 'run, turn, jump, stop, strike', at: [7, 30, -Math.PI / 2], seconds: 6.2, chase: true,
+    setup: `__a.training.reset(); ${arm(family)}; ${family === 'longsword' ? "__a.builds.armoury('offhand:shield')" : ''}; __a.stance.force('ready', true)`,
+    beats: [...hold('KeyA', 0.3, 2), ...hold('KeyD', 2.02, 4.5), ...hold('Space', 3.1, 3.2), [5.2, 'V'] as [number, string]].sort((a, b) => (a[0] as number) - (b[0] as number)) as [number, string][],
+  }));
+}
+
 /** Guards, each put up as a Striker's blow comes down. */
 function guards(): Scene[] {
   const list: [SpellId, string, number][] = [['parry', 'katana', 0.13], ['parry', 'longsword', 0.13], ['parry', 'greataxe', 0.13], ['tower', 'longsword', 0.3], ['oath', 'longsword', 0.3], ['stillwater', 'katana', 0.3], ['rime', 'spear', 0.3], ['mirror', 'staff', 0.3], ['lattice', 'staff', 0.4], ['cloister', 'staff', 0.4], ['veil', 'staff', 0.5]];
@@ -233,7 +245,7 @@ function swaps(): Scene[] {
   ];
 }
 
-const all = { swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+const all = { run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -248,7 +260,7 @@ const page = await context.newPage();
 const errors = captureErrors(page);
 // A second listener on whatever the game sends to the speakers.
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
-await openGame(page, url, `play=1&${['world', 'court', 'swim'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1`);
+await openGame(page, url, `play=1&${['world', 'court', 'swim'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
 await waitForPlaying(page, { timeout: 60_000 });
 await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${reel === 'court' ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;bottom:60px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 await page.mouse.click(640, 400);
@@ -270,6 +282,7 @@ for (const scene of scenes) {
   const [side, back, up, look] = scene.cam ?? [3.3, 1.7, 1.9, 1.5];
   const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
   await debug(page, `(async () => { __a.training?.clear?.(); ${reel === 'court' ? '' : 'for (const e of __a.hollow.list()) __a.hollow.hit?.(e.id, 99999);'} __a.teleport(${x}, ${z}); __a.arts.face(${yaw}); ${scene.setup ?? ''}; const y = __a.state().player.pos.y; ${scene.follow ? '__a.clearCamera()' : `__a.camera({ x: ${x + cos * side - sin * back}, y: y + ${up}, z: ${z - sin * side - cos * back} }, { x: ${x + sin * look}, y: y + 1.1, z: ${z + cos * look} })`}; document.querySelector('.sr-cap').innerHTML = ${JSON.stringify(`${scene.title}<small>${scene.note}</small>`)}; })()`);
+  await debug(page, `(() => { window.__chase = ${scene.chase ?? false}; if (!window.__chase || window.__chasing) return; window.__chasing = true; const f = () => { if (window.__chase) { const p = __a.state().player.pos; __a.camera({ x: p.x + 0.4, y: 1.45, z: p.z - 3.3 }, { x: p.x, y: 1.05 + p.y * 0.5, z: p.z }); } requestAnimationFrame(f); }; f(); })()`);
   if (scene.look !== undefined) {
     const by = Math.atan2(Math.sin(scene.look - looking), Math.cos(scene.look - looking));
     await page.mouse.move(640, 300);

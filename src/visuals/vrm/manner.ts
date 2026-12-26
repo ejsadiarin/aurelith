@@ -125,6 +125,13 @@ export class PoseFrame {
     }
   }
 
+  /** The back stood up out of a sprinter's crouch by `by` radians, the eyes staying where they look. */
+  straighten(by: number): void {
+    this.turn('pelvis', 'x', -by * 0.3);
+    this.turn('trunk', 'x', -by * 0.7);
+    this.turn('neck', 'x', by * 0.8);
+  }
+
   /** Ready with a blade: upright, one foot ahead of the other, the knees soft over the toes, the eyes level. */
   guard(wide: number, stride: number, crouch: number, waiting: boolean): void {
     const hips = (this.rest.get('pelvis') as RestBone).position;
@@ -297,6 +304,7 @@ const GRACE: Manner = {
       f.turn('trunk', 'x', [-0.03, -0.07, -0.1][run]);
       f.turn('chest', 'x', -0.05);
       f.turn('neck', 'x', 0.05);
+      if (ahead && run === 2) f.straighten(0.34);
       // Elbows close, wrists loose.
       f.turn('arm_l', 'z', -0.1);
       f.turn('arm_r', 'z', 0.1);
@@ -372,8 +380,8 @@ const GRACE: Manner = {
 
 /** Elian: upright and at ease, legs straight under him, the shoulders doing the walking. */
 const POWER: Manner = {
-  // A long unhurried stride with quiet arms; at full speed low and driving.
-  takes: { Walk_Loop: { from: 'Walk_Him', much: 0.6, stride: 1.25 }, Sprint_Loop: { from: 'Sprint_Him', much: 0.3, stride: 1.45 } },
+  // A long unhurried stride with quiet arms. The run is the shared one: Sprint_Him, stretched to our pace, did the splits bent double (#213).
+  takes: { Walk_Loop: { from: 'Walk_Him', much: 0.6, stride: 1.25 } },
   extra: { Idle_Rest: { from: 'Idle_Loop' }, Sword_Ready: { from: 'Sword_Idle' }, Idle_Roll: { from: 'Idle_Loop', seconds: 2.8 } },
   rest: 'Idle_Rest',
   fidgets: ['Idle_Roll', 'Idle_FoldArms_Loop', 'Yes'],
@@ -395,6 +403,7 @@ const POWER: Manner = {
       f.turn('neck', 'z', [0.055, 0.05, 0.035][run] * k * f.load);
       f.turn('chest', 'x', [-0.03, -0.01, 0.02][run]);
       f.turn('neck', 'x', [0.02, 0.01, 0][run]);
+      if (ahead && run === 2) f.straighten(0.42);
       // Arms carried off a broad back.
       const wide = [0.09, 0.1, 0.08][run];
       f.turn('arm_l', 'z', wide);

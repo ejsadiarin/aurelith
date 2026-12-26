@@ -128,13 +128,13 @@ async function setup(opts: { layout?: string; hero?: HeroId; classId?: ClassId; 
 }
 
 /** One hero beside themselves, each with other clips of their own (#143). */
-async function lineup(rows: Array<{ hero: HeroId; takes: Manner['takes']; classId?: ClassId }>, gap = 1.2): Promise<void> {
+async function lineup(rows: Array<{ hero: HeroId; takes?: Manner['takes']; classId?: ClassId }>, gap = 1.2): Promise<void> {
   for (const slot of slots) slot.mage.dispose();
   slots.length = 0;
   for (const [i, { hero, takes, classId }] of rows.entries()) {
     const manner = MANNERS[hero];
     const own = manner.takes;
-    manner.takes = takes;
+    manner.takes = takes ?? own;
     slots.push(await make(hero, classId ?? 'mage', (i - (rows.length - 1) / 2) * gap, 0, true));
     manner.takes = own;
   }

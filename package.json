@@ -39,6 +39,7 @@
     "portraits": "tsx scripts/render-portraits.ts",
     "ability:sheet": "tsx scripts/ability-sheet.ts",
     "pose:pop": "tsx scripts/pose-pop.ts",
+    "run:check": "tsx scripts/run-check.ts",
     "motion:probe": "tsx scripts/motion-probe.ts",
     "swing:lab": "tsx scripts/swing-lab.ts",
     "tame:check": "tsx scripts/tame-check.ts",
