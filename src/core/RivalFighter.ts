@@ -13,7 +13,7 @@ import { SPELLS } from '../game/content';
 import { isGuardSkill } from '../combat/guards';
 import { SKILL_ROLE, SLOT_CATEGORY, type LoadoutArt } from '../game/loadout';
 import { Pilgrim } from '../game/Pilgrim';
-import { RIVAL_SKILL, RivalMind, type RivalArt, type RivalLevel, type RivalUse, type RivalView } from '../game/ai/rival';
+import { RIVAL_SKILL, RivalMind, type Intent, type RivalArt, type RivalLevel, type RivalUse, type RivalView } from '../game/ai/rival';
 import type { HeroId } from '../game/types';
 import type { Playstyle } from '../training/presets';
 import type { UI } from '../ui/UI';
@@ -76,7 +76,7 @@ const SAID: ReadonlySet<string> = new Set(['DODGED', 'PERFECT DODGE', 'BLOCKED',
 const FLIGHT: Partial<Record<LoadoutArt, number>> = { starfall: 0.75, zolrain: 0.6, rasengan: 0.45, boulder: 0.5, cyclone: 0.5, stormcloud: 0.6, upheaval: 0.4, skybolt: 0.35, thunder: 0.35, icespears: 0.3, riptide: 0.5 };
 /** Share of a full charge a rival holds (default: a tap). The cannon does not fire from less. */
 const CHARGED: Partial<Record<ChargeSpell, number>> = { cannon: 0.42, rasengan: 0.45, moonfang: 0.3 };
-const ESCAPES: ReadonlySet<string> = new Set(['elsewhere', 'recoil', 'step', 'updraft']);
+const ESCAPES: ReadonlySet<string> = new Set(['elsewhere', 'recoil', 'step']);
 const HEALS: ReadonlySet<string> = new Set(['mend']);
 /** Zones and holds whose shape says nothing about where they are good. */
 const REACH: Partial<Record<LoadoutArt, number>> = { hundredfold: 12, cinderquake: 6, unbowed: 4, reed: 4, tower: 0, hallow: 4.5, crescendo: 4, nova: 5.4, recoil: 5.5, silence: 5, stormpoints: 5.5, zolring: 22 };
@@ -98,8 +98,8 @@ export class RivalFighter extends DuelBody {
   private view: RivalView | null = null;
   private readonly circle: RuneCircle;
   private readonly marks: RuneMarks;
-  /** Harness: stand still, or press only this. */
-  idle_ = false;
+  /** Harness: stand still (it aims true), or press this next. */
+  standsBy = false;
   forced: { art: LoadoutArt; hold: number } | null = null;
 
   constructor(private readonly host: RivalHost) {
@@ -284,8 +284,8 @@ export class RivalFighter extends DuelBody {
     let use: RivalUse = role === 'movement' ? 'close' : 'strike';
     if (isGuardSkill(art) || art === 'stillwater' || art === 'oath') use = 'guard';
     else if (HEALS.has(art)) use = 'heal';
-    else if (role === 'defence') use = 'ward';
     else if (SLOT_CATEGORY[art] === 'buff') use = 'buff';
+    else if (role === 'defence') use = 'ward';
     else if (ESCAPES.has(art)) use = 'escape';
     let reach = 4;
     let near = 0;
@@ -368,16 +368,17 @@ export class RivalFighter extends DuelBody {
     if (!pilgrim || !duel) return;
     this.elapsed += dt;
     pilgrim.tick(dt, true);
-    if (duel.phase === 'fight' && !pilgrim.dead && this.mind && this.view && !this.idle_) {
-      const want = this.mind.think(this.view, dt);
+    let want: Intent = STILL;
+    if (duel.phase === 'fight' && !pilgrim.dead && this.mind && this.view) {
+      const thought = this.mind.think(this.view, dt);
+      if (!this.standsBy) want = thought;
       if (this.forced && !this.hands.art) {
-        want.press = this.forced.art;
-        want.hold = this.forced.hold;
-        want.evade = want.basic = false;
+        want = { ...STILL, press: this.forced.art, hold: this.forced.hold };
         this.forced = null;
       }
-      this.drive(want, dt);
-    } else this.drive(STILL, dt);
+      if (this.standsBy) want = { ...want, aimX: this.host.player.pos.x, aimZ: this.host.player.pos.z };
+    }
+    this.drive(want, dt);
     this.updateTidalMode(dt);
     this.playerSpeed = this.updateMovement(dt);
     this.updateFacing(dt);
@@ -432,6 +433,6 @@ export class RivalFighter extends DuelBody {
   }
 }
 
-const STILL = { moveX: 0, moveZ: 0, walk: false, aimX: 0, aimZ: 0, basic: false, evade: false, evadeX: 0, evadeZ: 0, press: null, hold: 0 };
+const STILL: Intent = { moveX: 0, moveZ: 0, walk: false, aimX: 0, aimZ: 0, basic: false, evade: false, evadeX: 0, evadeZ: 0, press: null, hold: 0 };
 const OUT_OF_THE_WAY = new THREE.Vector3(0, -400, 0);
 const QUIET_PREVIEW = silent<AimPreview>({});

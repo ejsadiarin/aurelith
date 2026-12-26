@@ -207,6 +207,11 @@ export class DuelMode extends DuelBody {
     else this.ui.showTutorial(STRINGS.duel.noFlight, 3200);
   }
 
+  /** Nobody reads how a skill works in the middle of a duel. */
+  protected override fireHint(key: string, text: string, duration?: number): void {
+    if (!this.duel) super.fireHint(key, text, duration);
+  }
+
   /** `__aurelith.rival` (#82). */
   debugRival() {
     const phase = (): string => this.duel?.phase ?? 'none';
@@ -229,7 +234,7 @@ export class DuelMode extends DuelBody {
       force: (what: { idle?: boolean; press?: LoadoutArt; hold?: number; at?: { x: number; z: number } }): boolean => {
         const { rival } = this;
         if (!rival || !this.duel) return false;
-        if (what.idle !== undefined) rival.idle_ = what.idle;
+        if (what.idle !== undefined) rival.standsBy = what.idle;
         if (what.press) rival.forced = { art: what.press, hold: what.hold ?? 0.05 };
         if (what.at) rival.asFighter.moved(what.at.x - rival.asFighter.pos.x, what.at.z - rival.asFighter.pos.z);
         return true;

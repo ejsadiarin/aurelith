@@ -11,7 +11,7 @@ import type { ElementAttack } from '../combat/elements/table';
 /** What a blow, a throw and a hold do between fighters. The same for both: this is not where a skill is balanced. */
 export const DUEL = {
   /** Skills are written against the health of the Hollow. */
-  damage: 0.3,
+  damage: 0.2,
   /** Share of a blow's shove and lift that moves a fighter. */
   push: 0.6,
   lift: 0.75,

@@ -1791,7 +1791,8 @@ export class UI {
   }
 
   setTarget(target: TargetInfo | null): void {
-    if (!target || target.kind === 'warden') {
+    // The Warden and a rival (#82) have bars of their own.
+    if (!target || target.kind === 'warden' || target.kind === 'fighter') {
       this.clearTargetUI();
       return;
     }

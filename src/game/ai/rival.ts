@@ -103,6 +103,10 @@ const SIGHTS = 96;
 /** A wind-up lets go of something this far at most that is worth answering (m), and seen from this near a plain attack too. */
 const DANGER = 26;
 const SWORD = 6.5;
+/** Chance to spend a turn on a buff that is ready, and to raise a wall against someone far off. */
+const BUFFS = 0.15;
+const WALLS = 0.35;
+const FAR = 7;
 /** A guard goes up, an evade starts this long before the blow (s). */
 const GUARD_LEAD = 0.09;
 const EVADE_LEAD = 0.13;
@@ -202,7 +206,7 @@ export class RivalMind {
 
     if (this.answerAt >= 0 && this.t >= this.answerAt) {
       const late = this.t > this.answerAt + LATE;
-      if (late || (!view.busy && this.defend(view, dx / far, dz / far))) this.answerAt = -1;
+      if (late || (!view.busy && this.defend(view, dx / far, dz / far, far))) this.answerAt = -1;
       if (out.press || out.evade) return out;
     }
     if (view.busy) return out;
@@ -256,8 +260,13 @@ export class RivalMind {
     this.answerAt = Math.max(this.t, at);
   }
 
-  private defend(view: RivalView, ux: number, uz: number): boolean {
+  private defend(view: RivalView, ux: number, uz: number, far: number): boolean {
     const out = this.intent;
+    const wall = far > FAR && this.random() < WALLS ? this.pick(view, 0, 'ward') : null;
+    if (wall) {
+      this.press(wall);
+      return true;
+    }
     const guard = this.pick(view, 0, 'guard');
     if (guard && (!view.evadeReady || this.random() < 0.55)) {
       this.press(guard);
@@ -306,7 +315,7 @@ export class RivalMind {
   private choose(view: RivalView, far: number): RivalArt | null {
     // Not everything at once: some Focus stays for a guard, unless there is an opening.
     if (!this.punishing && view.focus < this.skill.reserve) return null;
-    const buff = this.random() < 0.02 ? this.pick(view, far, 'buff') : null;
+    const buff = this.random() < BUFFS ? this.pick(view, far, 'buff') : null;
     if (buff) return buff;
     if (far > view.basicReach + 1.5 && this.liked < 6) {
       const close = this.pick(view, far, 'close');
