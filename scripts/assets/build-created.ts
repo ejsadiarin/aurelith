@@ -23,7 +23,8 @@ for (const gender of ['female', 'male'] as const) {
         const [face, head, body] = partFiles({ gender, race, hair, outfit });
         const ears = race === 'elf' ? 'elf' : 'round';
         const plain = Object.keys(HAIRS[gender])[0];
-        jobs.set(face, { name: face, gender, args: ['--hair', plain, '--ears', ears, '--part', 'face'] });
+        // His with the hair that throws no shade: a fringe's shade is painted on the skin, and this one face goes under every hairstyle.
+        jobs.set(face, { name: face, gender, args: ['--hair', gender === 'male' ? 'buzz' : plain, '--ears', ears, '--part', 'face'] });
         jobs.set(head, { name: head, gender, args: ['--hair', hair, '--ears', ears, '--part', 'hair'] });
         jobs.set(body, { name: body, gender, args: ['--hair', plain, '--ears', 'round', ...(outfit ? ['--wear', outfit] : []), '--part', 'body'] });
       }

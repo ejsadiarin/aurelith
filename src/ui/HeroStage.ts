@@ -198,3 +198,13 @@ export class HeroStage {
     });
   }
 }
+
+/** The two pictures of a hero who changed clothes outside the creator, taken on a stage nobody sees. */
+export async function picturesOf(look: Look, assets: AssetLoader): Promise<{ bust: string; full: string } | null> {
+  const stage = new HeroStage(document.createElement('canvas'), assets);
+  try {
+    return (await stage.show(look)) ? stage.pictures() : null;
+  } finally {
+    stage.dispose();
+  }
+}

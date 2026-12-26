@@ -7,7 +7,8 @@ import type { PickSlot } from '../ui/SkillPicker';
 import { PARTS, partColours } from '../game/attire';
 import type { Attire, HeroId } from '../game/types';
 import { HitboxOverlay } from './HitboxOverlay';
-import { TrainingPanel, TIME_SCALES, type Look, type TrainingToggle } from './TrainingPanel';
+import type { OutfitId } from '../game/looks';
+import { TrainingPanel, TIME_SCALES, type Look, type OwnLook, type TrainingToggle } from './TrainingPanel';
 import { TrainingStats, type TrainingSnapshot } from './TrainingStats';
 
 export type { TrainingToggle } from './TrainingPanel';
@@ -56,6 +57,12 @@ export interface TrainingHost {
   look(): Look;
   /** Another hero, outfit or ready-made colour; false when it could not be put on. */
   wear(hero: HeroId, attire: Attire, dye?: string): Promise<boolean>;
+  /** #155: the hero the player made: their name (null: none yet), whether they stand there, and in what. */
+  ownLook(): OwnLook;
+  /** Be that hero; already them, or none made yet: the creator. */
+  beOwn(): void;
+  createOwn(): void;
+  wearOutfit(outfit: OutfitId | null): void;
   /** Own colours for the parts of what is worn; null: all outfits as dyed. */
   paint(colours: ReadonlyArray<string | null> | null): void;
   exit(): void;
@@ -139,6 +146,9 @@ export class TrainingDirector {
       playstyle: (id) => void this.host.playstyle(id),
       pair: (first, second) => this.host.pair(first, second),
       wear: (look) => void this.wear(look),
+      beOwn: () => this.host.beOwn(),
+      createOwn: () => this.host.createOwn(),
+      wearOutfit: (outfit) => this.host.wearOutfit(outfit),
       paint: (part, colour, done) => this.paint(part, colour, done),
       exit: () => this.host.exit(),
       collapsedChanged: (collapsed) => {
@@ -216,8 +226,11 @@ export class TrainingDirector {
     if (done) this.persist();
   }
 
-  private syncLook(): void {
+  syncLook(): void {
     const look = this.host.look();
+    const mine = this.host.ownLook();
+    this.panel.setOwn(mine);
+    if (mine.worn) return;
     const own = this.colours[`${look.hero}:${look.attire}`];
     this.host.paint(own ?? []);
     this.panel.setLook(look, own ?? null);

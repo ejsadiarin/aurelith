@@ -5,7 +5,8 @@ import { FACE_BEND } from '../visuals/vrm/drawnFace';
 import type { Beat, Mark } from '../game/ai/warden';
 import type { Attire } from '../game/types';
 import { sanitizeDyes } from '../game/attire';
-import { type Look, type OwnHero, sanitizeOwn } from '../game/looks';
+import { keepOwn, type Look, type OutfitId, type OwnHero, sanitizeOwn } from '../game/looks';
+import { picturesOf } from '../ui/HeroStage';
 import type { ShotPath } from '../game/aimPath';
 import type { WeaponFamily } from '../game/builds';
 import { CAMERA } from './cameraRig';
@@ -499,7 +500,8 @@ export class GameBase {
       onCompanion: (what, i, name) => this.tellCompanion(what, i, name),
       onAttire: (attire, dye) => void this.wearAttire(attire, dye),
       heroAssets: () => this.assets,
-      onOwnHero: (own) => void this.wearOwn(own),
+      onOwnHero: (own) => void this.becomeOwn(own),
+      onOutfit: (outfit) => void this.wearOutfit(outfit),
       onEquipItem: (itemId) => this.equipItem(itemId),
       onDiscardItem: (itemId) => this.discardItem(itemId),
       onUseItem: (uid) => this.useItem(uid),
@@ -600,6 +602,32 @@ export class GameBase {
     if (this.pilgrim) this.ui.setPilgrim(this.pilgrim);
     this.debugNeedsRender = true;
     return worn;
+  }
+
+  /** From the menus: one's own hero, or (null) back to Seraphine or Elian in the clothes they wore. */
+  async becomeOwn(own: OwnHero | null): Promise<boolean> {
+    const worn = await this.wearOwn(own);
+    if (!own && this.pilgrim) {
+      this.mage.setHero(this.pilgrim.heroId);
+      await this.wearAttire(this.pilgrim.attire);
+    }
+    return worn;
+  }
+
+  /** #155: other clothes for a created hero, and new pictures of them for the menus. */
+  async wearOutfit(outfit: OutfitId | null): Promise<boolean> {
+    const before = this.pilgrim?.own;
+    if (!before) return false;
+    const own: OwnHero = { ...before, look: { ...before.look, outfit } };
+    keepOwn(own);
+    if (!(await this.wearOwn(own))) return false;
+    const pictures = await picturesOf(own.look, this.assets).catch(() => null);
+    // They may have changed again, or gone, while the pictures were taken.
+    if (!pictures || this.pilgrim?.own !== own) return true;
+    Object.assign(own, pictures);
+    keepOwn(own);
+    this.ui.setPilgrim(this.pilgrim);
+    return true;
   }
 
   async wearAttire(attire: Attire, dye?: string): Promise<boolean> {
@@ -1305,10 +1333,11 @@ export class GameBase {
   /** Physics debug/test surface (#5): world stats and queries, plus click-to-move. */
   /** The place's mood and sound (#128): hold one with `hold(id)`, let go with `hold(null)`. */
   /** #155: a hero of one's own: `wear({ gender, race, … }, name)`, `wear(null)`, and the screen that makes one. */
-  debugCreator(): { state: () => unknown; wear: (look: unknown, name?: string) => Promise<boolean>; open: () => void; set: (look: Partial<Look>) => Promise<boolean>; view: (view: 'body' | 'face') => void } {
+  debugCreator(): { state: () => unknown; outfit: (outfit: OutfitId | null) => Promise<boolean>; wear: (look: unknown, name?: string) => Promise<boolean>; open: () => void; set: (look: Partial<Look>) => Promise<boolean>; view: (view: 'body' | 'face') => void } {
     return {
       state: () => ({ ...this.ui.creator.state, own: this.pilgrim?.own ?? null, worn: this.mage.lookWorn }),
       wear: (look, name = '') => this.wearOwn(look === null ? null : sanitizeOwn({ look, name })),
+      outfit: (outfit) => this.wearOutfit(outfit),
       open: () => this.ui.openCreator(),
       set: (look) => this.ui.creator.set(look),
       view: (view) => this.ui.creator.view(view),

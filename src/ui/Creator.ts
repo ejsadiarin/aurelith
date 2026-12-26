@@ -35,8 +35,6 @@ export class Creator {
   private stage: HeroStage | null = null;
   private look: Look = { ...PRESETS.female };
   private done: ((own: OwnHero) => void) | null = null;
-  /** Without clothes the first "Done" asks, the second is an answer. */
-  private asked = false;
   private showing = 0;
   private before: HTMLElement | null = null;
 
@@ -50,7 +48,6 @@ export class Creator {
     if (this.root) return;
     this.look = { ...(from?.look ?? PRESETS.female) };
     this.done = done;
-    this.asked = false;
     this.before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const root = document.createElement('section');
     root.id = 'creator';
@@ -203,20 +200,12 @@ export class Creator {
     } else if (key === 'hairColour' || key === 'hairUnder') next = { ...look, [key]: value === '' ? null : Number(value) };
     else next = { ...look, [key]: key === 'outfit' && value === '' ? null : value } as Look;
     this.look = next;
-    this.asked = false;
     this.near([...LEFT, ...RIGHT].find((row) => row.key === key)?.view ?? 'body');
     this.fill();
     void this.show();
   }
 
   private finish(): void {
-    if (this.look.outfit === null && !this.asked) {
-      this.asked = true;
-      this.near('body');
-      this.note('No outfit chosen yet. Pick one, or press Done again to start without.');
-      this.root?.querySelector<HTMLElement>('[data-key="outfit"][data-value="traveller"]')?.focus();
-      return;
-    }
     const pictures = this.stage && !this.state.busy ? this.stage.pictures() : { bust: null, full: null };
     const own: OwnHero = { look: { ...this.look }, name: this.name.value.trim().slice(0, NAME_MAX), ...pictures };
     const { done } = this;

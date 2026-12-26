@@ -2,7 +2,7 @@ import { EffectRow } from './EffectRow';
 import { LOCOMOTION } from '../game/Locomotion';
 import type { Attire } from '../game/types';
 import { DYES } from '../game/attire';
-import { keepOwn, loadOwn, lookName, type OwnHero, sanitizeOwn } from '../game/looks';
+import { keepOwn, loadOwn, lookName, OUTFIT_NAMES, OUTFITS, type OutfitId, type OwnHero, sanitizeOwn } from '../game/looks';
 import type { AssetLoader } from '../assets/AssetLoader';
 import { Creator } from './Creator';
 import { STRINGS } from './strings';
@@ -110,7 +110,8 @@ export interface UICallbacks {
   onAttire: (attire: Attire, dye?: string) => void;
   /** #155: what the creator's stage is built from, and the hero that comes out of it in the middle of a journey. */
   heroAssets: () => AssetLoader;
-  onOwnHero: (own: OwnHero) => void;
+  onOwnHero: (own: OwnHero | null) => void;
+  onOutfit: (outfit: OutfitId | null) => void;
   /** #148: an order to companion `i`, or its new name. */
   onCompanion: (what: 'follow' | 'home' | 'rename' | 'release', i: number, name?: string) => void;
   onEquipItem: (itemId: string) => void;
@@ -616,6 +617,9 @@ export class UI {
     // A name of the player's own is text, never markup.
     byId('hero-card').querySelector('strong')!.textContent = hero.name;
     byId('attire-list').classList.toggle('is-own', own !== null);
+    byId('btn-change-look').textContent = own ? 'Change look' : this.own ? `Be ${lookName(this.own.look, this.own.name)}` : 'Create your own hero';
+    byId('btn-own-off').textContent = `Be ${HEROES[this.pilgrim.heroId].name} again`;
+    byId('own-outfits').innerHTML = own ? [null, ...OUTFITS].map((id) => `<button type="button" class="bag-btn${own.look.outfit === id ? ' is-primary' : ''}" data-outfit="${id ?? ''}" aria-pressed="${own.look.outfit === id}" data-ui>${id ? OUTFIT_NAMES[id] : 'No outfit'}</button>`).join('') : '';
     // #151: slots that hold from the start what the page says they hold.
     for (const slot of this.spellSlots) if (slot.dataset.slot !== undefined) paintIcon(slot.querySelector('.slot-icon'), slot.dataset.spell || null);
     this.hudTitle.title = `${hero.name} · ${weapon}`;
@@ -784,10 +788,15 @@ export class UI {
   private ownChosen = false;
   readonly creator = new Creator(() => this.callbacks.heroAssets());
 
+  /** The hero made last, worn or not. */
+  get ownHero(): OwnHero | null {
+    return this.own;
+  }
+
   /** The creator, over the weapon choice or a paused journey. */
   openCreator(): void {
     const playing = document.body.classList.contains('in-game');
-    this.creator.open(playing ? (this.pilgrim?.own ?? null) : this.own, (own) => {
+    this.creator.open((playing && this.pilgrim?.own) || this.own, (own) => {
       this.own = own;
       keepOwn(own);
       this.selectHero(own.look.gender === 'male' ? 'elian' : 'seraphine', true);
@@ -1286,7 +1295,15 @@ export class UI {
     this.panelScrim.addEventListener('click', () => this.closePanels());
 
     this.registerOverlay({ isOpen: () => this.creator.isOpen, close: () => this.creator.close() });
-    byId('btn-change-look').addEventListener('click', () => this.openCreator());
+    byId('btn-change-look').addEventListener('click', () => {
+      if (this.own && !this.pilgrim?.own) this.callbacks.onOwnHero(this.own);
+      else this.openCreator();
+    });
+    byId('btn-own-off').addEventListener('click', () => this.callbacks.onOwnHero(null));
+    byId('own-outfits').addEventListener('click', (event) => {
+      const id = (event.target as HTMLElement).closest<HTMLElement>('[data-outfit]')?.dataset.outfit;
+      if (id !== undefined) this.callbacks.onOutfit((id || null) as OutfitId | null);
+    });
     byId('attire-list').addEventListener('click', (event) => {
       const at = event.target as HTMLElement;
       const dye = at.closest<HTMLElement>('[data-dye]')?.dataset.dye;

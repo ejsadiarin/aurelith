@@ -48,9 +48,9 @@
 .creator .btn { min-width: 130px; min-height: 46px; font-size: 16px; }
 .creator .btn-primary { min-width: 190px; }
 body.creator-open .class-select { visibility: hidden; }
-.creator-change { width: 100%; }
-.attire-list.is-own > :not(.creator-change) { display: none; }
-.attire-list:not(.is-own) > .creator-change { display: none; }
+.creator-change { grid-column: 1 / -1; }
+.own-outfits { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.attire-list.is-own > :not(.creator-change, .own-outfits), .attire-list:not(.is-own) > :is(.own-outfits, #btn-own-off) { display: none; }
 @media (max-height: 860px) {
   .creator-side { gap: 12px; }
   .creator .chip { min-height: 32px; padding: 0 12px; }

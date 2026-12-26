@@ -1,11 +1,11 @@
 /**
  * Many created heroes on one sheet, as the creator shows them (#155): npx tsx scripts/look-sheet.ts [seed] (own preview, or SMOKE_URL)
- * → .shots/creator/sheet-{body,face}.jpg: six women and six men at random. Then the frame rate of a created hero beside Seraphine's.
+ * → .shots/creator/sheet-{body,face}.jpg: every hairstyle once, the rest at random. Then the frame rate of a created hero beside Seraphine's.
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, debug, launchChromium, startPreview, waitForPlaying } from './lib/harness';
-import { randomLook } from '../src/game/looks';
+import { HAIRS, type Look, randomLook } from '../src/game/looks';
 import { rand, setSeed } from '../src/core/rng';
 
 const preview = process.env.SMOKE_URL ? null : await startPreview(4362);
@@ -19,7 +19,7 @@ await page.waitForFunction("document.querySelector('#btn-begin')?.offsetParent",
 await page.click('#btn-begin');
 await page.click('.hero-option[data-own]');
 await page.addStyleTag({ content: '.creator-stage canvas { background: #c9d6dc } .creator-stage::before, .creator-turn, .perf-hud { display: none !important }' });
-const looks = Array.from({ length: 12 }, (_, i) => randomLook(rand, i < 6 ? 'female' : 'male'));
+const looks: Look[] = Array.from({ length: 12 }, (_, i) => ({ ...randomLook(rand, i < 6 ? 'female' : 'male'), hair: Object.keys(HAIRS[i < 6 ? 'female' : 'male'])[i % 6] }));
 const [W, H] = [280, 460];
 for (const view of ['body', 'face'] as const) {
   const tiles: sharp.OverlayOptions[] = [];

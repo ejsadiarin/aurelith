@@ -796,6 +796,10 @@ body .tutorial-chip {
 }
 
 /* ---------- outfits ---------- */
+.tp-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tp-three > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-create { width: 100%; margin-top: 7px; min-height: 38px; }
+
 .tp-page[aria-busy='true'] {
   opacity: 0.6;
 }

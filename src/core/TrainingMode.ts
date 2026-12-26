@@ -10,7 +10,7 @@ import { ARENA } from '../world/TrainingArena';
 import type { WeaponFamily } from '../game/builds';
 import type { World } from '../world/World';
 import { attireFor, firstDyes } from '../game/attire';
-import type { OwnHero } from '../game/looks';
+import { lookName, type OwnHero } from '../game/looks';
 import type { Attire, ClassId, HeroId, SpellId } from '../game/types';
 
 /**
@@ -141,6 +141,10 @@ export class TrainingMode extends InputController {
       currentUltimate: () => this.pilgrim?.ultimate ?? null,
       look: () => ({ hero: this.pilgrim?.heroId ?? 'seraphine', attire: this.pilgrim?.attire ?? 'traveller', dye: this.pilgrim?.dyes[this.pilgrim.attire] ?? 'mage' }),
       wear: (hero, attire, dye) => this.tryOn(hero, attire, dye),
+      ownLook: () => ({ name: this.ui.ownHero ? lookName(this.ui.ownHero.look, this.ui.ownHero.name) : null, worn: this.pilgrim?.own != null, outfit: this.pilgrim?.own?.look.outfit ?? null }),
+      beOwn: () => (this.ui.ownHero && !this.pilgrim?.own ? void this.becomeOwn(this.ui.ownHero) : this.ui.openCreator()),
+      createOwn: () => this.ui.openCreator(),
+      wearOutfit: (outfit) => void this.wearOutfit(outfit),
       paint: (colours) => {
         this.mage.paint(colours);
         this.debugNeedsRender = true;
@@ -149,6 +153,13 @@ export class TrainingMode extends InputController {
     });
     this.disposers.push(() => this.training?.dispose());
     return this.training;
+  }
+
+  /** The Outfits tab says who stands there, wherever that was changed. */
+  override async wearOwn(own: OwnHero | null): Promise<boolean> {
+    const worn = await super.wearOwn(own);
+    if (this.training?.active) this.training.syncLook();
+    return worn;
   }
 
   /** The Outfits tab: any hero in any clothes. Another hero only in the Grounds, whose run is never saved. */

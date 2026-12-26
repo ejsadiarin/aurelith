@@ -9,6 +9,7 @@ const TP_SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, pairAllows, weaponAllows, type WeaponFamily } from '../game/builds';
+import { OUTFIT_NAMES, OUTFITS, type OutfitId } from '../game/looks';
 import { ATTIRES, DYES, PARTS, partColours, WARDROBE } from '../game/attire';
 import { HEROES } from '../game/heroes';
 import type { Attire, HeroId, SpellId } from '../game/types';
@@ -30,6 +31,13 @@ const TABS = [['styles', 'Playstyles'], ['pairs', 'Pairs'], ['outfits', 'Outfits
 type TabId = (typeof TABS)[number][0];
 
 /** Who stands in the Grounds, in what. */
+/** #155: the hero of the player's own, as the tab shows them. */
+export interface OwnLook {
+  name: string | null;
+  worn: boolean;
+  outfit: OutfitId | null;
+}
+
 export interface Look {
   hero: HeroId;
   attire: Attire;
@@ -61,6 +69,9 @@ export interface TrainingPanelCallbacks {
   pair: (first: WeaponFamily, second: WeaponFamily | null) => void;
   /** The Outfits tab: what changes of the look. */
   wear: (change: Partial<Look>) => void;
+  beOwn: () => void;
+  createOwn: () => void;
+  wearOutfit: (outfit: OutfitId | null) => void;
   /** A colour of one's own for a part; `done` once the picker is let go. */
   paint: (part: number, colour: string, done: boolean) => void;
   exit: () => void;
@@ -194,9 +205,18 @@ export class TrainingPanel {
         </div>
         <div class="tp-page" data-page="outfits" hidden>
           <h4>Who</h4>
-          <div class="tp-seg tp-two">
+          <div class="tp-seg tp-three">
             ${(Object.keys(PARTS) as HeroId[]).map((hero) => `<button type="button" class="tp-seg-btn" data-hero="${hero}" aria-pressed="false">${HEROES[hero].name}</button>`).join('')}
+            <button type="button" class="tp-seg-btn" data-own aria-pressed="false">Your own</button>
           </div>
+          <button type="button" class="tp-btn tp-create" data-create>Create your own hero</button>
+          <div class="tp-own" hidden>
+            <h4>Outfit</h4>
+            <div class="tp-seg tp-two">
+              ${[null, ...OUTFITS].map((id) => `<button type="button" class="tp-seg-btn" data-outfit="${id ?? ''}" aria-pressed="false">${id ? OUTFIT_NAMES[id] : 'No outfit'}</button>`).join('')}
+            </div>
+          </div>
+          <div class="tp-known">
           <h4>Outfit</h4>
           <div class="tp-seg tp-two">
             ${(Object.keys(ATTIRES) as Attire[]).map((attire) => `<button type="button" class="tp-seg-btn" data-attire="${attire}" aria-pressed="false">${ATTIRES[attire]}</button>`).join('')}
@@ -205,6 +225,7 @@ export class TrainingPanel {
           <div class="tp-dyes" data-el="dyes"></div>
           <h4>Your own colours <small>click a square to choose</small></h4>
           <div class="tp-paints" data-el="paints"></div>
+          </div>
         </div>
         <div class="tp-page" data-page="field" hidden>
           <h4>Dummies <span data-el="count" class="tp-count">0</span></h4>
@@ -331,6 +352,9 @@ export class TrainingPanel {
     else if (weapon) this.callbacks.wield(weapon);
     else if (target.dataset.first) this.callbacks.pair(target.dataset.first as WeaponFamily, this.second);
     else if (target.dataset.beside !== undefined) this.callbacks.pair(this.held ?? 'staff', (target.dataset.beside || null) as WeaponFamily | null);
+    else if (target.dataset.own !== undefined) this.callbacks.beOwn();
+    else if (target.dataset.create !== undefined) this.callbacks.createOwn();
+    else if (target.dataset.outfit !== undefined) this.callbacks.wearOutfit((target.dataset.outfit || null) as OutfitId | null);
     else if (target.dataset.hero) this.callbacks.wear({ hero: target.dataset.hero as HeroId });
     else if (target.dataset.attire) this.callbacks.wear({ attire: target.dataset.attire as Attire });
     else if (target.dataset.dye) this.callbacks.wear({ dye: target.dataset.dye });
@@ -355,6 +379,19 @@ export class TrainingPanel {
   /** Clothes are on their way. */
   setBusy(busy: boolean): void {
     this.root.querySelector('[data-page="outfits"]')?.setAttribute('aria-busy', String(busy));
+  }
+
+  /** #155: the player's own hero. Seraphine's and Elian's clothes and colours are not cut for them. */
+  setOwn({ name, worn, outfit }: OwnLook): void {
+    const page = this.root.querySelector('[data-page="outfits"]') as HTMLElement;
+    const own = page.querySelector('[data-own]') as HTMLElement;
+    own.textContent = name ?? 'Your own';
+    own.setAttribute('aria-pressed', String(worn));
+    page.querySelector('[data-create]')!.textContent = name ? 'Change their look' : 'Create your own hero';
+    page.querySelector('.tp-own')!.toggleAttribute('hidden', !worn);
+    page.querySelector('.tp-known')!.toggleAttribute('hidden', worn);
+    page.querySelectorAll<HTMLElement>('[data-outfit]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.outfit === (outfit ?? ''))));
+    if (worn) page.querySelectorAll<HTMLElement>('[data-hero]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
   }
 
   /** What is worn now; `own` are the colours of one's own, if there are any. */
