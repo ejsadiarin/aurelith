@@ -747,7 +747,7 @@ export const SPELLS: Record<
     cooldown: 9,
     glyph: 'i-petal',
     school: 'Katana',
-    description: 'Leap over a target and draw downward as you land behind it. Petals mark the landing spot.',
+    description: 'Leap over a target and draw downward as you land behind it. Petals mark the landing spot. Land it and it is ready again after 1.2 s, three times in a row at most.',
   },
   reed: {
     name: 'Reed Storm',
@@ -763,7 +763,7 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-shieldrush',
     school: 'Longsword',
-    description: 'Charge 7 m behind your shield. It stops shots, breaks a guard and carries the first target along; ram it into a wall to stagger it longer. Without a shield it blocks nothing.',
+    description: 'Charge 7 m behind your shield. It stops shots, breaks a guard and carries the first target along; ram it into a wall to stagger it longer. Without a shield it blocks nothing. Land it and it is ready again after 1.2 s, three times in a row at most.',
   },
   oath: {
     name: 'Oath’s Answer',
@@ -926,7 +926,7 @@ export const SPELLS: Record<
     cooldown: 9,
     glyph: 'i-heron',
     school: 'Spear',
-    description: 'Plant the spear and vault over a target or a wall, up to 15 m. You land a spear’s length behind and strike back with the point.',
+    description: 'Plant the spear and vault over a target or a wall, up to 15 m. You land a spear’s length behind and strike back with the point. Land it and it is ready again after 1.2 s, three times in a row at most.',
   },
   windshear: {
     name: 'Windshear',
@@ -1157,7 +1157,7 @@ export const SPELLS: Record<
     cooldown: 11,
     glyph: 'i-skyclap',
     school: 'Storm',
-    description: 'Leap out of sight, then fall as a bolt of lightning on the place you marked. It jumps on to every charged enemy near it.',
+    description: 'Leap out of sight, then fall as a bolt of lightning on the place you marked. It jumps on to every charged enemy near it. Land it and it is ready again after 1.2 s, three times in a row at most.',
   },
   stormlance: {
     name: 'Stormlance',

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Pilgrim } from '../src/game/Pilgrim';
+import { SPELLS } from '../src/game/content';
 import { EARNING, IN_A_ROW, LAST_STEP, STEERED, lastStep } from '../src/combat/lastStep';
 
 const deg = Math.PI / 180;
@@ -23,6 +24,8 @@ describe('a dash that comes back (Thunderstep)', () => {
   });
   it('every dash that comes back has the same limit', () => {
     for (const id of EARNING) expect(IN_A_ROW[id], id).toBe(3);
+    // And the hover text says so.
+    for (const id of EARNING) expect(SPELLS[id].description, id).toContain('three times in a row at most');
     expect(new Pilgrim(null, 'mage').rowOf('flashcut')).toBeNull();
   });
   it('a miss rests in full; a pause as long as its rest starts the count over', () => {
