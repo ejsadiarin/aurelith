@@ -37,6 +37,10 @@ changed on Seraphine (`seraphine.py`; `--old` builds her as she was):
   smooth dark cap. Tips stand out of the outline in tiers. Cutting the outline into one shell and adding thirty thin strands looked messy.
 - **The iris in profile** (`measureIris` in `drawnFace.ts`): it is a card, so from the side it stayed round and seemed to stare at the watcher. There it narrows and moves to the
   front of the eye. It needs nothing from a builder but an iris, a spark and a lash that are separate pieces in the lash's material. Check moods and half-closed lids at 75 and 90 degrees.
+- **The open mouth in profile** (`FACE_DRAWN` in `drawnFace.ts`): it was a hole with the sky in it. From the side it opens half as far and its inside fills it; `measureLips` finds the lips.
+- **Moods** (`LOOKS` in `VrmFace.ts`): a smile keeps its eyes open, a laugh closes them fully, nothing stops halfway (it reads as sleepy). Smile and blink together never pass shut.
+  Look at every mood at 0, 45 and 90 degrees.
+- **Elian wears a middle part** (owner, 2026-12-26: the forehead shows): `curtain` and `front` in `LOCKS`; the sheets still have the old fringe.
 - **The head must be closed behind the jaw** (`jaw` in `elian.py`): from behind one looked into the face, at the teeth.
 - **A part whose points all share one place on its chart is never painted** and comes out grey: spread its UVs.
 

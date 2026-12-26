@@ -37,7 +37,7 @@ import { SpringBones, type SpringCollider } from '../anim/SpringBones';
 import { SpringCloth } from '../hero/procedural/Cape';
 import { CelKit } from './celKit';
 import { buildVrmKits, CAPES, type VrmKits } from './kit';
-import { DrawnFace, faceUniforms, measureIris } from './drawnFace';
+import { DrawnFace, faceUniforms, measureIris, measureLips } from './drawnFace';
 import { classify, smoothFaceNormals, tuneMaterials } from './materials';
 import { MANNERS } from './manner';
 import { retargetClips, type RetargetSource } from './retarget';
@@ -152,7 +152,7 @@ export class VrmHeroRig implements HeroBody {
     this.graph.manner = MANNERS[hero];
     this.footIk = new FootIk(this.model, this.bones);
     this.graph.protect(this.footIk.touched, [this.bones.get('pelvis') as THREE.Bone]);
-    this.face = new VrmFace(vrm, blush, hero === 'seraphine' ? { mouth: 0.5, squint: 0.78 } : { mouth: 1, squint: 0 });
+    this.face = new VrmFace(vrm, blush, hero === 'seraphine' ? { mouth: 0.5, squint: 0.78 } : { mouth: 1, squint: 0.2 });
     this.skirt = OpenSkirt.of(vrm.scene, this.bones.get('thigh_l'), this.bones.get('thigh_r'));
     this.coat = OpenCoat.of(vrm.scene, this.bones.get('thigh_l'), this.bones.get('thigh_r'));
     this.springs = new VrmSprings(vrm, this.root);
@@ -397,6 +397,7 @@ export class VrmHeroRig implements HeroBody {
 
   private dressMeshes(): void {
     const head = this.bones.get('Head') as THREE.Bone;
+    const mouth: Record<string, THREE.BufferGeometry> = {};
     this.vrm.scene.traverse((object) => {
       const mesh = object as THREE.SkinnedMesh;
       if (!mesh.isMesh) return;
@@ -410,6 +411,8 @@ export class VrmHeroRig implements HeroBody {
       if (kind === 'overlay') mesh.userData.noGhost = true;
       if (kind === 'skin' && mesh.isSkinnedMesh && mesh.morphTargetInfluences?.length) smoothFaceNormals(mesh, head, FACE_SMOOTHING);
       const drawn = mesh.isSkinnedMesh ? DrawnFace.of(mesh, this.faceBend) : null;
+      const part = /Painted.*(Face_SKIN|Eye_FACE)/.exec(materials[0]?.name ?? '')?.[1];
+      if (drawn && part) mouth[part] = mesh.geometry;
       if (drawn && /Painted.*Lash/.test(materials[0]?.name ?? '')) measureIris(mesh.geometry, this.faceBend);
       // The gaze and the drawn face need the camera, and the facade never sees one: note it as we are drawn.
       mesh.onBeforeRender = (_renderer, _scene, camera) => {
@@ -418,5 +421,6 @@ export class VrmHeroRig implements HeroBody {
         drawn?.watch(camera);
       };
     });
+    if (mouth.Face_SKIN && mouth.Eye_FACE) measureLips(mouth.Face_SKIN, mouth.Eye_FACE, this.faceBend);
   }
 }

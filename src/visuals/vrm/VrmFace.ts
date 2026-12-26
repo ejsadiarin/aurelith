@@ -15,14 +15,15 @@ const LOOKS: Record<Mood, Readonly<Record<string, number>>> = {
   calm: { relaxed: 0.3 },
   focus: { angry: 0.4 },
   strike: { angry: 0.75, aa: 0.38 },
-  hurt: { sad: 0.55, blink: 0.55, ih: 0.35 },
+  hurt: { sad: 0.6, blink: 0.72, ih: 0.3 },
   dead: { blink: 1 },
-  victory: { happy: 0.7 },
-  tender: { happy: 0.42, relaxed: 0.45 },
-  laugh: { happy: 0.95, aa: 0.42 },
+  // Smiling eyes stay open: half of a laugh looks sleepy.
+  victory: { relaxed: 0.8, Surprised: 0.06 },
+  tender: { relaxed: 0.65 },
+  laugh: { happy: 0.85, Surprised: 0.2 },
   // Looked at from very near: eyes aside, a small smile.
   shy: { relaxed: 0.5, sad: 0.16, blink: 0.18 },
-  surprise: { Surprised: 0.9, oh: 0.3 },
+  surprise: { Surprised: 0.62, oh: 0.1 },
 };
 /** Colour in the cheeks. */
 const FLUSH: Record<Mood, number> = { calm: 0.3, focus: 0.22, strike: 0.4, hurt: 0.45, dead: 0, victory: 0.75, tender: 1, laugh: 0.9, shy: 1.5, surprise: 0.35 };
@@ -147,7 +148,8 @@ export class VrmFace {
       if (channel !== 'blink') manager.setValue(channel, this.level[channel] * (channel === 'aa' || channel === 'oh' || channel === 'Surprised' ? this.laughter.mouth : 1) * (channel === 'aa' && mood === 'laugh' ? 0.62 + 0.38 * Math.sin(this.clock * 15) : 1));
     }
     const squint = mood === 'laugh' ? this.laughter.squint * this.level.happy : 0;
-    manager.setValue('blink', Math.max(clamp(Math.max(this.level.blink, lid), 0, 1) * narrowed, squint));
+    // A smile closes the lids most of the way by itself: together never past shut, or the lashes sink into the cheek.
+    manager.setValue('blink', Math.min(Math.max(clamp(Math.max(this.level.blink, lid), 0, 1) * narrowed, squint), 1 - this.level.happy));
     manager.update();
   }
 

@@ -55,7 +55,7 @@ CAPE = [[185, 31, 653.5, 643], [196, 33.4, 660.5, 650], [212, 36, 670.5, 666], [
 CAPE_HEM = [(-140, 754), (-131, 749), (-100, 733), (-66, 729), (-32, 727), (0, 722), (31, 727), (66, 728), (100, 733), (127, 748), (140, 752)]
 CAPE_SLITS = [[(24, 520), (31.5, 790), (72, 790)], [(-33, 647), (-32, 790), (-88, 790)]]
 #        row   half width, front, back: the hair as one mass, without the locks that leave it
-SHELL = [[29.6, 0.5, 594, 597], [30.4, 10, 584, 607], [32.4, 20, 575, 617.5], [36.5, 32, 566, 628.5], [43.5, 43, 557, 640], [52.5, 50, 549.6, 649], [62, 54.8, 544.4, 658], [76, 58.8, 539, 662.6], [88, 59.8, 536.8, 664.6], [98, 58.8, 536.4, 663], [108, 55, 537, 659.6], [118, 50.4, 539, 656], [128, 45, 545, 651.4], [138, 36.5, 555, 646.4], [148, 32, 568, 642.6], [158, 28.6, 580, 640], [168, 26.5, 588, 639]]
+SHELL = [[26.4, 0.5, 594, 597], [27.5, 10, 584, 607], [30.2, 20, 575, 617.5], [35.4, 32, 566, 628.5], [43.5, 43, 557, 640], [52.5, 50, 549.6, 649], [62, 54.8, 544.4, 658], [76, 58.8, 539, 662.6], [88, 59.8, 536.8, 664.6], [98, 58.8, 536.4, 663], [108, 55, 537, 659.6], [118, 50.4, 539, 656], [128, 45, 545, 651.4], [138, 36.5, 555, 646.4], [148, 32, 568, 642.6], [158, 28.6, 580, 640], [168, 26.5, 588, 639]]
 
 # ---------------------------------------------------------------- the body and its bones
 
@@ -365,11 +365,11 @@ def scalp(a, r, lift=0.0):
 # His hair is a few large locks that all grow from the whorl (owner: "make him more cleaner"). name: broadest half width, px; where along it is broadest;
 # then its middle line, as (angle, row, px off the head) or, before the face, as (off, row, z) behind "at".
 LOCKS = {
-    # the fringe: one lock between the eyes and a shorter one beside it, one to each temple
-    "mid": (15, 0.55, "at", [(1, 31, 588), (2, 46, 557), (4, 66, 544), (6, 88, 541), (9, 107, 544), (13, 124, 549)]),
-    "part": (12, 0.55, "at", [(-1, 31, 588), (-8, 46, 558), (-12, 66, 545.5), (-12.5, 86, 543), (-9, 102, 545.5), (-3, 117, 549)]),
-    "left": (15, 0.56, "at", [(3, 31, 590), (16, 44, 563), (29, 64, 553), (39, 84, 561), (42.5, 104, 573), (38, 126, 580)]),
-    "right": (15, 0.56, "at", [(-3, 31, 590), (-17, 44, 563), (-30, 64, 553), (-40, 84, 561), (-43, 104, 573), (-37, 127, 580)]),
+    # parted in the middle (owner, 2026-12-26: the forehead shows): on each side a long curtain and a shorter lock before it
+    "curtainL": (14, 0.5, "at", [(1, 28.5, 591), (6, 38, 568), (15, 50, 553.5), (28, 64, 548.5), (39.5, 80, 553.5), (45, 98, 565), (43, 119, 579)]),
+    "curtainR": (14, 0.5, "at", [(-1, 28.5, 591), (-6, 38, 568), (-15, 50, 553.5), (-29, 64, 548.5), (-40, 80, 553.5), (-45.5, 98, 565), (-43, 121, 579)]),
+    "frontL": (9.6, 0.5, "at", [(1, 31, 584), (4, 43, 561), (9, 55, 550), (18, 68, 546.5), (28, 82, 549.5), (35, 97, 557), (36, 111, 565)]),
+    "frontR": (9.6, 0.5, "at", [(-1, 31, 584), (-4, 43, 561), (-9, 55, 550), (-17, 68, 546.5), (-26, 81, 549.5), (-33, 95, 556.5), (-35, 107, 564)]),
 }
 
 
@@ -379,19 +379,19 @@ def both(name, wide, peak, pts, other=None):
     LOCKS[name + "R"] = (wide, peak, "round", [(-a, r + (other or 0) * smooth(r, 40, 60), l) for a, r, l in pts])
 
 
-both("ear", 14, 0.6, [(54, 32, 0), (60, 48, 1), (67, 72, 2), (77, 96, 2), (84, 125, -1)], 2)  # the lock before the ear
-both("over", 16, 0.58, [(92, 32, 0), (94, 50, 1), (97, 72, 2), (101, 90, 3), (102, 110, 7)], -2)  # ends over the ear
-both("behind", 17, 0.62, [(114, 32, 0), (116, 54, 1), (119, 84, 1), (122, 112, 2), (123, 140, 3)], 3)
-both("nape", 17, 0.66, [(142, 32, 0), (142, 56, 1), (143, 90, 1), (147, 126, 2), (152, 161, 5)], -3)
-LOCKS["back"] = (18, 0.66, "round", [(180, 32, 0), (180, 56, 1), (179, 92, 1), (180, 130, 1), (181, 166, 3)])
+both("ear", 14, 0.6, [(54, 27.2, -1), (60, 48, 1), (67, 72, 2), (77, 96, 2), (84, 125, -1)], 2)  # the lock before the ear
+both("over", 16, 0.58, [(92, 27.2, -1), (94, 50, 1), (97, 72, 2), (101, 90, 3), (102, 110, 7)], -2)  # ends over the ear
+both("behind", 17, 0.62, [(114, 27.2, -1), (116, 54, 1), (119, 84, 1), (122, 112, 2), (123, 140, 3)], 3)
+both("nape", 17, 0.66, [(142, 27.2, -1), (142, 56, 1), (143, 90, 1), (147, 126, 2), (152, 161, 5)], -3)
+LOCKS["back"] = (18, 0.66, "round", [(180, 27.2, -1), (180, 56, 1), (179, 92, 1), (180, 130, 1), (181, 166, 3)])
 # the upper layer, whose points stand out of the outline, in tiers
-both("low", 14, 0.6, [(158, 40, 0), (160, 66, 2), (161, 96, 3), (163, 116, 6), (165, 136, 12)], 4)
-both("fill", 12, 0.66, [(163, 40, 0), (163, 64, 0), (163, 96, 0), (165, 128, 1), (167, 157, 3)], 4)
-LOCKS["tail"] = (15, 0.6, "round", [(184, 36, 0), (187, 58, 2), (188, 78, 4), (187, 94, 8), (185, 107, 14)])
-both("side", 15, 0.6, [(104, 32, 0), (107, 48, 2), (108, 66, 4), (106, 82, 8), (102, 98, 14)], -4)
-both("rear", 16, 0.6, [(134, 32, 0), (137, 48, 2), (140, 66, 4), (143, 82, 8), (146, 98, 14)], 5)
-both("top", 14, 0.6, [(60, 31, 0), (70, 40, 1), (78, 50, 4), (84, 60, 8.5), (88, 69, 15)], 3)
-LOCKS["crest"] = (15, 0.6, "round", [(178, 31, 0), (174, 40, 1), (170, 50, 4), (167, 60, 8.5), (166, 71, 15)])
+both("low", 14, 0.6, [(158, 27.2, -1), (160, 66, 2), (161, 96, 3), (163, 116, 6), (165, 136, 12)], 4)
+both("fill", 12, 0.66, [(163, 27.2, -1), (163, 64, 0), (163, 96, 0), (165, 128, 1), (167, 157, 3)], 4)
+LOCKS["tail"] = (15, 0.6, "round", [(184, 27.2, -1), (187, 58, 2), (188, 78, 4), (187, 94, 8), (185, 107, 14)])
+both("side", 15, 0.6, [(104, 27.2, -1), (107, 48, 2), (108, 66, 4), (106, 82, 8), (102, 98, 14)], -4)
+both("rear", 16, 0.6, [(134, 27.2, -1), (137, 48, 2), (140, 66, 4), (143, 82, 8), (146, 98, 14)], 5)
+both("top", 14, 0.6, [(60, 27.2, -1), (70, 40, 1), (78, 50, 4), (84, 60, 8.5), (88, 69, 15)], 3)
+LOCKS["crest"] = (15, 0.6, "round", [(178, 27.2, -1), (174, 40, 1), (170, 50, 4), (167, 60, 8.5), (166, 71, 15)])
 
 
 def spine(name, nv=17):
@@ -416,7 +416,7 @@ def outline(name):
     return list(zip(off(e), row(e))), list(zip(zed(e), row(e)))
 
 
-FRINGE = [outline(k)[0] for k in ("mid", "part", "left", "right")] + [[(-60, 40), (60, 40), (50, 74), (-50, 74)]]
+FRINGE = [outline(k)[0] for k in ("curtainL", "curtainR", "frontL", "frontR")] + [[(-60, 40), (60, 40), (50, 98), (36, 84), (20, 73), (0, 67), (-20, 73), (-36, 84), (-50, 98)]]
 SIDES = [outline(k)[1] for k in ("earL", "overL")]
 
 
@@ -428,8 +428,8 @@ def crown(q):
 
 def hair():
     # What the locks lie on: a smooth dark cap that ends well above their points.
-    rows = np.concatenate([[29.65, 29.9, 30.4, 31.2, 32.4, 34.2, 36.5, 39.5, 43.5], np.arange(48, 156, 4.0)])
-    a = np.radians(np.linspace(-180, 180, 97))
+    rows = np.concatenate([[26.45, 26.7, 27.2, 28, 29.2, 31, 33.4, 36.5, 40, 44], np.arange(48, 156, 3.0)])
+    a = np.radians(np.linspace(-180, 180, 241))
     A, R = np.meshgrid(a, rows)
     t = curve(SHELL, rows)
     m, d = (t[:, 1] + t[:, 2]) / 2, (t[:, 2] - t[:, 1]) / 2
@@ -437,15 +437,17 @@ def hair():
     f = quads(len(a), len(rows))
     f = outward(v, f, np.stack([np.zeros(len(f)), v[f][..., 1].mean(1) - 0.02, Z(np.interp(row(v[f].mean(1)), rows, m))], 1))
     ang, r = np.degrees(np.abs(A)).ravel(), R.ravel()
-    uv = np.stack([A.ravel() / math.tau * 0.98 + 0.5, np.interp(r, [29.6, 167], [0, 1])], 1)
-    g = np.minimum(np.interp(ang, [0, 37, 48, 80, 100, 112, 124, 180], [73, 75, 98, 105, 108, 112, 132, 140]) - r, 6)
+    uv = np.stack([A.ravel() / math.tau * 0.98 + 0.5, np.interp(r, [26.4, 167], [0, 1])], 1)
+    edge = np.interp(ang, [0, 12, 24, 31, 38, 48, 80, 100, 112, 124, 180], [65, 68, 75, 88, 99, 102, 99, 101, 108, 130, 138])
+    edge = edge + 7 * (1 - np.abs(2 * ((ang / 10.5) % 1) - 1)) * smooth(ang, 56, 64)  # it ends in points too
+    g = np.minimum(edge - r, 6)
     n = normals(v, f)
     v, w_, f = cut_along(v, np.concatenate([uv, n, g[:, None]], 1), f, g)
     uv, n, rim = w_[:, :2], unit(w_[:, 2:5]), w_[:, 5]
     # Its front lies back on the forehead, behind the fringe.
     o, r, z = np.abs(off(v)), row(v), zed(v)
-    brow_ = np.interp(o, [0, 16, 22, 28, 34, 38, 41, 46], TEMPLE) - 4
-    v[:, 2] += np.maximum(brow_ - z, 0) * smooth(r, 58, 84) * (z < 604) * S
+    brow_ = np.interp(o, [0, 16, 22, 28, 34, 38, 41, 46], TEMPLE) - 2.5 - 7 * (1 - smooth(r, 72, 97)) * smooth(o, 18, 32)
+    v[:, 2] += np.maximum(brow_ - z, 0) * smooth(r, 52, 66) * (z < 604) * S
     n = unit(normals(v, f) * 0.5 + n * 0.5)
     head = lambda k: Weights(rig, k).add("Bip_C_Head", 1.0).done()
     chart("crown", 700, 420, crown)
@@ -475,7 +477,7 @@ def hair():
 
     for name in LOCKS:
         lay(name)
-    # Loose on top: the curl that stands up (sheets 02 and 06 have it lean to his right), one thin lock to each side of it.
+    # Loose on top: the curl that stands up (sheets 02 and 06 have it lean to his right).
     crown_ = lambda name, pts: (lambda nm: lambda t, v: rig.column(nm, "Bip_C_Head", t * (len(pts) - 0.4)).done())(rig.chain(name, pts, "Bip_C_Head"))
     tip = lambda name, q: crown_(name, [XYZ(*p) for p in q])
 
@@ -485,8 +487,6 @@ def hair():
         lay(name, hold, 0.3 if name != "curl" else 0.55, False, (p, w, T, N, B, t, long_), 120)
         del LOCKS[name]
 
-    loose("tuftR", [(1, 31.5, 592), (-9, 28.5, 589), (-21, 28.5, 586), (-34, 33, 583), (-47, 42, 581)], 7.5, tip("HairTuftR_", [(-9, 28.5, 588), (-21, 28.5, 586)]))
-    loose("tuftB", [(1, 31.5, 592), (5, 28, 604), (9, 27.5, 620), (12, 31, 636), (14, 39, 651)], 7.5, tip("HairTuftB_", [(5, 28, 602), (9, 27.5, 618)]))
     curl = [(0.6, 37, 583), (0.2, 28, 580.5), (-0.4, 21, 579), (-4.5, 15, 582), (-12, 11.6, 588), (-23, 11.8, 594)]
     loose("curl", curl, 4.8, tip("HairCurl_", [curl[0], (-0.2, 24, 580), (-6, 14, 583)]))
 
@@ -1045,7 +1045,6 @@ def face():
         ahead = 1 - smooth(z, 564, 572)
         c = mixed(c, SKIN_LOW, 0.95 * smooth(within(FRINGE, o - 0.4, r - 1.7), -0.35, 0.35) * ahead)  # the fringe's shade, hard-edged
         c = mixed(c, SKIN_LOW, 0.95 * smooth(within(SIDES, z + 0.4, r - 1.6), -0.35, 0.35) * smooth(z, 584, 590))
-        c = mixed(c, SKIN_LOW, 0.7 * smooth(r, 96, 90))
         # Nose: a thin line down the bridge, a short dark one beneath; mouth: two strokes, a tint for the lower lip.
         nose, m4 = RGB(0xCF8F85, 0x5A2E30)
         c = mixed(c, nose, 0.75 * pen(f4((228.6, 358), (228.4, 377), (228.8, 396)), o, r, 0.24, 0.2) * smooth(np.abs(r - 122.6), 0.6, 1.6))
@@ -1083,7 +1082,7 @@ def face():
     chart("jawink", 32, 32, lambda q: np.repeat(RGB(0x2A1518)[0][None], len(q.uv), 0))
     chart("jaw", 32, 32, lambda q: np.repeat(mixed(SKIN, SKIN_LOW, 0.9)[None], len(q.uv), 0))
     for sg in (1, -1):
-        e = rim[(np.sign(off(v1[rim])) == sg) & (row(v1[rim]) > 134.5) & (zed(v1[rim]) > 566) & (zed(v1[rim]) < 598)]
+        e = rim[(np.sign(off(v1[rim])) == sg) & (row(v1[rim]) > 140) & (zed(v1[rim]) > 566) & (zed(v1[rim]) < 598)]
         e = e[np.argsort(-row(v1[e]) + zed(v1[e]) * 0.6)]
         print("jaw's edge", [(round(float(zed(p))), round(float(row(p))), round(float(off(p)))) for p in v1[e]])
         t0 = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(v1[e], axis=0), axis=1))])
@@ -1102,7 +1101,7 @@ def face():
         vv = np.concatenate([mid + o_ * 0.35 * S + side_ * wide[:, None], mid + o_ * 0.35 * S - side_ * wide[:, None]])
         f2 = np.array([[i, i + 1, i + 40] for i in range(39)] + [[i + 1, i + 41, i + 40] for i in range(39)])
         f2 = np.concatenate([f2, f2[:, ::-1]])
-        put(f"jawink{sg}", vv, f2, np.full((80, 2), 0.5), "jawink", head(80), "lash", n=np.concatenate([o_, o_]), morph=np.concatenate([mm, mm], 1), keep=True)
+        put(f"jawink{sg}", vv, f2, np.stack([np.tile(np.linspace(0, 1, 40), 2), np.repeat([0.0, 1.0], 40)], 1), "jawink", head(80), "lash", n=np.concatenate([o_, o_]), morph=np.concatenate([mm, mm], 1), keep=True)
 
         # And behind it the head is closed: seen from behind one looked into the open face, at his teeth.
         e = rim[(np.sign(off(v1[rim])) == sg) & (row(v1[rim]) > 100) & (zed(v1[rim]) > 570) & (zed(v1[rim]) < 625) & (np.abs(off(v1[rim])) > 8) & ((row(v1[rim]) > 134) | (zed(v1[rim]) > 598))]
@@ -1113,9 +1112,14 @@ def face():
         close[:, 0] = X(sg * np.minimum(np.abs(off(near_)) * 0.6, 17))
         close[:, 1] += 2 * S
         close[:, 2] = np.maximum(near_[:, 2] + 6 * S, Z(606))
+        # up at the lobe a second one bridges to the ear: hair showed between them
+        lobe = near_.copy()
+        lobe[:, 0] = X(sg * (np.abs(off(near_)) + 5 * (1 - smooth(row(near_), 128, 134))))
+        lobe[:, 2] = near_[:, 2] + 4 * S
         f2 = np.array([[i, i + 1, i + k] for i in range(k - 1)] + [[i + 1, i + k + 1, i + k] for i in range(k - 1)])
-        vv = np.concatenate([near_, close])
-        put(f"jaw{sg}", vv, outward(vv, f2, P(sg * 0.02, 1.70, -0.12)), np.stack([np.tile(np.linspace(0, 1, k), 2), np.repeat([0.0, 1.0], k)], 1), "jaw", head(2 * k), "eye", morph=np.concatenate([m1[:, e], m1[:, e] * 0.5], 1), keep=True)
+        for name, far_ in (("jaw", close), ("lobe", lobe)):
+            vv = np.concatenate([near_, far_])
+            put(f"{name}{sg}", vv, outward(vv, f2, P(sg * 0.02, 1.70, -0.12)), np.stack([np.tile(np.linspace(0, 1, k), 2), np.repeat([0.0, 1.0], k)], 1), "jaw", head(2 * k), "eye", morph=np.concatenate([m1[:, e], m1[:, e] * 0.5], 1), keep=True)
 
     # The ears are the base body's; what is hollow in them is drawn, as sheet 04 has it.
     HOLLOW = s4((1130, 336), (1134, 322), (1141, 311), (1149, 306), (1157, 314), (1160, 330), (1157, 346), (1149, 360), (1138, 364), (1128, 372), (1127, 360), (1135, 348), (1132, 340))
@@ -1278,6 +1282,6 @@ if __name__ == "__main__":
     sheet = model.write(OUT, "Elian",
         dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), lash=named("Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named("HAIR", shade=SHADE["hair"], outline=True), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84))),
         # stiffness, gravity, drag, radius, what it lies on
-        dict(HairTuft=(1.4, 0.02, 0.35, 0.006, []), HairCurl=(1.3, 0.0, 0.3, 0.006, []), **({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.022, [0, 1, 2, 3, 4, 5])))))), colliders)
+        dict(HairCurl=(1.3, 0.0, 0.3, 0.006, []), **({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.022, [0, 1, 2, 3, 4, 5])))))), colliders)
     if len(sys.argv) > 3:
         Image.fromarray(sheet[..., :3]).resize((2048, 2048)).save(sys.argv[3])

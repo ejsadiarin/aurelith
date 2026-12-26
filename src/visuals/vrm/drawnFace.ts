@@ -10,6 +10,9 @@
  *  - the iris: painted on a card, it stayed nearly round in profile and seemed
  *    to look at the watcher; there it narrows and moves to the front of the eye,
  *    the white behind it, so the eyes look where the head does (drawn heroes);
+ *  - the open mouth: in profile it was a hole through the face with the sky in
+ *    it. It opens about half as far there, and the inside of the mouth comes
+ *    forward to fill it, as it is drawn (drawn heroes);
  *  - from above: the face tips up a little out of its fringe.
  *
  * It works in the bind pose, before the skin moves: the watcher is brought into
@@ -33,6 +36,8 @@ export interface FaceUniforms {
   uFaceBend: { value: number };
   /** How far the lids are closed, 0..1: a closed eye keeps its iris under the lid. */
   uFaceShut: { value: number };
+  /** The front of the closed lips: height and depth from the middle of the skull. */
+  uFaceLips: { value: THREE.Vector2 };
 }
 
 /** From the eye's joint to the middle of the drawn eye, m, on every VRoid head. */
@@ -44,6 +49,7 @@ uniform vec3 uFaceIris;
 uniform vec3 uFaceView;
 uniform float uFaceBend;
 uniform float uFaceShut;
+uniform vec2 uFaceLips;
 #ifdef FACE_FAR
   attribute vec3 faceIris;
 #endif
@@ -60,6 +66,19 @@ vec3 drawnFace( vec3 p ) {
   vec2 round = dir.xz / max( length( dir.xz ), 0.05 );
   float profile = smoothstep( 0.6, 0.97, abs( round.x ) ) * smoothstep( 0.45, 0.0, round.y ) * hold;
   float above = smoothstep( 0.25, 0.8, dir.y ) * smoothstep( 0.3, -0.4, round.y ) * hold;
+
+  #ifdef FACE_DRAWN
+    // p holds the expression already: below the nose take some of it back.
+    float beside = smoothstep( 0.72, 1.0, abs( round.x ) ) * smoothstep( 0.45, 0.0, round.y ) * hold;
+    float level_ = off.y - uFaceLips.x;
+    vec3 put = p - position;
+    off -= put * vec3( 0.0, 0.5, 0.5 ) * beside * smoothstep( 0.02, 0.008, position.y - uFaceMid.y - uFaceLips.x );
+    #ifdef FACE_FAR
+      float inside = smoothstep( 0.018, 0.012, level_ ) * smoothstep( -0.04, -0.034, level_ ) * step( off.z, uFaceLips.y + 0.05 ) * smoothstep( 0.003, 0.007, length( put ) );
+      float lipsAt = uFaceLips.y + 0.004 + max( -level_, 0.0 ) * 0.35;
+      off.z += min( lipsAt - off.z, 0.0 ) * inside * smoothstep( 0.018, 0.002, abs( off.x ) ) * beside;
+    #endif
+  #endif
 
   float side = round.x < 0.0 ? -1.0 : 1.0;
   vec3 eye = off - vec3( side * abs( uFaceIris.x ), uFaceIris.yz );
@@ -80,7 +99,7 @@ vec3 drawnFace( vec3 p ) {
 
   #ifdef FACE_FAR
     float ahead = smoothstep( 0.72, 1.0, abs( round.x ) ) * smoothstep( 0.45, 0.0, round.y ) * step( 0.0, side * off.x ) * hold;
-    off += faceIris * vec3( 1.0, 0.42 + 0.85 * uFaceShut, 1.0 - smoothstep( 0.55, 0.85, uFaceShut ) ) * ahead;
+    off += faceIris * vec3( 1.0, 0.42 + 1.1 * uFaceShut, 1.0 - smoothstep( 0.3, 0.6, uFaceShut ) ) * ahead;
     off.z += 0.03 * smoothstep( 0.74, 0.86, abs( round.x ) ) * smoothstep( 0.0, 0.012, -side * off.x ) * hold;
   #endif
 
@@ -95,11 +114,11 @@ vec3 drawnFace( vec3 p ) {
 `;
 
 /** Give a material the bend. Its outline must have it too. `tuck`: side locks further out than this (m) are tucked off the near eye;
- * `open`: how far the near eye opens in profile. `far`: the far eye's lashes sink away past three quarters. `'locks'`: whole strands move, as `measureLocks` found them (hair of few points would smear). */
-export function drawFace(material: MToonMaterial, uniforms: FaceUniforms, tuck: number | 'locks' = 0, open = 0.95, far = false): void {
+ * `open`: how far the near eye opens in profile. `far`: the far eye's lashes sink away past three quarters. `lips`: the open mouth is drawn in profile. `'locks'`: whole strands move, as `measureLocks` found them (hair of few points would smear). */
+export function drawFace(material: MToonMaterial, uniforms: FaceUniforms, tuck: number | 'locks' = 0, open = 0.95, far = false, lips = far): void {
   shareFace(material, uniforms);
   material.vertexShader = material.vertexShader
-    .replace('#include <common>', `#include <common>\n#define EYE_OPEN ${open.toFixed(2)}\n${far ? '#define FACE_FAR\n' : ''}${tuck === 'locks' ? '#define FACE_LOCKS\n' : tuck > 0 ? `#define FACE_TUCK ${tuck.toFixed(3)}\n` : ''}${PARS}`)
+    .replace('#include <common>', `#include <common>\n#define EYE_OPEN ${open.toFixed(2)}\n${far ? '#define FACE_FAR\n' : ''}${lips ? '#define FACE_DRAWN\n' : ''}${tuck === 'locks' ? '#define FACE_LOCKS\n' : tuck > 0 ? `#define FACE_TUCK ${tuck.toFixed(3)}\n` : ''}${PARS}`)
     .replace('#include <skinning_vertex>', 'transformed = drawnFace( transformed );\n#include <skinning_vertex>');
 }
 
@@ -109,7 +128,7 @@ export function shareFace(material: MToonMaterial, uniforms: FaceUniforms): void
 }
 
 export function faceUniforms(): FaceUniforms {
-  return { uFaceMid: { value: new THREE.Vector3() }, uFaceIris: { value: new THREE.Vector3() }, uFaceView: { value: new THREE.Vector3(0, 0, -100) }, uFaceBend: FACE_BEND, uFaceShut: { value: 0 } };
+  return { uFaceMid: { value: new THREE.Vector3() }, uFaceIris: { value: new THREE.Vector3() }, uFaceView: { value: new THREE.Vector3(0, 0, -100) }, uFaceBend: FACE_BEND, uFaceShut: { value: 0 }, uFaceLips: { value: new THREE.Vector2(-0.068, -0.108) } };
 }
 
 const _bone = new THREE.Matrix4();
@@ -269,6 +288,28 @@ export function measureIris(geometry: THREE.BufferGeometry, face: FaceUniforms):
   geometry.setAttribute('faceIris', new THREE.BufferAttribute(out, 3));
 }
 const _point = new THREE.Vector3();
+
+/** Where the closed lips of a drawn hero meet (the inside of the mouth lies behind them), and how far to the front the skin is there. */
+export function measureLips(skin: THREE.BufferGeometry, inside: THREE.BufferGeometry, face: FaceUniforms): void {
+  const { uFaceMid: mid, uFaceLips: lips } = face;
+  const mouth = inside.getAttribute('position');
+  let sum = 0;
+  let count = 0;
+  for (const i of new Set(Array.from((inside.index as THREE.BufferAttribute).array))) {
+    const y = mouth.getY(i) - mid.value.y;
+    if (Math.abs(mouth.getX(i) - mid.value.x) > 0.012 || y > -0.04 || y < -0.1 || mouth.getZ(i) - mid.value.z > -0.06) continue;
+    sum += y;
+    count++;
+  }
+  if (count) lips.value.x = sum / count;
+  const position = skin.getAttribute('position');
+  let front = Infinity;
+  for (let i = 0; i < position.count; i++) {
+    if (Math.abs(position.getX(i) - mid.value.x) > 0.006 || Math.abs(position.getY(i) - mid.value.y - lips.value.x) > 0.008) continue;
+    front = Math.min(front, position.getZ(i) - mid.value.z);
+  }
+  if (front < Infinity) lips.value.y = front;
+}
 
 /** Thin hair shows the skull between its strands: from here up (m over the eyes) and back it takes the hair's colour. */
 const SCALP = { up: 0.07, behind: 0.035 };

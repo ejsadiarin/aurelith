@@ -200,7 +200,7 @@ export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }, soak: Soak 
       }
       finish(material, kind, blush, soak);
       // Painted hair keeps its locks where its drawings have them.
-      if (face) drawFace(material, face, kind === 'hair' && !painted ? 0.05 : 0, painted ? 0.2 : 0.95, painted && kind === 'overlay');
+      if (face) drawFace(material, face, kind === 'hair' && !painted ? 0.05 : 0, painted ? 0.2 : 0.95, painted && kind === 'overlay', painted);
       material.vertexShader = material.vertexShader.replace('#include <shadowmap_vertex>', LIFTED_SHADOWS);
       for (const map of [material.map, material.shadeMultiplyTexture]) {
         if (map && map.anisotropy < 4) {
