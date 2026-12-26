@@ -29,6 +29,10 @@ HAIR = "long"
 if "--hair" in sys.argv:  # long (hers), back, pony, bob, waves, hime
     HAIR = sys.argv.pop(sys.argv.index("--hair") + 1)
     sys.argv.remove("--hair")
+WEAR = None  # what the creator's bodies wear (outfits.py): traveller, mage, fighter
+if "--wear" in sys.argv:
+    WEAR = sys.argv.pop(sys.argv.index("--wear") + 1)
+    sys.argv.remove("--wear")
 SEA = SEA or BASE  # bare feet and her own skin
 CLEAN = "--old" not in sys.argv  # since 2026-12-26: one flat tone on a round face, hair in broad clumps (docs/CHARACTERS.md); --old: as before
 sys.argv = [x for x in sys.argv if x != "--old"]
@@ -98,6 +102,8 @@ elif HAIR == "bob":  # round the jaw, turned in at its ends
     SHELL = [q for q in SHELL if q[0] < 80] + [[90, 55, 561, 690], [106, 56.5, 561, 688.5], [122, 57, 562, 684], [136, 55.5, 564.5, 677], [148, 52, 568, 669], [158, 47, 573, 661], [168, 42, 579, 653], [434, 30, 590, 650]]
 elif HAIR == "hime":  # one smooth curtain to its level end
     SHELL = [q for q in SHELL if q[0] < 200] + [[200, 58.5, 590, 697], [235, 59.5, 600, 701], [300, 59, 600, 706], [380, 57.5, 600, 711], [432, 56.5, 600, 713]]
+if BASE:  # clear of whatever she wears over the chest
+    LOCK, LOCK_B = ([[r, o, z - 5.5 * float(np.interp(r, [180, 215], [0, 1])), a, b] for r, o, z, a, b in q] for q in (LOCK, LOCK_B))
 if HAIR in ("back", "pony", "bob", "hime"):
     LOCK_B, WISP, WISP_B = None, None, None
 if HAIR in ("pony", "bob", "hime"):
@@ -1449,8 +1455,8 @@ SEAS = dict(  # cloth, its shade, side panel, trim, skirt above, below, its fold
 SKIRT = [[366, 64.5, 561, 657], [372, 67, 560.5, 659], [388, 76, 562, 665], [405, 83, 564, 671], [430, 90, 564, 681], [460, 94, 564, 686], [520, 98, 563.5, 689], [600, 104, 562.5, 693], [700, 113, 561, 700], [850, 127, 554, 709]]
 
 
-def bare_skin(bv, bw, b, under):
-    """Her own skin with feet, toes and nails, but for the triangles `under` her clothes."""
+def bare_skin(bv, bw, b, under, shod=False):
+    """Her own skin with feet, toes and nails, but for the triangles `under` her clothes. `shod`: no feet."""
     full = Weights(rig, len(bv))
     full.w[:, : bw.shape[1]] = bw
     r, f = row(bv), b["f"]
@@ -1494,8 +1500,11 @@ def bare_skin(bv, bw, b, under):
         c = mixed(c, SKIN_LOW, 0.5 * smooth(q.n[:, 1], -0.2, -0.7) * (r > 930))
         return c
 
-    chart("body", 1500, 1500, bare)
+    chart("body", *([1100 if shod else 1500] * 2), bare)
     feet_ = r[f].min(1) > 884
+    if shod:
+        put("bare", bv, f[~under & ~feet_], b["uv"], "body", full.done(), "skin", n=b["n"], extra=dict(arm=b["along"]))
+        return
     for name, on, most in (("bare", ~under & ~feet_, None), ("feet", feet_, 1900)):
         put(name, bv, f[on], b["uv"], "body", full.done(), "skin", n=b["n"], extra=dict(arm=b["along"]), keep=most or False)
 
@@ -1798,7 +1807,11 @@ if __name__ == "__main__":
     face()
     hair(bv, bw, arm, next(p for p in model.parts if p["name"] == "face")["v"])
     ears()
-    if BASE:
+    if WEAR:
+        import outfits
+
+        outfits.wear(WEAR, sys.modules[__name__], bv, bw, arm, bodied)
+    elif BASE:
         underwear(bv, bw, arm, bodied)
     elif SEA:
         seaside(bv, bw, arm, bodied)
@@ -1810,7 +1823,7 @@ if __name__ == "__main__":
         coat(bv, bw, arm)
     if not SEA:
         boots()
-    if BASE:  # her left foot, straight ahead and about its ankle: Elian's base body has none and takes this one, larger
+    if BASE and not WEAR:  # her left foot, straight ahead and about its ankle: Elian's base body has none and takes this one, larger
         mine = [q for q in model.parts if q["name"] == "feet" or q["name"].startswith(("toe", "nail")) and not q["name"].endswith("-1")]
         out_ = {}
         for i, q in enumerate(mine):
@@ -1832,8 +1845,8 @@ if __name__ == "__main__":
             [(0, dyed(LINE)), (0.25, dyed(STRAND)), (0.5, UNDER_LOW), (0.7, UNDER), (0.85, dyed(IVORY_LIT))])
     key_ = "Keyed_" if BASE else ""
     sheet = model.write(OUT, "Seraphine",
-        dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name=f"Ser_Painted_{key_}Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name=f"Ser_Painted_{key_}HAIR", shade=SHADE["hair"], outline=True), under=dict(name=f"Ser_Painted_{key_}Under_HAIR", shade=(0.86, 0.84, 0.92)), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92)), **(dict(nail=dict(name="Ser_Painted_Nail_Liner_CLOTH", shade=(0.86, 0.84, 0.92))) if BASE else {})),
+        dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name=f"Ser_Painted_{key_}Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name=f"Ser_Painted_{key_}HAIR", shade=SHADE["hair"], outline=True), under=dict(name=f"Ser_Painted_{key_}Under_HAIR", shade=(0.86, 0.84, 0.92)), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92)), **(dict(nail=dict(name="Ser_Painted_Nail_Liner_CLOTH", shade=(0.86, 0.84, 0.92))) if BASE else {}), **(outfits.materials("Ser") if WEAR else {})),
         # stiffness, gravity, drag, radius, what it lies on
-        dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), **(dict(Sleeve=(0.7, 0.4, 0.4, 0.012, [1, 2, 3])) if OUTFIT == "ritual" else {}), Coat=(0.8, 0.45, 0.4, 0.012, [2, 3, 4, 5]) if SEA or OUTFIT == "town" else (1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
+        dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), **(outfits.SPRINGS if WEAR else {}), **(dict(Sleeve=(0.7, 0.4, 0.4, 0.012, [1, 2, 3])) if OUTFIT == "ritual" else {}), Coat=(0.8, 0.45, 0.4, 0.012, [2, 3, 4, 5]) if SEA or OUTFIT == "town" else (1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
     if len(sys.argv) > 3:
         Image.fromarray(sheet[..., :3]).resize((2048, 2048)).save(sys.argv[3])

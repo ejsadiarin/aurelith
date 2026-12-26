@@ -4,6 +4,7 @@
  * thigh would come through the cloth before it, so that side's bones slide
  * round the hip and gather behind the leg, as a split coat falls open; they
  * come back slowly, so at a run the skirts stay open. Below them the chains swing.
+ * Short skirts (`Sec_Flap_<side>s<i>_0`, from `outfits.py`) are also carried along by a thigh that swings back.
  *
  * All sums are done in the space the model was built in: front −z, his left −x.
  */
@@ -24,12 +25,16 @@ interface Flap {
   at: THREE.Vector3;
   /** Its turn from the front, always outward. */
   turn: number;
+  /** How much of a thigh's swing to the back it takes. */
+  back: number;
 }
 
 interface Side {
   flaps: Flap[];
   thigh: THREE.Object3D;
   inverse: THREE.Matrix4;
+  /** The thigh's joint, in the built model. */
+  joint: THREE.Vector3;
   /** 1 his right (+x), −1 his left. */
   sign: number;
   amount: number;
@@ -44,6 +49,8 @@ const _down = new THREE.Vector3();
 const _one = new THREE.Vector3(1, 1, 1);
 const _q = new THREE.Quaternion();
 const _y = new THREE.Vector3(0, 1, 0);
+const _ax = new THREE.Vector3(1, 0, 0);
+const _r = new THREE.Quaternion();
 
 export class OpenCoat {
   private constructor(
@@ -71,15 +78,16 @@ export class OpenCoat {
       const rest = inverse(thigh);
       if (!rest) return null;
       const flaps = bones
-        .filter((b) => new RegExp(`Sec_Flap_${letter}\\d`).test(b.name))
+        .filter((b) => new RegExp(`Sec_Flap_${letter}s?\\d`).test(b.name))
         .sort((a, b) => a.name.localeCompare(b.name))
         .map((bone): Flap => {
           const m = (inverse(bone) as THREE.Matrix4).clone().invert();
           const at = new THREE.Vector3().setFromMatrixPosition(m);
-          return { bone, rest: m, at, turn: Math.atan2(sign * at.x, middle - at.z) };
+          const turn = Math.atan2(sign * at.x, middle - at.z);
+          return { bone, rest: m, at, turn, back: /Sec_Flap_[LR]s/.test(bone.name) ? 1 - 0.65 * THREE.MathUtils.smoothstep(turn, 2.2, 3.1) : 0 };
         });
       if (flaps.length < 2) return null;
-      sides.push({ flaps, thigh, inverse: rest, sign, amount: 0 });
+      sides.push({ flaps, thigh, inverse: rest, joint: new THREE.Vector3().setFromMatrixPosition(rest.clone().invert()), sign, amount: 0 });
     }
     return new OpenCoat(sides, hips, base);
   }
@@ -91,6 +99,7 @@ export class OpenCoat {
       const { flaps, sign } = side;
       _m.multiplyMatrices(side.thigh.matrixWorld, side.inverse).premultiply(_hips).decompose(_p, _q, _s);
       _down.set(0, -1, 0).applyQuaternion(_q);
+      const swing = Math.max(Math.atan2(_down.z, -_down.y), 0);
       const k = clamp((Math.atan2(-_down.z, -_down.y) - GIVES) / (ASIDE - GIVES), 0, 1);
       const want = k * (2 - k);
       side.amount = damp(side.amount, want, want > side.amount ? 26 : 2.6, dt);
@@ -106,6 +115,11 @@ export class OpenCoat {
         _p.x += sign * Math.sin(turn) * EASE * side.amount;
         _p.z -= Math.cos(turn) * EASE * side.amount;
         _q.setFromAxisAngle(_y, -sign * (turn - flap.turn));
+        if (flap.back * swing > 0) {
+          _r.setFromAxisAngle(_ax, -swing * flap.back);
+          _p.sub(side.joint).applyQuaternion(_r).add(side.joint);
+          _q.premultiply(_r);
+        }
         // The model's movement at this bone, put into the hips' own space.
         _x.makeTranslation(-flap.at.x, -flap.at.y, -flap.at.z);
         _m.compose(_p, _q, _one).multiply(_x).multiply(flap.rest).premultiply(this.hipsInverse);

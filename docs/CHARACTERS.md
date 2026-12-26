@@ -95,6 +95,10 @@ repo, `references/2026-12-26-code-made-pilot/`. What it does better, and where i
   bent by the same move, so lids still close and all 36 faces work with every mood. A narrower eye needs an iris a little lower than round, or it shows over the closed lid.
   `scripts/face-sheet.ts` lays faces, moods and angles out on one sheet in a few seconds. `tests/faceFeatures.test.ts` finds folds.
 - **The seat** (`full`, `wide` in `body`): one long curve with the back and the thigh, moved straight back; a hill pushed out along the normals looked stuck on. The fold follows the form.
+- **Outfits** (`assets-src/characters/outfits.py`, `--base --wear traveller`): every garment a part of its own over the base body, the skin under it left out. `Cutter` lays cloth from breast
+  to breast and thigh to thigh; `piped` sews a cord along a cut edge (a painted trim shows the triangles' saw there; keep the cloth `even` under the cord). Part and chart names must not
+  meet the hair's (`tail` is the ponytail's). Short split skirts hang from `Flap_<side>s<i>` bones: `OpenCoat.ts` slides them aside for a raised thigh and lets a thigh that swings
+  back push them. See them move with `scripts/wear-look.ts` (stand, walk, run, strikes, roll on one sheet, 5 s): the run from behind finds what stills hide.
 - Cloth spans creases (`ease` in `kit.py`, and the span in `underwear`, `trunks`); it never shows what lies between the thighs.
 
 ## What went wrong, and what each thing cost

@@ -47,13 +47,13 @@ class Tailor:
             return q.done()
         return w
 
-    def shell(self, name, g, lift, size, paint, mat="cloth"):
-        """A close garment: the skin pushed out by `lift` px, cut where `g` (px within its outline) passes zero. Its edge comes down to the body."""
+    def shell(self, name, g, lift, size, paint, mat="cloth", even=False):
+        """A close garment: the skin pushed out by `lift` px, cut where `g` (px within its outline) passes zero. Its edge comes down to the body, unless it is `even`."""
         b, h = self.b, self.h
         f = b["f"][(g[b["f"]] > -12).any(1)]
         g = np.clip(g, -12, 12)
         ext = np.concatenate([b["uv"], b["n"], g[:, None], self.t[:, None], self.w], 1)
-        v = self.v + b["n"] * (0.6 + (lift - 0.6) * smooth(g, 0.2, 2.2))[:, None] * h.S
+        v = self.v + b["n"] * (0.6 + (lift - 0.6) * (np.ones(len(g)) if even else smooth(g, 0.2, 2.2)))[:, None] * h.S
         v, w, f = cut_along(v, ext, f, g)
         lo, hi = w[:, :2].min(0), w[:, :2].max(0)
         ww = Weights(self.rig, len(v))
