@@ -91,6 +91,19 @@ if (wants('bar')) {
   await crop();
   await d("(async () => { for (let i = 0; i < 7; i++) { __a.teleport(0, 24); __a.arts.face(Math.PI); __a.verbs.press(); await __a.step(26); } })()");
   await crop();
+  await place('infinite');
+  await page.keyboard.press('KeyQ');
+  await step(45);
+  await page.mouse.click(640, 330);
+  await step(24);
+  await d("(async () => { const s = __a.aim.stone(); const p = __a.aim.project(s.x, s.y, s.z); window.__ball = [p.clientX, p.clientY]; })()");
+  const [bx, by] = await d<number[]>('window.__ball');
+  await page.mouse.move(bx, by);
+  await step(3);
+  await crop();
+  await page.keyboard.press('KeyR');
+  await step(20);
+  await crop();
   await sheet('bar');
 }
 await closeBrowser(browser);

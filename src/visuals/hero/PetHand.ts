@@ -46,33 +46,11 @@ function frame(fingers: THREE.Vector3, palm: THREE.Vector3, out: THREE.Quaternio
   return out.setFromRotationMatrix(_m.makeBasis(_b, _c, fingers));
 }
 
-export type HandBones = Record<'upper' | 'lower' | 'hand' | 'index' | 'middle' | 'pinky', THREE.Bone | undefined>;
-
-/** Turn a hand so its fingers and palm look along these, `w` of the way from how it was (`was`). `side`: 1 left, -1 right. */
-export function layHand(bones: HandBones, was: THREE.Quaternion, fingers: THREE.Vector3, palm: THREE.Vector3, w: number, side: number): void {
-  const { hand, index, middle, pinky } = bones;
-  if (!hand || !index || !middle || !pinky) return;
-  // Which way fingers and palm look now; then to where they should, by as much as the hand has arrived.
-  hand.getWorldPosition(_wrist);
-  middle.getWorldPosition(_a).sub(_wrist).normalize();
-  index.getWorldPosition(_b);
-  pinky.getWorldPosition(_c);
-  _b.sub(_c);
-  palm.normalize();
-  const now = _goal.crossVectors(_a, _b).normalize().multiplyScalar(side);
-  frame(_a, now, _have);
-  frame(fingers, palm, _want);
-  _want.multiply(_have.invert());
-  hand.getWorldQuaternion(_have);
-  _want.multiply(_have);
-  setWorld(hand, was.slerp(_want, w));
-}
-
 export class PetHand {
   weight = 0;
   private clock = 0;
   private readonly at = new THREE.Vector3();
-  private readonly bones: HandBones;
+  private readonly bones: Record<'upper' | 'lower' | 'hand' | 'index' | 'middle' | 'pinky', THREE.Bone | undefined>;
 
   constructor(bones: ReadonlyMap<string, THREE.Bone>) {
     this.bones = { upper: bones.get('upperarm_l'), lower: bones.get('lowerarm_l'), hand: bones.get('hand_l'), index: bones.get('index_01_l'), middle: bones.get('middle_01_l'), pinky: bones.get('pinky_01_l') };
@@ -85,7 +63,7 @@ export class PetHand {
       this.clock = 0;
       return;
     }
-    const { upper, lower, hand } = this.bones;
+    const { upper, lower, hand, index, middle, pinky } = this.bones;
     if (!upper || !lower || !hand) return;
     this.clock += dt;
     if (on) {
@@ -114,6 +92,20 @@ export class PetHand {
     _goal.lerpVectors(_wrist, _goal, w);
     hand.getWorldQuaternion(_was);
     reach(upper, lower, hand, _goal, _pole.set(0.7, -0.6, -0.3).normalize().applyQuaternion(_root));
-    layHand(this.bones, _was, _fingers, _palm, w, 1);
+    if (!index || !middle || !pinky) return;
+    // Which way fingers and palm look now; then to where they should, by as much as the hand has arrived.
+    hand.getWorldPosition(_wrist);
+    middle.getWorldPosition(_a).sub(_wrist).normalize();
+    index.getWorldPosition(_b);
+    pinky.getWorldPosition(_c);
+    _b.sub(_c);
+    _palm.normalize();
+    const now = _goal.crossVectors(_a, _b).normalize();
+    frame(_a, now, _have);
+    frame(_fingers, _palm, _want);
+    _want.multiply(_have.invert());
+    hand.getWorldQuaternion(_have);
+    _want.multiply(_have);
+    setWorld(hand, _was.slerp(_want, w));
   }
 }

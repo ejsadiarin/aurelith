@@ -589,10 +589,10 @@ async function main(): Promise<void> {
         const presses = family === 'longsword' ? ['Shift', 'Shift', 'Shift', 'Shift', 'Alt'] : ['Shift', 'Alt'];
         for (const key of presses) {
           await debug(page, `__a.teleport(${P.x}, ${P.z})`);
-          await step(60, false);
+          await step(130, false);
           const from = await hero();
           await page.keyboard.press(key);
-          await step(60, false);
+          await step(130, false);
           const to = await hero();
           distances.push(Math.hypot(to.x - from.x, to.z - from.z));
           anims.push((await verbs()).dodge.anim ?? '?');

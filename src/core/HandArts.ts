@@ -175,7 +175,6 @@ export class HandArts extends WardArts {
     for (const enemy of this.enemies.enemiesInRadius(this.stone!.at, HANDS.lodestone.radius)) {
       this.drawIn(enemy, this.stone!, 0);
       lodestoneHolds(this.vfx.kit, enemy.pos.x, this.world.heightAt(enemy.pos.x, enemy.pos.z), enemy.pos.z, enemy.radius);
-      this.showEnemyStatus(enemy, 'SLOWED');
     }
     this.fireHint('lodestone', `Lodestone. ${this.artKeyOf('lodestone')} again sends it off towards the cursor, with everyone it holds.`, 4800);
   }
