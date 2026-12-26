@@ -509,7 +509,8 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   `__a.families.{state,twin,edge}()`: the thrown spear and ice spikes; tempo, brand, shears; High Noon and shots swallowed.
 - Zoltraak's kit (#112): `npm run arcane:check` (production preview, real keys and mouse): stacks spent and back one by one, a click kept through the gap, a
   Barrage of twelve beams one after another (three stacks), runes written and spent by Convergence. Skills with stacks: `CHARGES` in `content.ts` (rules in `Pilgrim`: `stacksLeft`, `inGap`,
-  `resting`, `countOf`); runs of casts: `REPEATS`; dashes that come back on a hit, at most so many in a row: `IN_A_ROW` (`combat/lastStep.ts`, `Pilgrim.landed`). Shots → `docs/shots/zoltraak/`. `tests/stacks.test.ts`. `__a.aim.{runes,count}`.
+  `resting`, `countOf`); runs of casts: `REPEATS`; the number on a slot is stacks or casts left (owner: both count as stacks), a cast that waits outside `REPEATS` (the yank of Chains) tells `Pilgrim.offer`; dashes that come back on a hit, at most so many in a row: `IN_A_ROW` (`combat/lastStep.ts`, `Pilgrim.landed`). Shots → `docs/shots/zoltraak/`. `tests/stacks.test.ts`. `__a.aim.{runes,count}`.
+- The small things of 2026-12-26 (sheathing, hovers, walking with a lock on, two-digit basics, numbers reset): `npx tsx scripts/small-check.ts` (~25 s).
 - Runehands: `npm run hands:check` (production preview, real keys and mouse): Lodestone hangs, slows, draws in slowly (`stonePull`), is sent off by its key (`REPEATS`), or taken by Elsewhere
   with the cursor on the ball (`HandArts.stoneMarked`; the slot shows `lodestone-away`) and set down anywhere; Recoil's fan; the reach ring red while a skill rests; Dash's hover; nothing square
   round a slot. `__a.aim.stone()`. Film: `SMOKE_URL=… npx tsx scripts/arcane-reel.ts pull,send,away,recoil`. Shots → `docs/shots/hands/`.

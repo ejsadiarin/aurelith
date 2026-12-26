@@ -319,10 +319,15 @@ async function main(): Promise<void> {
       if (c.enemies === 5 && c.timer > 2) ok(`Chains of Dawn binds 5 of 6 dummies (root ${c.timer.toFixed(1)} s)`);
       else fail(`chains bound ${JSON.stringify(c)}`);
       await debug(page, `__a.camera({ x: ${P.x + 12}, y: 7, z: ${P.z - 4} }, { x: ${P.x}, y: 1, z: ${P.z - 13} })`);
+      const badge = (): Promise<string> => page.evaluate(() => document.querySelector<HTMLElement>('.spell-slot[data-spell="chains"]')?.dataset.left ?? '');
+      const waiting = await badge();
       await clip('chains', 24, 3);
       await shot('chains');
       await holdKey('KeyQ', 4);
       await clip('chains-yank', 30, 2);
+      const after = await badge();
+      if (waiting === '1' && !after) ok('its slot shows one cast left while they are bound, and none after the yank');
+      else fail(`the slot of Chains shows "${waiting}", then "${after}"`);
       await debug(page, '__a.clearCamera()');
       s = await ult();
       const st = await stats();

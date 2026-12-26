@@ -958,6 +958,14 @@ export class Pilgrim {
     return { hits: row ? most - row.left : 0, most };
   }
 
+  private readonly offers = new Map<SpellId, number>();
+
+  /** A second cast that waits outside `REPEATS` (the yank of Chains of Dawn): the share of its time left, or null once it is gone. */
+  offer(spell: SpellId, share: number | null): void {
+    if (share === null) this.offers.delete(spell);
+    else this.offers.set(spell, clamp(share, 0, 1));
+  }
+
   /** The number on its slot and the ring round it: how far the next stack is, or what is left of the time for the next cast. */
   countOf(spell: SpellId): { left: number; ring: number } | null {
     const stacks = this.stacksLeft(spell);
@@ -966,6 +974,8 @@ export class Pilgrim {
       for (const s of this.spent.get(spell) ?? []) ring = Math.max(ring, 1 - s.left / s.total);
       return { left: stacks, ring: this.spent.get(spell)?.length ? ring : 1 };
     }
+    const offer = this.offers.get(spell);
+    if (offer !== undefined) return { left: 1, ring: offer };
     const run = this.repeats.get(spell);
     return run ? { left: run.left, ring: clamp(run.window / REPEATS[spell]!.window, 0, 1) } : null;
   }

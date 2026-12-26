@@ -245,6 +245,7 @@ export class ControlArts extends AnimeArts {
   private yankChains(): void {
     this.pruneBound();
     if (this.bound.length === 0) return;
+    this.pilgrim?.offer('chains', null);
     let cx = 0;
     let cz = 0;
     for (const b of this.bound) {
@@ -305,6 +306,8 @@ export class ControlArts extends AnimeArts {
         this.releaseChains();
         return;
       }
+      // The yank is a cast left: its slot shows a 1 and the time for it.
+      this.pilgrim?.offer('chains', this.chainTimer / (CONTROL.chains.hold * this.style.control));
     }
     // Bound rubble hovers at its anchor, straining against the chains.
     for (const b of this.bound) {
@@ -344,6 +347,7 @@ export class ControlArts extends AnimeArts {
     this.bound.length = 0;
     this.yank = null;
     this.chainTimer = 0;
+    this.pilgrim?.offer('chains', null);
     if (this.linkMesh) this.linkMesh.count = 0;
   }
 

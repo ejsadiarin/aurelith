@@ -26,6 +26,14 @@ describe('skills in stacks', () => {
     p.tick(gap + 2.1, true);
     expect(p.stacksLeft('zoltraak')).toBe(stacks);
   });
+  it('a yank that waits (Chains of Dawn) counts as one cast left, until it is used or gone', () => {
+    const p = mage();
+    expect(p.countOf('chains')).toBeNull();
+    p.offer('chains', 0.5);
+    expect(p.countOf('chains')).toEqual({ left: 1, ring: 0.5 });
+    p.offer('chains', null);
+    expect(p.countOf('chains')).toBeNull();
+  });
   it('rests only when none is left, until the first is back', () => {
     const p = mage();
     for (let i = 0; i < 5; i++) { p.tick(0.4, true); spend(p); }
