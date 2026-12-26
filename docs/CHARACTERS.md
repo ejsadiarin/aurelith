@@ -40,7 +40,10 @@ changed on Seraphine (`seraphine.py`; `--old` builds her as she was):
 - **The open mouth in profile** (`FACE_DRAWN` in `drawnFace.ts`): it was a hole with the sky in it. From the side it opens half as far and its inside fills it; `measureLips` finds the lips.
 - **Moods** (`LOOKS` in `VrmFace.ts`): a smile keeps its eyes open, a laugh closes them fully, nothing stops halfway (it reads as sleepy). Smile and blink together never pass shut.
   Look at every mood at 0, 45 and 90 degrees.
-- **Elian wears a middle part** (owner, 2026-12-26: the forehead shows): `curtain` and `front` in `LOCKS`; the sheets still have the old fringe.
+- **What makes a man of a boy** (Elian, 2026-12-26, owner: "more handsome, more sharp, more like an adult"): the head 6 % smaller (`SMALL`: the head bone's own scale), eyes higher on the
+  face and a fifth narrower, brows heavier, lower and straighter, a jaw with a corner and a chin with some width, chin and brow forward in profile, a broader neck.
+  A pointed chin, big round eyes set low and thin brows read as fourteen.
+- **His hair is black and swept to one side** (`CUT = "a"`; `CUT=b` builds the one thrown back). A symmetrical middle part was rejected. The sheets no longer lead for his head.
 - **The head must be closed behind the jaw** (`jaw` in `elian.py`): from behind one looked into the face, at the teeth.
 - **A part whose points all share one place on its chart is never painted** and comes out grey: spread its UVs.
 

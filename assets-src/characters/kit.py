@@ -691,7 +691,8 @@ class Model:
         with open(out, "wb") as o:
             o.write(struct.pack("<III", 0x46546C67, 2, 28 + len(js) + len(data)) + struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(data), 0x004E4942) + data)
         # The turns that put her into the drawing's stance, for pictures beside it (scripts/sheet-look.ts).
-        local = lambda n: (rig.BEND[rig.PARENT[n]].T if rig.PARENT[n] else np.eye(3)) @ rig.BEND[n]
+        pure = lambda n: rig.BEND[n] / np.cbrt(np.linalg.det(rig.BEND[n]))  # a bone may also grow or shrink what hangs on it
+        local = lambda n: (pure(rig.PARENT[n]).T if rig.PARENT[n] else np.eye(3)) @ pure(n)
         with open(out + ".pose.json", "w") as o:
             json.dump({n: local(n).T.ravel().round(6).tolist() for n in order if not np.allclose(local(n), np.eye(3))}, o)
         print("joints", len(order), "file", (len(js) + len(data)) // 1024, "KB")
