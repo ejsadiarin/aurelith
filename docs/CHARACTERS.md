@@ -98,7 +98,10 @@ repo, `references/2026-12-26-code-made-pilot/`. What it does better, and where i
 - **Outfits** (`assets-src/characters/outfits.py`, `--base --wear traveller`): every garment a part of its own over the base body, the skin under it left out. `Cutter` lays cloth from breast
   to breast and thigh to thigh; `piped` sews a cord along a cut edge (a painted trim shows the triangles' saw there; keep the cloth `even` under the cord). Part and chart names must not
   meet the hair's (`tail` is the ponytail's). Short split skirts hang from `Flap_<side>s<i>` bones: `OpenCoat.ts` slides them aside for a raised thigh and lets a thigh that swings
-  back push them. See them move with `scripts/wear-look.ts` (stand, walk, run, strikes, roll on one sheet, 5 s): the run from behind finds what stills hide.
+  back push them. Six outfits: `traveller`, `mage`, `fighter`, for either body. A design is drawn once, in her rows; `Cutter.canon` finds the same place on his body
+  (`ROWS`, `HERS`, `HIS`), whose cloth lies on the shape of his jacket (`body()`), not on his bare muscles. Pieces to reuse: `torso`, `shirt`, `tails`, `sleeves`, `bells`, `collar`, `belt`, `hung`, `scarf`,
+  `banner`, `capelet`, `cuirass`, `lames`, `bracers`, `greaves`, `boots`. Steel is shaded by drawn shapes; by its normals it gets blotches. A sleeve starts under the shoulder's cloth and comes out through it, or a step
+  shows. `scripts/wear-sheet.ts` pictures many models in one browser; build with `OMP_NUM_THREADS=1`, three at a time (one build: 8–25 s). See them move with `scripts/wear-look.ts` (stand, walk, run, strikes, roll on one sheet, 5 s): the run from behind finds what stills hide.
 - Cloth spans creases (`ease` in `kit.py`, and the span in `underwear`, `trunks`); it never shows what lies between the thighs.
 
 ## What went wrong, and what each thing cost

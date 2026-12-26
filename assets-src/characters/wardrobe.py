@@ -15,6 +15,7 @@ from kit import P, Weights, curve, cut_along, grid_uv, near, normals, outward, q
 
 RGB = lambda *q: [np.array([c >> 16 & 255, c >> 8 & 255, c & 255], float) for c in q]
 STEEL, STEEL_LIT, STEEL_LOW, LEATHER, LEATHER_LOW, SILK, SILK_LOW = RGB(0x9A93A8, 0xDCD8E6, 0x5C546E, 0x4A2C3E, 0x2E1A2B, 0xD9CFE8, 0xAE9DCB)
+GOLD, GOLD_LIT, GOLD_LOW = RGB(0xE8C27C, 0xF8E3AC, 0xC0904A)
 JEWEL, JEWEL_LIT, JEWEL_LOW = RGB(0x3FA9AE, 0xC4F2EA, 0x17566B)
 
 # What the shared paint is mixed from, and how far down the coat's panels hang (a row; none: no coat).
@@ -118,11 +119,11 @@ class Tailor:
             k = np.hypot(x, y)
             m = h.mixed
             stone = m(m(JEWEL_LOW, JEWEL, smooth(y, 0.35, -0.3)), JEWEL_LIT, 1 - smooth(np.hypot((x + 0.22) / 0.2, (y - 0.26) / 0.13), 0.8, 1.1))
-            band = m(m(h.GOLD, h.GOLD_LIT, smooth(y - x * 0.5, 0.1, 0.8) * 0.8), h.GOLD_LOW, smooth(x * 0.5 - y, 0.3, 0.9) * 0.7)
+            band = m(m(GOLD, GOLD_LIT, smooth(y - x * 0.5, 0.1, 0.8) * 0.8), GOLD_LOW, smooth(x * 0.5 - y, 0.3, 0.9) * 0.7)
             return m(np.where((k < 0.7)[:, None] & jewel, stone, band), h.INK, h.line(k - 0.7, 0.03, 0.02) * 0.85)
 
         h.chart(name, 96, 96, paint)
-        h.put(name, p, outward(p, quads(25, len(prof)), c - n * 0.02), u / 2.06 + 0.5, name, w(p), "gold")
+        h.put(name, p, outward(p, quads(25, len(prof)), c - n * 0.02), u / 2.06 + 0.5, name, w(p), getattr(self, "gold", "gold"))
 
     def strip(self, name, line_, wide, chart, w):
         """A band of cloth along points (off, row, z), seen from both sides."""

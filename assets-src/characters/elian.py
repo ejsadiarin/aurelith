@@ -24,6 +24,10 @@ BASE = "--base" in sys.argv  # the creator's base body (#155): barefoot, in plai
 if BASE:
     sys.argv.remove("--base")
     SEA, DYE = True, "lagoon"
+WEAR = None  # what the creator's bodies wear (outfits.py): traveller, mage, fighter
+if "--wear" in sys.argv:
+    WEAR = sys.argv.pop(sys.argv.index("--wear") + 1)
+    sys.argv.remove("--wear")
 EARS = "round"
 if "--ears" in sys.argv:  # round (his) or elf
     EARS = sys.argv.pop(sys.argv.index("--ears") + 1)
@@ -335,7 +339,12 @@ def seaside():
         hidden = (r[f].min(1) > 424) & (r[f].max(1) < 545) & (arm[f].max(1) < 0.1)
     # In the armpit there is no room for two layers: only the shirt is there.
     hidden |= (not BASE) & (r[f].min(1) > 206) & (r[f].max(1) < 306) & (np.abs(o)[f].min(1) > 64) & (along[f].max(1) < 0.36)
-    chart("body", 1500, 1500, bare)
+    if WEAR:
+        import outfits
+
+        hidden = outfits.hidden("his " + WEAR, r, along)[f].all(1)
+        keep &= row(v[f]).max(1) < 560
+    chart("body", *([1100 if WEAR else 1500] * 2), bare)
     put("bare", v, f[keep & ~throat & ~hidden], uv, "body", ww, "skin", n=n, extra=dict(arm=along), keep=False)
     a_ = np.arctan2(o, 613 - z)
     chart("neck", 900, 420, throat_)
@@ -354,6 +363,9 @@ def seaside():
     else:
         put("neck", v, f[throat & (r[f].min(1) > 174)], np.stack([np.clip(0.5 + a_ / math.tau * 0.99, 0, 1), np.clip((r - 140) / 50, 0, 1)], 1), "neck", ww, "skin", n=unit(np.stack([v[:, 0], np.full(len(v), 0.016), v[:, 2] - Z(613)], 1)))
 
+    if WEAR:  # cloth lies on the shape his jacket and trousers have, not on every muscle
+        outfits.wear(WEAR, sys.modules[__name__], worn["v"], w0, arm, worn, own)
+        return own["v"], w0, arm
     if BASE:
         trunks(own, w0)
         return own["v"], w0, arm
@@ -1962,6 +1974,8 @@ def face():
 
 
 if __name__ == "__main__":
+    if WEAR:
+        import outfits
     if SEA:
         bv, bw, arm = seaside()
         face(); hair(); collars(bv, bw, arm)
@@ -1982,7 +1996,8 @@ if __name__ == "__main__":
             skirts()
             if os.environ.get("CAPE") != "0":
                 cape(bv, bw, arm)
-    feet(bv) if BASE else shoes()
+    if not WEAR:
+        feet(bv) if BASE else shoes()
     down = lambda a, b, k: [(rig.TPOSE[b] - rig.TPOSE[a]) * t for t in np.linspace(0, 1, k)]
     colliders = [("Bip_C_UpperChest", [P(0, 0.06, 0.012), P(0, -0.04, 0.012)], 0.1), ("Bip_C_Hips", [P(-0.045, -0.01, 0.0), P(0.045, -0.01, 0.0)], 0.105)]
     for s in "LR":
@@ -2001,9 +2016,9 @@ if __name__ == "__main__":
         model.keys = (("hair", "under"), [(0, STRAND), (0.5, HAIR_LOW), (0.7, HAIR), (0.85, HAIR_LIT), (1, GLOSS)], [(0.5, UNDER * 0.8), (0.7, UNDER)])
     key_ = "Keyed_" if BASE else ""
     sheet = model.write(OUT, "Elian",
-        {k: m for k, m in dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named(key_ + "Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named(key_ + "HAIR", shade=SHADE["hair"], outline=True), under=named(key_ + "Under_HAIR", shade=(0.80, 0.80, 0.84)), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84)), nail=named("Nail_Liner_CLOTH", shade=(0.80, 0.80, 0.84))).items() if any(q["material"] == k for q in model.parts)},
+        {k: m for k, m in dict(**(outfits.materials("Eli") if WEAR else {}), face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named(key_ + "Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named(key_ + "HAIR", shade=SHADE["hair"], outline=True), under=named(key_ + "Under_HAIR", shade=(0.80, 0.80, 0.84)), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84)), nail=named("Nail_Liner_CLOTH", shade=(0.80, 0.80, 0.84))).items() if any(q["material"] == k for q in model.parts)},
         # stiffness, gravity, drag, radius, what it lies on
-        (dict(LongHair=(1.1, 0.05, 0.4, 0.015, [0])) if CUT in ("tied", "samurai") else {}) if BASE else dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
+        dict(**(dict(LongHair=(1.1, 0.05, 0.4, 0.015, [0])) if CUT in ("tied", "samurai") else {}), **(outfits.springs(rig, Coat=(1.2, 0.2, 0.38, 0.012, [2, 3, 4, 5])) if WEAR else {})) if BASE else dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
     # The other colours of the same clothes: only the picture differs, <out>.<dye>.png. Hue, how strong, how light; the borders' own colour.
     if "DYES" in os.environ and not SEA:
         import colorsys
