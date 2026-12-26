@@ -1,6 +1,6 @@
 /**
  * Where the cells of a hexagon barrier sit (#104): Rune Mirror's pane, the
- * Lattice wall and the Cloister dome. Pure, in the barrier's own frame:
+ * Lattice wall and the Cloister sphere. Pure, in the barrier's own frame:
  * x across, y up, z ahead.
  */
 export interface HexSeat {
@@ -67,8 +67,8 @@ export function hexWall(width: number, height: number, spacing: number, bend = 9
   return link(cells, spacing * 1.2);
 }
 
-/** The upper half of a sphere about the feet: the corners of a divided icosahedron, one cell each. */
-export function hexDome(radius: number, frequency = 4): HexSeat[] {
+/** A whole sphere, its middle `lift` above the feet: the corners of a divided icosahedron, one cell each. */
+export function hexSphere(radius: number, lift: number, frequency = 4): HexSeat[] {
   const g = (1 + Math.sqrt(5)) / 2;
   const corners: Array<[number, number, number]> = [];
   for (const a of [-1, 1]) for (const b of [-g, g]) corners.push([0, a, b], [a, b, 0], [b, 0, a]);
@@ -95,7 +95,6 @@ export function hexDome(radius: number, frequency = 4): HexSeat[] {
   const cells: Draft[] = [];
   let widest = 0;
   for (const p of all) {
-    if (p[1] < 0.06) continue;
     const near = all
       .filter((q) => q !== p)
       .sort((a, b) => dot(b, p) - dot(a, p))
@@ -107,7 +106,7 @@ export function hexDome(radius: number, frequency = 4): HexSeat[] {
     const d = dot(p, q);
     const t = [q[0] - p[0] * d, q[1] - p[1] * d, q[2] - p[2] * d];
     const l = Math.hypot(t[0], t[1], t[2]);
-    cells.push({ x: p[0] * radius, y: p[1] * radius, z: p[2] * radius, nx: p[0], ny: p[1], nz: p[2], tx: t[0] / l, ty: t[1] / l, tz: t[2] / l, size: gap / Math.sqrt(3) });
+    cells.push({ x: p[0] * radius, y: p[1] * radius + lift, z: p[2] * radius, nx: p[0], ny: p[1], nz: p[2], tx: t[0] / l, ty: t[1] / l, tz: t[2] / l, size: gap / Math.sqrt(3) });
   }
   return link(cells, widest * 1.25);
 }

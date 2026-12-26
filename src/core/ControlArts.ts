@@ -7,25 +7,22 @@ import { CHARGE_THRESHOLD, type ChargeSpell } from '../game/aimShapes';
 import type { Enemy, HitWeight } from '../game/Enemies';
 import type { SpellId } from '../game/types';
 import { rand } from './rng';
-import { MirrorClones } from '../visuals/MirrorClones';
 import type { Shot } from '../combat/elements/clash';
 import { AnimeArts } from './AnimeArts';
 
 /**
- * Anime Arts II, control arts (#26): Chains of Dawn, Mirror Legion and Twin
+ * Anime Arts II, control arts (#26): Chains of Dawn and Twin
  * Gravity (Repel / Collapse). Paid and cooled down by the shared cast paths;
- * this layer adds the binds, clones and gravity fields, updated per frame with
+ * this layer adds the binds and gravity fields, updated per frame with
  * pooled temporaries.
  */
 
 export const CONTROL = {
   chains: { range: 9, maxTargets: 5, hold: 3, links: 12, perTarget: 3, yankTime: 0.32, bindSP: 0.7, yankSP: 2.4 },
-  legion: { duration: 8, echo: 0.35, offsets: [[-2.4, -0.6], [2.4, -0.6], [0, -2.6]] as const },
   gravity: { repelRadius: 14, repelBodyRadius: 18, repelSP: 2.2, pullRadius: 24, enemyPull: 16, gather: 4.5, rocks: 40, launchSpeed: 38, launchRange: 42, launchSP: 1.5, launchSPCharge: 1.2 },
 } as const;
 
 const GOLD = { core: 0xffffff, mid: 0xffd36b, edge: 0xb8741a };
-const PETAL = { core: 0xffffff, mid: 0xffc8de, edge: 0xc76a9a };
 const VOID = { core: 0xf1e8ff, mid: 0x9a6bff, edge: 0x2a124f };
 
 const _a = new THREE.Vector3();
@@ -99,9 +96,6 @@ export class ControlArts extends AnimeArts {
   private chainTimer = 0;
   private yank: Yank | null = null;
   private linkMesh: THREE.InstancedMesh | null = null;
-  private clones: MirrorClones | null = null;
-  protected legionTimer = 0;
-  private echoBudget = 0;
   private singularity: Singularity | null = null;
   private gravityShot: GravityShot | null = null;
   private lastRepel = { bodies: 0, enemies: 0 };
@@ -123,8 +117,8 @@ export class ControlArts extends AnimeArts {
       this.yankChains();
       return;
     }
-    if (spell !== 'chains' && spell !== 'legion') return super.castSpell(spell);
-    if (spell === 'chains' && pilgrim.abilityUnlocked('chains') && pilgrim.cooldowns.chains <= 0) {
+    if (spell !== 'chains') return super.castSpell(spell);
+    if (pilgrim.abilityUnlocked('chains') && pilgrim.cooldowns.chains <= 0) {
       const point = this.getAimTarget('chains', 24);
       if (this.pickChainTargets(point, true) === 0) {
         this.audio.ui();
@@ -135,8 +129,7 @@ export class ControlArts extends AnimeArts {
     const before = pilgrim.cooldowns[spell];
     super.castSpell(spell);
     if (!(before <= 0 && pilgrim.cooldowns[spell] > 0)) return;
-    if (spell === 'chains') this.castChains(this.getAimTarget('chains', 24));
-    else this.castLegion();
+    this.castChains(this.getAimTarget('chains', 24));
   }
 
   protected override fireChargedArt(spell: ChargeSpell, ratio: number, aimed: THREE.Vector3 | null): void {
@@ -147,13 +140,6 @@ export class ControlArts extends AnimeArts {
     }
     const path = this.skillShotPath;
     this.performAbility('gravity_launch', () => this.launchCollapse(ratio, path));
-  }
-
-  /** Mirror Legion: every blow the hero lands is echoed by the clones. */
-  protected override applyHit(enemy: Enemy, amount: number, crit: boolean, source: string, weight: HitWeight): boolean {
-    const killed = super.applyHit(enemy, amount, crit, source, weight);
-    if (this.legionTimer > 0 && source !== 'legion' && !source.startsWith('reaction:') && amount > 0) this.echo(enemy, amount);
-    return killed;
   }
 
   // ---- Chains of Dawn -------------------------------------------------------
@@ -466,91 +452,6 @@ export class ControlArts extends AnimeArts {
     mesh.instanceMatrix.needsUpdate = true;
   }
 
-  // ---- Mirror Legion --------------------------------------------------------
-
-  private castLegion(): void {
-    this.performAbility('legion', () => {
-      if (!this.clones) {
-        this.clones = new MirrorClones(this.scene, this.mage.root, 3);
-        this.disposers.push(() => this.clones?.dispose());
-      }
-      this.legionTimer = CONTROL.legion.duration;
-      const kit = this.vfx.kit;
-      this.placeClones(0);
-      for (let i = 0; i < 3; i++) {
-        const p = this.clonePoint(i, _a);
-        this.vfx.matter.volumes.spawn({ sheet: 'puff', x: p.x, y: p.y + 0.9, z: p.z, size: 0.8, grow: 2.4, life: 0.8, from: 0.15, snap: 1.6, fadeOut: 0.7, opacity: 0.6, smoke: 0xf0c8d4, heat: 0 });
-      }
-      this.audio.cue('legion', { at: this.playerPos, part: 'release' });
-    });
-  }
-
-  private clonePoint(i: number, out: THREE.Vector3): THREE.Vector3 {
-    const [ox, oz] = CONTROL.legion.offsets[i];
-    const yaw = this.playerFacing;
-    const c = Math.cos(yaw);
-    const s = Math.sin(yaw);
-    // Offsets are in the hero's frame: x right, z forward.
-    const x = this.playerPos.x + ox * c + oz * s;
-    const z = this.playerPos.z - ox * s + oz * c;
-    return out.set(x, this.world.heightAt(x, z), z);
-  }
-
-  private placeClones(fadeIn: number): void {
-    const clones = this.clones;
-    if (!clones?.ready) return;
-    const t = this.legionTimer;
-    const fade = Math.min(1, (CONTROL.legion.duration - t) / 0.35 + fadeIn, t / 0.5);
-    for (let i = 0; i < 3; i++) {
-      const p = this.clonePoint(i, _a);
-      clones.place(i, p.x, p.y, p.z, this.playerFacing, 0.42 * Math.max(0, fade), 0xcfe8ff);
-    }
-    clones.sync();
-  }
-
-  private echo(enemy: Enemy, amount: number): void {
-    const clones = this.clones;
-    for (let i = 0; i < 3; i++) {
-      const delay = 0.06 + i * 0.05;
-      this.scheduler.schedule(delay, () => {
-        if (this.legionTimer <= 0 || !enemy.alive) return;
-        this.applyHit(enemy, amount * CONTROL.legion.echo, false, 'legion', 'light');
-        // Ribbons are capped per frame: an AoE on a crowd must not flood the kit.
-        if (this.echoBudget <= 0) return;
-        this.echoBudget--;
-        const from = clones?.ready ? clones.chest(i, _pts[0]) : this.clonePoint(i, _pts[0]).setY(this.playerPos.y + 1.2);
-        _pts[2].set(enemy.pos.x, enemy.pos.y + enemy.model.height * 0.55, enemy.pos.z);
-        _pts[1].lerpVectors(from, _pts[2], 0.5).setY((from.y + _pts[2].y) / 2 + 0.6);
-        this.vfx.kit.ribbon('trail', _pts, 3, { width: 0.12, duration: 0.3, reveal: 0.12, erode: 0.4, ...PETAL, intensity: 2.2 });
-      });
-    }
-  }
-
-  private updateLegion(dt: number): void {
-    this.echoBudget = 6;
-    if (this.legionTimer <= 0) return;
-    this.legionTimer -= dt;
-    if (this.legionTimer <= 0) {
-      this.legionTimer = 0;
-      this.clones?.hideAll();
-      const kit = this.vfx.kit;
-      for (let i = 0; i < 3; i++) {
-        const p = this.clonePoint(i, _a);
-        // They fall away as petals.
-        for (let k = 0; k < 4; k++) {
-          _pts[0].set(p.x + (rand() - 0.5) * 0.6, p.y + 0.4 + rand() * 1.4, p.z + (rand() - 0.5) * 0.6);
-          _pts[2].set(_pts[0].x + (rand() - 0.5) * 3, _pts[0].y + 1.5 + rand() * 1.5, _pts[0].z + (rand() - 0.5) * 3);
-          _pts[1].lerpVectors(_pts[0], _pts[2], 0.5).x += 0.6;
-          kit.ribbon('trail', _pts, 3, { width: 0.1, duration: 0.9, reveal: 0.5, erode: 0.5, ...PETAL, intensity: 1.8 });
-        }
-        kit.spawn('ring', { x: p.x, y: p.y + 0.05, z: p.z, from: 0.4, to: 1.6, duration: 0.6, erode: 0.4, ...PETAL, intensity: 1.6 });
-      }
-      this.audio.cue('legion', { at: this.playerPos, part: 'impact' });
-      return;
-    }
-    this.placeClones(0);
-  }
-
   // ---- Twin Gravity ---------------------------------------------------------
 
   private repel(): void {
@@ -833,15 +734,12 @@ export class ControlArts extends AnimeArts {
 
   protected updateControlArts(dt: number): void {
     this.updateChains(dt);
-    this.updateLegion(dt);
     this.updateSingularity(dt);
     this.updateGravityShot(dt);
   }
 
   protected resetControlArts(): void {
     this.releaseChains();
-    this.legionTimer = 0;
-    this.clones?.hideAll();
     this.singularity = null;
     this.gravityShot = null;
     this.launchPending = false;
@@ -850,7 +748,6 @@ export class ControlArts extends AnimeArts {
   /** Harness surface (part of `__aurelith.arts`). */
   controlState(): {
     chains: { bound: number; enemies: number; bodies: number; timer: number; yanking: boolean };
-    legion: { timer: number; clones: boolean };
     gravity: { singularity: { gathered: number; bodies: number; rocks: number; t: number } | null; shot: boolean; lastRepel: { bodies: number; enemies: number }; launched: number; stepMs: number };
   } {
     const s = this.singularity;
@@ -862,7 +759,6 @@ export class ControlArts extends AnimeArts {
         timer: this.chainTimer,
         yanking: Boolean(this.yank),
       },
-      legion: { timer: this.legionTimer, clones: Boolean(this.clones?.ready) },
       gravity: {
         singularity: s ? { gathered: s.gathered, bodies: s.bodies, rocks: s.rocks, t: s.t } : null,
         shot: Boolean(this.gravityShot),

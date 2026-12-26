@@ -22,7 +22,21 @@ export const WARDS = {
     life: 7,
     cell: 3.2,
   },
-  cloister: { cost: 32, cooldown: 18, radius: 2, life: 5.5, cell: 2.4, /** Bodies are held out at this distance (m). */ hold: 1.85 },
+  cloister: {
+    cost: 32,
+    cooldown: 18,
+    /** A whole sphere round the hero, its middle this high above the feet: it can be seen round them in the air, too. */
+    radius: 3.2,
+    lift: 1,
+    life: 7,
+    cell: 2.8,
+    /** Its star in the Constellation makes every cell this much stronger. */
+    kindled: 1.25,
+    /** Bodies are held out at this distance (m); whoever stands in it as it opens is pushed there. */
+    hold: 3.45,
+    /** The part of its cells it needs to hold together: those under the ground are never struck. */
+    least: 0.55,
+  },
   /** Both barriers. */
   barrier: {
     /** Stone breaks a cell this much harder and jars its neighbours; anything else hardly does. */
@@ -150,6 +164,7 @@ export class HexBarrier {
   constructor(
     readonly seats: readonly HexSeat[],
     readonly full: number,
+    private readonly least: number = WARDS.barrier.least,
   ) {
     this.hp = new Float32Array(seats.length).fill(full);
     this.left = seats.length;
@@ -161,7 +176,7 @@ export class HexBarrier {
 
   /** Too few cells to hold together. */
   get spent(): boolean {
-    return this.left < this.seats.length * WARDS.barrier.least;
+    return this.left < this.seats.length * this.least;
   }
 
   /** The standing cell at a point of the barrier, or −1 for a hole (or past the rim). */

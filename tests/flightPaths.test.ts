@@ -1,32 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ZOLTRAAK_BEND_MAX,
-  ZOLTRAAK_BEND_MIN,
-  ZOLTRAAK_SPAM_WINDOW,
   beamPoint,
   rasenganLift,
   rasenganPoint,
   releasePoint,
-  zoltraakBend,
   type PathPoint,
 } from '../src/game/aimShapes';
 
 /** #62: the flight paths the preview, the VFX and the hit test share. */
 const p = (x: number, y: number, z: number): PathPoint => ({ x, y, z });
-
-describe('zoltraakBend', () => {
-  it('a lone tap and a charged shot fly straight', () => {
-    expect(zoltraakBend(Infinity, false, 0.5, 1)).toBe(0);
-    expect(zoltraakBend(ZOLTRAAK_SPAM_WINDOW + 0.01, false, 0.5, 1)).toBe(0);
-    expect(zoltraakBend(0.1, true, 0.5, 1)).toBe(0);
-  });
-
-  it('a spammed tap bends 0.8–1.6 m to the given side', () => {
-    expect(zoltraakBend(0.3, false, 0, 1)).toBeCloseTo(ZOLTRAAK_BEND_MIN, 6);
-    expect(zoltraakBend(0.3, false, 1, -1)).toBeCloseTo(-ZOLTRAAK_BEND_MAX, 6);
-    expect(zoltraakBend(ZOLTRAAK_SPAM_WINDOW, false, 0.5, 1)).toBeCloseTo(1.2, 6);
-  });
-});
 
 describe('beamPoint', () => {
   const from = p(0, 1.5, 0);

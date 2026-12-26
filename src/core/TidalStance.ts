@@ -1,3 +1,4 @@
+import type { EffectChip } from '../ui/EffectRow';
 import { FLUX, fluxDragon, fluxFall } from '../visuals/vfx/arts/matterArts';
 import { groundRun, pathHalfWidth, pathPointAt, purpleSeconds } from '../game/aimPath';
 import { voidCollapse, voidFurrow } from '../visuals/vfx/arts/matterArts';
@@ -79,6 +80,11 @@ export class TidalStance extends CombatAbilities {
   protected override costOf(spell: SpellId): number {
     const cost = super.costOf(spell);
     return this.tidalTimer > 0 && tideIndex(spell) >= 0 ? Math.round(cost * BREATH.cost) : cost;
+  }
+
+  protected override effects(out: EffectChip[]): void {
+    super.effects(out);
+    if (this.tidalTimer > 0) out.push({ id: 'breath', ring: this.tidalTimer / BREATH.seconds, text: `${Math.ceil(this.tidalTimer)}` });
   }
 
   /** The breath's share in a form's damage: it grows while the forms change. */

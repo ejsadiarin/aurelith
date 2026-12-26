@@ -229,14 +229,37 @@
 .ultimate-ring { clip-path: none; border-radius: 50%; }
 .ultimate-slot .slot-icon { inset: 6px !important; }
 .hotbar-wrap .ultimate-slot .slot-key { bottom: -9px; }
-/* ---------- vitals: two lines of light ---------- */
-.vitals-body { background: linear-gradient(90deg, rgba(14, 16, 17, 0.62), rgba(14, 16, 17, 0.28) 70%, transparent); clip-path: none; }
-.portrait-frame { box-shadow: 0 0 0 1px var(--gold-line); border-radius: 50%; }
-.vitals .bar-track { height: 7px; background: rgba(8, 9, 10, 0.55); clip-path: none; border-radius: 4px; box-shadow: 0 0 0 1px rgba(250, 241, 219, 0.26); }
-.vitals .mana-row .bar-track { height: 4px; }
+/* A combination is set up: the stone Elsewhere took away waits to be set down (or, with the cursor on it, to be taken). A light runs round the rim. */
+.spell-slot.is-away::before { box-shadow: inset 0 0 0 1.5px #c9a6ff, 0 0 0 3px rgba(14, 16, 17, 0.4), 0 0 0 3.5px #8f6bff; }
+.spell-slot.is-away .slot-icon { animation: awayBreath 0.9s ease-in-out infinite; }
+@property --run { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.spell-slot.is-away::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; background: conic-gradient(from var(--run), #8f6bff, #f1e6ff 18%, #8f6bff 36%, #5fb4ff 60%, #f1e6ff 74%, #8f6bff); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); mask: radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3px)); filter: drop-shadow(0 0 5px #a884ff) drop-shadow(0 0 10px #8f6bff); animation: awayRun 1.4s linear infinite; pointer-events: none; }
+@keyframes awayRun { to { --run: 360deg; } }
+@keyframes awayBreath { 50% { filter: brightness(1.45); } }
+@media (prefers-reduced-motion: reduce) { .spell-slot.is-away .slot-icon, .spell-slot.is-away::after { animation: none; } }
+/* ---------- vitals: who you are, then health and Focus with their numbers ---------- */
+.vitals { width: 288px; height: 70px; }
+.portrait-frame { width: 70px; height: 70px; flex-basis: 70px; box-shadow: 0 0 0 1px var(--gold-line); border-radius: 50%; }
+.vitals-body { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 70px; padding: 0 14px 0 20px; background: linear-gradient(90deg, rgba(14, 16, 17, 0.66), rgba(14, 16, 17, 0.42) 72%, transparent); clip-path: none; }
+.vitals .identity-row { display: block; min-height: 0; margin: 0; }
+.vitals .identity-row > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.vitals .combat-state { display: none; }
+.vitals .hud-name { overflow: hidden; font: 700 15px/1.1 var(--sans); letter-spacing: 0.01em; color: #fff; text-overflow: ellipsis; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); white-space: nowrap; }
+.vitals .hud-title { flex: none; margin: 0; font: 600 11px/1.1 var(--sans); letter-spacing: 0; color: #ecdcae; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.vitals.sandbox .hud-title::after { display: none; }
+.vitals .bar-row { position: relative; display: block; margin: 0; }
+.vitals .bar-track { height: 16px; width: 100%; background: rgba(8, 9, 10, 0.62); clip-path: none; border-radius: 4px; box-shadow: 0 0 0 1px rgba(250, 241, 219, 0.26); }
+.vitals .mana-row .bar-track { height: 14px; width: 100%; }
 .vitals .bar-fill { border-radius: 4px; }
-.vitals .bar-fill.hp { background: linear-gradient(180deg, #e9ffb8, #a5d94a 60%, #86bf36); }
-.vitals .bar-fill.mp { background: linear-gradient(180deg, #d6fff6, #6fdccb 60%, #46b9a8); }
+/* Deep enough for white figures to stand on. */
+.vitals .bar-fill.hp { background: linear-gradient(180deg, #86b83c, #5c8f27 60%, #4a7a1e); }
+.vitals .bar-fill.mp { background: linear-gradient(180deg, #3fa99c, #22857a 60%, #1a7067); }
+.vitals .bar-label,
+.vitals .bar-text { position: absolute; z-index: 2; top: 0; width: auto; padding: 0; background: none; opacity: 1; color: #fff; font: 700 11px/16px var(--sans); font-variant-numeric: tabular-nums; letter-spacing: 0; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); pointer-events: none; }
+.vitals .bar-label { left: 7px; }
+.vitals .bar-text { right: 7px; }
+.vitals .mana-row .bar-label,
+.vitals .mana-row .bar-text { line-height: 14px; }
 .vitals .level-chip { background: rgba(14, 16, 17, 0.9); border-color: var(--gold-line); }
 
 /* ---------- objective and menu buttons: marks on the picture, no boxes ---------- */
@@ -336,7 +359,9 @@
 .settings-sheet .settings-tab:focus-visible { outline: none; }
 
 /* ---------- repairs ---------- */
-.basic-slot, .basic-slot:focus { border: 0; outline: 0; box-shadow: none; }
+/* The lens draws its own ring: nothing square round it, hovered, marked, focused or pulsing. */
+.spell-slot:is(*, :hover, :focus, :focus-visible, .has-mark, .cast-pulse, .ready-pulse) { border: 0; outline: 0; box-shadow: none; }
+.spell-slot:hover::before { box-shadow: inset 0 0 0 1.5px #fffaf0, 0 0 0 3px rgba(14, 16, 17, 0.4), 0 0 0 3.5px var(--sunlit); }
 body.is-training .hotbar-wrap { left: calc(50% - 100px); }
 #banner div { -webkit-mask: radial-gradient(ellipse 50% 50% at 50% 50%, #000 55%, transparent); mask: radial-gradient(ellipse 50% 52% at 50% 50%, #000 62%, transparent); }
 .tp-style[aria-pressed='true'] { background: linear-gradient(180deg, rgba(240, 221, 176, 0.3), rgba(240, 221, 176, 0.1)); box-shadow: inset 0 0 0 1px var(--gold-line); }
@@ -572,3 +597,40 @@ body.boss-fight .tutorial-chip { display: none; }
 /* Its fall is one quiet picture: what was won is told after it. */
 :is(.toast-stack, .loot-compare, .tutorial-chip) { transition: opacity 0.5s ease; }
 body.boss-fallen :is(.toast-stack, .loot-compare, .tutorial-chip) { opacity: 0 !important; pointer-events: none; }
+
+/* ---------- what is running or stored up, above the bar ---------- */
+.effects { position: absolute; bottom: calc(100% + 8px); left: 50%; display: flex; align-items: flex-end; gap: 9px; transform: translateX(-50%); pointer-events: none; }
+.effects:not(.is-empty) ~ .charge-meter, .effects:not(.is-empty) ~ .flight-hud { bottom: calc(100% + 66px); }
+.effect { display: grid; grid-template-columns: auto auto; column-gap: 8px; justify-items: center; align-items: center; }
+.effect-ring { position: relative; width: 34px; height: 34px; padding: 3px; border-radius: 50%; background: conic-gradient(#ffe6a8 calc(var(--left, 1) * 360deg), rgba(14, 16, 17, 0.62) 0deg); box-shadow: 0 0 0 1px rgba(14, 16, 17, 0.6), 0 1px 5px rgba(8, 9, 10, 0.4); }
+.effect-icon { display: block; width: 100%; height: 100%; border-radius: 50%; background-color: #15181a; }
+.has-painted-icons .effect-icon.is-painted { background-image: var(--icon-sheet); background-size: var(--icon-size); }
+.effect b { grid-column: 1; color: #fffaf0; font: 700 13px/1.15 var(--sans); font-variant-numeric: tabular-nums; text-shadow: 0 0 3px #0c0d0e, 0 0 3px #0c0d0e, 0 1px 2px #0c0d0e; }
+.effect-side { display: none; }
+.effect.is-low .effect-ring { background: conic-gradient(#ff8d80 calc(var(--left, 1) * 360deg), rgba(14, 16, 17, 0.62) 0deg); }
+.effect.is-hot .effect-ring { box-shadow: 0 0 0 1px rgba(14, 16, 17, 0.6), 0 0 12px 2px #ffc961; }
+/* Tempo: the number beside its picture, a pip for each blow. */
+.effect.is-stored { order: -1; grid-template-columns: auto auto auto; padding: 4px 11px 4px 5px; background: linear-gradient(90deg, rgba(14, 16, 17, 0.7), rgba(14, 16, 17, 0.42)); border-radius: 22px; }
+.effect.is-stored b { grid-column: 2; min-width: 1.15em; font-size: 24px; text-align: center; }
+.effect.is-stored .effect-side { display: grid; gap: 4px; }
+.effect em { color: #f0e6cf; font: 600 12px/1 var(--sans); white-space: nowrap; }
+.effect-pips { display: flex; align-items: flex-end; gap: 3px; height: 11px; }
+.effect-pips i { width: 6px; height: 7px; background: rgba(250, 241, 219, 0.24); transform: skewX(-14deg); }
+.effect-pips i.is-step { height: 11px; }
+.effect-pips i.is-lit { background: #ffd777; }
+.effect-pips i.is-step.is-lit { background: #fff3cc; }
+.effect.is-stored.is-none { opacity: 0.62; }
+
+/* A dash that comes back on a hit: one tick for each clean hit in this row, on the rim. */
+.slot-row { position: absolute; inset: -5px; pointer-events: none; }
+.slot-row i { position: absolute; top: 50%; left: 50%; width: 11px; height: 14px; margin: -7px -5.5px; background: rgba(250, 241, 219, 0.5); clip-path: polygon(58% 0, 12% 56%, 45% 56%, 34% 100%, 88% 40%, 54% 40%, 78% 0); transform: rotate(var(--at)) translateY(calc(var(--slot, 50px) * -0.5 - 3px)); filter: drop-shadow(0 0 1px #0c0d0e); }
+.slot-row i:nth-child(1) { --at: -27deg; }
+.slot-row i:nth-child(2) { --at: 0deg; }
+.slot-row i:nth-child(3) { --at: 27deg; }
+.slot-row i.is-lit { background: #ffd35c; }
+.slot-row.is-won i.is-lit { background: #fff6d2; filter: drop-shadow(0 0 2px #ffb52e) drop-shadow(0 0 5px #ffb52e); }
+
+/* A key and what it does, over something in the world. */
+.world-callout { position: fixed; top: 0; left: 0; z-index: 30; display: flex; align-items: center; gap: 7px; padding: 5px 11px 5px 6px; background: rgba(14, 16, 17, 0.78); border-radius: 16px; color: #fffaf0; font: 600 14px/1 var(--sans); pointer-events: none; }
+.world-callout.hidden { display: none; }
+.world-callout kbd { min-width: 22px; padding: 4px 5px; background: #c9a6ff; border-radius: 11px; color: #17121f; font: 700 14px/1 var(--sans); text-align: center; }

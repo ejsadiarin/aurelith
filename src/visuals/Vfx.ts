@@ -10,6 +10,7 @@ import { circleMotes, zoltraakMotes } from './vfx/arts/arcaneArts';
 import { GoldSword } from './vfx/GoldSword';
 import { LightBeam } from './vfx/LightBeam';
 import { LightMotes } from './vfx/LightMotes';
+import { RuneMarks } from './vfx/RuneMarks';
 import { GRAND_LAYERS, SHOT_LAYERS, RuneCircle } from './vfx/RuneCircle';
 import { StrokeSlash } from './vfx/StrokeSlash';
 import * as Arts from './vfx/arts/signature';
@@ -341,9 +342,6 @@ interface WardFx {
   shellMat: THREE.MeshBasicMaterial;
   rim: THREE.Mesh;
   rimMat: THREE.ShaderMaterial;
-  hexes: THREE.LineSegments;
-  hexGeo: THREE.BufferGeometry;
-  hexMat: THREE.LineBasicMaterial;
   baseRing: THREE.Mesh;
   baseMat: THREE.MeshBasicMaterial;
   runeRing: THREE.Mesh;
@@ -551,6 +549,8 @@ export class SpellVfx {
   private readonly shotCircles: RuneCircle[] = [];
   private nextCircle = 0;
   readonly motes: LightMotes;
+  /** What Zoltraak writes on whoever it strikes. */
+  readonly runes: RuneMarks;
   /** Verdict's. */
   readonly goldSword: GoldSword;
   /** #78: lit volumes, ice, water and skill light (drawn by the post stack's MatterPass). */
@@ -578,9 +578,10 @@ export class SpellVfx {
     this.grandCircle = new RuneCircle(scene, GRAND_LAYERS);
     this.grandBeam = new LightBeam(scene);
     for (let i = 0; i < 4; i++) this.shotBeams.push(new LightBeam(scene));
-    for (let i = 0; i < 9; i++) this.thinBeams.push(new LightBeam(scene));
-    for (let i = 0; i < 28; i++) this.shotCircles.push(new RuneCircle(scene, SHOT_LAYERS));
+    for (let i = 0; i < 20; i++) this.thinBeams.push(new LightBeam(scene));
+    for (let i = 0; i < 40; i++) this.shotCircles.push(new RuneCircle(scene, SHOT_LAYERS));
     this.motes = new LightMotes(scene);
+    this.runes = new RuneMarks(scene);
     this.goldSword = new GoldSword(scene, this.motes);
     this.strokeSlash = new StrokeSlash(scene);
     scene.add(this.matter.lights, this.arrows.mesh);
@@ -1527,7 +1528,6 @@ export class SpellVfx {
     this.chainLightning([a, b, a.clone().add(new THREE.Vector3(4, 0, 0))]);
     this.cleaveSlash([a, b]);
     this.setWard(true, a);
-    this.wardImpact(a, 3);
     this.setTidalAura(true, a);
     for (let i = 0; i < 11; i++) this.tidalForm(i, a, 0, 4);
     this.matter.warm(a);
@@ -1805,8 +1805,7 @@ export class SpellVfx {
   }
 
   /**
-   * Persistent hexagonal defensive ward. Passing `false` or `null` hides it.
-   * The dome, rim shader, hex lattice and base rings are all constructed once.
+   * The clear shell and the circle round Cloister's hexagons (`HexLight` draws those). `false` or `null` hides it.
    */
   setWard(active: boolean, position: THREE.Vector3 | null, radius = 3.05, intensity = 1): void {
     if (this.disposed) return;
@@ -1816,6 +1815,7 @@ export class SpellVfx {
       return;
     }
     if (this.wardBreaking) return;
+    if (!this.wardActive) this.wardPulse = 1.4;
     this.wardActive = true;
     this.ward.radius = clamp(radius, 2.2, 4.4);
     this.ward.intensity = clamp(intensity, 0.05, 1.6);
@@ -1824,108 +1824,6 @@ export class SpellVfx {
     this.ward.baseRing.scale.setScalar(this.ward.radius * 2.02);
     this.ward.runeRing.scale.setScalar(this.ward.radius * 2.22);
     this.ward.group.visible = true;
-  }
-
-  /** Localised hit: a tangent ripple, a dome-wide pulse and outward sparks. */
-  wardImpact(position: THREE.Vector3, radius: number, heavy = false): void {
-    if (this.disposed) return;
-    if (!this.wardActive && !this.wardBreaking) return;
-    const r = clamp(radius, 0.25, 2.6);
-    this.wardPulse = Math.min(1.6, this.wardPulse + (heavy ? 1.0 : 0.45));
-
-    const cy = this.wardPos.y + WARD_CENTER_Y;
-    const wardRadius = this.ward.radius;
-    let dx = position.x - this.wardPos.x;
-    let dy = position.y - cy;
-    let dz = position.z - this.wardPos.z;
-    let len = Math.sqrt(dx * dx + dy * dy + dz * dz);
-    // Gameplay usually hands us the player's feet. Project those onto the dome
-    // so the ripple always reads on the shell instead of at the ground origin.
-    if (len < wardRadius * 0.55) {
-      const horiz = Math.sqrt(dx * dx + dz * dz);
-      const a = horiz > 0.08 ? Math.atan2(dz, dx) + rand(-0.55, 0.55) : Math.random() * TAU;
-      const elev = rand(0.12, 0.62);
-      const ring = Math.sqrt(Math.max(0, 1 - elev * elev));
-      dx = Math.cos(a) * ring;
-      dy = elev;
-      dz = Math.sin(a) * ring;
-      len = 1;
-    }
-    dx /= len;
-    dy /= len;
-    dz /= len;
-    _fxV.set(dx, dy, dz);
-    const sx = this.wardPos.x + dx * wardRadius * 0.97;
-    const sy = cy + dy * wardRadius * 0.97;
-    const sz = this.wardPos.z + dz * wardRadius * 0.97;
-    _fxPos.set(sx, sy, sz);
-
-    this.spawnRing('ring', _fxPos, {
-      color: 0xd8fbff,
-      from: 0.1 * r,
-      to: (0.85 + this.wardPulse * 0.35) * r,
-      duration: heavy ? 0.46 : 0.34,
-      opacity: heavy ? 0.78 : 0.55,
-      spin: 2.1,
-      fadeIn: 0.02,
-      fadeOut: 0.7,
-      normal: _fxV,
-    });
-    if (heavy) {
-      this.spawnRing('rune', _fxPos, {
-        color: 0xbdf7ff,
-        from: 0.18 * r,
-        to: 1.35 * r,
-        duration: 0.55,
-        opacity: 0.42,
-        spin: -1.7,
-        delay: 0.03,
-        fadeIn: 0.03,
-        fadeOut: 0.7,
-        normal: _fxV,
-      });
-    }
-    this.spawnFlash(
-      sx,
-      sy,
-      sz,
-      0xeaffff,
-      0.3 * r,
-      1.25 * r,
-      0.2,
-      'star',
-      1,
-      1,
-      0.75,
-    );
-
-    _fxV2.set(0, 1, 0);
-    if (Math.abs(_fxV.y) > 0.92) _fxV2.set(1, 0, 0);
-    _fxV3.crossVectors(_fxV, _fxV2).normalize();
-    _fxV2.crossVectors(_fxV3, _fxV).normalize();
-    const count = heavy ? 20 : 9;
-    for (let i = 0; i < count; i++) {
-      const a = Math.random() * TAU;
-      const spread = Math.cos(a) * _fxV3.x + Math.sin(a) * _fxV2.x;
-      const up = Math.cos(a) * _fxV3.y + Math.sin(a) * _fxV2.y;
-      const sideZ = Math.cos(a) * _fxV3.z + Math.sin(a) * _fxV2.z;
-      const sp = rand(1.8, 5.4) * (heavy ? 1.25 : 1);
-      this.starP(
-        sx + _fxV.x * 0.08,
-        sy + _fxV.y * 0.08,
-        sz + _fxV.z * 0.08,
-        (_fxV.x * 1.15 + spread) * sp,
-        (_fxV.y * 1.15 + up) * sp + rand(0.2, 1.0),
-        (_fxV.z * 1.15 + sideZ) * sp,
-        rand(0.28, 0.6),
-        rand(0.05, 0.12) * (heavy ? 1.25 : 1),
-        0,
-        i % 4 === 0 ? WARM_WHITE : i % 2 === 0 ? 0xbdf7ff : AZURE,
-        rand(1.5, 2.1),
-        0.6,
-        0.8,
-      );
-    }
   }
 
   /**
@@ -2494,82 +2392,6 @@ export class SpellVfx {
     return geo;
   }
 
-  private createWardHexGeometry(): THREE.BufferGeometry {
-    const positions: number[] = [];
-    const colors: number[] = [];
-    const hexCount = 42;
-    const pushSegment = (a: number[], b: number[], r: number, g: number, bl: number): void => {
-      positions.push(a[0], a[1], a[2], b[0], b[1], b[2]);
-      colors.push(r, g, bl, r, g, bl);
-    };
-
-    for (let i = 0; i < hexCount; i++) {
-      const y = 1 - (i / (hexCount - 1)) * 2;
-      const radial = Math.sqrt(Math.max(0, 1 - y * y));
-      const theta = i * 2.399963229728653;
-      const cx = Math.cos(theta) * radial;
-      const cy = y;
-      const cz = Math.sin(theta) * radial;
-
-      const refX = Math.abs(cy) > 0.94 ? 1 : 0;
-      const refY = Math.abs(cy) > 0.94 ? 0 : 1;
-      let ux = -cz * refY;
-      let uy = cz * refX;
-      let uz = cx * refY - cy * refX;
-      const ul = Math.sqrt(ux * ux + uy * uy + uz * uz) || 1;
-      ux /= ul;
-      uy /= ul;
-      uz /= ul;
-      const vx = cy * uz - cz * uy;
-      const vy = cz * ux - cx * uz;
-      const vz = cx * uy - cy * ux;
-
-      const angular = 0.255 + (i % 4) * 0.008;
-      const ca = Math.cos(angular);
-      const sa = Math.sin(angular);
-      const phase = (i % 3) * 0.16;
-      const bright = (0.62 + 0.38 * ((cy + 1) * 0.5)) * (i % 6 === 0 ? 1.2 : i % 3 === 0 ? 0.92 : 0.75);
-      this.setBrightColor(_col, i % 6 === 0 ? 0xf2fbff : 0x8fd8ff, 0.95);
-
-      let firstX = 0;
-      let firstY = 0;
-      let firstZ = 0;
-      let prevX = 0;
-      let prevY = 0;
-      let prevZ = 0;
-      for (let k = 0; k < 6; k++) {
-        const a = phase + (k / 6) * TAU;
-        const ox = ux * Math.cos(a) + vx * Math.sin(a);
-        const oy = uy * Math.cos(a) + vy * Math.sin(a);
-        const oz = uz * Math.cos(a) + vz * Math.sin(a);
-        const px = cx * ca + ox * sa;
-        const py = cy * ca + oy * sa;
-        const pz = cz * ca + oz * sa;
-        const pl = Math.sqrt(px * px + py * py + pz * pz) || 1;
-        const nx = px / pl;
-        const ny = py / pl;
-        const nz = pz / pl;
-        const current = [nx, ny, nz];
-        if (k === 0) {
-          firstX = nx;
-          firstY = ny;
-          firstZ = nz;
-        } else {
-          pushSegment([prevX, prevY, prevZ], current, _col.r * bright, _col.g * bright, _col.b * bright);
-        }
-        prevX = nx;
-        prevY = ny;
-        prevZ = nz;
-      }
-      pushSegment([prevX, prevY, prevZ], [firstX, firstY, firstZ], _col.r * bright, _col.g * bright, _col.b * bright);
-    }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(positions), 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(colors), 3));
-    return geo;
-  }
-
   private createWard(): WardFx {
     const group = new THREE.Group();
     group.name = 'DefensiveWard';
@@ -2620,22 +2442,6 @@ export class SpellVfx {
     rim.renderOrder = 15;
     dome.add(rim);
 
-    const hexGeo = this.createWardHexGeometry();
-    const hexMat = new THREE.LineBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      depthTest: true,
-      toneMapped: true,
-      fog: false,
-    });
-    const hexes = new THREE.LineSegments(hexGeo, hexMat);
-    hexes.frustumCulled = false;
-    hexes.renderOrder = 16;
-    dome.add(hexes);
-
     const baseMat = new THREE.MeshBasicMaterial({
       map: this.tex.ring,
       transparent: true,
@@ -2680,9 +2486,6 @@ export class SpellVfx {
       shellMat,
       rim,
       rimMat,
-      hexes,
-      hexGeo,
-      hexMat,
       baseRing,
       baseMat,
       runeRing,
@@ -2767,10 +2570,8 @@ export class SpellVfx {
       w.shellMat.opacity = (0.06 + 0.62 * flash) * w.intensity;
       w.rimMat.uniforms.uTime.value = elapsed;
       w.rimMat.uniforms.uOpacity.value = (0.25 + 1.55 * flash) * w.intensity;
-      w.hexMat.opacity = Math.min(1, (0.55 + 0.45 * flash) * w.intensity);
       w.baseMat.opacity = 0.32 * flash * w.intensity;
       w.runeMat.opacity = 0.24 * flash * w.intensity;
-      w.hexes.rotation.set(Math.sin(elapsed * 0.21) * 0.07, elapsed * 0.15 + this.wardBreakT * 1.6, 0);
       w.baseRing.scale.setScalar(w.radius * 2.02);
       w.runeRing.scale.setScalar(w.radius * 2.22);
       if (u >= 1) {
@@ -2797,11 +2598,9 @@ export class SpellVfx {
     w.shellMat.opacity = (0.015 + 0.009 * breathe + 0.05 * pulse) * w.intensity;
     w.rimMat.uniforms.uTime.value = elapsed;
     w.rimMat.uniforms.uOpacity.value = (0.17 + 0.04 * breathe + 0.38 * pulse) * w.intensity;
-    w.hexMat.opacity = Math.min(1, (0.34 + 0.07 * breathe + 0.34 * pulse) * w.intensity);
     w.baseMat.opacity = (0.15 + 0.035 * breathe + 0.22 * pulse) * w.intensity;
     w.runeMat.opacity = (0.09 + 0.025 * breathe + 0.08 * pulse) * w.intensity;
 
-    w.hexes.rotation.set(Math.sin(elapsed * 0.21) * 0.07, elapsed * 0.15, Math.sin(elapsed * 0.13) * 0.035);
     w.baseRing.rotation.set(-Math.PI / 2, 0, elapsed * 0.07);
     w.runeRing.rotation.set(-Math.PI / 2, 0, -elapsed * 0.11);
     w.baseRing.scale.setScalar(w.radius * 2.02);
@@ -3374,6 +3173,7 @@ export class SpellVfx {
     for (const circle of this.shotCircles) circle.dispose();
     this.goldSword.dispose();
     this.motes.dispose();
+    this.runes.dispose();
 
     for (const r of this.rings) {
       r.active = false;
@@ -3423,7 +3223,6 @@ export class SpellVfx {
     this.flightStreakGeo.dispose();
     this.flightStreaks.dispose();
     this.ward.sphereGeo.dispose();
-    this.ward.hexGeo.dispose();
 
     const materials = new Set<THREE.Material>();
     this.root.traverse((obj) => {

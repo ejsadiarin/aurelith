@@ -175,6 +175,9 @@ export interface Enemy {
   launched: boolean;
   /** #15: seconds left of a poise-break stagger (takes 1.3× damage). */
   broken: number;
+  /** Seconds left of a stun: it cannot move or act; `unstunnable`: until it can be stunned again. */
+  stunned: number;
+  unstunnable: number;
   knockdown: number;
   /** Aim point of the current windup (archer bolt, flyer swoop). */
   aim: THREE.Vector3;
@@ -274,6 +277,8 @@ export interface EnemyEvents {
   onBossMark?: (mark: Mark) => void;
 }
 
+/** `halt`: what a boss, or whoever was stunned `rest` seconds ago, feels of it; `full`: what its icon counts as a whole one; `heavy`: the share a golem or an elite takes. */
+const STUN = { full: 1.2, halt: 0.35, heavy: 0.6, rest: 3 };
 /** Seconds a poise break staggers for (#15); the target takes BROKEN_DAMAGE meanwhile. */
 export const BREAK_STAGGER = 2;
 export const BROKEN_DAMAGE = 1.3;
@@ -482,6 +487,8 @@ export class EnemyManager {
   /** #60: glowing Cleave scars on Hollow that survived the stroke. */
   readonly scars: CutScars;
   readonly projectiles = new HollowProjectiles();
+  /** Seconds the hero is still stunned: its icon stands over them too. */
+  heroStun = 0;
   /** #77: statuses, surfaces, cover and clashes (set by `ElementSystem`). */
   elements: ElementSystem | null = null;
   private tokenHolders = new Set<number>();
@@ -657,6 +664,8 @@ export class EnemyManager {
       circleSign: 1,
       launched: false,
       broken: 0,
+      stunned: 0,
+      unstunnable: 0,
       knockdown: 0,
       aim: new THREE.Vector3(),
       groundSpeed: 0,
@@ -1165,6 +1174,8 @@ export class EnemyManager {
       circleSign: rand() < 0.5 ? -1 : 1,
       launched: false,
       broken: 0,
+      stunned: 0,
+      unstunnable: 0,
       knockdown: 0,
       aim: new THREE.Vector3(),
       groundSpeed: 0,
@@ -1743,6 +1754,27 @@ export class EnemyManager {
     this.breakPoise(enemy, 'PARRIED');
   }
 
+  /** Stunned: it can neither move nor act. Heavier ones shake it off sooner; a boss is only halted for a breath. False: it did not take. */
+  stun(enemy: Enemy, seconds: number): boolean {
+    if (!enemy.alive || enemy.dying) return false;
+    if (enemy.isBoss || enemy.unstunnable > 0) {
+      enemy.staggerTimer = Math.max(enemy.staggerTimer, STUN.halt);
+      return false;
+    }
+    this.cancelHazardsOf(enemy);
+    if (enemy.dummy) enemy.dummy.windup = enemy.dummy.model.windup = 0;
+    else if (enemy.phase === 'windup' || enemy.phase === 'attack') this.interrupt(enemy);
+    enemy.stunned = Math.max(enemy.stunned, seconds * (enemy.kind === 'golem' || enemy.elite ? STUN.heavy : 1));
+    enemy.staggerTimer = Math.max(enemy.staggerTimer, enemy.stunned);
+    this.events.onStatus?.(enemy, 'STUNNED');
+    return true;
+  }
+
+  /** How dizzy it is (0–1) and how long yet: a stun, or its guard broken. */
+  private dizzy(enemy: Enemy): number {
+    return enemy.isBoss || !enemy.alive ? 0 : Math.max(enemy.stunned, enemy.broken);
+  }
+
   /** Poise broken: a 2 s stagger with 1.3× damage taken (#15). */
   private breakPoise(enemy: Enemy, status: string | null): void {
     enemy.poise = enemy.maxPoise;
@@ -2183,7 +2215,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
     this.ambientRespawn += dt;
 
     this.refreshGroup(dt, player);
-    this.elements?.chips.begin();
+    this.elements?.chips.begin(elapsed);
     this.frame++;
     if (this.pendingCuts.length > 0) this.runCuts();
     for (const enemy of this.enemies) {
@@ -2257,6 +2289,13 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       }
       const hovering = (Boolean(enemy.dummy && enemy.dummy.config.hover > 0) || enemy.kind === 'flyer');
       if (enemy.broken > 0) enemy.broken = Math.max(0, enemy.broken - dt);
+      enemy.unstunnable = Math.max(0, enemy.unstunnable - dt);
+      if (enemy.stunned > 0) {
+        enemy.stunned = Math.max(0, enemy.stunned - dt);
+        enemy.staggerTimer = Math.max(enemy.staggerTimer, enemy.stunned);
+        if (enemy.stunned === 0 && !enemy.dummy) enemy.unstunnable = STUN.rest;
+      }
+      const dizzy = this.dizzy(enemy);
       if (!hovering && (enemy.airHeight > 0 || enemy.airVelocity !== 0)) {
         enemy.airVelocity -= 20 * dt;
         enemy.airHeight += enemy.airVelocity * dt;
@@ -2306,7 +2345,13 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       enemy.model.root.rotation.x = THREE.MathUtils.damp(enemy.model.root.rotation.x, 0, 10, dt);
       enemy.model.root.scale.y = THREE.MathUtils.damp(enemy.model.root.scale.y, 1, 8, dt);
       const camDistance = camera.position.distanceTo(enemy.pos);
-      if (enemy.dummy) enemy.model.update(dt, elapsed, { moving, speed });
+      if (enemy.dummy) {
+        // It reels on its post.
+        const reel = Math.min(1, dizzy * 3) * 0.07;
+        enemy.model.root.rotation.z = Math.sin(elapsed * 4.2) * reel;
+        if (reel > 0) enemy.model.root.rotation.x = Math.cos(elapsed * 4.2) * reel;
+        enemy.model.update(dt, elapsed, { moving, speed });
+      }
       else {
         // Gait follows the ground actually covered (no foot sliding), knockback excluded.
         const covered = Math.hypot(enemy.pos.x - _prev.x, enemy.pos.z - _prev.z) / Math.max(dt, 1e-4);
@@ -2327,12 +2372,15 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
         _motion.windup = this.tune(enemy).windup;
         _motion.backward = enemy.backward;
         _motion.distance = camDistance;
+        _motion.dizzy = Math.min(1, dizzy * 3);
         enemy.model.update(dt, elapsed, _motion);
       }
       enemy.lod.update(camDistance);
 
       this.updateBar(enemy, camera);
     }
+    // What the hero suffers from stands over their head as well.
+    if (this.elements && playerAlive) this.elements.chips.add(this.elements.hero, player.x, player.y + 2.02, player.z, this.heroStun / STUN.full, this.elements.heroSlow < 1);
     this.elements?.chips.end();
 
     this.deathFx.update(dt, elapsed, player);
@@ -2420,7 +2468,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       const show = enemy.aggro || this.selected === enemy || enemy.hp < enemy.maxHp;
       enemy.bar.root.visible = show && ratio > 0.001;
     }
-    this.elements?.chips.add(enemy.elements, enemy.pos.x, top + 0.42 + 0.24, enemy.pos.z);
+    this.elements?.chips.add(enemy.elements, enemy.pos.x, top + 0.42 + 0.24, enemy.pos.z, this.dizzy(enemy) / STUN.full, enemy.slowFactor < 0.95 && enemy.slowTimer > 0);
   }
 
   dispose(): void {

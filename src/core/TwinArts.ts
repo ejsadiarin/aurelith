@@ -1,3 +1,4 @@
+import type { EffectChip } from '../ui/EffectRow';
 import * as THREE from 'three';
 import { thunderClap, thunderGo } from '../visuals/vfx/arts/stormBladeArts';
 import type { BladeSkillId } from '../combat/blades';
@@ -79,6 +80,15 @@ export class TwinArts extends SpearArts {
 
   private loseTempo(): void {
     if (this.tempo.drop() >= 3) this.showPlayerStatus('TEMPO LOST');
+  }
+
+  protected override effects(out: EffectChip[]): void {
+    super.effects(out);
+    if (this.twin) {
+      const { count } = this.tempo;
+      out.push({ id: 'crescendo', ring: this.tempo.left(this.elapsed), text: `${count}`, pips: FAMILIES.tempo.most, filled: count, every: FAMILIES.tempo.most / FAMILIES.crescendo.more, label: count > 0 ? `Tempo · ${crescendoCuts(count)} cuts` : 'Tempo', hot: count >= FAMILIES.tempo.most });
+    }
+    if (this.brandLeft > 0) out.push({ id: 'emberbrand', ring: this.brandLeft / FAMILIES.emberbrand.seconds, text: `${Math.ceil(this.brandLeft)}` });
   }
 
   protected tempoCount(): number {

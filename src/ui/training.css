@@ -156,6 +156,7 @@ body.is-training #hotbar-objective {
 
 .tp-stats div {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 4px;
   min-width: 0;
@@ -171,6 +172,30 @@ body.is-training #hotbar-objective {
 
 .tp-stats .tp-max {
   grid-column: 1 / -1;
+}
+
+.tp-reset {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--tile, rgba(255, 255, 255, 0.08));
+  color: inherit;
+  font: 700 12px/1 var(--sans);
+  cursor: pointer;
+}
+
+.tp-reset:hover {
+  background: var(--tile-hover, rgba(255, 255, 255, 0.16));
+}
+
+.tp-reset svg {
+  width: 14px;
+  height: 14px;
 }
 
 /* ---------- tabs (#123) ---------- */

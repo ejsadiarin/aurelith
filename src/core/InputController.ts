@@ -59,7 +59,7 @@ export class InputController extends SkillShots {
   protected pressAction(action: ActionId | undefined, code: string, event: { preventDefault(): void; ctrlKey: boolean; altKey: boolean }): void {
     // #25/#57: the 7 skill keys and 3 buff keys are loadout slots; resolve what they hold.
     const slotArt = action !== undefined ? this.artForAction(action) : null;
-    if ((slotArt || action === 'ultimate') && this.afloat()) return;
+    if ((slotArt || action === 'ultimate') && (this.afloat() || this.reeling())) return;
     if (slotArt) {
       this.pressArt(slotArt, code);
       return;
@@ -773,6 +773,7 @@ export class InputController extends SkillShots {
       this.beginCleave();
       return;
     }
+    if (art === 'elsewhere' && this.callStone()) return;
     // #57: another skill key puts an armed Cleave away (like switching aims).
     if (this.cleave.armed && !this.cleave.drawing) this.cancelCleave();
     // Casting an art ends an attack-move chase but keeps the mark (#31).

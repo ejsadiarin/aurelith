@@ -1,3 +1,5 @@
+import { EffectRow } from './EffectRow';
+import { LOCOMOTION } from '../game/Locomotion';
 import type { Attire } from '../game/types';
 import { DYES } from '../game/attire';
 import { STRINGS } from './strings';
@@ -24,6 +26,7 @@ import {
   RARITIES,
   RARITY_META,
   ARMOURY,
+  CHARGES,
   SLOT_META,
   itemTraits,
   SPELLS,
@@ -192,6 +195,8 @@ export class UI {
   private readonly spellSlots = Array.from(document.querySelectorAll<HTMLButtonElement>('.spell-slot[data-spell]'));
   private readonly spellSlotsById = new Map<SpellId, HTMLButtonElement>();
   private readonly slotCds = new Map<SpellId, HTMLElement>();
+  /** The number on a slot whose skill has stacks or a run of casts. */
+  private readonly slotCounts = new WeakMap<HTMLElement, HTMLElement>();
   private readonly slotCdRatio = new Map<SpellId, number>();
   private readonly slotCdLabel = new Map<SpellId, string>();
 
@@ -219,9 +224,8 @@ export class UI {
   private readonly flightStateLabel = byId('flight-state');
   private readonly flightSpeed = byId('flight-speed');
   private readonly flightAltitude = byId('flight-altitude');
-  private readonly wardMeter = byId('ward-meter');
-  private readonly wardTime = byId('ward-time');
-  private readonly wardFill = byId('ward-fill');
+  /** What is running or stored up, above the bar. */
+  readonly effects = new EffectRow(byId('effects'));
   private readonly chargeMeter = byId('charge-meter');
   private readonly chargeName = byId('charge-name');
   private readonly chargeHint = byId('charge-hint');
@@ -344,7 +348,6 @@ export class UI {
   private lastFlightSpeed = -1;
   private lastFlightAltitude = -1;
   private lastFlightState = '';
-  private lastWardTime = -1;
 
   constructor(callbacks: UICallbacks) {
     this.callbacks = callbacks;
@@ -402,7 +405,7 @@ export class UI {
       const art = loadout[index];
       if ((slot.dataset.spell ?? '') === (art ?? '')) continue;
       slot.classList.toggle('is-empty', !art);
-      slot.classList.remove('locked', 'cooling', 'no-mana', 'ready-pulse');
+      slot.classList.remove('locked', 'cooling', 'no-mana', 'ready-pulse', 'is-away');
       slot.dataset.need = '';
       const cd = slot.querySelector<HTMLElement>('.slot-cd');
       if (cd) {
@@ -434,6 +437,14 @@ export class UI {
     if (this.pilgrim) this.updateHotbarStates(this.pilgrim);
     this.markLenders();
     if (this.openPanelName === 'skills') this.renderLoadout();
+  }
+
+  /** A skill that has become something else for a moment shows another picture (`face`), null its own again. */
+  setSkillFace(spell: SpellId, face: string | null): void {
+    const slot = this.spellSlotsById.get(spell);
+    if (!slot) return;
+    paintIcon(slot.querySelector('.slot-icon'), face ?? spell);
+    slot.classList.toggle('is-away', face !== null);
   }
 
   private cacheHotbarRefs(): void {
@@ -870,7 +881,7 @@ export class UI {
     this.hideSpellTooltip();
     this.clearTargetUI();
     this.setFlight(null);
-    this.setWard(null);
+    this.effects.show([]);
   }
 
   setMuted(muted: boolean): void {
@@ -1046,6 +1057,10 @@ export class UI {
 
   private showSpellTooltip(button: HTMLButtonElement): void {
     if (!this.spellTooltip || !this.pilgrim || this.picker.isOpen()) return;
+    if (button === this.btnDash || button === this.btnJump) {
+      this.showMoveTooltip(button);
+      return;
+    }
     const ultimate = button.id === 'btn-ultimate';
     const spell = ultimate ? this.pilgrim.ultimate : (button.dataset.spell as SpellId);
     const cls = this.pilgrim.heroClass;
@@ -1063,27 +1078,46 @@ export class UI {
     if (!meta) return;
     const unlocked = this.pilgrim.abilityUnlocked(spell);
     const cooldown = this.pilgrim.cooldowns[spell];
-    const rect = button.getBoundingClientRect();
     const stateText = ultimate
       ? button.classList.contains('is-full') ? 'Ready.' : 'Strike, dodge and parry to fill it.'
       : !unlocked
       ? meta.requiresSkill
         ? 'Kindle this star in the Constellation.'
         : 'Not yet attuned.'
-      : cooldown > 0.05
+      : cooldown > 0.05 && this.pilgrim.resting(spell)
         ? `Recovering · ${cooldown.toFixed(1)}s`
         : meta.cost > 0 && this.pilgrim.mana < meta.cost
           ? 'Not enough Focus.'
           : 'Ready.';
     // What it takes with the gear worn now.
     const wait = (spell === 'bolt' ? this.pilgrim.basicCooldown : meta.cooldown) * (1 - this.pilgrim.stats.cooldownReduction);
-    const full = ultimate ? 'Needs full Resonance' : wait > 0 ? `Cooldown ${Number(wait.toFixed(wait < 10 ? 1 : 0))} s` : 'No cooldown';
+    const full = ultimate ? 'Needs full Resonance' : wait > 0 ? `Cooldown ${Number(wait.toFixed(wait < 10 ? 1 : 0))} s${CHARGES[spell] ? ` a stack · ${CHARGES[spell].stacks} stacks` : ''}` : 'No cooldown';
     this.spellTooltip.innerHTML = `
       <p class="tt-school">${meta.school.toUpperCase()} · ${meta.cost > 0 ? `${meta.cost} FOCUS` : 'NO COST'}</p>
       <h4>${meta.name}</h4>
       <p class="tt-cooldown">${full}</p>
       <p class="tt-description">${meta.description}</p>
       <div class="tt-foot"><span>${ultimate ? 'ULTIMATE' : unlocked ? 'ATTUNED' : 'DORMANT'}</span><span>${stateText}</span></div>`;
+    this.placeSpellTooltip(button, !unlocked && !ultimate);
+  }
+
+  /** Dash and Jump are no skills, but they answer a hover like one. */
+  private showMoveTooltip(button: HTMLButtonElement): void {
+    if (!this.spellTooltip) return;
+    const flying = document.body.classList.contains('flying');
+    const text = STRINGS.moves[button === this.btnJump ? 'jump' : flying ? 'boost' : 'dash'];
+    this.spellTooltip.innerHTML = `
+      <p class="tt-school">MOVEMENT · NO COST</p>
+      <h4>${text.name}</h4>
+      <p class="tt-cooldown">${text.pace}</p>
+      <p class="tt-description">${text.description}</p>
+      <div class="tt-foot"><span>ALWAYS YOURS</span><span>${button.classList.contains('cooling') ? 'Recovering.' : 'Ready.'}</span></div>`;
+    this.placeSpellTooltip(button, false);
+  }
+
+  private placeSpellTooltip(button: HTMLButtonElement, locked: boolean): void {
+    if (!this.spellTooltip) return;
+    const rect = button.getBoundingClientRect();
     const halfWidth = 142;
     const center = Math.min(
       window.innerWidth - halfWidth,
@@ -1091,7 +1125,7 @@ export class UI {
     );
     this.spellTooltip.style.left = `${center}px`;
     this.spellTooltip.style.top = `${rect.top - 14}px`;
-    this.spellTooltip.classList.toggle('is-locked', !unlocked && !ultimate);
+    this.spellTooltip.classList.toggle('is-locked', locked);
     this.spellTooltip.classList.add('is-visible');
   }
 
@@ -1161,8 +1195,10 @@ export class UI {
       this.callbacks.onUltimatePress();
     });
     const ultimate = byId<HTMLButtonElement>('btn-ultimate');
-    for (const on of ['mouseenter', 'focus']) ultimate.addEventListener(on, () => this.showSpellTooltip(ultimate));
-    for (const off of ['mouseleave', 'blur']) ultimate.addEventListener(off, () => this.hideSpellTooltip());
+    for (const button of [ultimate, this.btnDash, this.btnJump]) {
+      for (const on of ['mouseenter', 'focus']) button.addEventListener(on, () => this.showSpellTooltip(button));
+      for (const off of ['mouseleave', 'blur']) button.addEventListener(off, () => this.hideSpellTooltip());
+    }
     byId('btn-ultimate').addEventListener('contextmenu', (event) => this.pickFor(event, 'ultimate', byId('btn-ultimate')));
     this.btnDash.addEventListener('click', () => {
       this.hideSpellTooltip();
@@ -1417,7 +1453,7 @@ export class UI {
       this.lastXpPercent = xpPercent;
     }
     const hpLabel = pilgrim.shield
-      ? `${Math.ceil(pilgrim.hp)} / ${pilgrim.stats.maxHp} · ${Math.ceil(pilgrim.shield)} shield`
+      ? `${Math.ceil(pilgrim.hp)} / ${pilgrim.stats.maxHp} +${Math.ceil(pilgrim.shield)}`
       : `${Math.ceil(pilgrim.hp)} / ${pilgrim.stats.maxHp}`;
     setText(this.hpText, hpLabel);
     setText(this.mpText, `${Math.ceil(pilgrim.mana)} / ${pilgrim.stats.maxMana}`);
@@ -1456,8 +1492,10 @@ export class UI {
         slot.title = need ? `${meta.name} — ${need}` : meta.name;
       }
       // #115: casts left in a run of them.
-      const left = String(pilgrim.repeatsLeft(spellId) || '');
-      if ((slot.dataset.left ?? '') !== left) slot.dataset.left = left;
+      // Stacks, too: the ring round the number is the next one coming back (or, in a run, the time left for the next cast).
+      const count = unlocked ? pilgrim.countOf(spellId) : null;
+      if (count || slot.dataset.left) this.showCount(slot, count);
+      this.showRow(slot, unlocked ? pilgrim.rowOf(spellId) : null, pilgrim.cooldowns[spellId] <= 0.02);
       slot.classList.remove('no-mana');
       const cd = this.slotCds.get(spellId);
       if (!unlocked) {
@@ -1469,7 +1507,8 @@ export class UI {
         this.spellReady.set(spellId, false);
         continue;
       }
-      if (pilgrim.cooldowns[spellId] > 0.02) {
+      const resting = pilgrim.cooldowns[spellId] > 0.02 && pilgrim.resting(spellId);
+      if (resting) {
         const baseCooldown = spellId === 'bolt' ? pilgrim.basicCooldown : meta.cooldown;
         const effectiveCooldown = Math.max(0.1, baseCooldown * (1 - pilgrim.stats.cooldownReduction));
         const ratio = Math.max(0, Math.min(1, pilgrim.cooldowns[spellId] / effectiveCooldown));
@@ -1499,7 +1538,7 @@ export class UI {
       }
 
       const ready =
-        pilgrim.cooldowns[spellId] <= 0.02 &&
+        !resting &&
         (meta.cost === 0 || pilgrim.mana >= pilgrim.castCost(spellId, meta.cost));
       const wasReady = this.spellReady.get(spellId);
       if (wasReady === false && ready) {
@@ -1511,6 +1550,69 @@ export class UI {
       }
       this.spellReady.set(spellId, ready);
     }
+  }
+
+  private readonly slotRows = new Map<HTMLElement, { mark: HTMLElement; shown: string }>();
+
+  /** A dash that comes back on a hit: three ticks on its rim, one lit for each clean hit in this row. They glow while the next one is won. */
+  private showRow(slot: HTMLElement, row: { hits: number; most: number } | null, ready: boolean): void {
+    let at = this.slotRows.get(slot);
+    if (!row && !at) return;
+    if (!at) {
+      const mark = document.createElement('span');
+      mark.className = 'slot-row';
+      mark.setAttribute('aria-hidden', 'true');
+      at = { mark, shown: '' };
+      slot.append(mark);
+      this.slotRows.set(slot, at);
+    }
+    const shown = row ? `${row.hits}/${row.most}${row.hits > 0 && ready ? '!' : ''}` : '';
+    if (at.shown === shown) return;
+    at.shown = shown;
+    slot.dataset.row = shown;
+    at.mark.innerHTML = row ? Array.from({ length: row.most }, (_, i) => `<i class="${i < row.hits ? 'is-lit' : ''}"></i>`).join('') : '';
+    at.mark.classList.toggle('is-won', shown.endsWith('!'));
+  }
+
+  private callout: HTMLElement | null = null;
+
+  /** A key and what it does, at a place on the screen (over something in the world); null: none. */
+  setCallout(at: { x: number; y: number; key: string; text: string } | null): void {
+    if (!at) {
+      this.callout?.classList.add('hidden');
+      return;
+    }
+    if (!this.callout) {
+      this.callout = document.createElement('div');
+      this.callout.className = 'world-callout hidden';
+      this.callout.innerHTML = '<kbd></kbd><span></span>';
+      document.body.append(this.callout);
+    }
+    const [key, text] = this.callout.children;
+    if (key.textContent !== at.key) key.textContent = at.key;
+    if (text.textContent !== at.text) text.textContent = at.text;
+    this.callout.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
+    this.callout.classList.remove('hidden');
+  }
+
+  private showCount(slot: HTMLElement, count: { left: number; ring: number } | null): void {
+    let badge = this.slotCounts.get(slot);
+    if (!badge) {
+      badge = document.createElement('span');
+      badge.className = 'slot-count';
+      slot.append(badge);
+      this.slotCounts.set(slot, badge);
+    }
+    const left = count ? String(count.left) : '';
+    if (slot.dataset.left !== left) {
+      slot.dataset.left = left;
+      badge.textContent = left;
+      badge.classList.toggle('is-spent', left === '0');
+    }
+    const ring = count ? (Math.round(count.ring * 60) / 60).toFixed(3) : '';
+    if (slot.dataset.ring === ring) return;
+    slot.dataset.ring = ring;
+    badge.style.setProperty('--count-ring', ring || '1');
   }
 
   pulseSpell(spell: SpellId): void {
@@ -1533,7 +1635,7 @@ export class UI {
     const cd = this.btnDash.querySelector<HTMLElement>('.slot-cd');
     if (!cd) return;
     if (value > 0.02) {
-      const ratio = Math.max(0, Math.min(1, value / 0.5));
+      const ratio = Math.max(0, Math.min(1, value / LOCOMOTION.dash.cooldown));
       cd.style.background = `conic-gradient(rgba(4, 14, 17, .76) ${ratio * 360}deg, transparent 0deg)`;
       cd.dataset.cd = (Math.ceil(value * 10) / 10).toFixed(1);
       this.btnDash.classList.add('cooling');
@@ -1575,22 +1677,6 @@ export class UI {
     this.flightHud.classList.toggle('is-landing', state.landing);
     const dashName = this.btnDash.querySelector('.slot-name');
     if (dashName) dashName.textContent = state.landing ? 'Landing' : state.boosting ? 'Boosting' : 'Boost';
-  }
-
-  setWard(state: { remaining: number; ratio: number } | null): void {
-    const active = Boolean(state);
-    this.wardMeter.classList.toggle('hidden', !active);
-    if (!state) {
-      this.lastWardTime = -1;
-      return;
-    }
-    const rounded = Math.ceil(state.remaining * 10) / 10;
-    if (rounded !== this.lastWardTime) {
-      this.lastWardTime = rounded;
-      this.wardTime.textContent = `${rounded.toFixed(1)}s`;
-    }
-    this.wardFill.style.transform = `scaleX(${Math.max(0, Math.min(1, state.ratio)).toFixed(3)})`;
-    this.wardMeter.classList.toggle('is-low', state.ratio < 0.28);
   }
 
   setCharge(

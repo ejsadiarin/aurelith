@@ -547,9 +547,8 @@ body.hud-idle .objective-text {
   --slot: 40px;
 }
 
-/* ---------- charge / ward above the bar ---------- */
+/* ---------- charge above the bar ---------- */
 .charge-meter,
-.ward-meter,
 .flight-hud {
   position: absolute;
   bottom: calc(100% + 6px);
@@ -564,14 +563,12 @@ body.hud-idle .objective-text {
   -webkit-backdrop-filter: blur(6px);
 }
 
-.charge-meter,
-.ward-meter {
+.charge-meter {
   background: rgba(7, 22, 24, 0.92);
   border-color: rgba(231, 182, 95, 0.5);
 }
 
-.charge-head,
-.ward-head {
+.charge-head {
   font-size: 11px;
   display: flex;
   justify-content: space-between;
@@ -579,13 +576,11 @@ body.hud-idle .objective-text {
   color: #effbf5;
 }
 
-#charge-fill,
-#ward-fill {
+#charge-fill {
   background: linear-gradient(90deg, #7fe9ff, #f4cd7d);
 }
 
-.charge-head em,
-.ward-head em {
+.charge-head em {
   font-size: 11px;
 }
 
@@ -593,8 +588,7 @@ body.hud-idle .objective-text {
   display: none;
 }
 
-.charge-track,
-.ward-track {
+.charge-track {
   height: 3px;
   margin-top: 3px;
 }

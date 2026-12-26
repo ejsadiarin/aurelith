@@ -121,7 +121,7 @@ export class PlayerController extends CameraDirector {
       if (distance < 0.06) {
         this.moveTarget = null;
       } else {
-        const cruise = LocomotionModel.gaitSpeed({ walk: false, sprint: false, speedScale: this.speedScale() });
+        const cruise = LocomotionModel.gaitSpeed({ walk: false, sprint: true, speedScale: this.speedScale() });
         _intent.magnitude = Math.min(1, arrivalSpeed(distance) / Math.max(0.01, cruise));
       }
     }
@@ -132,6 +132,11 @@ export class PlayerController extends CameraDirector {
     // hold the pilgrim still; the direction is kept so the turn reads.
     if (this.mage?.rootLocked) _intent.magnitude = 0;
     return _intent;
+  }
+
+  /** Facing one way and going another (an enemy marked): quick footwork, not a run. */
+  private sidesteps(intent: typeof _intent): boolean {
+    return this.holdsFacing() && intent.dirX * Math.sin(this.playerFacing) + intent.dirZ * Math.cos(this.playerFacing) < 0.5;
   }
 
   /** Class/gear speed relative to the base, with charge and stance modifiers. */
@@ -219,7 +224,7 @@ export class PlayerController extends CameraDirector {
         dirZ: intent.dirZ,
         magnitude: intent.magnitude,
         walk,
-        sprint: !walk && this.sprintHold > LOCOMOTION.sprintHoldDelay,
+        sprint: !walk && !this.sidesteps(intent),
         speedScale: this.speedScale(),
         grip: this.grip(),
         grade: this.groundGrade,
@@ -228,7 +233,7 @@ export class PlayerController extends CameraDirector {
       dt,
     );
     if (this.loco.pivoting && this.loco.speed > LOCOMOTION.pivot.minSpeed * 0.92 && this.dashEmit <= 0) {
-      // Skid dust as the sprint bites into the ground.
+      // Skid dust as the run bites into the ground.
       if (!this.inWater) this.vfx.jumpDust(this.playerPos.clone(), 0xe9d3a8, 0.7);
       this.dashEmit = 0.12;
     }
@@ -655,6 +660,7 @@ export class PlayerController extends CameraDirector {
     if (this.hurtTimer > 0) this.hurtTimer = Math.max(0, this.hurtTimer - dt);
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
     const dashU = this.dash ? Math.min(1, this.dash.t / this.dash.dur) : 1;
+    this.enemies.heroStun = this.mage.stunned;
     this.mage.update(dt, this.elapsed, {
       strafe: this.holdsFacing() || this.dash !== null || this.loco.pivoting,
       speed: this.flight.active ? this.flightSpeed : this.playerSpeed,
@@ -1110,7 +1116,7 @@ export class PlayerController extends CameraDirector {
       // Hand the lunge's momentum back to the run instead of stopping dead.
       const moving = this.readMoveIntent().magnitude > 0;
       const carry = moving
-        ? LocomotionModel.gaitSpeed({ walk: false, sprint: this.sprintHold > 0, speedScale: this.speedScale() })
+        ? LocomotionModel.gaitSpeed({ walk: false, sprint: true, speedScale: this.speedScale() })
         : 2.4;
       this.loco.carry(heading, carry);
     }

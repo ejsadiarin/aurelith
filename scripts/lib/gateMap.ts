@@ -132,6 +132,26 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // Zoltraak's kit: stacks, volleys, runes and Convergence with the real keys.
+    id: 'arcane',
+    script: 'arcane:check',
+    triggers: ['src/core/ArcaneArts.ts', 'src/combat/arcane.ts', 'src/core/SkillShots.ts', 'src/game/Pilgrim.ts'],
+    browser: true,
+  },
+  {
+    // Lodestone hung, sent off, taken away and set down again; Recoil's fan; the bar's hovers.
+    id: 'defence',
+    script: 'defence:check',
+    triggers: ['src/core/WardArts.ts', 'src/core/GuardArts.ts', 'src/core/PathArts.ts', 'src/combat/wards.ts', 'src/combat/guards.ts', 'src/visuals/vfx/StunStars.ts'],
+    browser: true,
+  },
+  {
+    id: 'hands',
+    script: 'hands:check',
+    triggers: ['src/core/HandArts.ts', 'src/combat/hands.ts', 'src/visuals/vfx/arts/handArts.ts', 'src/core/SkillShots.ts', 'src/game/Pilgrim.ts'],
+    browser: true,
+  },
+  {
     // #178: skills go to the cursor, a mark turns no camera, dashes earn their next.
     id: 'mark',
     script: 'mark:check',

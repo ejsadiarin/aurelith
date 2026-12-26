@@ -53,6 +53,8 @@ export interface KitSpawn {
   rise?: number;
   /** When given, local +Y follows this direction (yaw/pitch/roll ignored). */
   normal?: THREE.Vector3;
+  /** It goes with this point (kept by the caller), level with it. */
+  on?: THREE.Vector3;
   /** Ease of the scale curve. */
   ease?: 'out' | 'in' | 'linear' | 'back';
 }
@@ -94,6 +96,9 @@ interface Item {
   angle: number;
   rise: number;
   y0: number;
+  /** Whom it goes with, and how far over them. */
+  on: THREE.Vector3 | null;
+  over: number;
   ease: number;
   base: THREE.Quaternion;
 }
@@ -315,6 +320,8 @@ export class VfxKit {
         angle: 0,
         rise: 0,
         y0: 0,
+        on: null,
+        over: 0,
         ease: 0,
         base: new THREE.Quaternion(),
       });
@@ -385,6 +392,8 @@ export class VfxKit {
     item.angle = 0;
     item.rise = o.rise ?? 0;
     item.y0 = o.y;
+    item.on = o.on ?? null;
+    item.over = o.on ? o.y - o.on.y : 0;
     item.ease = EASES[o.ease ?? 'out'];
     if (o.normal) item.base.setFromUnitVectors(_yAxis, _t.copy(o.normal).normalize());
     else item.base.setFromEuler(_e.set(o.pitch ?? 0, o.yaw ?? 0, o.roll ?? 0, 'YXZ'));
@@ -408,6 +417,7 @@ export class VfxKit {
     item.spin = 0;
     item.rise = 0;
     item.y0 = 0;
+    item.on = null;
     item.mesh.position.set(0, 0, 0);
     item.mesh.quaternion.identity();
     item.mesh.scale.set(1, 1, 1);
@@ -510,7 +520,8 @@ export class VfxKit {
             _qy.setFromAxisAngle(_yAxis, item.angle);
             item.mesh.quaternion.multiplyQuaternions(item.base, _qy);
           }
-          if (item.rise !== 0) item.mesh.position.y = item.y0 + item.rise * item.t;
+          if (item.on) item.mesh.position.set(item.on.x, item.on.y + item.over, item.on.z);
+          else if (item.rise !== 0) item.mesh.position.y = item.y0 + item.rise * item.t;
         }
         const life = p <= item.erode ? 0 : (p - item.erode) / (1 - item.erode);
         u.uLife.value = life;

@@ -100,12 +100,12 @@ describe('backpack (#58)', () => {
   });
 
   it('migrates a v7 satchel (gear-only inventory) into the v8 bag, in order', () => {
-    expect(SAVE_VERSION).toBe(15);
+    expect(SAVE_VERSION).toBe(16);
     const items = [createItem({ level: 1 }), createItem({ level: 3 })];
     const v7 = { ...Pilgrim.makeStarterSave(), version: 7, inventory: items } as SaveData;
     delete v7.bag;
     const migrated = migrateSave(v7)!;
-    expect(migrated.version).toBe(15);
+    expect(migrated.version).toBe(16);
     expect('inventory' in migrated).toBe(false);
     expect(migrated.bag).toEqual(bagFromLegacy(items));
     const pilgrim = new Pilgrim(migrated, 'mage');

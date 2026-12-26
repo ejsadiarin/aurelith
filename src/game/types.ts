@@ -29,14 +29,12 @@ export type SpellId =
   | 'breath'
   | 'cleave'
   | 'thunder'
-  | 'ward'
   | 'moonfang'
   | 'hundredfold'
   | 'corona'
   | 'cannon'
   | 'dawnbringer'
   | 'chains'
-  | 'legion'
   | 'gravity'
   | 'sanctum'
   | 'requiem'
@@ -104,6 +102,7 @@ export type SpellId =
   // #112: Zoltraak's kin.
   | 'zoltrain'
   | 'zolrain'
+  | 'zolring'
   | 'zolgrand'
   // #113: the second pass.
   | 'silence'
@@ -135,14 +134,12 @@ export type SkillId =
   | 'breath'
   | 'cleave'
   | 'thunder'
-  | 'ward'
   | 'moonfang'
   | 'hundredfold'
   | 'corona'
   | 'cannon'
   | 'dawnbringer'
   | 'chains'
-  | 'legion'
   | 'gravity'
   | 'sanctum'
   | 'requiem'
@@ -208,6 +205,8 @@ export interface DerivedStats extends ItemStats {
   maxMana: number;
   spellPower: number;
   attackPower: number;
+  /** One basic blow against a body (`basicBlow`). */
+  basicBlow: number;
   critChance: number;
   critMultiplier: number;
   cooldownReduction: number;

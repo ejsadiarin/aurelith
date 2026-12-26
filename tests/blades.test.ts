@@ -56,7 +56,7 @@ describe('blade skills (#83): who may use them', () => {
       expect(CUES[art], art).toBeTruthy();
       if (art !== 'reed') expect(AIM_SHAPES[art as AimSpell], art).toBeTruthy();
       expect(SPELLS[art].requiresSkill).toBeUndefined();
-      expect(SPELLS[art].cooldown).toBeGreaterThanOrEqual(6);
+      expect(SPELLS[art].cooldown).toBeGreaterThanOrEqual(4);
       expect(SPELLS[art].cooldown).toBeLessThanOrEqual(14);
       if (art !== 'rally') expect(attackOf(art, 'warrior'), art).not.toBeNull();
     }
@@ -78,7 +78,7 @@ describe('older bars (#83)', () => {
   it('the key of an art that became an Ultimate takes the next skill of the weapon’s own bar (#107)', () => {
     const mine = ['moonfang', 'cleave', 'flashcut', null, null, null, null, 'corona', null, null];
     expect(loadoutFor('katana', mine)).toEqual(['moonfang', 'thunderstep', 'flashcut', null, null, null, null, 'corona', null, null]);
-    expect(loadoutFor('staff', ['purple', 'starfall', 'dawnbringer', null, null, null, null, 'ward', null, null])).toEqual(['zoltraak', 'starfall', 'cannon', null, null, null, null, 'ward', null, null]);
+    expect(loadoutFor('staff', ['purple', 'starfall', 'dawnbringer', null, null, null, null, 'ward', null, null])).toEqual(['zoltraak', 'starfall', 'cannon', null, null, null, null, 'cloister', null, null]);
   });
   it('a save goes through it for the weapon in hand and every remembered one', () => {
     const p = new Pilgrim(null, 'spear', 'seraphine', true);

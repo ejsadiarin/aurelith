@@ -20,7 +20,6 @@ export type ActionId =
   | 'beam'
   | 'mend'
   | 'step'
-  | 'ward'
   | 'purple'
   | 'breath'
   | 'cleave'
@@ -46,10 +45,10 @@ export type ActionId =
   | 'dawnbringer'
   | 'zoltrain'
   | 'zolrain'
+  | 'zolring'
   | 'zolgrand'
   | 'chains'
   | 'chains_yank'
-  | 'legion'
   | 'upheaval'
   | 'boulder'
   | 'chainbolt'
@@ -289,8 +288,6 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   mend: full('Fixing_Kneeling', 0.6, 0.3, 0.2, 0.4, { strike: [0.1, 0.3, 0.75, 0.95, 1.3] }),
   // Phase Step: a short low dash.
   step: full('Sword_Dash', 0.2, 0.06, 0.1, 0.18, { strike: [0.2, 0.24, 0.32, 0.36, 0.6] }),
-  // Aegis Ward: guard raised.
-  ward: upper('Sword_Block', 0.1, 0.18, 0.12, 0.32, { keys: [[0, 0.02], [0.1, 0.18], [0.3, 0.45], [0.62, 0.86]] }),
   // Hollow Purple: arms crossed, then thrown open and forward. Root-locked.
   purple: full('Push_Loop', 0.25, 0.55, 0.2, 0.45, {
     rootLock: true,
@@ -358,15 +355,15 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   // #101 Tide: the wave shoved out with the whole body; the ball drawn up and shut; both arms raised for the rain.
   riptide: full('Push_Loop', 0.1, 0.34, 0.3, 0.38, { rootLock: true, pre: { clip: 'Farm_PlantSeed', from: 0.2, duration: 0.2, rate: 1.4 } }),
   waterprison: full('Melee_Hook', 0.05, 0.2, 0.14, 0.34, { ...HOOK }),
-  rainfall: full('Spell_Simple_Enter', 0.0, 0.3, 0.2, 0.42, { rootLock: true, strike: [0.04, 0.2, 0.46, 0.51, 0.53] }),
+  rainfall: full('Spell_Simple_Enter', 0.0, 0.14, 0.14, 0.36, { strike: [0.04, 0.2, 0.46, 0.51, 0.53] }),
   // #101 Frost: the volley gathered overhead and hurled; the wall hauled up out of the ground.
   icespears: full('OverhandThrow', 0.2, 0.5, 0.5, 0.34, { rootLock: true, ...HURL }),
   glacier: full('Farm_PlantSeed', 0.25, 0.24, 0.16, 0.36, { rootLock: true, strike: [0.05, 0.24, 0.6, 0.72, 0.85], tail: { seconds: 0.15, to: 0.95 } }),
   // #112: an open hand held out while the circles fire past it; the staff lifted to the sky and brought down.
   zoltrain: upper('Spell_Simple_Enter', 0.1, 0.1, 0.95, 0.3, { blend: 0.08, keys: [[0, 0.2], [0.1, 0.46], [1.05, 0.52], [1.35, 0.53]] }),
   zolrain: full('Spell_Simple_Enter', 0, 0.24, 0.2, 0.4, { strike: [0.04, 0.2, 0.46, 0.51, 0.53] }),
-  // Mirror Legion: the shield snapped open, the selves step out.
-  legion: upper('Idle_Shield_Break', 0.05, 0.18, 0.1, 0.3, { speed: 1.2 }),
+  // Convergence: the circles set with an open hand, then the hand shuts on them.
+  zolring: full('Melee_Hook', 0.05, 0.16, 0.14, 0.34, { ...HOOK }),
   // Twin Gravity: a two-handed push (Repel) and the overhand hurl (Collapse).
   gravity_repel: full('Push_Loop', 0.1, 0.12, 0.14, 0.32, { speed: 1.4 }),
   gravity_launch: full('OverhandThrow', 0.25, 0.16, 0.12, 0.36, { rootLock: true, ...HURL }),

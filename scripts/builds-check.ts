@@ -167,7 +167,7 @@ async function main(): Promise<void> {
     check(s.bag.some((it) => it.id === 'spare-longsword'), 'v9 save: a spare blade is packed for the kindled Moonfang');
     check(s.needs.starfall === null && s.needs.nova === null && s.needs.purple !== null, 'v9 save: the raiment keeps its kindled spells; unkindled ones add no school', JSON.stringify(s.needs));
     check(s.shrinesLit.verdant === true && !s.shrinesLit.tide, 'v9 save: the lit Halo Stone stays lit', JSON.stringify(s.shrinesLit));
-    check(OLD_SAVE.loadout.every((art, i) => (art === 'purple' ? s.loadout[i] !== null && s.loadout[i] !== 'purple' : s.loadout[i] === art)), 'v9 save: the loadout keeps its keys, and the one that held Hollow Purple takes the next skill', s.loadout.join(','));
+    check(OLD_SAVE.loadout.every((art, i) => (art === 'purple' ? s.loadout[i] !== null && s.loadout[i] !== 'purple' : s.loadout[i] === (art === 'ward' ? 'cloister' : art))), 'v9 save: the loadout keeps its keys, and the one that held Hollow Purple takes the next skill', s.loadout.join(','));
     const draughts = await debug<number>(page, `__a.inventory.state().entries.reduce((n, e) => n + (e.kind === 'consumable' ? e.count : 0), 0)`);
     check(draughts === 2, 'v9 save: the draughts survive', String(draughts));
 

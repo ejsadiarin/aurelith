@@ -1,3 +1,4 @@
+import { IN_A_ROW } from '../combat/lastStep';
 import {
   ITEM_SLOTS,
   RARITY_META,
@@ -5,6 +6,7 @@ import {
   createItem,
   isArmouryItem,
   itemScore,
+  CHARGES,
   REPEATS,
   SPELLS,
   starterEquipment,
@@ -18,6 +20,8 @@ import { HEROES, isHeroId } from './heroes';
 import {
   ARMOUR,
   ART_REQUIREMENT,
+  basicBlow,
+  CRIT,
   FAMILY,
   MASTERY_MAX,
   attunementOf,
@@ -81,8 +85,8 @@ export const BASE_MOVE_SPEED = 6.35;
  * 3 buffs (a six-art loadout migrates, `sanitizeLoadout`); v10 (#80) no classes: the
  * `staff` slot is `weapon` plus `offhand`, mastery and two builds; v14 (#160) `second`. Older saves migrate.
  */
-export const SAVE_VERSION = 15;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+export const SAVE_VERSION = 16;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
 export { BAG_CAPACITY };
 
 export interface AddItemResult {
@@ -559,9 +563,9 @@ export class Pilgrim {
       (100 + (this.level - 1) * 10 + gear.mana + (has('well') ? 30 : 0)) * cls.manaMul,
     );
     const critChance = clamp(
-      0.055 + gear.crit / 100 + (has('crit') ? 0.08 : 0) + cls.critAdd,
+      CRIT.base + (gear.crit / 100) * CRIT.gear + (has('crit') ? CRIT.skill : 0) + cls.critAdd,
       0,
-      0.7,
+      CRIT.max,
     );
     const critMultiplier = 1.75 + (has('sunbrand') ? 0.35 : 0);
     const cooldownReduction = clamp(gear.haste / 100 * 0.35 + (has('zenith') ? 0.12 : 0), 0, 0.42);
@@ -580,6 +584,7 @@ export class Pilgrim {
       maxMana,
       spellPower,
       attackPower,
+      basicBlow: basicBlow(equipped.weapon?.family ?? 'runehands', basePower + gear.power),
       critChance,
       critMultiplier,
       cooldownReduction,
@@ -867,6 +872,14 @@ export class Pilgrim {
   startCooldown(spell: SpellId, baseSeconds: number, extraReduction = 0): number {
     const reduction = clamp(this.stats.cooldownReduction + extraReduction, 0, 0.65);
     const seconds = baseSeconds * (1 - reduction);
+    const stacked = CHARGES[spell];
+    if (stacked) {
+      const spent = this.spent.get(spell) ?? [];
+      this.spent.set(spell, spent);
+      spent.push({ left: seconds, total: seconds });
+      this.cooldowns[spell] = spent.length < stacked.stacks ? stacked.gap : Math.max(stacked.gap, Math.min(...spent.map((s) => s.left)));
+      return this.cooldowns[spell];
+    }
     const repeat = REPEATS[spell];
     if (repeat) {
       const run = this.repeats.get(spell) ?? { left: repeat.times, window: 0, seconds };
@@ -884,6 +897,25 @@ export class Pilgrim {
     return seconds;
   }
 
+  /**
+   * #178: a dash that comes back when it lands. One with a number in `IN_A_ROW` does so only until that many have
+   * followed one another; the count starts over once it has rested its whole time since the last.
+   */
+  landed(spell: SpellId, hit: boolean, earned: number): void {
+    const most = IN_A_ROW[spell];
+    const row = this.rows.get(spell);
+    const left = (row?.left ?? most ?? Infinity) - 1;
+    if (!hit || left <= 0) {
+      this.rows.delete(spell);
+      return;
+    }
+    const rest = this.cooldowns[spell];
+    if (most) this.rows.set(spell, { left, wait: rest, total: rest });
+    this.cooldowns[spell] = Math.min(rest, earned);
+  }
+
+  private readonly rows = new Map<SpellId, { left: number; wait: number; total: number }>();
+
   /** #115: casts left of a skill that is in the middle of its run, 0 when it is not. */
   repeatsLeft(spell: SpellId): number {
     return this.repeats.get(spell)?.left ?? 0;
@@ -897,12 +929,90 @@ export class Pilgrim {
     this.cooldowns[spell] = run.seconds;
   }
 
+  /** The time left for the next cast of the run starts over. */
+  renewRepeats(spell: SpellId, seconds = REPEATS[spell]?.window ?? 0): void {
+    const run = this.repeats.get(spell);
+    if (run) run.window = seconds;
+  }
+
   /** What casting it now costs (focus, before other reductions). */
   castCost(spell: SpellId, cost: number): number {
     return this.repeats.has(spell) ? cost * (REPEATS[spell]?.cost ?? 1) : cost;
   }
 
   private readonly repeats = new Map<SpellId, { left: number; window: number; seconds: number }>();
+  /** Stacks on their way back, each with a time of its own. */
+  private readonly spent = new Map<SpellId, { left: number; total: number }[]>();
+
+  /** Stacks ready of a skill that is kept in stacks, null for any other. */
+  stacksLeft(spell: SpellId): number | null {
+    const stacked = CHARGES[spell];
+    return stacked ? Math.max(0, stacked.stacks - (this.spent.get(spell)?.length ?? 0)) : null;
+  }
+
+  /** A dash that comes back on a hit: clean hits so far in this row, and how many there can be; null for any other skill. */
+  rowOf(spell: SpellId): { hits: number; most: number } | null {
+    const most = IN_A_ROW[spell];
+    if (!most) return null;
+    const row = this.rows.get(spell);
+    return { hits: row ? most - row.left : 0, most };
+  }
+
+  /** The number on its slot and the ring round it: how far the next stack is, or what is left of the time for the next cast. */
+  countOf(spell: SpellId): { left: number; ring: number } | null {
+    const stacks = this.stacksLeft(spell);
+    if (stacks !== null) {
+      let ring = 0;
+      for (const s of this.spent.get(spell) ?? []) ring = Math.max(ring, 1 - s.left / s.total);
+      return { left: stacks, ring: this.spent.get(spell)?.length ? ring : 1 };
+    }
+    const run = this.repeats.get(spell);
+    return run ? { left: run.left, ring: clamp(run.window / REPEATS[spell]!.window, 0, 1) } : null;
+  }
+
+  /** Between two casts of a skill that has more in it: a breath, not a rest. */
+  inGap(spell: SpellId): boolean {
+    return this.cooldowns[spell] > 0 && (this.repeats.has(spell) || (this.stacksLeft(spell) ?? 0) > 0);
+  }
+
+  /** Nothing left of it until its cooldown is over. */
+  resting(spell: SpellId): boolean {
+    return this.cooldowns[spell] > 0 && !this.inGap(spell);
+  }
+
+  /** Give one stack back (the one nearest to coming back anyway), or all of them. */
+  refill(spell: SpellId, all = false): void {
+    const spent = this.spent.get(spell);
+    if (!spent?.length) return;
+    const wasEmpty = this.stacksLeft(spell) === 0;
+    if (all) spent.length = 0;
+    else spent.splice(spent.reduce((best, s, i) => (s.left < spent[best].left ? i : best), 0), 1);
+    if (wasEmpty) this.cooldowns[spell] = Math.min(this.cooldowns[spell], CHARGES[spell]!.gap);
+  }
+
+  /** Stacks come back `dt` seconds further. */
+  private restoreStacks(dt: number): void {
+    for (const [spell, spent] of this.spent) {
+      if (!spent.length) continue;
+      const empty = this.stacksLeft(spell) === 0;
+      for (const s of spent) s.left -= dt;
+      for (let i = spent.length - 1; i >= 0; i--) if (spent[i].left <= 0) spent.splice(i, 1);
+      if (empty && this.stacksLeft(spell)) this.cooldowns[spell] = 0;
+    }
+  }
+
+  /** Every cooldown runs `dt` seconds further. */
+  cool(dt: number): void {
+    for (const spell of Object.keys(this.cooldowns) as SpellId[]) this.cooldowns[spell] = Math.max(0, this.cooldowns[spell] - dt);
+    this.restoreStacks(dt);
+    for (const [spell, row] of this.rows) if ((row.wait -= dt) <= 0) this.rows.delete(spell);
+  }
+
+  /** Training: every skill ready at once. The breath between two casts of the same one stays, as basics keep the weapon's pace. */
+  readyAll(): void {
+    for (const spell of this.spent.keys()) this.refill(spell, true);
+    for (const spell of Object.keys(this.cooldowns) as SpellId[]) if (spell !== 'bolt' && !this.inGap(spell)) this.cooldowns[spell] = 0;
+  }
 
   cooldownRatio(spell: SpellId, baseSeconds: number): number {
     if (baseSeconds <= 0) return 0;
@@ -910,9 +1020,7 @@ export class Pilgrim {
   }
 
   tick(dt: number, inCombat: boolean): void {
-    for (const spell of Object.keys(this.cooldowns) as SpellId[]) {
-      this.cooldowns[spell] = Math.max(0, this.cooldowns[spell] - dt);
-    }
+    this.cool(dt);
     for (const [spell, run] of this.repeats) {
       run.window -= dt;
       if (run.window > 0) continue;
@@ -955,6 +1063,8 @@ export class Pilgrim {
     this.invuln = 1.6;
     for (const spell of Object.keys(this.cooldowns) as SpellId[]) this.cooldowns[spell] = 0;
     this.repeats.clear();
+    this.spent.clear();
+    this.rows.clear();
   }
 
   private restore(raw: SaveData): void {
@@ -1201,9 +1311,23 @@ function migrateToBuilds(save: SaveData, loadout: LoadoutSlot[], ultimate: Ultim
   return { classId, equipped, bag, mastery: {}, familyLoadouts, builds, activeBuild: 0 };
 }
 
+/** v15 → v16: Mirror Legion left the game. Its key holds Convergence now, and its star gives back what it cost. */
+function withoutLegion(save: SaveData): SaveData {
+  const bar = <T>(raw: T): T => (Array.isArray(raw) ? (raw.map((art) => (art === 'legion' ? 'zolring' : art)) as T) : raw);
+  const next = { ...save, loadout: bar(save.loadout) };
+  if (save.familyLoadouts) next.familyLoadouts = Object.fromEntries(Object.entries(save.familyLoadouts).map(([family, arts]) => [family, bar(arts)]));
+  if (Array.isArray(save.builds)) next.builds = save.builds.map((b) => (b ? { ...b, loadout: bar(b.loadout) } : b)) as SaveData['builds'];
+  if (Array.isArray(save.skills) && (save.skills as string[]).includes('legion')) {
+    next.skills = save.skills.filter((id) => (id as string) !== 'legion');
+    if (!save.sandbox) next.skillPoints = (isFiniteNumber(save.skillPoints) ? save.skillPoints : 0) + 3;
+  }
+  return next;
+}
+
 /** Bring an older save up to the current version (null if unknown). */
 export function migrateSave(save: SaveData): SaveData | null {
   if (!save || typeof save !== 'object' || !LOADABLE_VERSIONS.includes(save.version)) return null;
+  if (save.version < 16) save = withoutLegion(save);
   const loadout = carryLoadout(save.loadout);
   const ultimate = sanitizeUltimate(save.ultimate);
   // v7 → v8 (#58): the gear-only satchel becomes the backpack, in the same order.

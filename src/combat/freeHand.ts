@@ -187,7 +187,7 @@ const HOLDS: Partial<Record<WeaponFamily, Hold>> = {
 
 /** Each spell's gesture and the actions it performs (none: Elsewhere is gone before it could). */
 const CASTS: Partial<Record<SpellId, { gesture: GestureId; actions: readonly Cast[]; other?: Partial<Record<Cast, GestureId>> }>> = {
-  lodestone: { gesture: 'cast', actions: ['chains'] },
+  lodestone: { gesture: 'cast', actions: ['chains', 'gravity_repel'] },
   recoil: { gesture: 'push', actions: ['gravity_repel'] },
   elsewhere: { gesture: 'seal', actions: [] },
   starfall: { gesture: 'raise', actions: ['starfall'] },
@@ -196,6 +196,7 @@ const CASTS: Partial<Record<SpellId, { gesture: GestureId; actions: readonly Cas
   zoltraak: { gesture: 'point', actions: ['zoltraak', 'zoltraak_charged'] },
   zoltrain: { gesture: 'point', actions: ['zoltrain'] },
   zolrain: { gesture: 'raise', actions: ['zolrain'] },
+  zolring: { gesture: 'pull', actions: ['zolring'] },
   zolgrand: { gesture: 'push', actions: ['zolgrand'] },
   rasengan: { gesture: 'push', actions: ['rasengan'] },
   thunder: { gesture: 'point', actions: ['thunder', 'thunder_charged'] },
@@ -204,7 +205,6 @@ const CASTS: Partial<Record<SpellId, { gesture: GestureId; actions: readonly Cas
   dawnbringer: { gesture: 'hurl', actions: ['dawnbringer'] },
   sanctum: { gesture: 'raise', actions: ['sanctum'] },
   chains: { gesture: 'press', actions: ['chains', 'chains_yank'], other: { chains_yank: 'pull' } },
-  legion: { gesture: 'seal', actions: ['legion'] },
   gravity: { gesture: 'push', actions: ['gravity_repel', 'gravity_launch'] },
   bastion: { gesture: 'raise', actions: ['chains'] },
   upheaval: { gesture: 'press', actions: ['upheaval'] },
@@ -224,7 +224,6 @@ const CASTS: Partial<Record<SpellId, { gesture: GestureId; actions: readonly Cas
   cloister: { gesture: 'raise', actions: ['cloister'] },
   veil: { gesture: 'raise', actions: ['veil'] },
   galewheel: { gesture: 'sweep', actions: ['galewheel'] },
-  ward: { gesture: 'ward', actions: ['ward'] },
   mend: { gesture: 'mend', actions: ['mend'] },
 };
 
@@ -262,7 +261,10 @@ const SEEN = { windup: 0.05, active: 0.05, recovery: 0.25 };
 function swingOf(first: WeaponFamily, hold: Hold, art: SpellId, id: GestureId, own: Pick<ActionAnim, 'windup' | 'active' | 'recovery'>): SwingSpec {
   const gesture = GESTURES[id];
   const need = ART_REQUIREMENT[art];
-  const hands = EXACT[art] ?? timed(gesture, own);
+  // Written for the skill's first action; another one (Lodestone sent off) plays the same after the gathering, in its own time.
+  const exact = EXACT[art];
+  const pace = exact ? (own.windup + own.active + own.recovery) / (exact[exact.length - 1].t - SECOND_DRAW) : 1;
+  const hands = exact?.map((key) => ({ ...key, t: key.t <= SECOND_DRAW ? key.t : SECOND_DRAW + (key.t - SECOND_DRAW) * pace })) ?? timed(gesture, own);
   const last = hands.length - 1;
   const keys = hands.map((key, i): SwingKey => ({ ...key, ...(i === 0 || i === last ? hold.near : hold.low) }));
   // The twin of the blade that waits stays between the thumb and the last fingers.

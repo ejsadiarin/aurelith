@@ -12,6 +12,7 @@ import { FAMILIES } from '../combat/families';
 import { STONE } from '../combat/stone';
 import { WIDE_SPELLS } from './builds';
 import { TEMPEST } from '../combat/tempest';
+import { ARCANE, fanHalf } from '../combat/arcane';
 import { WARDS } from '../combat/wards';
 import { FROST } from '../combat/frost';
 import { TIDE } from '../combat/waters';
@@ -86,6 +87,7 @@ export const SKILL_RANGE = {
   rainfall: { short: 22, charged: 22 },
   icespears: { short: 30, charged: 30 },
   glacier: { short: 18, charged: 18 },
+  zolring: { short: ARCANE.zolring.range, charged: ARCANE.zolring.range },
 } as const satisfies Partial<Record<SpellId, { short: number; charged: number }>>;
 
 /** The range sentence appended to an art's description. */
@@ -119,9 +121,9 @@ export type AimShape =
    * Travel arrow from the hero toward the cursor, `min`–`max` long. `blastRadius`
    * (+ `blastPerCharge` × charge) draws the landing circle.
    */
-  | { kind: 'arrow'; min: number; max: number; halfWidth: number; blastRadius?: number; blastPerCharge?: number; /** #127: a dash that ends this far past the cursor. */ over?: number }
+  | { kind: 'arrow'; min: number; max: number; halfWidth: number; blastRadius?: number; blastPerCharge?: number }
   /** #115: a fan from the hero toward the cursor, `half` radians to either side. */
-  | { kind: 'fan'; length: number; half: number }
+  | { kind: 'fan'; length: number; half: number; /** Set: it ends at the cursor, no nearer than `min` m and never more than `wide` m across. */ min?: number; wide?: number }
   /** Ring around the hero; Frost Nova scales with the pilgrim's `novaScale`. */
   | { kind: 'self'; radius: number; scaleBy?: 'novaScale' }
   /** #77: a wall across the aim, `min`–`range` from the hero, or along a dragged line. */
@@ -161,7 +163,6 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
     shape: { kind: 'circle', radius: 4, range: SKILL_RANGE.thunder.short, chargedRadius: 5.4, chargeAt: 0.62 },
     color: 0xbfe9ff,
   },
-  ward: { shape: { kind: 'self', radius: 3.2 }, color: 0xc8fbff },
   // #25 Anime Arts I.
   moonfang: {
     shape: { kind: 'line', length: SKILL_RANGE.moonfang.short, halfWidth: 1.6, fixed: true, chargedLength: SKILL_RANGE.moonfang.charged, chargedHalfWidth: 3.4, chargeAt: 0.6 },
@@ -176,7 +177,6 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   },
   // #26 Anime Arts II.
   chains: { shape: { kind: 'circle', radius: 9, range: SKILL_RANGE.chains.short }, color: 0xffd36b },
-  legion: { shape: { kind: 'self', radius: 3 }, color: 0xcfe8ff },
   gravity: { shape: { kind: 'line', length: SKILL_RANGE.gravity.short, halfWidth: 3, fixed: true }, color: 0xb99cff },
   sanctum: { shape: { kind: 'self', radius: 30 }, color: 0xffd36b },
   requiem: { shape: { kind: 'circle', radius: 12.5, range: SKILL_RANGE.requiem.short }, color: 0xfff6da },
@@ -250,14 +250,15 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   galedraw: { shape: { kind: 'line', length: FAMILIES.galedraw.length, halfWidth: FAMILIES.galedraw.halfWidth, fixed: true }, color: 0xc9f0e6 },
   skyclap: { shape: { kind: 'circle', radius: FAMILIES.skyclap.radius, range: FAMILIES.skyclap.range }, color: 0xffe98a },
   stormlance: { shape: { kind: 'line', length: FAMILIES.stormlance.length, halfWidth: FAMILIES.stormlance.halfWidth, fixed: true }, color: 0xbfe9ff },
-  zoltrain: { shape: { kind: 'circle', radius: 3.4, range: 34 }, color: 0x8f96ff },
+  zoltrain: { shape: { kind: 'fan', length: ARCANE.zoltrain.range, half: ARCANE.zoltrain.half, min: ARCANE.zoltrain.least, wide: ARCANE.zoltrain.wide }, color: 0x8f96ff },
   zolrain: { shape: { kind: 'circle', radius: 5, range: 40 }, color: 0x8f96ff },
+  zolring: { shape: { kind: 'circle', radius: ARCANE.zolring.radius, range: ARCANE.zolring.range }, color: 0x8f96ff },
   zolgrand: { shape: { kind: 'line', length: SKILL_RANGE.zolgrand.short, halfWidth: 2.5, fixed: true }, color: 0x8f96ff },
   // #113.
   silence: { shape: { kind: 'self', radius: FAMILIES.silence.range }, color: 0xffe98a },
   stormpoints: { shape: { kind: 'line', length: FAMILIES.stormpoints.range, halfWidth: 0.9, fixed: true }, color: 0xbfe0ff },
-  swallow: { shape: { kind: 'arrow', min: FAMILIES.swallow.least, max: FAMILIES.swallow.length, halfWidth: 0.7, over: FAMILIES.swallow.over }, color: 0xdfe6ff },
-  wake: { shape: { kind: 'arrow', min: FAMILIES.wake.least, max: FAMILIES.wake.length, halfWidth: FAMILIES.wake.halfWidth }, color: 0xc9b4ff },
+  swallow: { shape: { kind: 'arrow', min: FAMILIES.swallow.length, max: FAMILIES.swallow.length, halfWidth: 0.7 }, color: 0xdfe6ff },
+  wake: { shape: { kind: 'arrow', min: FAMILIES.wake.length, max: FAMILIES.wake.length, halfWidth: FAMILIES.wake.halfWidth }, color: 0xc9b4ff },
   hallow: { shape: { kind: 'self', radius: FAMILIES.hallow.radius }, color: 0xffdf8a },
   verdict: { shape: { kind: 'circle', radius: FAMILIES.verdict.radius, range: FAMILIES.verdict.range }, color: 0xffdf8a },
   elsewhere: { shape: { kind: 'circle', radius: 1, range: HANDS.elsewhere.range }, color: 0x7fbcff },
@@ -304,7 +305,7 @@ export interface AimResult {
   radius: number;
   /** Half the angle of a fan (radians), 0 when it is no fan. */
   fan: number;
-  /** Cast range around the hero (range ring), 0 when none. */
+  /** How far the art reaches from the hero: the ring drawn round them, 0 when none. */
   range: number;
   /** True when the cursor was beyond range and the point was pulled in. */
   clamped: boolean;
@@ -405,11 +406,12 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
           : out.length;
       out.pointX = input.heroX + dx * out.length;
       out.pointZ = input.heroZ + dz * out.length;
-      out.range = 0;
+      // A long shot's ring grows with its charge.
+      out.range = shape.chargedLength !== undefined ? Math.max(shape.length, out.reach) : full;
       return out;
     }
     case 'arrow': {
-      const travel = Math.min(shape.max, Math.max(shape.min, distance + (shape.over ?? 0)));
+      const travel = Math.min(shape.max, Math.max(shape.min, distance));
       out.clamped = distance > shape.max;
       out.length = travel;
       out.reach = travel;
@@ -429,13 +431,22 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
       out.length = shape.width;
       out.reach = shape.width;
       out.halfWidth = shape.halfWidth;
+      out.range = flat;
       return out;
     }
     case 'fan': {
-      out.pointX = input.heroX + dx * shape.length;
-      out.pointZ = input.heroZ + dz * shape.length;
-      out.radius = shape.length;
+      let length = shape.length;
       out.fan = shape.half;
+      if (shape.min !== undefined) {
+        const flat = Math.max(shape.min, flatRange(shape.length * (input.reach ?? 1), dy));
+        length = Math.min(flat, Math.max(shape.min, distance));
+        out.clamped = distance > flat;
+        out.range = flat;
+        out.fan = fanHalf(length, shape.half, shape.wide);
+      }
+      out.pointX = input.heroX + dx * length;
+      out.pointZ = input.heroZ + dz * length;
+      out.radius = length;
       return out;
     }
     case 'self': {
@@ -514,22 +525,6 @@ export interface PathPoint {
   x: number;
   y: number;
   z: number;
-}
-
-/** A Zoltraak within this many seconds of the last one is a "spam" cast and curves. */
-export const ZOLTRAAK_SPAM_WINDOW = 0.8;
-/** Peak sideways bend of a curved Zoltraak (m), before the side sign. */
-export const ZOLTRAAK_BEND_MIN = 0.8;
-export const ZOLTRAAK_BEND_MAX = 1.6;
-
-/**
- * Sideways bend of the next Zoltraak: 0 (straight) for a single tap or a
- * charged shot; for a spam cast `side · (0.8…1.6 m)` from a pre-rolled `roll` (0–1).
- */
-export function zoltraakBend(sinceLast: number, charged: boolean, roll: number, side: number): number {
-  if (charged || !(sinceLast <= ZOLTRAAK_SPAM_WINDOW)) return 0;
-  const r = Math.min(1, Math.max(0, roll));
-  return (side < 0 ? -1 : 1) * (ZOLTRAAK_BEND_MIN + (ZOLTRAAK_BEND_MAX - ZOLTRAAK_BEND_MIN) * r);
 }
 
 /**

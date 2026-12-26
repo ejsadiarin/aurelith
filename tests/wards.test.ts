@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CUES } from '../src/audio/cues';
 import { ACTION_ANIMS } from '../src/combat/abilityAnims';
 import { ART_ELEMENTS } from '../src/combat/elements/table';
-import { hexDome, hexPane, hexWall } from '../src/combat/hexCells';
+import { hexPane, hexSphere, hexWall } from '../src/combat/hexCells';
 import { crossDome, crossWall, HexBarrier, rimeAnswer, turnedAway, veilMeets, wallFace, WARD_SKILLS, WARDS } from '../src/combat/wards';
 import { requirementLabel, weaponAllows, WEAPON_FAMILIES } from '../src/game/builds';
 import { SPELLS } from '../src/game/content';
@@ -10,7 +10,8 @@ import { BUFF_SLOTS, defaultLoadout, isLoadoutArt, SKILL_ROLE, SKILL_SLOTS } fro
 
 const L = WARDS.lattice;
 const wall = hexWall(L.width, L.height, L.spacing, L.bend);
-const dome = hexDome(WARDS.cloister.radius);
+const { radius: R, lift: LIFT } = WARDS.cloister;
+const dome = hexSphere(R, LIFT);
 const at = { t: 0, x: 0, y: 0, z: 0 };
 
 describe('hexagon cells (#104)', () => {
@@ -24,14 +25,14 @@ describe('hexagon cells (#104)', () => {
   it('wall and dome fit the pool, touch each other and face outward', () => {
     for (const cells of [wall, dome]) {
       expect(cells.length).toBeGreaterThan(25);
-      expect(cells.length).toBeLessThanOrEqual(112);
+      expect(cells.length).toBeLessThanOrEqual(162);
       for (const c of cells) {
         expect(c.near.length).toBeGreaterThan(1);
         expect(Math.hypot(c.nx, c.ny, c.nz)).toBeCloseTo(1, 5);
         expect(c.nx * c.tx + c.ny * c.ty + c.nz * c.tz).toBeCloseTo(0, 5);
       }
     }
-    for (const c of dome) expect(Math.hypot(c.x, c.y, c.z)).toBeCloseTo(WARDS.cloister.radius, 5);
+    for (const c of dome) expect(Math.hypot(c.x, c.y - LIFT, c.z)).toBeCloseTo(R, 5);
     for (const c of wall) expect(c.z).toBeCloseTo(wallFace(c.x, L.bend), 5);
   });
 
@@ -39,7 +40,7 @@ describe('hexagon cells (#104)', () => {
     const b = new HexBarrier(wall, L.cell);
     for (let x = -2.6; x <= 2.6; x += 0.1) for (let y = 0.3; y < 2; y += 0.1) expect(b.at(x, y, wallFace(x, L.bend)), `${x} ${y}`).toBeGreaterThanOrEqual(0);
     const d = new HexBarrier(dome, 1);
-    for (let a = 0; a < 6.28; a += 0.1) for (let e = 0.1; e < 1.5; e += 0.1) expect(d.at(Math.sin(a) * Math.cos(e) * 2, Math.sin(e) * 2, Math.cos(a) * Math.cos(e) * 2)).toBeGreaterThanOrEqual(0);
+    for (let a = 0; a < 6.28; a += 0.1) for (let e = -1.5; e < 1.5; e += 0.1) expect(d.at(Math.sin(a) * Math.cos(e) * R, LIFT + Math.sin(e) * R, Math.cos(a) * Math.cos(e) * R)).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -94,6 +95,14 @@ describe('barrier strength', () => {
     const b = new HexBarrier(dome, 1);
     for (let i = 0; i < dome.length * 0.72; i++) b.hit(i, 1, 'aether');
     expect(b.spent).toBe(true);
+    // The sphere's cells under the ground are never struck: it goes out once most of the others have.
+    const s = new HexBarrier(dome, 1, WARDS.cloister.least);
+    const above = dome.flatMap((c, i) => (c.y > 0 ? [i] : []));
+    for (const i of above) s.hit(i, 1, 'aether');
+    expect(s.spent).toBe(true);
+    const half = new HexBarrier(dome, 1, WARDS.cloister.least);
+    for (const i of above.slice(0, above.length / 3)) half.hit(i, 0.99, 'aether');
+    expect(half.spent).toBe(false);
   });
 });
 
@@ -133,7 +142,7 @@ describe('registered like any other skill', () => {
     }
   });
 
-  it('magic, blades, or both; on no default bar but the Cloister on the bare hands’', () => {
+  it('magic, blades, or both; on no default bar but the Cloister, which every caster starts with', () => {
     expect(requirementLabel('rime')).toBe('Blade');
     for (const family of WEAPON_FAMILIES) {
       const blade = weaponAllows('parry', family);
@@ -141,7 +150,7 @@ describe('registered like any other skill', () => {
       expect(weaponAllows('galewheel', family), family).toBe(family !== 'bow');
       const bar = defaultLoadout(family);
       expect(bar).toHaveLength(SKILL_SLOTS + BUFF_SLOTS);
-      for (const id of WARD_SKILLS) expect(bar.includes(id), `${family} ${id}`).toBe(family === 'runehands' && id === 'cloister');
+      for (const id of WARD_SKILLS) expect(bar.includes(id), `${family} ${id}`).toBe(['staff', 'wand', 'runehands'].includes(family) && id === 'cloister');
     }
   });
 });

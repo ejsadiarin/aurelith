@@ -158,13 +158,6 @@ export class CameraDirector extends GameBase {
     }
     this.cameraHead.lerp(_head, 1 - Math.exp(-14 * dt));
     this.flightCameraPull = THREE.MathUtils.damp(this.flightCameraPull, pullTarget, 3.4, dt);
-    // Sprinting eases the camera back so the extra speed reads.
-    this.sprintPull = THREE.MathUtils.damp(
-      this.sprintPull,
-      playing && !this.flight.active && this.loco.gait === 'sprint' ? 1.15 : 0,
-      2.6,
-      dt,
-    );
     // #15 lock-on: pull back with the separation so both stay in frame.
     const mark = playing ? this.lockFocus : null;
     // #178: the camera is the player's; only the setting ties it to the mark.
@@ -184,7 +177,7 @@ export class CameraDirector extends GameBase {
       }
     }
     // Eased in log space, so the last metre to the face is as smooth as the first ten.
-    const goal = wanted + (this.flightCameraPull + this.sprintPull + this.lockPull * (1 - this.giantPull) + 4.4 * this.giantPull) * farness(wanted);
+    const goal = wanted + (this.flightCameraPull + this.lockPull * (1 - this.giantPull) + 4.4 * this.giantPull) * farness(wanted);
     this.cameraDistance = Math.exp(THREE.MathUtils.damp(Math.log(this.cameraDistance), Math.log(goal), this.flight.active ? 4.2 : 8, dt));
 
     // Auto re-centre behind a click-to-move run after 2 s without camera input.

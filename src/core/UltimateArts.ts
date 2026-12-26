@@ -111,7 +111,12 @@ export class UltimateArts extends ControlArts {
 
   protected override applyHit(enemy: Enemy, amount: number, crit: boolean, source: string, weight: HitWeight): boolean {
     const killed = super.applyHit(enemy, amount, crit, source, weight);
-    if (this.pilgrim && amount > 0) this.resonance.onDamage(amount, this.pilgrim.stats.spellPower);
+    if (this.pilgrim && amount > 0) {
+      // A basic blow is light on a body, but fills the gauge by its weapon's force.
+      const { attackPower, basicBlow, spellPower } = this.pilgrim.stats;
+      const worth = source === 'basic' ? (attackPower * this.pilgrim.heroClass.basicDamage) / basicBlow : 1;
+      this.resonance.onDamage(amount * worth, spellPower);
+    }
     if (this.sanctum && source === 'basic') {
       this.domainStats.hits++;
       this.boltsInFlight.shift();
@@ -368,9 +373,7 @@ export class UltimateArts extends ControlArts {
     // Cooldowns run at double speed inside.
     const pilgrim = this.pilgrim;
     if (pilgrim) {
-      for (const key of Object.keys(pilgrim.cooldowns) as SpellId[]) {
-        if (pilgrim.cooldowns[key] > 0) pilgrim.cooldowns[key] = Math.max(0, pilgrim.cooldowns[key] - dt * (cfg.cooldownRate - 1));
-      }
+      pilgrim.cool(dt * (cfg.cooldownRate - 1));
     }
     // Hollow inside are slowed and cannot leave.
     const R = cfg.radius - 1;

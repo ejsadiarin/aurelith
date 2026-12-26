@@ -22,7 +22,7 @@ const ENTRIES: Array<[label: string, classId: ClassId, action: string]> = [
   ['Solar Lance', 'mage', 'beam'],
   ['Dawnmend', 'mage', 'mend'],
   ['Phase Step', 'mage', 'step'],
-  ['Aegis Ward', 'mage', 'ward'],
+  ['Cloister', 'mage', 'cloister'],
   ['Hollow Purple', 'mage', 'purple'],
   ['Tidal Breathing', 'mage', 'breath'],
   ['Cleave', 'mage', 'cleave'],

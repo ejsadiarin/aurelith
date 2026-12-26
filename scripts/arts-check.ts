@@ -211,7 +211,7 @@ async function main(): Promise<void> {
       const buffs = await debug<string[]>(page, '__a.loadout.get()');
       const buffChip = await page.$eval('.spell-slot[data-slot="7"]', (el) => (el as HTMLElement).dataset.spell);
       const buffOptions = await page.$$eval('select[data-loadout-slot="7"] option:not([disabled])', (els) => els.map((el) => (el as HTMLOptionElement).value));
-      if (picked[1] === 'boulder' && staffOptions.includes('starfall') && !staffOptions.includes('cleave') && buffs[7] === 'corona' && buffChip === 'corona' && !buffOptions.includes('starfall') && !buffOptions.includes('ward')) ok(`Training Grounds picker writes the loadout (skill 2 = Boulder, buff 1 = Black Corona; a staff is offered no blade art, a katana buff slot no spell: ${buffOptions.join(', ')})`);
+      if (picked[1] === 'boulder' && staffOptions.includes('starfall') && !staffOptions.includes('cleave') && buffs[7] === 'corona' && buffChip === 'corona' && !buffOptions.includes('starfall') && !buffOptions.includes('cloister')) ok(`Training Grounds picker writes the loadout (skill 2 = Boulder, buff 1 = Black Corona; a staff is offered no blade art, a katana buff slot no spell: ${buffOptions.join(', ')})`);
       else fail(`training picker: ${buffs.join(',')} · buff chip ${buffChip} · options ${buffOptions.join(',')}`);
 
       // Persistence: a sandbox journey saves the loadout; reload + Continue restores it.
@@ -342,6 +342,14 @@ async function main(): Promise<void> {
         }
         return false;
       };
+      // Outside the stance even a press on the beat earns nothing.
+      await waitContact();
+      await step(2);
+      await debug(page, '__a.verbs.press()');
+      const unarmed = (await arts()).corona.count;
+      await step(60);
+      await debug(page, `__a.cast('corona')`);
+      await step(40);
       // Late: 10 frames (167 ms) after the contact → no Corona.
       await waitContact();
       await step(10);
@@ -357,15 +365,9 @@ async function main(): Promise<void> {
       const stats = await debug<Stats>(page, '__a.training.stats()');
       const crits = stats.log.filter((l) => l.crit);
       const after = (await arts()).corona;
-      if (late === 0 && onBeat.count === 1 && after.stacks >= 1 && crits.length >= 1)
-        ok(`Black Corona: a press 167 ms after contact does nothing; 33 ms after → earned, the next blow lands a ${Math.round(crits.at(-1)!.amount)} eclipse crit (×2.5), "in the zone" ${after.stacks} (window ${(after.window * 1000).toFixed(0)} ms)`);
-      else fail(`corona: late ${late}, on-beat ${JSON.stringify(onBeat)}, after ${JSON.stringify(after)}, crits ${crits.length}`);
-      // The active art doubles the window.
-      await debug(page, `__a.cast('corona')`);
-      await step(20);
-      const active = (await arts()).corona;
-      if (active.active > 0 && active.window >= 0.12) ok(`Black Corona stance: window ${(active.window * 1000).toFixed(0)} ms for ${active.active.toFixed(1)} s`);
-      else fail(`corona stance: ${JSON.stringify(active)}`);
+      if (unarmed === 0 && late === 0 && onBeat.count === 1 && after.stacks >= 1 && crits.length >= 1)
+        ok(`Black Corona: nothing outside the stance; in it a press 167 ms after contact does nothing; 33 ms after → earned, the next blow lands a ${Math.round(crits.at(-1)!.amount)} eclipse crit (×2.5), "in the zone" ${after.stacks} (window ${(after.window * 1000).toFixed(0)} ms)`);
+      else fail(`corona: unarmed ${unarmed}, late ${late}, on-beat ${JSON.stringify(onBeat)}, after ${JSON.stringify(after)}, crits ${crits.length}`);
     }
 
     /* ---- 5. Moonfang: tree row + cottage + slab in one cast ------------ */

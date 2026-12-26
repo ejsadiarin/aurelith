@@ -5,6 +5,7 @@
  * ground covered. Wraiths and the winged hover, sway and flap on top.
  */
 import * as THREE from 'three';
+import { DizzyPose } from '../anim/Dizzy';
 import { DEATH } from './DeathFx';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { MToonMaterial } from '@pixiv/three-vrm';
@@ -92,6 +93,7 @@ export class AnimeHollow {
       if (bone) this.wings.push({ bone, side: side === 'l' ? 1 : -1, outer: part === 'b' });
     }
 
+    this.dizzy = new DizzyPose((name) => this.model.getObjectByName(name));
     this.mixer = new THREE.AnimationMixer(this.model);
     this.setBase(template.spec.moves.idle, 0);
     // Golden-ratio steps, so Hollows spawned together start well apart (#61).
@@ -157,6 +159,9 @@ export class AnimeHollow {
 
   private presented: string | null = null;
 
+  /** Stunned: its upper body goes round. */
+  private readonly dizzy: DizzyPose;
+
   /** Leave a one-shot and return to the gait. */
   private release(fade = 0.2): void {
     const shot = this.oneShot;
@@ -176,6 +181,7 @@ export class AnimeHollow {
     const { flash, dissolve } = this.uniforms;
     if (flash.value > 0) flash.value = Math.max(0, flash.value - dt * 6);
     if (this.dying) {
+      this.dizzy.lift();
       this.deathTime += dt;
       const k = (this.deathTime / this.slow - DEATH.rest) / DEATH.burn;
       dissolve.value = k <= 0 ? 0 : Math.min(1.02, 0.02 + k);
@@ -211,8 +217,9 @@ export class AnimeHollow {
 
     const push = this.hovers ? 0.05 : 0.02;
     this.lean = damp(this.lean, motion.moving ? Math.min(this.hovers ? 0.45 : 0.1, motion.speed * push) : 0, 6, dt);
-    this.model.rotation.x = this.lean;
     const clock = elapsed + this.offset;
+    this.model.rotation.x = this.lean;
+    this.model.rotation.z = 0;
     if (this.variant === 'wisp') {
       this.model.position.y = 0.2 + Math.sin(clock * 1.9) * 0.07;
       this.model.rotation.z = Math.sin(clock * 1.3) * 0.05;
@@ -225,7 +232,9 @@ export class AnimeHollow {
     this.pending += dt;
     this.frame++;
     if (this.frame % every !== 0) return;
+    this.dizzy.lift();
     this.mixer.update(this.pending);
+    this.dizzy.lay(this.pending, (motion.dizzy ?? 0) > 0.05, clock);
     if (this.wings.length > 0) this.beat(this.pending, state);
     this.pending = 0;
   }

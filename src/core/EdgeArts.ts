@@ -1,3 +1,4 @@
+import type { EffectChip } from '../ui/EffectRow';
 import * as THREE from 'three';
 import type { BladeSkillId } from '../combat/blades';
 import { fromFront } from '../combat/blades';
@@ -371,6 +372,14 @@ export class EdgeArts extends TwinArts {
       this.darks.splice(i, 1);
     }
     this.updateNoon(dt);
+  }
+
+  protected override effects(out: EffectChip[]): void {
+    super.effects(out);
+    const { noon } = this;
+    // How high it stands, in hundredths; burnt out it says so.
+    if (noon.high) out.push({ id: 'noon', ring: noon.left / FAMILIES.noon.seconds, text: `${Math.round(noon.power * 100)}%`, hot: noon.burning });
+    else if (noon.out > 0) out.push({ id: 'noon', ring: noon.out / FAMILIES.noon.out, text: `${Math.ceil(noon.out)}`, low: true });
   }
 
   protected override resetBladeArts(): void {

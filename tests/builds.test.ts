@@ -81,6 +81,13 @@ describe('builds (#80)', () => {
     expect(FAMILY.runehands.basicRange).toBeLessThan(FAMILY.wand.basicRange);
   });
 
+  it('criticals are rare: under 10 % on a new journey, never above 20 %', () => {
+    for (const family of WEAPON_FAMILIES) {
+      expect(new Pilgrim(null, family).stats.critChance).toBeLessThan(0.1);
+      expect(new Pilgrim(null, family, 'seraphine', true).stats.critChance).toBeLessThanOrEqual(0.2);
+    }
+  });
+
   it('a two-handed weapon stows the off-hand, never loses it, and refuses with a full bag', () => {
     const p = new Pilgrim(null, 'warrior');
     p.autoEquip = false;
@@ -121,6 +128,7 @@ describe('builds (#80)', () => {
     const staff = p.equipped.weapon!.id;
     expect(p.swapBuild()).toBe(true); // B starts as a copy
     const sword = createItem({ slot: 'weapon', family: 'longsword' });
+    sword.mastery = 1;
     p.addItem(sword);
     p.equipFromBag(sword.id);
     expect(p.setLoadoutSlot(0, 'moonfang')).toBe(true);
@@ -160,7 +168,7 @@ describe('builds (#80)', () => {
     for (const art of ['nova', 'purple', 'starfall', 'sanctum'] as const) expect(p.abilityUnlocked(art), art).toBe(true);
     expect(p.wield('katana')).toBe(true);
     for (const art of ['breath', 'cleave', 'moonfang', 'requiem'] as const) expect(p.abilityUnlocked(art), art).toBe(true);
-    for (const art of ['nova', 'purple', 'ward', 'sanctum'] as const) expect(p.abilityUnlocked(art), art).toBe(false);
+    for (const art of ['nova', 'purple', 'cloister', 'sanctum'] as const) expect(p.abilityUnlocked(art), art).toBe(false);
     expect(p.setLoadoutSlot(0, 'purple')).toBe(false);
     expect(p.wield('runehands')).toBe(true);
     expect([p.family, p.equipped.weapon, p.abilityUnlocked('nova'), p.abilityUnlocked('cleave')]).toEqual(['runehands', null, true, false]);

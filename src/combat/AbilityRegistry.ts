@@ -16,12 +16,12 @@ export type ActiveAbilityId =
   | TideForm
   | 'zoltrain'
   | 'zolrain'
+  | 'zolring'
   | 'starfall'
   | 'nova'
   | 'beam'
   | 'mend'
   | 'step'
-  | 'ward'
   | 'purple'
   | 'breath'
   | 'bastion'
@@ -41,7 +41,6 @@ export interface AbilityRuntime {
   castBeam(target: THREE.Vector3): void;
   castMend(): void;
   castStep(target: THREE.Vector3): void;
-  castWard(): void;
   castHollowPurple(target: THREE.Vector3): void;
   enterTidalBreathing(): void;
   /** #77: a curved stone wall. */
@@ -61,6 +60,7 @@ export interface AbilityRuntime {
   /** #112. */
   castBarrage(target: THREE.Vector3): void;
   castSkyfall(target: THREE.Vector3): void;
+  castConvergence(target: THREE.Vector3): void;
 }
 
 export interface AbilityDefinition {
@@ -103,10 +103,6 @@ const DEFINITIONS: Record<
   step: {
     weight: 'light',
     cast: (runtime, target) => runtime.castStep(target),
-  },
-  ward: {
-    weight: 'light',
-    cast: (runtime) => runtime.castWard(),
   },
   purple: {
     weight: 'cataclysm',
@@ -168,6 +164,7 @@ const DEFINITIONS: Record<
   tide11: tide(10),
   zoltrain: { weight: 'medium', cast: (runtime, target) => runtime.castBarrage(target) },
   zolrain: { weight: 'medium', cast: (runtime, target) => runtime.castSkyfall(target) },
+  zolring: { weight: 'heavy', cast: (runtime, target) => runtime.castConvergence(target) },
 };
 
 export const ABILITIES: Record<ActiveAbilityId, AbilityDefinition> = Object.fromEntries(

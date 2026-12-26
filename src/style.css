@@ -2719,22 +2719,30 @@ body.boss-fight .zone-lockup {
   content: '';
 }
 
-/* #115: casts left in a run (Sunfall ×3). */
-.spell-slot[data-left]:not([data-left=''])::before {
-  content: attr(data-left);
+/* #115: casts left in a run (Sunfall ×3), or stacks left (Zoltraak ×5). The ring round the number: the next stack
+   coming back, or the time left for the next cast. */
+.slot-count {
   position: absolute;
-  top: -7px;
-  right: -7px;
-  z-index: 3;
-  width: 19px;
-  height: 19px;
-  border: 0;
+  top: -8px;
+  right: -8px;
+  z-index: 4;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  transform: none;
-  background: #ffc35a;
+  background:
+    radial-gradient(closest-side, #ffc35a 66%, #14161a 70% 76%, transparent 78%),
+    conic-gradient(#fffaf0 calc(var(--count-ring, 1) * 1turn), #57431f 0);
   color: #2a1504;
-  font: 700 12px/19px var(--font-ui, system-ui, sans-serif);
+  font: 700 12px/24px var(--sans, system-ui, sans-serif);
   text-align: center;
+  pointer-events: none;
+}
+.slot-count:empty { display: none; }
+.slot-count.is-spent {
+  background:
+    radial-gradient(closest-side, #4d4940 66%, #14161a 70% 76%, transparent 78%),
+    conic-gradient(#fffaf0 calc(var(--count-ring, 1) * 1turn), #3a352c 0);
+  color: #f2ead9;
 }
 
 .spell-slot.cooling .slot-icon {
@@ -6766,10 +6774,10 @@ body.cleave-armed #game-root canvas {
 }
 
 /* ============================================================
-   AETHER FLIGHT + AEGIS WARD
+   AETHER FLIGHT + CLOISTER
    ============================================================ */
 
-.spell-slot[data-spell='ward'] {
+.spell-slot[data-spell='cloister'] {
   --school: #a8f4ff;
   --school-soft: rgba(168, 244, 255, 0.17);
 }
@@ -6878,58 +6886,12 @@ body.cleave-armed #game-root canvas {
   border-color: rgba(255, 172, 136, 0.45);
 }
 
-.ward-meter {
-  width: 240px;
-  padding: 8px 12px 8px;
-  margin-bottom: 7px;
-  border: 1px solid rgba(166, 243, 255, 0.3);
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(124, 229, 255, 0.1), transparent 70%),
-    linear-gradient(180deg, rgba(4, 22, 29, 0.92), rgba(4, 17, 23, 0.95));
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34), inset 0 0 20px rgba(140, 237, 255, 0.04);
-  pointer-events: none;
-}
 
-.ward-head {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 5px;
-  color: rgba(205, 248, 255, 0.82);
-  font-family: var(--sans);
-  font-size: 6.5px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
 
-.ward-head em {
-  color: rgba(185, 239, 248, 0.58);
-  font-style: normal;
-  font-size: 6.2px;
-}
 
-.ward-track {
-  height: 2px;
-  overflow: hidden;
-  background: rgba(224, 250, 255, 0.12);
-}
 
-.ward-track i {
-  display: block;
-  height: 100%;
-  transform-origin: left center;
-  transform: scaleX(1);
-  background: linear-gradient(90deg, #67d9ff, #d6fbff);
-  box-shadow: 0 0 10px rgba(151, 237, 255, 0.6);
-  transition: transform 0.12s linear;
-}
 
-.ward-meter.is-low {
-  border-color: rgba(255, 179, 157, 0.46);
-}
 
-.ward-meter.is-low .ward-track i {
-  background: linear-gradient(90deg, #ff9d85, #ffe1bf);
-}
 
 body.flying .hud-top .zone-lockup {
   opacity: 0.52;

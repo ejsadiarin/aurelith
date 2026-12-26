@@ -71,7 +71,7 @@ const ease = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
 function fright(b: Body, stir: Stir, shy: number): boolean {
   if (stir.bang && stir.bang.age < 1.5 && Math.hypot(stir.bang.x - b.x, stir.bang.z - b.z) < 34) return true;
   if (Math.abs(stir.y - b.y) > 9) return false;
-  return Math.hypot(stir.x - b.x, stir.z - b.z) < shy * (1 + Math.min(1, stir.speed / 7) * 0.8);
+  return Math.hypot(stir.x - b.x, stir.z - b.z) < shy * (1 + Math.min(1, stir.speed / 11) * 0.8);
 }
 
 /* Birds -------------------------------------------------------------------- */
@@ -597,11 +597,11 @@ export class Beast implements Brain {
       this.calm = 0;
       this.came = false;
     } else if (stir.speed < 0.5) this.calm += dt;
-    // At ease, only a loud blow or someone sprinting at it drives it off.
+    // At ease, only a loud blow or someone dashing at it drives it off.
     const loud = stir.bang !== null && stir.bang.age < 1.5 && Math.hypot(stir.bang.x - b.x, stir.bang.z - b.z) < 34;
     if (loud && !this.master) this.fond = this.calm = 0;
     // Its own person's fights don't drive a companion off.
-    const scared = this.master === null && (loud || (this.easy ? stir.speed > 6 && gap < Math.min(3, ways.shy) : fright(b, stir, ways.shy)));
+    const scared = this.master === null && (loud || (this.easy ? stir.speed > 10 && gap < Math.min(3, ways.shy) : fright(b, stir, ways.shy)));
     if (scared && this.state !== 'run') {
       const from = stir.bang && stir.bang.age < 1.5 ? stir.bang : stir;
       if (this.aim(land, from)) {

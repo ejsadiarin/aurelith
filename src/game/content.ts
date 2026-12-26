@@ -1,8 +1,9 @@
+import { FAMILIES, airTime } from '../combat/families';
 import { GUARDS } from '../combat/guards';
 import { WARDS } from '../combat/wards';
 import { rangeNote } from './aimShapes';
 import type { ClassId, Item, ItemSlot, Rarity, SkillId, SpellId } from './types';
-import { FAMILY, SCHOOLS, isWeaponFamily, SCHOOL_NAMES, type ArmourWeight, type School, type WeaponFamily } from './builds';
+import { CRIT, FAMILY, SCHOOLS, isWeaponFamily, SCHOOL_NAMES, type ArmourWeight, type School, type WeaponFamily } from './builds';
 import { pick, randRange, rand as rng } from '../core/rng';
 
 export const RARITIES: Rarity[] = ['common', 'rare', 'epic', 'legendary'];
@@ -185,7 +186,7 @@ export function itemScore(item: Item): number {
     item.power * 2.4 +
       item.hp * 0.18 +
       item.mana * 0.14 +
-      item.crit * 3.4 +
+      item.crit * CRIT.gear * 3.4 +
       item.haste * 2.2 +
       item.move * 1.3 +
       (RARITIES.indexOf(item.rarity) + 1) * 3,
@@ -197,7 +198,7 @@ export function statLines(item: Item): { label: string; value: string; key: stri
   if (item.power) lines.push({ label: 'Spellpower', value: `+${item.power}`, key: 'power' });
   if (item.hp) lines.push({ label: 'Vitality', value: `+${item.hp}`, key: 'hp' });
   if (item.mana) lines.push({ label: 'Focus', value: `+${item.mana}`, key: 'mana' });
-  if (item.crit) lines.push({ label: 'Critical', value: `+${item.crit}%`, key: 'crit' });
+  if (item.crit) lines.push({ label: 'Critical', value: `+${(item.crit * CRIT.gear).toFixed(1)}%`, key: 'crit' });
   if (item.haste) lines.push({ label: 'Tempo', value: `+${item.haste}%`, key: 'haste' });
   if (item.move) lines.push({ label: 'Grace', value: `+${item.move}%`, key: 'move' });
   return lines;
@@ -498,8 +499,17 @@ export function tideIndex(id: string): number {
 export const REPEATS: Partial<Record<SpellId, { times: number; gap: number; window: number; cost: number }>> = {
   sunfall: { times: 3, gap: 0.2, window: 5, cost: 0.4 },
   swallow: { times: 5, gap: 0.04, window: 1.5, cost: 0.4 },
-  wake: { times: 2, gap: 0.2, window: 3, cost: 0.5 },
   elsewhere: { times: 2, gap: 0.12, window: 3, cost: 0.6 },
+  // Hung, then thrown (or, taken away by Elsewhere, set down again: the window starts over).
+  lodestone: { times: 2, gap: 0.35, window: 3.6, cost: 0 },
+};
+
+/** Skills kept in stacks: each one spent comes back by itself after the skill's cooldown, side by side. `gap`: seconds between two casts. */
+export const CHARGES: Partial<Record<SpellId, { stacks: number; gap: number }>> = {
+  zoltraak: { stacks: 5, gap: 0.35 },
+  zolrain: { stacks: 3, gap: 0.4 },
+  // One is thrown to its end before the next begins.
+  zoltrain: { stacks: 3, gap: 1.1 },
 };
 
 export const SPELLS: Record<
@@ -566,11 +576,11 @@ export const SPELLS: Record<
   },
   zoltraak: {
     name: 'Zoltraak',
-    cost: 32,
-    cooldown: 7.5,
+    cost: 15,
+    cooldown: 8,
     glyph: 'i-zoltraak',
     school: 'Arcane',
-    description: 'A piercing arcane laser that bends toward a marked Hollow. Hold to charge a straight long-range sniper shot.' + rangeNote('zoltraak'),
+    description: 'A piercing arcane laser, straight to the cursor. Five stacks, each coming back by itself. Hold to charge a long-range sniper shot.' + rangeNote('zoltraak'),
     requiresSkill: 'zoltraak',
   },
   purple: {
@@ -609,14 +619,6 @@ export const SPELLS: Record<
     description: 'Ultimate (full Resonance). Draw a line across the world: what it touches first falls apart along it, rock, houses and Hollow alike.',
     requiresSkill: 'cleave',
   },
-  ward: {
-    name: 'Aegis Ward',
-    cost: 30,
-    cooldown: 16,
-    glyph: 'i-ward',
-    school: 'Aegis',
-    description: 'Raise a hexagonal sphere of woven aether around you. It absorbs damage until it shatters.',
-  },
   thunder: {
     name: 'Thunderclap',
     cost: 38,
@@ -651,7 +653,7 @@ export const SPELLS: Record<
     cooldown: 16,
     glyph: 'i-corona',
     school: 'Eclipse',
-    description: 'Passive: strike again within a heartbeat of a blow landing and the sun goes black: a 2.5× critical. Active: for 6 s the heartbeat is twice as wide.',
+    description: 'For 6 s your blows find a critical far more often (+25%). Strike again within a heartbeat of a blow landing and the sun goes black: a 2.5× critical.',
     requiresSkill: 'corona',
   },
   cannon: {
@@ -681,15 +683,6 @@ export const SPELLS: Record<
     school: 'Dawn',
     description: 'Golden chains burst from sigils under up to five Hollow (or loose rubble) and hold them for 3 s. Cast again to yank everything chained into one crushing collision.' + rangeNote('chains'),
     requiresSkill: 'chains',
-  },
-  legion: {
-    name: 'Mirror Legion',
-    cost: 30,
-    cooldown: 18,
-    glyph: 'i-legion',
-    school: 'Aether',
-    description: 'Three mirror selves stand beside you for 8 s. Every blow you land, they echo from where they stand at 35 % strength. Then they fall away as petals.',
-    requiresSkill: 'legion',
   },
   gravity: {
     name: 'Twin Gravity',
@@ -732,10 +725,10 @@ export const SPELLS: Record<
   flashcut: {
     name: 'Flashcut',
     cost: 26,
-    cooldown: 8,
+    cooldown: 5,
     glyph: 'i-flashcut',
     school: 'Katana',
-    description: 'Hand to the hilt for a quarter second, then a 12 m dash on the wind. Everything you pass is cut as you stop; fire on the way is fanned, steam blown open. Hit nothing and you stand open for a moment.',
+    description: 'Hand to the hilt for a quarter second, then one 12 m dash on the wind. Everything you pass is cut deep as you stop; fire on the way is fanned, steam blown open. Hit nothing and you stand open for a moment.',
   },
   stillwater: {
     name: 'Stillwater',
@@ -772,7 +765,7 @@ export const SPELLS: Record<
   oath: {
     name: 'Oath’s Answer',
     cost: 20,
-    cooldown: 10,
+    cooldown: 4,
     glyph: 'i-oath',
     school: 'Longsword',
     description: 'Plant your feet and guard for up to 0.8 s. What you hold back returns as one heavy strike. Press again to answer early.',
@@ -780,7 +773,7 @@ export const SPELLS: Record<
   sunder: {
     name: 'Sunder',
     cost: 34,
-    cooldown: 12,
+    cooldown: 8,
     glyph: 'i-sunder',
     school: 'Longsword',
     description: 'A slow overhead blow that splits the ground 15 m ahead, as wide as a cart. Stone breaks out all along it and throws whoever stands there into the air.',
@@ -808,7 +801,7 @@ export const SPELLS: Record<
     cooldown: GUARDS.mirror.cooldown,
     glyph: 'i-mirror',
     school: 'Guard',
-    description: 'Raise a pane of shining hexagons for half a second. It sends a shot back at whoever fired it, and turns a blow aside with a small stagger.',
+    description: 'Raise a pane of shining hexagons for half a second. It sends a shot back at whoever fired it, and turns a blow aside. Either way whoever struck is stunned for a moment.',
   },
   tower: {
     name: 'Tower Guard',
@@ -954,7 +947,7 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-thunderstep',
     school: 'Blade · Storm',
-    description: 'A crackle, then 8 m as lightning, cutting everyone on the way. From soaked ground it runs 14 m. Raised stone grounds it, and you with it.',
+    description: 'A crackle, then 8 m as lightning, cutting everyone on the way. Cut somebody and it is ready again after 1.2 s, three times in a row at most. From soaked ground it runs 14 m. Raised stone grounds it, and you with it.',
   },
   crescendo: {
     name: 'Crescendo',
@@ -962,7 +955,7 @@ export const SPELLS: Record<
     cooldown: 9,
     glyph: 'i-crescendo',
     school: 'Twin longswords',
-    description: 'Spend your tempo: 3 to 8 running cuts and a crossed one, heavier the more you had. Blows with the twin longswords build tempo; a swing at nothing drops it. A cut that finds nobody ends it and leaves you open.',
+    description: 'Spend your tempo: 3 to 8 running cuts and a crossed one, heavier the more you had. Every blow you land with the twin longswords adds one, up to ten; a swing at nothing, or 4 s without a blow, takes them all. Every second one is a cut more. The row above your skills shows them. A cut that finds nobody ends it and leaves you open.',
   },
   sunfall: {
     name: 'Sunfall',
@@ -1012,8 +1005,7 @@ export const SPELLS: Record<
     cooldown: WARDS.cloister.cooldown,
     glyph: 'i-cloister',
     school: 'Light',
-    description: 'A dome of hexagons where you stand, for 5.5 s, against every side at once. It does not follow you, its cells are thinner than the Lattice, and a hole stays a hole.',
-    requiresSkill: 'cloister',
+    description: 'A sphere of shining hexagons all round you for 7 s. It goes where you go, also through the air, stops shots and blows from every side and keeps everyone at its edge. Every cell breaks by itself, and a hole stays a hole.',
   },
   veil: {
     name: 'Rainveil',
@@ -1065,7 +1057,7 @@ export const SPELLS: Record<
     cooldown: 14,
     glyph: 'i-rainfall',
     school: 'Tide',
-    description: 'Six seconds of rain over a 6 m circle. It soaks everyone under it, you too, floods the ground and puts out fire. Lightning runs through the whole pool; frost makes a field of ice of it.' + rangeNote('rainfall'),
+    description: 'Six seconds of rain over a 6 m circle, falling at once. It soaks everyone under it, you too, floods the ground and puts out fire. Lightning runs through the whole pool; frost makes a field of ice of it.' + rangeNote('rainfall'),
     requiresSkill: 'rainfall',
   },
   // #101: the Frost set.
@@ -1146,7 +1138,7 @@ export const SPELLS: Record<
     cooldown: 7,
     glyph: 'i-galedraw',
     school: 'Gale',
-    description: 'One rising draw looses a thin blade of wind 16 m ahead. Whoever it cuts is thrown into the air.',
+    description: `One rising draw looses a thin blade of wind ${FAMILIES.galedraw.length} m ahead. Whoever it cuts is airborne for ${airTime(FAMILIES.galedraw.launch).toFixed(1)} s. Over burning ground (Sunrend) it takes the fire up, carries it along and lets it go in a fan at the end.`,
   },
   skyclap: {
     name: 'Skyclap',
@@ -1187,7 +1179,7 @@ export const SPELLS: Record<
     cooldown: 9,
     glyph: 'i-swallow',
     school: 'Blades',
-    description: 'Dash through them. Each dash that lands opens the next, up to five, and every one builds tempo; the fifth hits hardest.',
+    description: 'Dash 8 m, through whoever stands there. Each dash that lands opens the next, up to five, and every one builds tempo; the fifth hits hardest.',
   },
   wake: {
     name: 'Wake of Blades',
@@ -1195,7 +1187,7 @@ export const SPELLS: Record<
     cooldown: 12,
     glyph: 'i-wake',
     school: 'Blades',
-    description: 'Dash up to 15 m and leave the way behind you full of cuts for two seconds: they slow whoever stands in them. It can be cast twice: cross the first with the second. Tempo makes every cut heavier.',
+    description: 'Dash 15 m and leave the way behind you full of cuts for two seconds: they slow whoever stands in them. Tempo makes every cut heavier.',
   },
   hallow: {
     name: 'Hallowed Ground',
@@ -1203,7 +1195,7 @@ export const SPELLS: Record<
     cooldown: 16,
     glyph: 'i-hallow',
     school: 'Light',
-    description: 'Drive the sword into the ground: a 7 m ring of light for 7 s. It knocks them back a step and slows whoever is in it or at its edge, and while you stand in it you heal, take less and cannot be knocked down.',
+    description: 'Drive the sword into the ground: a 7 m ring of light goes with you for 7 s. It slows whoever is in it or at its edge and knocks them back a step, again and again, and as long as it lasts you heal, take less and cannot be knocked down.',
   },
   verdict: {
     name: 'Verdict',
@@ -1219,7 +1211,7 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-elsewhere',
     school: 'Void',
-    description: 'Be somewhere else, up to 14 m away. Aim at an enemy and you stand behind them. Twice in a row.',
+    description: 'Be somewhere else, up to 14 m away. Aim at an enemy and you stand behind them. Twice in a row. With the cursor on your own Lodestone, it sends the stone instead of you.',
   },
   lodestone: {
     name: 'Lodestone',
@@ -1227,7 +1219,7 @@ export const SPELLS: Record<
     cooldown: 9,
     glyph: 'i-lodestone',
     school: 'Void',
-    description: 'A blue weight hangs where you point for 2 s and goes where the cursor goes. Everyone within 7.5 m is dragged along, then it shuts on them.',
+    description: 'A blue weight hangs where you point for 3 s. Everyone within 7.5 m is slowed, then drawn in, harder and harder. Cast again to send it off towards the cursor with whoever it holds; it shuts on them at the end. Put the cursor on it and press Elsewhere, and it is gone: you have 4 s to set it down wherever you like, where it pulls everyone together and bursts.',
   },
   recoil: {
     name: 'Recoil',
@@ -1235,24 +1227,33 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-recoil',
     school: 'Void',
-    description: 'Let go of the opposite: a red burst from the fingertips drives everything in a 12 m fan away from you, walls included.',
+    description: 'Let go of the opposite: a red burst from the fingertips drives everything in a wide 18 m fan away from you, walls included.',
   },
   zoltrain: {
     name: 'Zoltraak: Barrage',
-    cost: 34,
+    cost: 18,
     cooldown: 12,
     glyph: 'i-zoltrain',
     school: 'Arcane',
-    description: 'A dozen circles open around you and fire one after another, each on its own curve, at whatever stands where you point.',
+    description: 'Twelve circles open around you and fire one after another, fanning out to the place you point at, through everyone on the way. Three stacks, each coming back by itself.',
     requiresSkill: 'zoltraak',
   },
   zolrain: {
     name: 'Zoltraak: Skyfall',
-    cost: 34,
-    cooldown: 13,
+    cost: 20,
+    cooldown: 14,
     glyph: 'i-zolrain',
     school: 'Arcane',
-    description: 'Circles open high above the place you mark and eight shots come straight down through roof and rock.',
+    description: 'Circles open high above the place you mark and five shots come straight down through roof and rock. Three stacks, each coming back by itself.',
+    requiresSkill: 'zoltraak',
+  },
+  zolring: {
+    name: 'Zoltraak: Convergence',
+    cost: 30,
+    cooldown: 11,
+    glyph: 'i-zolring',
+    school: 'Arcane',
+    description: 'Every Zoltraak, Barrage and Skyfall that strikes leaves a rune on the enemy, up to five. Convergence opens a circle for each rune around everyone near the mark, and all of them fire inward at once. Five runes call one more beam from above and give back a stack of Zoltraak.' + rangeNote('zolring'),
     requiresSkill: 'zoltraak',
   },
   zolgrand: {

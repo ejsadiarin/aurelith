@@ -1,3 +1,4 @@
+import type { EffectChip } from '../ui/EffectRow';
 import * as THREE from 'three';
 import type { BladeSkillId } from '../combat/blades';
 import { chainOrder } from '../combat/chainOrder';
@@ -6,7 +7,7 @@ import type { Enemy, HitWeight } from '../game/Enemies';
 import type { SpellId } from '../game/types';
 import { gustOff, gustTrail } from '../visuals/vfx/arts/windArts';
 import {
-  hallowBreath, hallowPlant, pointBullet, pointHit, pointThrust, silenceHush, silenceOpen, silenceStep, swallowPass, verdictLand, verdictMark, verdictFall, wakeGather, wakeOpen, wakeSlash,
+  hallowBreath, hallowPlant, hallowShove, pointBullet, pointHit, pointThrust, silenceHush, silenceOpen, silenceStep, swallowPass, verdictLand, verdictMark, verdictFall, wakeGather, wakeOpen, wakeSlash,
 } from '../visuals/vfx/arts/pathArts';
 import { thunderGo } from '../visuals/vfx/arts/stormBladeArts';
 import { thunderCoil } from '../visuals/vfx/arts/familyArts';
@@ -58,7 +59,7 @@ export class PathArts extends StormArts {
   private stepped = false;
   private readonly bullets: Bullet[] = [];
   private readonly wakes: Wake[] = [];
-  private hallow: { t: number; tick: number; beat: number; at: THREE.Vector3 } | null = null;
+  private hallow: { t: number; tick: number; beat: number; at: THREE.Vector3; /** When each was last knocked back. */ shoved: Map<number, number> } | null = null;
   private verdict: { t: number; at: THREE.Vector3; on: Enemy | null; sword: number } | null = null;
   private readonly soilAt = (x: number, z: number): number => this.world.heightAt(x, z);
 
@@ -295,7 +296,7 @@ export class PathArts extends StormArts {
     if (b.phase === 'tell') {
       if (b.t < s.tell) return;
       // Through the one it was aimed at, never short of them.
-      const reach = THREE.MathUtils.clamp(distanceXZ(this.spot, p) + s.over, s.least, s.length);
+      const reach = s.length;
       this.rush(reach, s.dash, b.yaw);
       this.audio.cue('swallow_go', { at: p });
       this.phase('move');
@@ -343,7 +344,7 @@ export class PathArts extends StormArts {
         wakeGather(this.vfx.matter, p.x, p.y, p.z, b.yaw, b.t / s.tell);
       }
       if (b.t < s.tell) return;
-      this.rush(THREE.MathUtils.clamp(distanceXZ(this.spot, p), s.least, s.length), s.dash, b.yaw);
+      this.rush(s.length, s.dash, b.yaw);
       this.audio.cue('wake', { at: p, part: 'impact' });
       this.fovKick = Math.min(9, this.fovKick + 4);
       this.phase('move');
@@ -364,7 +365,7 @@ export class PathArts extends StormArts {
     this.wakes.push({ a, b: to, t: 0, beat: 0, more: tempo * s.perTempo });
     this.shake(0.4, 0.35);
     this.combatKick(4.6);
-    this.fireHint('wake', 'Wake of Blades. What you left behind keeps cutting: hold them in it, and cross it with a second one.', 4800);
+    this.fireHint('wake', 'Wake of Blades. What you left behind keeps cutting: hold them in it.', 4800);
     this.endBlade();
   }
 
@@ -397,25 +398,32 @@ export class PathArts extends StormArts {
     const p = this.playerPos;
     const at = new THREE.Vector3(p.x, this.soilAt(p.x, p.z), p.z);
     this.blow(s.damage);
-    hallowPlant(this.vfx.matter, this.vfx.kit, at.x, at.y, at.z, s.radius, s.seconds);
-    this.hallow = { t: 0, tick: 0, beat: 0, at };
+    hallowPlant(this.vfx.matter, this.vfx.kit, at, s.radius, s.seconds);
+    this.hallow = { t: 0, tick: 0, beat: 0, at, shoved: new Map() };
     for (const enemy of this.enemies.enemiesInRadius(at, s.radius)) {
       if (enemy.airHeight > 3) continue;
       this.cutDown(enemy, s.damage, 'medium', 'hallow');
       // A step back, no more.
       if (enemy.alive) this.enemies.react(enemy, this.aside(enemy, at.x, at.z, b.yaw), s.push, 0, 0.2);
+      this.hallow.shoved.set(enemy.id, 0);
     }
     this.world.damageDestruction(at, 2.4, (this.pilgrim?.stats.spellPower ?? 0) * s.damage, { heavy: true, color: 0xffdf8a, craterRadius: 0, spare: this.footing() });
     this.audio.cue('hallow', { at, part: 'impact' });
     this.shake(0.5, 0.45);
     this.combatKick(4);
     this.showPlayerStatus(`HALLOWED GROUND · ${s.seconds} s`);
-    this.fireHint('hallow', 'Hallowed Ground. Stand in it: it heals you, blows do less, nothing knocks you down, and they can hardly move.', 5200);
+    this.fireHint('hallow', 'Hallowed Ground. It goes with you: it heals you, blows do less, nothing knocks you down, and they can hardly move.', 5200);
     this.endBlade();
   }
 
   private hallowed(): boolean {
-    return this.hallow !== null && distanceXZ(this.playerPos, this.hallow.at) <= FAMILIES.hallow.radius + 0.4;
+    return this.hallow !== null;
+  }
+
+  protected override effects(out: EffectChip[]): void {
+    super.effects(out);
+    const h = this.hallow;
+    if (h) out.push({ id: 'hallow', ring: 1 - h.t / FAMILIES.hallow.seconds, text: `${Math.ceil(FAMILIES.hallow.seconds - h.t)}` });
   }
 
   private stepHallow(dt: number): void {
@@ -423,10 +431,21 @@ export class PathArts extends StormArts {
     if (!h || !this.pilgrim) return;
     const s = FAMILIES.hallow;
     h.t += dt;
+    h.at.set(this.playerPos.x, this.soilAt(this.playerPos.x, this.playerPos.z), this.playerPos.z);
     if (h.t >= s.seconds) {
       this.hallow = null;
       return;
     }
+    let shoved = false;
+    for (const enemy of this.enemies.enemiesInRadius(h.at, s.radius)) {
+      if (enemy.airHeight > 1.5 || h.t - (h.shoved.get(enemy.id) ?? -Infinity) < s.again) continue;
+      h.shoved.set(enemy.id, h.t);
+      const out = this.aside(enemy, h.at.x, h.at.z, this.playerFacing);
+      this.enemies.react(enemy, out, s.shove, 0, 0.12);
+      hallowShove(this.vfx.matter, this.vfx.kit, enemy.pos.x, enemy.pos.y, enemy.pos.z, out.x, out.z);
+      shoved = true;
+    }
+    if (shoved) this.audio.cue('ward_hit', { at: h.at });
     if (h.t < h.tick) return;
     h.tick += s.every;
     hallowBreath(this.vfx.matter, this.vfx.kit, h.at.x, this.soilAt, h.at.z, s.radius, h.beat++);
@@ -435,7 +454,6 @@ export class PathArts extends StormArts {
       enemy.slowTimer = Math.max(enemy.slowTimer, s.every + 0.2);
       if (distanceXZ(enemy.pos, h.at) <= s.radius + enemy.radius) this.fling(enemy, s.tick, 'light', 'hallow');
     }
-    if (!this.hallowed()) return;
     const healed = this.pilgrim.heal(this.pilgrim.stats.maxHp * s.heal);
     if (healed > 0) this.showPlayerHeal(healed);
   }

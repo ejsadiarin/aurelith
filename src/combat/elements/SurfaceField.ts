@@ -271,6 +271,22 @@ export class SurfaceField implements SurfaceSampler {
     return cleared;
   }
 
+  /** Wind that carries fire off takes it out of the ground in a disc. Returns how many cells burned there. */
+  liftFire(x: number, z: number, radius: number): number {
+    let taken = 0;
+    this.eachCell(x, z, radius, (ix, iz) => {
+      const i = this.slots.get(cellKey(ix, iz));
+      if (i === undefined || this.kind[i] !== BURNING) return;
+      this.leavePatch(i);
+      this.kind[i] = NONE;
+      this.amount[i] = 0;
+      this.life[i] = 0;
+      taken++;
+      this.touchTile(ix, iz);
+    });
+    return taken;
+  }
+
   private eachCell(x: number, z: number, radius: number, visit: (ix: number, iz: number, edge: number) => void): void {
     const c = this.cell;
     const x0 = Math.floor((x - radius) / c);

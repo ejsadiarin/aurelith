@@ -18,7 +18,7 @@ import type { TrainingSnapshot } from './TrainingStats';
 export type TrainingToggle = 'noCooldowns' | 'infiniteFocus' | 'godMode' | 'hitboxes' | 'freezeDummies';
 
 export const TOGGLE_LABELS: Record<TrainingToggle, { label: string; title: string }> = {
-  noCooldowns: { label: 'No cooldowns', title: 'No cooldowns: every skill, the evade and the Ultimate are always ready' },
+  noCooldowns: { label: 'No cooldowns', title: 'No cooldowns: every skill, the evade and the Ultimate are always ready. Basic attacks keep the weapon’s pace' },
   infiniteFocus: { label: 'Endless focus', title: 'Infinite focus: focus never runs out' },
   godMode: { label: 'Take no damage', title: 'God mode: hits still register but deal no damage' },
   hitboxes: { label: 'Show hitboxes', title: 'Show hitboxes: draw every hit query and enemy radius' },
@@ -159,6 +159,7 @@ export class TrainingPanel {
           <div><dt>Hits</dt><dd data-el="hits">0</dd></div>
           <div class="tp-max"><dt>Best</dt><dd data-el="max">—</dd></div>
         </dl>
+        <button type="button" class="tp-reset" data-act="reset-stats" title="Reset the numbers, then play a combo: Total is what it dealt">${svg('<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/>')}<span>Reset</span></button>
       </section>
       <nav class="tp-tabs" role="tablist">
         ${TABS.map(([id, name], i) => `<button type="button" class="tp-tab" role="tab" data-tab="${id}" aria-selected="${i === 0}">${name}</button>`).join('')}
@@ -234,9 +235,9 @@ export class TrainingPanel {
           </div>
         </div>
         <div class="tp-page" data-page="numbers" hidden>
+          <button type="button" class="tp-btn tp-wide" data-act="reset-stats" title="Total, hits, best blow and both lists start again from zero">${svg('<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/>')}<span>Reset numbers</span></button>
           <h4>Damage by skill</h4>
           <div class="tp-spells" data-el="spells"><p class="tp-empty">Strike a dummy to begin.</p></div>
-          <button type="button" class="tp-btn tp-wide" data-act="reset-stats">${svg('<path d="M5 19V9M10 19V5M15 19v-7M20 19v-4"/>')}<span>Start again from zero</span></button>
           <h4>Last blows</h4>
           <ol class="tp-log" data-el="log"></ol>
         </div>

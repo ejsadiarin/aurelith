@@ -560,19 +560,26 @@ export const CUES: Record<string, AudioCue> = {
     weight: 'heavy',
     tier: 'ultimate',
   },
-  // A barrage of light shots.
+  // A barrage of light shots, one by one.
   zoltrain: {
-    release: mix(...[0, 0.09, 0.17, 0.27, 0.36, 0.44, 0.55].map((t, i) => after(t, L([s('zol', 0.6, { rate: 1.15 + (i % 3) * 0.09, dur: 0.5 })])))),
+    release: mix(...Array.from({ length: 12 }, (_, i) => after(0.3 + i * 0.075, L([s('zol', i % 3 ? 0.42 : 0.6, { rate: 1.12 + ((i * 5) % 4) * 0.07, dur: 0.4 })])))),
     impact: L([s('zol_hit', 0.9, { rate: 1.15 })]),
     tier: 'heavy',
     priority: 4,
   },
   // Shots falling from the sky.
   zolrain: {
-    release: mix(GALE.breath(1.2), ...[0.3, 0.47, 0.6, 0.78, 0.92].map((t, i) => after(t, L([s('zol', 0.55, { rate: 1 + (i % 3) * 0.08, dur: 0.6 })])))),
+    release: mix(GALE.breath(1.2), ...[0.6, 0.71, 0.82, 0.93, 1.04].map((t, i) => after(t, L([s('zol', 0.55, { rate: 1 + (i % 3) * 0.08, dur: 0.6 })])))),
     impact: L([s('zol_hit', 0.9, { rate: 1.08 })]),
     tier: 'heavy',
     priority: 4,
+  },
+  // Circles all round, then all of them at once; the last one from above falls behind them.
+  zolring: {
+    release: mix(L([s('zol_draw', 0.5, { rate: 1.5, dur: 0.55 })]), ...[0.55, 0.57, 0.6].map((t, i) => after(t, L([s('zol', 0.8, { rate: 0.94 + i * 0.09, dur: 0.6 })])))),
+    impact: L([s('zol_hit', 1, { rate: 0.92 })]),
+    tier: 'heavy',
+    priority: 5,
   },
   // The Grand Circle: it draws the air in while it is written, then lets all of it go.
   zolgrand: {
@@ -593,7 +600,6 @@ export const CUES: Record<string, AudioCue> = {
     priority: 2,
     tier: 'soft',
   },
-  ward: { release: mix(LIGHT.bloom(), LIGHT.choir(1.4, 0.2), LIGHT.bells(0.7)), impact: PANE(0.9), tier: 'heavy', priority: 3 },
   rasengan: {
     charge: HOLD.gale,
     release: mix(GALE.rush(0.95), L([s('wind_loop', 0.7, { rate: 1.8, dur: 0.9, in: 0.05 })])),
@@ -602,8 +608,6 @@ export const CUES: Record<string, AudioCue> = {
     priority: 4,
     weight: 'heavy',
   },
-  legion: { release: mix(ARCANE.breath(0.9, 0.48), LIGHT.choir(1.2, 0.12, [69, 74, 81]), at(0.4, GALE.rush(1.2))), tail: mix(CLOTH(1.2, 0.3), ARCANE.breath(0.6, 0.24)), priority: 3 },
-
   // ---- solar -----------------------------------------------------------------------------
   starfall: {
     release: mix(L([s('fire_roar', 0.8, { rate: 0.9, in: 0.35 }), s('wind_rush', 0.5, { rate: 0.7, at: 0.2 })])),
@@ -857,6 +861,9 @@ export const CUES: Record<string, AudioCue> = {
   },
   // Bare hands (#119): air shutting, a weight humming, and the opposite let go.
   elsewhere: { release: mix(GALE.rush(1.7), L([], [sub(150, 60, 0.18, 0.12)])), priority: 4 },
+  // Hanging, it hums on every 1.6 s; thrown, the air goes with it.
+  lodestone_hum: { release: L([s('wind_gust', 0.34, { rate: 0.62, in: 0.5 })], [sub(46, 60, 1.9, 0.14)]), priority: 2, tier: 'faint' },
+  lodestone_throw: { release: mix(VOID.drop(0.8), GALE.rush(0.85)), priority: 4 },
   lodestone: { release: L([s('wind_gust', 0.5, { rate: 0.7 })], [sub(44, 70, 1.9, 0.16)]), impact: L([s('blast', 0.6, { rate: 0.8 })], [sub(110, 34, 0.5, 0.2)]), priority: 4, weight: 'heavy' },
   recoil: { release: L([], [sub(60, 180, 0.3, 0.12)]), impact: mix(L([s('blast', 0.9, { rate: 1.05 })], [sub(140, 36, 0.5, 0.2)]), at(0.7, GALE.rush(0.8))), priority: 5, weight: 'heavy' },
   gravity_launch: {

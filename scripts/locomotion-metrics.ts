@@ -76,25 +76,24 @@ async function main(): Promise<void> {
     const run = await record(45);
     await page.keyboard.up('KeyW');
     const stop = await record(25);
-    const jog = Math.max(...run.map((s) => s.speed));
+    const top = Math.max(...run.map((s) => s.speed));
     const firstAt = (samples: Sample[], predicate: (s: Sample) => boolean): number =>
       samples.findIndex(predicate) / FPS;
-    const rise = firstAt(run, (s) => s.speed >= jog * 0.9) - firstAt(run, (s) => s.speed >= jog * 0.1);
-    const full = firstAt(run, (s) => s.speed >= jog - 1e-3);
-    const fall = firstAt(stop, (s) => s.speed <= jog * 0.1) - firstAt(stop, (s) => s.speed <= jog * 0.9);
+    const rise = firstAt(run, (s) => s.speed >= top * 0.9) - firstAt(run, (s) => s.speed >= top * 0.1);
+    const full = firstAt(run, (s) => s.speed >= top - 1e-3);
+    const fall = firstAt(stop, (s) => s.speed <= top * 0.1) - firstAt(stop, (s) => s.speed <= top * 0.9);
     const curve = [...run, ...stop].filter((_, i) => i % 3 === 0).map((s) => s.speed.toFixed(2));
     console.log(`velocity curve (every 3rd frame @60Hz): ${curve.join(' ')}`);
     console.log(
-      `jog ${jog.toFixed(2)} m/s · 0→jog ${full.toFixed(3)} s · rise 10–90% ${rise.toFixed(3)} s · stop 90–10% ${fall.toFixed(3)} s`,
+      `run ${top.toFixed(2)} m/s · 0→run ${full.toFixed(3)} s · rise 10–90% ${rise.toFixed(3)} s · stop 90–10% ${fall.toFixed(3)} s`,
     );
-    if (full < 0.15 || full > 0.25) fail(`0→jog ${full.toFixed(3)} s outside 0.15–0.25 s`);
+    if (full < 0.15 || full > 0.25) fail(`0→run ${full.toFixed(3)} s outside 0.15–0.25 s`);
 
     // ---- gaits -------------------------------------------------------------
     await page.keyboard.down('ControlLeft');
     await page.keyboard.down('KeyW');
     const walk = await record(40);
     await page.keyboard.up('ControlLeft');
-    await page.keyboard.down('ShiftLeft');
     const sprint = await record(70);
     const walkTop = walk[walk.length - 1];
     const sprintTop = sprint[sprint.length - 1];
@@ -102,14 +101,13 @@ async function main(): Promise<void> {
       `walk ${walkTop.speed.toFixed(2)} m/s (${walkTop.gait}) · sprint ${sprintTop.speed.toFixed(2)} m/s (${sprintTop.gait})`,
     );
     if (walkTop.gait !== 'walk') fail('Ctrl did not walk');
-    if (sprintTop.gait !== 'sprint') fail('holding Shift did not sprint');
+    if (sprintTop.gait !== 'sprint') fail('WASD did not run');
 
     // ---- 180° reversal at sprint ------------------------------------------
     await page.keyboard.up('KeyW');
     await page.keyboard.down('KeyS');
     const turn = await record(40);
     await page.keyboard.up('KeyS');
-    await page.keyboard.up('ShiftLeft');
     const pivotFrames = turn.filter((s) => s.pivoting).length;
     let sideways = 0;
     for (const s of turn) {
@@ -318,8 +316,7 @@ async function main(): Promise<void> {
       else if (median > 0.03) fail(`${label}: median foot drift ${(median * 100).toFixed(1)} cm > 3 cm`);
     };
     await gaitSlide('walk', ['ControlLeft', 'KeyW']);
-    await gaitSlide('jog', ['KeyW']);
-    await gaitSlide('sprint', ['KeyW', 'ShiftLeft']);
+    await gaitSlide('run', ['KeyW']);
 
     // ---- locked strafing (#48) ----------------------------------------------
     // With the camera on the mark (#178, a setting) the hero circles and backs away at a

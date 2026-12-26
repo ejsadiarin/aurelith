@@ -1,24 +1,28 @@
 /**
  * Black Corona (#25): the perfect-timing critical, as a pure rhythm judge.
+ * It lives only while the stance runs (6 s): criticals come more often then, and
+ * a blow on the beat is a Corona. Outside it, timing earns nothing.
  *
  * A basic or combo blow "lands" at its contact frame. Pressing attack within
  * the window of that contact (just after it, or just before it: the press is
  * buffered for the next blow either way) turns the next blow into a Black
  * Corona: a 2.5× critical with an inverted impact frame. Each one stacks
- * "in the zone" (+10 % window, up to 3, for 8 s). The active art doubles the
- * base window to 120 ms for 6 s so players can learn the beat.
+ * "in the zone" (+10 % window, up to 3, for 8 s), and the next one takes
+ * `rest` seconds to come, so hammering the key is not a Corona every blow.
  */
 export const CORONA = {
   /** Base window (s) around a contact frame. */
-  window: 0.06,
-  /** Base window while the active art runs. */
-  activeWindow: 0.12,
+  window: 0.12,
+  /** Seconds after one Corona is earned before the next can be. */
+  rest: 1.2,
+  /** Added to the critical chance while the stance runs. */
+  critBonus: 0.25,
   /** Window growth per "in the zone" stack. */
   stackBonus: 0.1,
   maxStacks: 3,
   /** Seconds a stack lasts (refreshed by each Black Corona). */
   buffDuration: 8,
-  /** Seconds the active art widens the window. */
+  /** Seconds the stance runs. */
   activeDuration: 6,
   /** Damage multiplier of a Black Corona (replaces the normal crit). */
   critMult: 2.5,
@@ -34,14 +38,18 @@ export class CoronaRhythm {
   pending = 0;
   lastContact = Number.NEGATIVE_INFINITY;
   private lastPress = Number.NEGATIVE_INFINITY;
+  private lastEarned = Number.NEGATIVE_INFINITY;
   private pressOpen = false;
   /** Total Coronas earned (debug/harness). */
   count = 0;
 
-  /** The current window (s): base or active, widened by the stacks. */
+  get active(): boolean {
+    return this.activeTimer > 0;
+  }
+
+  /** The current window (s), widened by the stacks. */
   get window(): number {
-    const base = this.activeTimer > 0 ? CORONA.activeWindow : CORONA.window;
-    return base * (1 + CORONA.stackBonus * this.stacks);
+    return CORONA.window * (1 + CORONA.stackBonus * this.stacks);
   }
 
   update(dt: number): void {
@@ -62,8 +70,7 @@ export class CoronaRhythm {
     const since = t - this.lastContact;
     if (since >= 0 && since <= this.window) {
       this.pressOpen = false;
-      this.earn();
-      return true;
+      return this.earn(t);
     }
     this.pressOpen = true;
     return false;
@@ -74,8 +81,7 @@ export class CoronaRhythm {
     this.lastContact = t;
     const early = this.pressOpen && t - this.lastPress >= 0 && t - this.lastPress <= this.window;
     this.pressOpen = false;
-    if (early) this.earn();
-    return early;
+    return early && this.earn(t);
   }
 
   /** The blow that carries an earned Corona consumes it. */
@@ -98,11 +104,15 @@ export class CoronaRhythm {
     this.pending = 0;
     this.lastContact = Number.NEGATIVE_INFINITY;
     this.lastPress = Number.NEGATIVE_INFINITY;
+    this.lastEarned = Number.NEGATIVE_INFINITY;
     this.pressOpen = false;
   }
 
-  private earn(): void {
+  private earn(t: number): boolean {
+    if (!this.active || t - this.lastEarned < CORONA.rest) return false;
+    this.lastEarned = t;
     this.pending = CORONA.pendingLife;
     this.count++;
+    return true;
   }
 }

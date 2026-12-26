@@ -22,7 +22,7 @@ const SPELLS = [
   'breath',
   'cleave',
   'thunder',
-  'ward',
+  'cloister',
   'moonfang',
   'hundredfold',
   'corona',

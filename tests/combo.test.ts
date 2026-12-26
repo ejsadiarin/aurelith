@@ -3,7 +3,7 @@ import { ATTACK_BUFFER, AttackBuffer } from '../src/combat/attackBuffer';
 import { attackName, BASIC_ANIMS } from '../src/combat/abilityAnims';
 import { rollDamage } from '../src/combat/damage';
 import { cycleLockTarget, pickLockTarget } from '../src/combat/Targeting';
-import { FAMILY, WEAPON_FAMILIES, type WeaponFamily } from '../src/game/builds';
+import { basicBlow, FAMILY, WEAPON_FAMILIES, type WeaponFamily } from '../src/game/builds';
 
 describe('the basic attack buffer (#86)', () => {
   it('a press while recovering waits 0.25 s and fires once ready', () => {
@@ -28,7 +28,20 @@ describe('basic attacks by weapon (#86)', () => {
   const blow = (family: WeaponFamily): number => FAMILY[family].basicDamage * FAMILY[family].attackMul;
   const rate = (family: WeaponFamily): number => 1 / FAMILY[family].basicCooldown;
 
-  it('every weapon deals the same blow; the greataxe hits harder for the longsword’s damage per second', () => {
+  it('a blow stays in two digits, a little over for the greataxe, and well under a skill (2.5 × power)', () => {
+    // 18: a new journey. 220: level 15 in the best gear.
+    for (const power of [18, 60, 120, 220]) {
+      for (const family of WEAPON_FAMILIES) {
+        const hit = basicBlow(family, power);
+        expect(hit, `${family} at ${power}`).toBeLessThan(family === 'greataxe' ? 125 : 75);
+        expect(hit).toBeGreaterThan(10);
+      }
+      expect(basicBlow('greataxe', power)).toBeGreaterThan(basicBlow('longsword', power) * 1.5);
+    }
+    expect(basicBlow('katana', 200)).toBeLessThan((200 * 2.5) / 6);
+  });
+
+  it('every weapon meets the world with the same force; the greataxe with more', () => {
     for (const family of WEAPON_FAMILIES) {
       if (family !== 'greataxe') expect(blow(family), family).toBeCloseTo(blow('longsword'), 10);
     }

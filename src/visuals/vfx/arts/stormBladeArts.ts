@@ -99,12 +99,46 @@ export function galeFly(m: Matter, x: number, y: number, z: number, yaw: number,
     m.edges.blade({ x: x - ux * s * 1.2, y: y + 1.5, z: z - uz * s * 1.2, yaw, roll: 1.02, size: s * 0.95, grow: s * 1.12, life: 0.22, color: fire ? 0xb0663a : 0x8fb7a1, edge: 0.18 });
   }
   if (fire) for (let i = 0; i < 2; i++) m.fireTrail(x + rnd(-0.2, 0.2), y + rnd(0.3, 2.6), z + rnd(-0.2, 0.2), 0.7);
-  for (const side of [-1, 1]) {
+  // With fire on it the dust would hide the lane it leaves dark.
+  if (!fire) for (const side of [-1, 1]) {
     const v = rnd(1.6, 3.2);
     m.volumes.spawn({ sheet: 'puff', x: x - uz * side * 0.35, y: y + 0.3, z: z + ux * side * 0.35, vx: -uz * side * v + ux * 5, vy: rnd(2.4, 4.6) * (1 - u * 0.4), vz: ux * side * v + uz * 5, drag: 2.4, size: 0.7, grow: rnd(1.7, 2.6), life: rnd(0.8, 1.3), snap: 1.5, from: 0.1, fadeOut: 0.65, opacity: 0.58, smoke: DUST, heat: 0 });
   }
   if (beat % 2) reed(m, x, y + rnd(0.2, 2.2), z, ux * rnd(9, 16) + rnd(-2, 2), rnd(1.5, 5), uz * rnd(9, 16) + rnd(-2, 2));
   if (beat % 3 === 0) chips(m, x, y + 0.1, z, 2, 4, ux * 0.5, uz * 0.5, 0.09);
+}
+
+/** Fire on its back: flames bent forward along the whole blade, and what still burns to either side torn out of the ground towards it. */
+export function galeFire(m: Matter, x: number, y: (x: number, z: number) => number, z: number, yaw: number, speed: number, u: number, load: number, reach: number, beat: number): void {
+  const ux = Math.sin(yaw);
+  const uz = Math.cos(yaw);
+  for (let i = 0; i < 3; i++) {
+    const s = rnd(-0.8, 0.8);
+    const back = rnd(0.2, 2.4);
+    const px = x + uz * s - ux * back;
+    const pz = z - ux * s - uz * back;
+    const tall = rnd(2.4, 3.4) * (0.75 + 0.45 * load) * (1 - u * 0.15);
+    m.volumes.spawn({ sheet: 'flame', x: px, y: y(px, pz) + rnd(-0.1, 0.9), z: pz, vx: ux * speed * 0.7, vz: uz * speed * 0.7, drag: 2.6, size: tall * 0.7, grow: tall, life: rnd(0.3, 0.5), align: 'up', ax: ux * 1.2, az: uz * 1.2, aspect: 1.35, fadeIn: 0.04, fadeOut: 0.5, fps: 56, ramp: 'fire', smoke: 0x2c2420, airy: 2 });
+  }
+  for (const side of [-1, 1]) {
+    const px = x - uz * side * reach * rnd(0.6, 1);
+    const pz = z + ux * side * reach * rnd(0.6, 1);
+    m.volumes.spawn({ sheet: 'flame', x: px, y: y(px, pz), z: pz, vx: uz * side * 9 + ux * 12, vy: 2.4, vz: -ux * side * 9 + uz * 12, drag: 2, size: 1, grow: 0.5, life: 0.34, align: 'up', ax: uz * side + ux, az: -ux * side + uz, aspect: 1.5, fadeIn: 0.04, fadeOut: 0.4, fps: 56, ramp: 'fire', smoke: 0x2c2420, airy: 2 });
+  }
+  if (beat % 2 === 0) m.light(x, y(x, z) + 1.6, z, 0xff8a3a, 22, 13, 0.2, 0.3);
+}
+
+/** The wind is spent and lets the fire go. */
+export function galeFireBurst(m: Matter, kit: VfxKit, x: number, y: number, z: number, yaw: number): void {
+  const ux = Math.sin(yaw);
+  const uz = Math.cos(yaw);
+  for (let i = 0; i < 5; i++) {
+    const a = yaw + rnd(-0.6, 0.6);
+    m.volumes.spawn({ sheet: 'burst', x: x + ux * 0.6, y: y + rnd(0.8, 1.8), z: z + uz * 0.6, vx: Math.sin(a) * rnd(6, 13), vy: rnd(1, 3), vz: Math.cos(a) * rnd(6, 13), drag: 2.4, size: 1.2, grow: rnd(2.8, 4), life: rnd(0.6, 0.95), snap: 2, from: 0.14, ramp: 'fire', smoke: 0x372b24 });
+  }
+  chips(m, x, y + 0.2, z, 10, 9, ux, uz, 0.12);
+  m.light(x, y + 1.6, z, 0xff9a4a, 44, 22, 0.35, 0.4);
+  kit.distort(x, y + 1.4, z, 0.5);
 }
 
 /** Someone it lifts: the air turns up under them. */

@@ -60,7 +60,7 @@ import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { ElementalCombat } from './ElementalCombat';
-import { AIM_SHAPES, zoltraakBend } from '../game/aimShapes';
+import { AIM_SHAPES } from '../game/aimShapes';
 
 /** Longest drawn Cleave (m, #21): far enough to sever a distant spire. */
 /** #60: Hollow a single stroke cuts in two (the rest take the usual death). */
@@ -78,6 +78,8 @@ const CLEAVE_REACH = 160;
 
 /** Half width of a spear thrust's hit line (m), before the target's own radius. */
 const THRUST_HALF_WIDTH = 0.7;
+/** The dive strike meets the world with this many blows' force. */
+const DIVE_FORCE = 2.2;
 
 /** The tilt of the cuts a swing leaves in the air; a crossed pair leaves two. */
 function slashRolls(anim: ActionAnim): number[] | undefined {
@@ -110,7 +112,7 @@ export class CombatAbilities extends ElementalCombat {
     if (this.pilgrim.cooldowns.bolt > 0) return false;
     const cls = this.pilgrim.heroClass;
     const stats = this.pilgrim.stats;
-    const rawDamage = stats.attackPower * cls.basicDamage;
+    const rawDamage = stats.basicBlow;
     // A deliberately clicked tree/rock/hut wins over any nearby Hollow.
     if (this.breakTarget) {
       const breakable = this.breakTarget;
@@ -244,7 +246,7 @@ export class CombatAbilities extends ElementalCombat {
     const pilgrim = this.pilgrim;
     if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || pilgrim.cooldowns.bolt > 0) return false;
     const cls = pilgrim.heroClass;
-    const rawDamage = pilgrim.stats.attackPower * cls.basicDamage;
+    const rawDamage = pilgrim.stats.basicBlow;
     const snap = this.freeAimSnap();
     const at: PathPoint = { x: 0, y: 0, z: 0 };
     if (snap) {
@@ -639,7 +641,6 @@ export class CombatAbilities extends ElementalCombat {
         from: this.pathOrigin(spell, ratio, _aimAt, _origin),
         aim: _aimAt,
         heroY: this.playerPos.y,
-        bend: spell === 'zoltraak' ? this.zoltraakBendNow(charged) : 0,
         reach,
       },
       this.pathWorld,
@@ -807,7 +808,7 @@ export class CombatAbilities extends ElementalCombat {
           );
           this.arrowLands = false;
         }
-        this.world.damageDestruction(strike.center, 1.05, strike.baseDamage, {
+        this.world.damageDestruction(strike.center, 1.05, this.forceOf(strike), {
           heavy: Boolean(strike.crit),
           color: strike.color,
         });
@@ -841,7 +842,7 @@ export class CombatAbilities extends ElementalCombat {
             killedAny = true;
           }
         }
-        this.world.damageDestruction(strike.center, strike.radius, strike.baseDamage, {
+        this.world.damageDestruction(strike.center, strike.radius, this.forceOf(strike), {
           heavy: strike.heavy,
           color: strike.color,
           craterRadius:
@@ -862,11 +863,21 @@ export class CombatAbilities extends ElementalCombat {
     }
   }
 
+  /** What a blow does to props and houses: a basic one meets them with the weapon's full force. */
+  private forceOf(strike: PendingStrike): number {
+    if (strike.source !== 'basic' || !this.pilgrim) return strike.baseDamage;
+    return this.pilgrim.stats.attackPower * this.pilgrim.heroClass.basicDamage * (strike.heavy ? DIVE_FORCE : 1);
+  }
+
+  protected critChance(): number {
+    return this.pilgrim?.stats.critChance ?? 0;
+  }
+
   protected rollDamage(base: number, spread?: number): { damage: number; crit: boolean } {
     if (!this.pilgrim) return { damage: base, crit: false };
     return rollDamageRoll(
       base,
-      this.pilgrim.stats.critChance,
+      this.critChance(),
       this.pilgrim.stats.critMultiplier,
       rand,
       spread,
@@ -976,7 +987,6 @@ export class CombatAbilities extends ElementalCombat {
     castBeam: (target) => this.castBeam(target),
     castMend: () => this.castMend(),
     castStep: (target) => this.castStep(target),
-    castWard: () => this.castWard(),
     castHollowPurple: (target) => this.castHollowPurple(target),
     enterTidalBreathing: () => this.enterTidalBreathing(),
     castBastion: (target) => this.castBastion(target),
@@ -991,6 +1001,7 @@ export class CombatAbilities extends ElementalCombat {
     castTide: (index, target) => this.castTide(index, target),
     castBarrage: (target) => this.castBarrage(target),
     castSkyfall: (target) => this.castSkyfall(target),
+    castConvergence: (target) => this.castConvergence(target),
   };
 
   /** #120: what the weapon in hand does to a spell. */
@@ -1241,7 +1252,7 @@ export class CombatAbilities extends ElementalCombat {
     if (spell === 'rasengan') {
       this.fireHint('charge-rasengan', `${this.artKeyOf('rasengan')}, then hold the click to gather the Rasengan. Release to hurl the spiral.`, 4800);
     } else if (spell === 'zoltraak') {
-      this.fireHint('charge-zoltraak', `${this.artKeyOf('zoltraak')}, then click: a lone tap flies straight, quick taps weave. Hold past the mark to charge a sniper shot.`, 5000);
+      this.fireHint('charge-zoltraak', `${this.artKeyOf('zoltraak')}, then click: five of them, and each comes back by itself. Hold past the mark to charge a sniper shot.`, 5000);
     } else if (spell === 'thunder') {
       this.fireHint('charge-thunder', `${this.artKeyOf('thunder')}, then click to chain thunder. Hold to call Honoikazuchi no Kami.`, 5000);
     }
@@ -1374,7 +1385,7 @@ export class CombatAbilities extends ElementalCombat {
     this.mage.setCharge(null);
     this.fireChargedArt(spell, ratio, aim);
 
-    const extra = spell === 'zoltraak' && ratio >= 0.55 ? 1.8 : spell === 'thunder' && ratio >= 0.62 ? 1.6 : 0;
+    const extra = spell === 'thunder' && ratio >= 0.62 ? 1.6 : 0;
     this.pilgrim.startCooldown(spell, meta.cooldown + extra + ratio * (spell === 'rasengan' ? 1.2 : 0));
     this.combatTimer = 6;
     this.ui.pulseSpell(spell);
@@ -1390,70 +1401,14 @@ export class CombatAbilities extends ElementalCombat {
     else if (spell === 'thunder') this.performAbility(ratio >= 0.62 ? 'thunder_charged' : 'thunder', () => this.fireThunder(ratio, aim));
   }
 
-  protected castWard(): void {
-    if (!this.pilgrim) return;
-    this.wardTimer = 6.5;
-    this.wardMaxHp = (this.pilgrim.stats.maxHp * 0.45 + 100) * this.pilgrim.damageMultiplier('ward');
-    this.wardHp = this.wardMaxHp;
-    this.spellFlourish(0xc8fbff, 1.45);
-    this.vfx.setWard(true, this.playerPos.clone(), 3.2, 1);
-    this.vfx.wardImpact(this.playerPos.clone(), 3.2, false);
-    this.audio.cast('nova');
-    this.audio.impact(false);
-    this.castKind = 'nova';
-    this.castTimer = 0.7;
-    this.combatTimer = 6;
-    this.impactFrame('magic', '#c8fbff');
-    this.shake(0.16, 0.28);
-    this.fireHint('ward', 'Aegis Ward. The sphere drinks the blow until it shatters.', 5200);
-  }
-
-  protected updateWard(dt: number): void {
-    if (this.wardTimer <= 0) return;
-    this.wardTimer = Math.max(0, this.wardTimer - dt);
-    if (this.wardTimer <= 0) {
-      this.breakWard();
-      return;
-    }
-    this.vfx.setWard(
-      true,
-      this.playerPos,
-      3.2,
-      Math.max(0.05, this.wardHp / Math.max(1, this.wardMaxHp)),
-    );
-  }
-
-  protected breakWard(): void {
-    if (this.wardTimer <= 0 && this.wardHp <= 0) return;
-    this.wardTimer = 0;
-    this.wardHp = 0;
-    this.vfx.wardBreak(this.playerPos.clone());
-    this.vfx.setWard(false, null);
-    this.audio.impact(false);
-    this.shake(0.3, 0.4);
-    this.combatKick(2.2);
-  }
-
-  /** #62: when the last Zoltraak fired, which side the next spam curve takes, and its pre-rolled size. */
-  protected lastZoltraakAt = -Infinity;
-  protected zoltraakSide = 1;
-  protected zoltraakRoll = 0.5;
   /** Harness: the last Zoltraak's hit path. */
   protected lastZoltraakPath: Array<{ x: number; y: number; z: number }> = [];
-
-  /** The bend the next Zoltraak would take if cast now (the preview and the cast agree). */
-  protected zoltraakBendNow(charged: boolean): number {
-    return zoltraakBend(this.elapsed - this.lastZoltraakAt, charged, this.zoltraakRoll, this.zoltraakSide);
-  }
 
   protected fireZoltraak(ratio: number, committed: ShotPath | null = null): void {
     if (!this.pilgrim) return;
     const charged = ratio >= 0.55;
     const selected = !committed && !charged ? this.uncursored() : null;
     const path = committed ?? this.buildShot('zoltraak', ratio, this.shotAim(selected));
-    // #62: a single tap flies straight; spammed taps bow, alternating sides
-    // (the preview shows the same bend); the charged sniper never bends.
-    const bend = this.zoltraakBendNow(charged);
     // #77: walls and hostile skills on the line stop it.
     const { from, end, carried } = this.beamThrough('zoltraak', path, charged ? 1 : 0.8, ratio);
     this.lastShot = { spell: 'zoltraak', path };
@@ -1468,17 +1423,12 @@ export class CombatAbilities extends ElementalCombat {
     this.vfx.arcaneLaser(beam, ARCANE, charged ? 0.62 : 0.4, charged);
     _circleDir.subVectors(beam[1], beam[0]).normalize();
     this.vfx.circle.fire(_circleAt.copy(beam[0]).addScaledVector(_circleDir, CIRCLE_AHEAD), _circleDir, charged);
-    this.lastZoltraakAt = this.elapsed;
-    if (!charged) {
-      if (bend !== 0) this.zoltraakSide = -this.zoltraakSide;
-      this.zoltraakRoll = rand();
-    }
     this.audio.cast('beam');
     this.audio.impact(charged);
     this.castKind = 'beam';
     this.castTimer = charged ? 0.85 : 0.55;
 
-    const damage = this.pilgrim.stats.spellPower * (charged ? 6.4 : 3.25) * carried;
+    const damage = this.pilgrim.stats.spellPower * (charged ? 4.4 : 1.5) * carried;
     // The hit test measures to the path the beam draws (#62, #96).
     this.lastZoltraakPath = this.pathPoints(path, 15).map((p) => ({ x: p.x, y: p.y, z: p.z }));
     for (const { enemy } of this.pathEnemies(path, pathHalfWidth('zoltraak', charged, ratio))) {
@@ -1504,7 +1454,7 @@ export class CombatAbilities extends ElementalCombat {
     this.shake(charged ? 0.5 : 0.2, charged ? 0.6 : 0.3);
     this.combatKick(charged ? 5.2 : 2.0);
     if (charged) {
-      this.fireHint('zoltraak-sniper', 'The long Zoltraak does not curve. It simply arrives.', 4600);
+      this.fireHint('zoltraak-sniper', 'The long Zoltraak. It simply arrives.', 4600);
     }
   }
 
@@ -2193,6 +2143,8 @@ export class CombatAbilities extends ElementalCombat {
   /* Filled by ArcaneArts (#112). */
   protected castBarrage(target: THREE.Vector3): void {}
   protected castSkyfall(target: THREE.Vector3): void {}
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  protected castConvergence(target: THREE.Vector3): void {}
   protected castHollowPurple(target: THREE.Vector3): void {}
   /* Filled by InputController (later layer). */
   protected selectEnemy(enemy: Enemy): void {}

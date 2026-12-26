@@ -38,7 +38,7 @@ interface AimState {
   chase: { active: boolean; target: number | 'prop' | null; moving: boolean; reach: number; ring: boolean; inReach: boolean; lastEnd: string | null };
 }
 
-const LOADOUT = ['starfall', 'nova', 'beam', 'zoltraak', 'cyclone', 'rasengan', 'thunder', 'ward', 'mend'];
+const LOADOUT = ['starfall', 'nova', 'beam', 'zoltraak', 'cyclone', 'rasengan', 'thunder', 'cloister', 'mend'];
 const ARTS: Array<{ spell: string; code: string; kind: string }> = [
   // #57: the check slots these 7 skills on Q E R F Z X C (LOADOUT below); buffs on 1 2 3.
   { spell: 'starfall', code: 'KeyQ', kind: 'circle' },
@@ -49,7 +49,7 @@ const ARTS: Array<{ spell: string; code: string; kind: string }> = [
   { spell: 'cyclone', code: 'KeyZ', kind: 'line' },
   { spell: 'rasengan', code: 'KeyX', kind: 'arrow' },
   { spell: 'thunder', code: 'KeyC', kind: 'circle' },
-  { spell: 'ward', code: 'Digit1', kind: 'self' },
+  { spell: 'cloister', code: 'Digit1', kind: 'self' },
   { spell: 'breath', code: 'Digit3', kind: 'self' },
 ];
 
@@ -117,7 +117,7 @@ async function main(): Promise<void> {
 
     if (runs('base')) {
     // ---- #54 click-cast (default): the key arms the preview, left click casts ----------
-    const SELF_NOW = new Set(['nova', 'mend', 'ward', 'breath']);
+    const SELF_NOW = new Set(['nova', 'mend', 'cloister', 'breath']);
     const CHARGE = new Set(['zoltraak', 'rasengan', 'thunder']);
     const mode0 = (await aim()).mode;
     if (mode0 !== 'click') fail(`default cast mode is ${mode0}, not click`);
@@ -397,7 +397,6 @@ async function main(): Promise<void> {
       interface PathInfo {
         preview: { path: boolean; points: Array<[number, number, number]> } | null;
         flight: { end: string; length: number; points: Array<[number, number, number]> } | null;
-        bend: number;
         zoltraak: Array<{ x: number; y: number; z: number }>;
       }
       type Orb = { kind: string; x: number; y: number; z: number; u: number; from: [number, number, number]; to: [number, number, number] };
@@ -473,7 +472,7 @@ async function main(): Promise<void> {
         await step(30);
       }
 
-      // Zoltraak: a lone tap is straight; quick taps curve, alternating sides; the preview shows each.
+      // Zoltraak: one straight line, a lone tap and quick ones; the preview shows it.
       await debug(page, `(async () => { __a.training.reset(); __a.teleport(${hero.x}, ${hero.z}); __a.training.resetStats(); })()`);
       await step(70, true);
       const zAt = { x: hero.x + 3, z: hero.z - 14 };
@@ -496,57 +495,23 @@ async function main(): Promise<void> {
       const tap = await lone();
       const tapOff = straightness(tap.hit);
       // #96: every travelling art draws its path now; a lone tap's is straight.
-      if (tap.p.bend === 0 && tap.p.preview?.path && tapOff <= 0.1) ok(`a lone Zoltraak tap is straight: hit path off the line by ${tapOff.toFixed(3)} m`);
-      else fail(`lone tap: bend ${tap.p.bend}, preview path ${tap.p.preview?.path}, hit path off the line by ${tapOff.toFixed(2)} m`);
-      const sides: number[] = [];
-      for (let i = 0; i < 3; i++) {
+      if (tap.p.preview?.path && tapOff <= 0.1) ok(`a lone Zoltraak tap is straight: hit path off the line by ${tapOff.toFixed(3)} m`);
+      else fail(`lone tap: preview path ${tap.p.preview?.path}, hit path off the line by ${tapOff.toFixed(2)} m`);
+for (let i = 0; i < 3; i++) {
         await step(12, true);
         await cursor(zAt.x, zAt.z);
         await page.keyboard.press('KeyF');
         await step(3, true);
         const p = await pathInfo();
-        if (i === 0) await page.screenshot({ path: 'docs/shots/62/zoltraak-spam-preview.jpg', type: 'jpeg', quality: 70 });
         await click();
-        await step(9, true);
-        if (i === 0) await page.screenshot({ path: 'docs/shots/62/zoltraak-spam-beam.jpg', type: 'jpeg', quality: 70 });
-        await step(6, true);
+        await step(15, true);
         const hit = (await pathInfo()).zoltraak;
-        const line = p.preview?.points ?? [];
-        if (p.bend === 0 || !p.preview?.path) {
-          fail(`spam tap ${i + 1}: bend ${p.bend}, preview path ${p.preview?.path}`);
-          continue;
-        }
-        sides.push(Math.sign(p.bend));
-        // The preview drapes, so compare in the ground plane.
-        const worst = Math.max(...hit.map((q) => toPolyline([q.x, 0, q.z], line, true)));
+        const worst = Math.max(...hit.map((q) => toPolyline([q.x, 0, q.z], p.preview?.points ?? [], true)));
+        const off = straightness(hit);
         const end = hit[hit.length - 1];
         const onCursor = Math.hypot(end.x - zAt.x, end.z - zAt.z);
-        const bulge = Math.max(...hit.map((q) => toPolyline([q.x, q.y, q.z], [[hit[0].x, hit[0].y, hit[0].z], [end.x, end.y, end.z]], true)));
-        if (worst <= 0.3 && onCursor <= 0.5) ok(`spam tap ${i + 1}: curves ${p.bend.toFixed(2)} m (hit path bows ${bulge.toFixed(2)} m), hit path within ${worst.toFixed(2)} m of the preview, ends ${onCursor.toFixed(2)} m from the cursor`);
-        else fail(`spam tap ${i + 1}: hit path ${worst.toFixed(2)} m off the preview, ends ${onCursor.toFixed(2)} m from the cursor`);
-      }
-      if (sides.length === 3 && sides[0] !== sides[1] && sides[1] !== sides[2]) ok(`quick taps alternate sides (${sides.join(' ')})`);
-      else fail(`spam sides ${sides.join(' ')}`);
-
-      // A dummy on the bulge of the next curve is hit.
-      await step(12, true);
-      await cursor(zAt.x, zAt.z);
-      await page.keyboard.press('KeyF');
-      await step(3, true);
-      const next = await pathInfo();
-      const pts = next.preview?.points ?? [];
-      if (next.bend !== 0 && pts.length > 10) {
-        const mid = pts[Math.floor(pts.length / 2)];
-        await debug(page, `(async () => { __a.training.spawn('sentinel', ${mid[0]}, ${mid[2]}); __a.training.resetStats(); })()`);
-        await step(1, true);
-        await click();
-        await step(24, true);
-        const hits = await debug<number>(page, `(__a.training.stats().perSpell.find((s) => s.source === 'zoltraak') ?? { hits: 0 }).hits`);
-        if (hits > 0) ok(`a dummy on the curve's bulge (${Math.abs(next.bend).toFixed(2)} m off the straight line) takes the curved Zoltraak`);
-        else fail('bulge dummy was not hit');
-      } else {
-        fail(`bulge: next bend ${next.bend}`);
-        await page.keyboard.press('Escape');
+        if (off <= 0.05 && worst <= 0.3 && onCursor <= 0.5) ok(`quick Zoltraak ${i + 1}: straight (${off.toFixed(3)} m off the line), on the preview, ends ${onCursor.toFixed(2)} m from the cursor`);
+        else fail(`quick Zoltraak ${i + 1}: ${off.toFixed(2)} m off the line, ${worst.toFixed(2)} m off the preview, ends ${onCursor.toFixed(2)} m from the cursor`);
       }
       await debug(page, '__a.training.clear()');
 
@@ -735,7 +700,7 @@ async function main(): Promise<void> {
           await debug(page, `(async () => { __a.training.clear(); __a.teleport(20, 34); __a.training.spawn('sentinel', 20, ${34 - (range + past)}); })()`);
           await step(200);
           await debug(page, '__a.training.resetStats()');
-          // Cursor far past the range, straight ahead: the preview turns ember and stops at the range.
+          // Cursor far past the range, straight ahead: the preview stops at the range.
           await cursor(20, -10);
           await step(3, true);
           await page.keyboard.press('KeyQ');

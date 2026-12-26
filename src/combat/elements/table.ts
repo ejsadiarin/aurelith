@@ -73,7 +73,6 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   cleave: attack('aether', 0, 5),
   hundredfold: attack('aether', 0, 3),
   chains: attack('aether', 0, 3),
-  legion: attack('aether', 0, 0),
   // Steel (#83)
   flashcut: attack('gale', 1, 3, 0.9),
   stillwater: attack('aether', 0, 3),
@@ -130,6 +129,7 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   // #112.
   zoltrain: attack('void', 0.3, 1.2, 0),
   zolrain: attack('void', 0.4, 2, 0.6),
+  zolring: attack('void', 0.4, 1, 0),
   zolgrand: attack('void', 1, 16, 1),
   ...Object.fromEntries(TIDAL_POWER.map((power, i) => [`tidal${i}`, attack('tide', power > 0 && power < 2.5 ? 0.6 : 1, power, i === 4 ? 1 : 0.9)])),
 };

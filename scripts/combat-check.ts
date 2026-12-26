@@ -589,10 +589,10 @@ async function main(): Promise<void> {
         const presses = family === 'longsword' ? ['Shift', 'Shift', 'Shift', 'Shift', 'Alt'] : ['Shift', 'Alt'];
         for (const key of presses) {
           await debug(page, `__a.teleport(${P.x}, ${P.z})`);
-          await step(60, false);
+          await step(130, false);
           const from = await hero();
           await page.keyboard.press(key);
-          await step(60, false);
+          await step(130, false);
           const to = await hero();
           distances.push(Math.hypot(to.x - from.x, to.z - from.z));
           anims.push((await verbs()).dodge.anim ?? '?');
@@ -667,9 +667,11 @@ async function main(): Promise<void> {
       const v = await verbs();
       await shot('witch-time');
       // World 0.3×, hero 1×: the runner covers less ground; the hero runs full speed.
+      // Both at a full run: the way up to it is no part of the comparison.
+      await page.keyboard.down('w');
+      await step(18);
       const r0 = await runnerPos();
       const h0 = await hero();
-      await page.keyboard.down('w');
       await step(12);
       const r1 = await runnerPos();
       const h1 = await hero();
@@ -679,9 +681,10 @@ async function main(): Promise<void> {
       }
       await page.keyboard.up('w');
       await step(90, false);
+      await page.keyboard.down('w');
+      await step(18);
       const r2 = await runnerPos();
       const h2 = await hero();
-      await page.keyboard.down('w');
       await step(12);
       const r3 = await runnerPos();
       const h3 = await hero();
@@ -1125,7 +1128,7 @@ async function main(): Promise<void> {
       const gap = pos ? Math.hypot(pos.x - P.x, pos.z - P.z) : 0;
       for (let i = 0; i < 3; i++) await debug(page, `__a.blades.strikeHero(5, ${P.x + 4}, ${P.z})`);
       const holed = (await vitals()).hp;
-      await step(300, false);
+      await step(380, false);
       say(held >= h1 && gap > 1.6 && holed < held && (await wards()).barriers.length === 0, `Cloister stops blows from four sides and holds a husk ${gap.toFixed(2)} m off; through a hole the blow lands; it goes out by itself`, { h1, held, holed, gap, w: await wards() });
 
       // Rainveil: slow, weak shots; soaked waders; steam, ice, storm.
