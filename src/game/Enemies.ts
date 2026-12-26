@@ -2095,9 +2095,9 @@ export class EnemyManager {
   }
 
   /** #77: damage over time: no flash, no flinch, no knockback; it can kill. */
-  burn(enemy: Enemy, amount: number): number {
+  burn(enemy: Enemy, amount: number, source: 'burning' | 'seep' = 'burning'): number {
     if (!enemy.alive || enemy.dying) return 0;
-    if (enemy.fighter) return enemy.fighter.burned(amount);
+    if (enemy.fighter) return enemy.fighter.burned(source === 'seep' ? amount * DUEL.damage : amount, source);
     if (enemy.hp <= amount && !enemy.dummy?.config.immortal) {
       const left = enemy.hp;
       this.damage(enemy, enemy.hp, false, { dir: new THREE.Vector3(-Math.sin(enemy.facing), 0, -Math.cos(enemy.facing)), point: enemy.pos.clone(), weight: 'light', source: 'burning' });

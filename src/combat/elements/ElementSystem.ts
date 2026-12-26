@@ -17,6 +17,7 @@ import type { Physics } from '../../physics/Physics';
 import { ClashField, resolveClash, shotStrength, type BeamResult, type ClashSide, type ClashVerdict, type LaunchSpec, type Shot, type ShotKind } from './clash';
 import { CoverBodies } from './CoverBodies';
 import { FROST, glacierSpecs } from '../frost';
+import { DUEL } from '../../game/fighter';
 import { bastionArc, COVER, CoverField, type Cover, type CoverSegment, type RaiseOptions, type SegmentSpec } from './CoverField';
 import { DebugSurfaceView } from './DebugSurfaceView';
 import { BOSS, createEffects, createElementState, hasStatus, HERO_TRAITS, isHeld, NORMAL, STATUS, statusSlow, stepElements, STURDY, type ElementEvent, type ElementState, type ElementTraits } from './status';
@@ -1193,7 +1194,8 @@ export class ElementSystem {
         enemy.onIce = at.kind === 'ice';
         const e = this.touchEvent;
         e.surface = at.kind;
-        e.burn = at.burn;
+        // #82: ground fire is written for the health of the Hollow too.
+        e.burn = this.foe ? at.burn * DUEL.damage : at.burn;
         e.owner = at.owner;
         e.team = at.team;
         const fx = stepElements(state, e, this.traits(enemy), this.fx);

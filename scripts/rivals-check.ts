@@ -174,12 +174,19 @@ try {
         await w.d(`__a.rival.stop()`);
       }
     };
+    // Two rounds fill the pools that grow with use; from then on nothing may.
+    await round();
     await round();
     const first = await measure();
-    for (let i = 0; i < 3; i++) await round();
-    const last = await measure();
+    const seen: number[] = [first.geometries];
+    let last = first;
+    for (let i = 0; i < 3; i++) {
+      await round();
+      last = await measure();
+      seen.push(last.geometries);
+    }
     check(last.enemies === 0, 'nobody is left standing');
-    check(last.geometries <= first.geometries + 2 && last.textures <= first.textures + 1, `GPU: ${first.geometries} → ${last.geometries} geometries, ${first.textures} → ${last.textures} textures over six more duels`);
+    check(seen[3] <= seen[1] && last.textures <= first.textures, `GPU: ${seen.join(' → ')} geometries, ${first.textures} → ${last.textures} textures over six more duels`);
     check(last.bodies === first.bodies && last.colliders === first.colliders, `physics: ${first.bodies} → ${last.bodies} bodies, ${first.colliders} → ${last.colliders} colliders`);
     check(w.errors.length === 0, `no page errors ${w.errors[0]?.slice(0, 200) ?? ''}`);
     await w.page.close();
@@ -214,12 +221,13 @@ try {
 
   if (runs('play')) {
     const level = process.env.RIVALS_LEVEL ?? 'middle';
-    for (const [mine, theirs] of [['thunder', 'thunder'], ['thunder', 'winter'], ['oath', 'thunder'], ['plain', 'oath']]) {
+    const pairs = (process.env.RIVALS_PAIRS ?? 'thunder:thunder,thunder:winter,oath:thunder,plain:oath').split(',').flatMap((p) => (p === 'mirror' ? PLAYSTYLES.map((s) => [s.id, s.id]) : [p.split(':')]));
+    for (const [mine, theirs] of pairs) {
       for (const how of ['mash', 'weave'] as const) {
         let won = 0;
         const lines: string[] = [];
+        const w = await enter(1);
         for (let seed = 1; seed <= seeds; seed++) {
-          const w = await enter(seed);
           await w.d(`__a.setSeed(${seed * 101})`);
           await begin(w, mine, theirs, level, false);
           await w.d(`__a.rival.pilot((${RIVALS[how]})(${seed}))`);
@@ -230,8 +238,13 @@ try {
           }
           if (s.wins!.player > s.wins!.rival) won++;
           lines.push(`${s.wins!.player}:${s.wins!.rival}`);
-          await w.page.close();
+          if (process.env.RIVALS_VERBOSE) {
+            const top = (rows: Row[]): string => rows.slice(0, 5).map((r) => `${r.art} ${Math.round(r.damage)}/${r.hits}/${r.casts}`).join(' ');
+            console.log(`    ${lines.at(-1)} ${Math.round(s.seconds)} s · me: ${top(s.ledgers!.player)} · them: ${top(s.ledgers!.rival)} · defended ${s.defence!.player.defended} (${s.defence!.player.perfect}) / ${s.defence!.rival.defended} (${s.defence!.rival.perfect})`);
+          }
         }
+        if (w.errors.length) check(false, `page errors: ${w.errors[0].slice(0, 200)}`);
+        await w.page.close();
         console.log(`  ${mine} (${how}) against ${theirs}, ${level}: ${won} of ${seeds} won · ${lines.join(' ')}`);
       }
     }

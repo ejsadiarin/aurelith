@@ -34,7 +34,7 @@ export function artOf(source: string): string {
   return SOURCE_ART[source] ?? source;
 }
 
-const LOOSE_NAMES: Readonly<Record<string, string>> = { bolt: 'Basic attack', burning: 'Burning', wardshock: 'Charged barrier', strike: 'Other' };
+const LOOSE_NAMES: Readonly<Record<string, string>> = { bolt: 'Basic attack', burning: 'Burning', seep: 'Rain and drowning', wardshock: 'Charged barrier', strike: 'Other' };
 
 export function artName(art: string): string {
   if (LOOSE_NAMES[art]) return LOOSE_NAMES[art];

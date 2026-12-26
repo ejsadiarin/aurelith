@@ -163,7 +163,7 @@ export class WaterArts extends StoneArts {
 
   /** Hurt without a blow (rain, drowning): no flash, no number. */
   private seep(enemy: Enemy, power: number): void {
-    const dealt = this.enemies.burn(enemy, (this.pilgrim?.stats.spellPower ?? 0) * power);
+    const dealt = this.enemies.burn(enemy, (this.pilgrim?.stats.spellPower ?? 0) * power, 'seep');
     if (dealt > 0) this.events.emit('statusDamage', { target: enemy, amount: dealt, status: 'soaked' });
   }
 

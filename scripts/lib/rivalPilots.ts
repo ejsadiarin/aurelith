@@ -4,7 +4,8 @@
  *
  * `mash` runs in and presses whatever is there, in turn, and hits in between.
  * `weave` lands basics between its skills, keeps some Focus, and steps out of
- * wind-ups. It sees them 250 ms late, like a person.
+ * wind-ups; a buff when there is time for it, Dawnmend when it is hurt. It sees
+ * the other one 250 ms late, like a person.
  */
 export const RIVALS = {
   mash: `(seed) => {
@@ -22,6 +23,7 @@ export const RIVALS = {
   weave: `(seed) => {
     const GUARDS = new Set(['parry', 'mirror', 'tower', 'oath', 'stillwater']);
     const KEEP = new Set([...GUARDS, 'cloister', 'mend', 'veil', 'lattice', 'corona', 'rally', 'emberbrand', 'breath', 'noon', 'hallow', 'elsewhere', 'recoil', 'unbowed']);
+    const BUFFS = new Set(['cloister', 'corona', 'rally', 'emberbrand', 'breath', 'noon']);
     const seen = [];
     let t = 0, basics = 2, answered = -1, side = 1, n = seed, swung = -1;
     return (v) => {
@@ -47,6 +49,9 @@ export const RIVALS = {
         if (t < lands) return want;
       }
       if (v.busy) return want;
+      if (v.hp < 0.5 && v.ready.includes('mend')) return { ...want, press: 'mend', hold: 0.05 };
+      const buff = s.phase !== 'windup' && v.ready.find((a) => BUFFS.has(a));
+      if (buff) return { ...want, press: buff, hold: 0.05 };
       const art = v.ready.filter((a) => !KEEP.has(a));
       const open = s.phase === 'recovery' || s.phase === 'reel';
       if (art.length && (basics >= 2 || open || far > v.basicReach) && far < (melee ? 9 : 20)) { basics = 0; return { ...want, press: art[n++ % art.length], hold: 0.05 }; }

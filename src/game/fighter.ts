@@ -64,8 +64,8 @@ export interface Fighter {
   readonly doing: Doing;
   /** Resolve a blow; returns the damage that went through (0: guarded, evaded). */
   struck(blow: FighterBlow): number;
-  /** Damage over time; never kills. */
-  burned(amount: number): number;
+  /** Damage over time, as it is; never kills. */
+  burned(amount: number, source: string): number;
   /** Shoved, drawn or carried by (dx, dz) metres. */
   moved(dx: number, dz: number): void;
   lifted(speed: number): void;

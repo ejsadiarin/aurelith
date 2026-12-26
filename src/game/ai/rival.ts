@@ -31,8 +31,8 @@ export interface RivalSkill {
 
 export const RIVAL_SKILL: Readonly<Record<RivalLevel, RivalSkill>> = {
   easy: { reaction: 0.35, aim: 0.13, timing: 0.09, defend: 0.3, punish: 0.35, patience: 1.7, lead: 0.3, reserve: 0, bait: 0 },
-  middle: { reaction: 0.275, aim: 0.07, timing: 0.05, defend: 0.62, punish: 0.7, patience: 0.95, lead: 0.65, reserve: 0.15, bait: 0.15 },
-  hard: { reaction: 0.2, aim: 0.035, timing: 0.025, defend: 0.85, punish: 0.95, patience: 0.5, lead: 0.9, reserve: 0.2, bait: 0.3 },
+  middle: { reaction: 0.275, aim: 0.07, timing: 0.05, defend: 0.7, punish: 0.8, patience: 0.75, lead: 0.65, reserve: 0.15, bait: 0.15 },
+  hard: { reaction: 0.2, aim: 0.035, timing: 0.025, defend: 0.85, punish: 0.95, patience: 0.4, lead: 0.9, reserve: 0.2, bait: 0.3 },
 };
 
 /** What a skill is for, as whoever carries it knows it. */

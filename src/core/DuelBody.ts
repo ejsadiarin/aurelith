@@ -57,7 +57,7 @@ export class DuelBody extends InputController {
       get airSpeed() { return self().airborne ? self().jumpVelocity : 0; },
       get doing() { return self().readDoing(); },
       struck: (blow) => this.struckBy(blow),
-      burned: (amount) => this.burnedBy(amount),
+      burned: (amount, source) => this.burnedBy(amount, source),
       moved: (dx, dz) => this.movedBy(dx, dz),
       lifted: (speed) => this.liftedBy(speed),
       held: (seconds) => (this.duel?.phase === 'fight' && !this.steadyFooting() && this.stunHero(seconds) ? this.mage.stunned : 0),
@@ -102,12 +102,12 @@ export class DuelBody extends InputController {
     return dealt;
   }
 
-  private burnedBy(amount: number): number {
+  private burnedBy(amount: number, source: string): number {
     const { pilgrim, duel } = this;
     if (!pilgrim || pilgrim.dead || duel?.phase !== 'fight') return 0;
     const dealt = Math.min(amount, Math.max(0, pilgrim.hp - 1));
     pilgrim.hp -= dealt;
-    if (dealt > 0) duel.ledgers[otherSide(this.duelSide)].hit('burning', dealt, false);
+    if (dealt > 0) duel.ledgers[otherSide(this.duelSide)].hit(source, dealt, false);
     return dealt;
   }
 
