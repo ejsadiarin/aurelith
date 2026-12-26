@@ -55,7 +55,7 @@ const meet = (code: string) => async (): Promise<void> => {
       const far = Math.hypot(e.x - me.x, e.z - me.z);
       if (e.kind === 'archer') return loosed >= 0 && loosed / 30 > far / 26 - 0.12;
       if (e.kind === 'flyer') return e.phase === 'attack' && far < 3.4;
-      const windup = WINDUP[e.kind];
+      const windup = WINDUP[e.elite ? 'vanguard' : e.kind];
       return windup !== undefined && e.phase === 'windup' && e.phaseTime > windup - 0.11;
     });
     if (now) break;
