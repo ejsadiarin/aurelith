@@ -142,6 +142,8 @@ export const CUE_TRIM: Readonly<Record<string, readonly [release: number, impact
   icicle: [5, 0.9],
   icicle_grow: [-0.9, 0],
   icespears: [1.2, 1.5],
+  frostbreak: [-3.1, 4.7],
+  frostbreak_burst: [1, 0],
   icespears_form: [-1.4, 0],
   icespears_throw: [-2.8, 0],
   icespears_stick: [1.4, 0],

@@ -719,6 +719,8 @@ export const CUES: Record<string, AudioCue> = {
   icicle: { release: mix(at(0.8, STEEL.swing(0.9)), at(0.6, FROST.chill(0.4))), impact: mix(STEEL.cut(1.1), at(0.6, FROST.crack(1.1))), tier: 'heavy', impactTier: 'skill', priority: 4 },
   icicle_grow: { release: L([s('ice_spike', 1, { rate: 0.92 })]), priority: 5 },
   icespears: { release: mix(FROST.creep(1.1), at(0.4, FROST.chill(0.7))), impact: L([s('ice_hit', 1), s('hit_cut', 0.4)]), priority: 4 },
+  frostbreak: { release: mix(L([s('ice_spike', 1, { rate: 0.92 }), s('ice_spike', 0.75, { rate: 1.08, at: 0.1 }), s('ice_spike', 0.6, { rate: 0.98, at: 0.2 })]), at(0.6, STONE.grind(1.1))), impact: mix(L([s('ice_hit', 1)]), at(0.6, FROST.crack(1))), priority: 4, weight: 'heavy' },
+  frostbreak_burst: { release: mix(FROST.shatter(0.85), after(0.07, FROST.shatter(1.1), 0.8), after(0.16, FROST.crack(1.15), 0.5), L([], [sub(110, 42, 0.4, 0.16)])), priority: 5, weight: 'heavy' },
   icespears_form: { release: mix(at(0.8, FROST.crack(1.35)), at(0.7, FROST.chill(0.3))), priority: 2, tier: 'soft' },
   icespears_throw: { release: mix(STEEL.swing(1.3), at(0.7, FROST.chill(0.3))), priority: 3, tier: 'soft' },
   icespears_stick: { release: L([s('ice_hit', 0.8), s('ice_spike', 0.6, { rate: 1.2 })]), priority: 3 },

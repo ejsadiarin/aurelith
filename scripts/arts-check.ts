@@ -66,7 +66,7 @@ const BLADE_ARTS: Record<string, { at: number; blow?: number; /** A Sentinel is 
   // #101: Storm Cloud is weighed on someone soaked. Updraft is control, and lets a Sentinel fall once.
   chainbolt: { at: 9 }, stormcloud: { at: 9, status: 'soaked' }, cyclone: { at: 9 }, updraft: { at: 9 }, wildfire: { at: 9 },
   // #101 Tide and Frost magic.
-  riptide: { at: 8 }, waterprison: { at: 8, on: 'striker' }, rainfall: { at: 8 }, icespears: { at: 8 }, glacier: { at: 7 },
+  riptide: { at: 8 }, waterprison: { at: 8, on: 'striker' }, rainfall: { at: 8 }, icespears: { at: 8 }, frostbreak: { at: 8 }, glacier: { at: 7 },
 };
 /** #101: they hold, soak or shield; their damage may be lower, never higher. */
 const CONTROL: ReadonlySet<string> = new Set(['rainfall', 'glacier']);

@@ -118,6 +118,7 @@ export const SLOT_CATEGORY = {
   elsewhere: 'skill',
   lodestone: 'skill',
   recoil: 'skill',
+  frostbreak: 'skill',
 } as const satisfies Record<SpellId, SlotCategory>;
 
 /** #97: what a skill is for. Nothing is forced: the loadout screen only shows the mix. */
@@ -187,6 +188,7 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   waterprison: 'support',
   rainfall: 'support',
   icespears: 'attack',
+  frostbreak: 'attack',
   glacier: 'defence',
   tide1: 'attack',
   tide2: 'attack',

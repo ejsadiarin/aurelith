@@ -60,9 +60,9 @@ export const PLAYSTYLES: readonly Playstyle[] = [
     combo: 'Wildfire (Q), then send the Cyclone (E) over it: a firestorm. Starfall (R) relights it; Updraft (Z) carries the flames, and you, up.',
   },
   {
-    id: 'winter', name: 'Winter Court', line: 'Quick water and ice that holds. For one opponent.', family: 'wand', difficulty: 2,
-    skills: ['rainfall', 'icespears', 'riptide', 'nova', 'glacier', 'mirror', 'waterprison'], buffs: ['cloister', 'mend'], ultimate: 'sanctum',
-    combo: 'Rainfall (Q) soaks them all, Ice Spears (E) freeze the pool they stand in, Riptide (R) breaks over the rest. Glacier (Z) is your wall.',
+    id: 'winter', name: 'Winter Court', line: 'Soak them, freeze them, burst the ice.', family: 'wand', difficulty: 2,
+    skills: ['rainfall', 'frostbreak', 'icespears', 'nova', 'riptide', 'mirror', 'waterprison'], buffs: ['cloister', 'mend'], ultimate: 'sanctum',
+    combo: 'Rainfall (Q) soaks them all, Frostbreak (E) freezes them where they stand, and E again bursts the ice with them in it. Ice Spears (R) for one who got away, Frost Nova (F) when they are on you, Riptide (Z) carries them off. Water Prison (C) holds the last one still for the next round.',
   },
   {
     id: 'oath', name: 'The Oathkeeper', line: 'Hold, heal, give it back. A wall that hits.', family: 'longsword', difficulty: 1,

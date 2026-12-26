@@ -566,6 +566,6 @@ export class PathArts extends StormArts {
 
   /** #122: cast again on the key itself, without aiming: the chain keeps its speed. */
   protected quickRepeat(spell: SpellId): boolean {
-    return (spell === 'swallow' || spell === 'elsewhere') && (this.pilgrim?.repeatsLeft(spell) ?? 0) > 0;
+    return (spell === 'swallow' || spell === 'elsewhere' || spell === 'frostbreak') && (this.pilgrim?.repeatsLeft(spell) ?? 0) > 0;
   }
 }

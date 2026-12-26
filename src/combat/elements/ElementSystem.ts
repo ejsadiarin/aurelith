@@ -598,14 +598,21 @@ export class ElementSystem {
     }
   }
 
+  /** Water the cold is on its way to: a second blow into the same pool does not freeze it (and show it) once more. Cell → when it gets there. */
+  private readonly freezing = new Map<number, number>();
+
   private freezePool(x: number, z: number, n: number): void {
     const { poolFreeze, poolReach } = ELEMENT_TUNING;
+    for (const [key, at] of this.freezing) if (at <= this.clock) this.freezing.delete(key);
     const rings = new Map<number, number[]>();
     for (let i = 0; i < n; i++) {
       const px = _pool[i * 2];
       const pz = _pool[i * 2 + 1];
       const d = Math.hypot(px - x, pz - z);
       if (d > poolReach) continue;
+      const key = Math.round(px * 2) * 65536 + Math.round(pz * 2);
+      if (this.freezing.has(key)) continue;
+      this.freezing.set(key, this.clock + Math.floor(d) / poolFreeze + 0.15);
       const ring = rings.get(Math.floor(d));
       if (ring) ring.push(px, pz);
       else rings.set(Math.floor(d), [px, pz]);
@@ -1201,6 +1208,7 @@ export class ElementSystem {
   }
 
   clear(): void {
+    this.freezing.clear();
     this.surfaces.clear();
     this.clash.clear();
     this.cover.clear();

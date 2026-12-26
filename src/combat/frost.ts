@@ -1,5 +1,5 @@
 /**
- * The Frost set's numbers and rules (#101): Ice Spears and Glacier. Pure and
+ * The Frost set's numbers and rules (#101): Ice Spears, Frostbreak and Glacier. Pure and
  * clock-free, like `waters.ts`. Damage is in units of spell power.
  */
 import type { SegmentSpec } from './elements/CoverField';
@@ -19,6 +19,19 @@ export const FROST = {
     /** Group on the target (m), and how long they stay stuck (s). */
     spread: 0.32,
     stand: 2.6,
+  },
+  frostbreak: {
+    /** Ice breaks out of the ground this far (m), this fast (m/s), this wide to each side. */
+    length: 14,
+    speed: 40,
+    halfWidth: 2,
+    damage: 1.4,
+    /** It stands this long (s); the second cast bursts all of it, running along it from end to end. */
+    stand: 4.4,
+    burst: 2.2,
+    burstSpeed: 90,
+    /** Metres between two rows of it. */
+    row: 1.1,
   },
   glacier: {
     /** Bastion's own arc (`COVER.stone`): as wide, as bowed. */

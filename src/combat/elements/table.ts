@@ -68,6 +68,7 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   rainfall: attack('tide', 0, 1, 1),
   // Frost.
   icespears: attack('frost', 1, 2, 0.9),
+  frostbreak: attack('frost', 1, 4, 1),
   glacier: attack('frost', 1, 5, 1),
   // Unaligned force
   cleave: attack('aether', 0, 5),

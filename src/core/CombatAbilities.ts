@@ -997,6 +997,7 @@ export class CombatAbilities extends ElementalCombat {
     castWaterPrison: (target) => this.castWaterPrison(target),
     castRainfall: (target) => this.castRainfall(target),
     castIceSpears: (target) => this.castIceSpears(target),
+    castFrostbreak: (target) => this.castFrostbreak(target),
     castGlacier: (target) => this.castGlacier(target),
     castTide: (index, target) => this.castTide(index, target),
     castBarrage: (target) => this.castBarrage(target),
@@ -1134,6 +1135,10 @@ export class CombatAbilities extends ElementalCombat {
   }
 
   protected castRainfall(target: THREE.Vector3): void {
+    void target;
+  }
+
+  protected castFrostbreak(target: THREE.Vector3): void {
     void target;
   }
 

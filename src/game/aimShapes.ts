@@ -227,6 +227,7 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   riptide: { shape: { kind: 'line', length: TIDE.riptide.length, halfWidth: 3.6, fixed: true }, color: 0x5fd2ff },
   waterprison: { shape: { kind: 'circle', radius: TIDE.prison.radius, range: SKILL_RANGE.waterprison.short }, color: 0x5fd2ff },
   rainfall: { shape: { kind: 'circle', radius: TIDE.rainfall.radius, range: SKILL_RANGE.rainfall.short }, color: 0x5fd2ff },
+  frostbreak: { shape: { kind: 'line', length: FROST.frostbreak.length, halfWidth: FROST.frostbreak.halfWidth, fixed: true }, color: 0xa9dcff },
   icespears: { shape: { kind: 'arrow', min: 4, max: SKILL_RANGE.icespears.short, halfWidth: 0.4 }, color: 0xa9dcff },
   glacier: { shape: { kind: 'wall', width: FROST.glacier.width, min: 3.4, range: SKILL_RANGE.glacier.short, halfWidth: 0.75 }, color: 0xa9dcff },
   // #107: the water forms (reaches as in `TidalStance.castTide`).

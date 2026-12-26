@@ -10,7 +10,7 @@ import { pathPointAt } from '../game/aimPath';
 import { wallPlan, type PathPoint, type WallPlan } from '../game/aimShapes';
 import type { Enemy, HitWeight } from '../game/Enemies';
 import type { SpellId } from '../game/types';
-import { glacierBurst, glacierMelt, glacierRise, slideDust, spearForm, spearStick, spearThrow, spearWake } from '../visuals/vfx/arts/frostArts';
+import { frostBurst, frostRow, glacierBurst, glacierMelt, glacierRise, slideDust, spearForm, spearStick, spearThrow, spearWake } from '../visuals/vfx/arts/frostArts';
 import type { HeldCrystal } from '../visuals/vfx/matter/Crystals';
 import { prisonBurst, prisonDrip, prisonFreeze, prisonGather, prisonShatter, prisonShock, rainCloud, rainMist, riptideCrash, riptideFall, riptideGather, riptideRun } from '../visuals/vfx/arts/tideArts';
 import { WAVE_COLUMNS, type DrivenWave, type WaterBall } from '../visuals/vfx/matter/Water';
@@ -25,7 +25,7 @@ import { StoneArts } from './StoneArts';
  * (`ElementSystem`); this layer moves the water and holds who is caught in it.
  * Numbers and rules: `combat/waters`.
  */
-export type WaterSkillId = 'riptide' | 'waterprison' | 'rainfall' | 'icespears' | 'glacier';
+export type WaterSkillId = 'riptide' | 'waterprison' | 'rainfall' | 'icespears' | 'frostbreak' | 'glacier';
 
 interface Riptide {
   wave: TideWave;
@@ -86,6 +86,20 @@ interface Volley {
   spears: Spear[];
 }
 
+/** Frostbreak: the ice running out, standing, or bursting along its length. */
+interface Breaking {
+  phase: 'run' | 'stand' | 'burst';
+  x: number;
+  z: number;
+  yaw: number;
+  t: number;
+  /** Rows up (or burst), and how many there are. */
+  done: number;
+  rows: number;
+  shot: Shot | null;
+  struck: Set<number>;
+}
+
 export interface WaterRecord {
   id: WaterSkillId;
   hits: number;
@@ -117,6 +131,7 @@ export class WaterArts extends StoneArts {
   /** Balls of water that are coming apart. */
   private readonly loose: WaterBall[] = [];
   private readonly volleys: Volley[] = [];
+  private readonly breaks: Breaking[] = [];
   private readonly burstIce = { x: 0, y: 0, z: 0, dx: 0, dz: 0, n: 0 };
   private sliding = false;
   private slideBeat = 0;
@@ -719,6 +734,82 @@ export class WaterArts extends StoneArts {
     if (this.lastWater?.id === 'icespears') this.lastWater.stopped++;
   }
 
+  // ---- Frostbreak ------------------------------------------------------------------------------
+
+  protected override castFrostbreak(target: THREE.Vector3): void {
+    const f = FROST.frostbreak;
+    const p = this.playerPos;
+    const up = this.breaks.find((b) => b.phase !== 'burst');
+    if (up && this.pilgrim?.repeatsLeft('frostbreak') === 0) {
+      up.phase = 'burst';
+      this.elements.end(up.shot);
+      up.shot = null;
+      up.rows = up.done;
+      up.t = up.done = 0;
+      up.struck.clear();
+      this.audio.cue('frostbreak_burst', { at: _a.set(up.x + Math.sin(up.yaw) * 6, p.y, up.z + Math.cos(up.yaw) * 6) });
+      this.shake(0.4, 0.4);
+      this.combatKick(4);
+      return;
+    }
+    const yaw = Math.hypot(target.x - p.x, target.z - p.z) > 0.3 ? Math.atan2(target.x - p.x, target.z - p.z) : this.playerFacing;
+    const ux = Math.sin(yaw);
+    const uz = Math.cos(yaw);
+    this.recordWater('frostbreak');
+    _a.set(p.x + ux, this.ground(p.x + ux, p.z + uz) + 0.8, p.z + uz);
+    _b.set(p.x + ux * f.length, this.ground(p.x + ux * f.length, p.z + uz * f.length) + 0.8, p.z + uz * f.length);
+    const shot = this.elements.launch('frostbreak', _a, _b, (f.length - 1) / f.speed, f.halfWidth * 0.6, 0, 'wave');
+    this.breaks.push({ phase: 'run', x: p.x, z: p.z, yaw, t: 0, done: 0, rows: Math.round((f.length - 1) / f.row), shot, struck: new Set() });
+    this.audio.cue('frostbreak', { at: p, part: 'release' });
+    this.shake(0.26, 0.4);
+    this.combatKick(2.8);
+    this.fireHint('frostbreak', `Frostbreak. ${this.artKeyOf('frostbreak')} again bursts the ice. Soak them first (Rainfall) and they freeze in it.`, 5200);
+  }
+
+  /** Its rows, one after another, as they come up or burst. True: it is over. */
+  private runBreak(b: Breaking, dt: number): boolean {
+    const f = FROST.frostbreak;
+    b.t += dt;
+    if (b.phase === 'stand') return b.t > f.stand;
+    const burst = b.phase === 'burst';
+    const ux = Math.sin(b.yaw);
+    const uz = Math.cos(b.yaw);
+    while (b.done < b.rows && b.t * (burst ? f.burstSpeed : f.speed) >= b.done * f.row) {
+      const d = 1.4 + b.done * f.row;
+      // Raised stone ends it there.
+      if (!burst && this.elements.at(b.shot, d - 1) <= 0) {
+        b.rows = b.done;
+        break;
+      }
+      const x = b.x + ux * d;
+      const z = b.z + uz * d;
+      const y = this.ground(x, z);
+      if (burst) {
+        frostBurst(this.vfx.matter, this.vfx.kit, x, y, z, ux, uz, f.halfWidth);
+        this.world.damageDestruction(_a.set(x, y + 0.5, z), f.halfWidth, (this.pilgrim?.stats.spellPower ?? 0) * f.burst * 0.5, { heavy: true, color: 0xbfe4f5, craterRadius: 0, spare: this.footing() });
+      } else {
+        frostRow(this.vfx.matter, x, z, ux, uz, f.halfWidth, b.done / b.rows, this.ground, f.stand);
+        this.elements.mark('frostbreak', _a.set(x, y, z), f.halfWidth);
+      }
+      _a.set(x - ux * f.row, 0, z - uz * f.row);
+      _b.set(x + ux * 0.4, 0, z + uz * 0.4);
+      for (const enemy of this.enemies.enemiesAlongLine(_a, _b, f.halfWidth)) {
+        if (b.struck.has(enemy.id) || enemy.airHeight > 2.6) continue;
+        b.struck.add(enemy.id);
+        this.waterHit(enemy, burst ? f.burst : f.damage, burst ? 'heavy' : 'medium', 'frostbreak');
+        if (burst && enemy.alive) this.enemies.react(enemy, _dir.set(ux, 0, uz), 0.5, 4, 0.7);
+      }
+      b.done++;
+    }
+    if (b.done < b.rows) return false;
+    if (burst) return true;
+    this.elements.end(b.shot);
+    b.shot = null;
+    b.phase = 'stand';
+    b.t = 0;
+    return false;
+  }
+
   // ---- Glacier ------------------------------------------------------------------------------
 
   protected override castGlacier(target: THREE.Vector3): void {
@@ -814,6 +905,7 @@ export class WaterArts extends StoneArts {
     this.updatePrisons(dt);
     this.updateRains(dt);
     this.updateVolleys(dt);
+    for (let i = this.breaks.length - 1; i >= 0; i--) if (this.runBreak(this.breaks[i], dt)) this.breaks.splice(i, 1);
     this.updateIce(dt);
   }
 
@@ -827,6 +919,7 @@ export class WaterArts extends StoneArts {
     for (const ball of this.loose) ball.fade = 1;
     for (const v of this.volleys) for (const s of v.spears) this.breakSpear(s);
     this.volleys.length = 0;
+    this.breaks.length = 0;
     this.burstIce.n = 0;
     this.sliding = false;
     this.riptides.length = this.prisons.length = this.rains.length = this.loose.length = 0;
