@@ -43,6 +43,8 @@ changed on Seraphine (`seraphine.py`; `--old` builds her as she was):
 - **What makes a man of a boy** (Elian, 2026-12-26, owner: "more handsome, more sharp, more like an adult"): the head 6 % smaller (`SMALL`: the head bone's own scale), eyes higher on the
   face and a fifth narrower, brows heavier, lower and straighter, a jaw with a corner and a chin with some width, chin and brow forward in profile, a broader neck.
   A pointed chin, big round eyes set low and thin brows read as fourteen.
+- **Lean, not round** (`cheek` in `face()`): what shows at three quarters is the far cheek's *depth*, not its width: the bone comes forward under the eye (row 118), the cheek goes back 6 px
+  beneath it (row 141), so the outline runs bone, straight cheek, jaw corner, chin. In profile the jaw shows only against a neck that is shaded all the way under it (`throat_`).
 - **His hair is black and swept to one side** (`CUT = "a"`; `CUT=b` builds the one thrown back). A symmetrical middle part was rejected. The sheets no longer lead for his head.
 - **The head must be closed behind the jaw** (`jaw` in `elian.py`): from behind one looked into the face, at the teeth.
 - **A part whose points all share one place on its chart is never painted** and comes out grey: spread its UVs.
