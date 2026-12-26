@@ -26,7 +26,7 @@ if "--ears" in sys.argv:  # elf (hers) or round
     EARS = sys.argv.pop(sys.argv.index("--ears") + 1)
     sys.argv.remove("--ears")
 HAIR = "long"
-if "--hair" in sys.argv:  # long (hers), back, pony, bob, waves
+if "--hair" in sys.argv:  # long (hers), back, pony, bob, waves, hime
     HAIR = sys.argv.pop(sys.argv.index("--hair") + 1)
     sys.argv.remove("--hair")
 SEA = SEA or BASE  # bare feet and her own skin
@@ -96,9 +96,11 @@ if HAIR == "pony":  # drawn up: close to the skull down to the nape
     SHELL = [q for q in SHELL if q[0] < 72] + [[75.4, 53, 561, 688], [90, 51, 565, 683], [104, 46.5, 569, 675], [116, 40, 575, 666], [126, 33, 582, 658], [136, 26, 590, 652], [146, 22, 596, 649], [434, 20, 600, 649]]
 elif HAIR == "bob":  # round the jaw, turned in at its ends
     SHELL = [q for q in SHELL if q[0] < 80] + [[90, 55, 561, 690], [106, 56.5, 561, 688.5], [122, 57, 562, 684], [136, 55.5, 564.5, 677], [148, 52, 568, 669], [158, 47, 573, 661], [168, 42, 579, 653], [434, 30, 590, 650]]
-if HAIR in ("back", "pony", "bob"):
+elif HAIR == "hime":  # one smooth curtain to its level end
+    SHELL = [q for q in SHELL if q[0] < 200] + [[200, 58.5, 590, 697], [235, 59.5, 600, 701], [300, 59, 600, 706], [380, 57.5, 600, 711], [432, 56.5, 600, 713]]
+if HAIR in ("back", "pony", "bob", "hime"):
     LOCK_B, WISP, WISP_B = None, None, None
-if HAIR in ("pony", "bob"):
+if HAIR in ("pony", "bob", "hime"):
     TRAIL, SWEEP, CURL = [], [], []
 if HAIR == "back":  # nothing falls before the shoulders
     LOCK = None
@@ -106,6 +108,8 @@ elif HAIR == "pony":  # one short strand before each ear
     LOCK = [[50, 35, 588, 1, 2], [60, 42, 588, 3.4, 6], [72, 46, 591, 4.4, 8], [86, 46, 596, 4.8, 8.4], [102, 42.6, 598, 4.8, 8], [120, 39, 596, 4.4, 7], [138, 36.6, 592, 3.6, 5.6], [154, 36.4, 588, 2.2, 3.4], [168, 38, 585, 0.3, 0.3]]
 elif HAIR == "bob":
     LOCK = LOCK[:7] + [[126, 43, 603, 7.6, 12], [142, 40.5, 596, 6.8, 10.4], [156, 36.5, 589, 4.6, 7], [168, 32, 583, 0.4, 0.4]]
+elif HAIR == "hime":  # to the cheek, cut straight across
+    LOCK = LOCK[:7] + [[122, 43.8, 610, 9, 14], [137, 43, 607.5, 9.2, 14]]
 #        row   front edge (off, z), outermost (off, z), back edge (off, z): the coat's panels
 COAT = [[360, 46, 577, 61, 611, 40, 652], [368, 48.5, 577, 66, 613, 42, 656], [380, 51.5, 576, 73.5, 617, 43, 661], [400, 55, 576, 83, 620, 44, 671], [420, 58, 576.5, 90.5, 622, 45, 679], [440, 60.5, 577.5, 97, 624, 45.5, 685], [460, 63, 579, 102, 626, 46, 690], [500, 67.5, 581.5, 107, 629, 46, 696], [556, 72.5, 584, 114, 632, 46, 701], [652, 79, 587, 127.5, 636, 46, 708], [748, 87, 589.5, 141.5, 640, 46, 716], [848, 95, 592, 154.5, 645, 46, 724]]
 HEM = wardrobe.LOOK[OUTFIT]["hem"] or 846.0 if OUTFIT else 846.0
@@ -472,6 +476,13 @@ if HAIR == "waves":  # parted: two curtains that leave the forehead free
     FRINGE = [[(sg * x, y) for x, y in q] for sg in (1, -1) for q in ([(-3, 30), (-1, 55.5), (6, 63), (16, 74), (28, 87), (40, 98), (62, 104), (62, 30)],)]
 if HAIR in ("back", "pony", "bob"):  # no long lock covers the fringe's ends there
     FRINGE += [[(sg * 27, 40), (sg * 50, 40), (sg * 48, 90), (sg * 41, 93), (sg * 37, 97), (sg * 33, 84)] for sg in (1, -1)]
+REACH = 25.6  # how far below row 70 the fringe's longest point comes down
+if HAIR == "hime":  # one straight cut above the eyes, one across the back
+    cut_ = lambda x: 92.0 - 2.6 * (x / 48) ** 2
+    slit = lambda x, up, w: [(x + w, cut_(x + w)), (x + 0.15, cut_(x) - up), (x - w, cut_(x - w))]  # where a strand parts from the next
+    FRINGE = [[(-62, 30), (62, 30), (62, 86), (44, cut_(44)), (31, cut_(31)), *slit(20.5, 3.4, 0.45), (13, cut_(13)), *slit(6.4, 2.4, 0.35), (0, cut_(0)), *slit(-12.4, 3.8, 0.45), (-19, cut_(-19)), *slit(-26.6, 2.6, 0.35), (-44, cut_(-44)), (-62, 86)]]
+    TIPS = [[(-90, 60), (90, 60), (90, 420), (40, 423), (0, 424), (-40, 423), (-90, 420)]]
+    REACH = 22.0
 within = lambda polys, x, y: np.max([inside(p, x, y) for p in polys], 0)
 
 
@@ -565,13 +576,13 @@ def crown(q):
         ln = np.maximum(ln, line(fan - at_ - 0.5 * np.sin(r * 0.09 + at_), 0.2, 0.18) * front * smooth(np.abs(r - 58), 4, 12))
     ln = np.maximum(ln, line(o + 0.25 * np.sin(r), 0.3, 0.2) * (r < 26) * (np.abs(a) < 1.57))  # the parting
     c = mixed(c, mixed(LINE, STRAND, 0.55), ln * 0.8)
-    r_ = np.where(r > 70, 70 + (r - 70) * (max(y for p in FRINGE for _x, y in p) - 70) / 25.6, r) if CLEAN else r
+    r_ = np.where(r > 70, 70 + (r - 70) * (max(y for p in FRINGE for _x, y in p) - 70) / REACH, r) if CLEAN else r
     if CLEAN:  # the side lock lies on the rest: its shade falls behind it
         z = zed(q.p)
         rear = np.interp(r, [44, 53, 62, 72, 82, 92, 98], [593, 598.5, 603.6, 609, 616, 623, 626])
-        c = mixed(c, IVORY_LOW * 0.95, 0.9 * smooth(z, rear - 8, rear - 7) * (1 - smooth(z - rear, 1 + 4 * smooth(r, 50, 80), 1.5 + 4 * smooth(r, 50, 80))) * smooth(r, 46, 60) * (np.abs(a) > 0.9) * (HAIR in ("long", "waves")))
+        c = mixed(c, IVORY_LOW * 0.95, 0.9 * smooth(z, rear - 8, rear - 7) * (1 - smooth(z - rear, 1 + 4 * smooth(r, 50, 80), 1.5 + 4 * smooth(r, 50, 80))) * smooth(r, 46, 60) * (np.abs(a) > 0.9) * (HAIR in ("long", "waves", "hime")))
     d = np.where((np.abs(a) < 0.8) & (r > 48) & (r < 97), within(FRINGE, o, r_), 9)
-    if HAIR in ("long", "back"):
+    if HAIR in ("long", "back", "hime"):
         d = np.where((r > 250) & (np.abs(a) > 1.6), within(TIPS, o, r), d)
     elif HAIR == "bob":
         d = np.where(r > 100, bob_end(np.degrees(np.abs(a)), r), d)
@@ -614,7 +625,7 @@ def hair(bv, bw, arm, cheek):
     # Its tips end where the brows allow: drawn up to there, not cut off there.
     ends = max(y for p in FRINGE for _x, y in p)
     print("the fringe ends at row", ends)
-    r_ = 70 + (r - 70) * (ends - 70) / (95.6 - 70) if CLEAN else r
+    r_ = 70 + (r - 70) * (ends - 70) / (95.6 - 70 if REACH == 25.6 else REACH) if CLEAN else r
     fringe = np.where(r > 48, within(FRINGE, o, np.where(r > 70, r_, r)), 4)
     fringe = np.where(r < 46, 4, np.minimum(fringe, np.interp(np.abs(o), [35, 39, 46, 50, 60], [95.5, 93, 89, 80, 70]) - r))
     sides = np.minimum(np.interp(ang, [44, 52, 62, 74, 82, 90, 110], [91, 90, 88, 87, 92, 93, 97]) - r, 5)
@@ -681,8 +692,13 @@ def hair(bv, bw, arm, cheek):
     def lock(name, tab, chart_, hold, nu=12, top=0.0, clear=False, flat=1.0):
         t0 = np.array(tab, float)
         ro = np.linspace(t0[0, 0], t0[-1, 0], 34)
+        level = t0[-1, 3] > 1.5  # cut straight across: its last ring stands twice, for a hard edge, and closes
+        if level:
+            ro = np.concatenate([ro, ro[-1:], ro[-1:]])
         t = curve(tab, ro)
         t[:, 2:] = np.maximum(t[:, 2:], 0.25)
+        if level:
+            t[-1, 2:] = 0.05
         for sg in (1, -1):
             q = t.copy()
             if clear:  # it lies on the breast, never in it

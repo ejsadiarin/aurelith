@@ -29,7 +29,7 @@ if "--ears" in sys.argv:  # round (his) or elf
     EARS = sys.argv.pop(sys.argv.index("--ears") + 1)
     sys.argv.remove("--ears")
 HAIR_CUT = os.environ.get("CUT", "a")
-if "--hair" in sys.argv:  # a (his, swept), tied, back, messy
+if "--hair" in sys.argv:  # a (his, swept), tied, back, messy, buzz, samurai
     HAIR_CUT = sys.argv.pop(sys.argv.index("--hair") + 1)
     sys.argv.remove("--hair")
 OUT = sys.argv[2]
@@ -79,6 +79,10 @@ CAPE_HEM = [(-140, 754), (-131, 749), (-100, 733), (-66, 729), (-32, 727), (0, 7
 CAPE_SLITS = [[(24, 520), (31.5, 790), (72, 790)], [(-33, 647), (-32, 790), (-88, 790)]]
 #        row   half width, front, back: the hair as one mass, without the locks that leave it
 SHELL = [[26.4, 0.5, 594, 597], [27.5, 10, 584, 607], [30.2, 20, 575, 617.5], [35.4, 32, 566, 628.5], [43.5, 43, 557, 640], [52.5, 50, 549.6, 649], [62, 53, 544.4, 658], [76, 55.2, 539, 662.6], [88, 55.4, 536.8, 664.6], [98, 54.4, 536.4, 663], [108, 52, 537, 659.6], [118, 49, 539, 656], [128, 45, 545, 651.4], [138, 36.5, 555, 646.4], [148, 32, 568, 642.6], [158, 28.6, 580, 640], [168, 26.5, 588, 639]]
+if HAIR_CUT == "buzz":  # close to the skull all round, and round itself: its top is an arch, not a roof
+    _arch = lambda r_: max(1 - max((90 - r_) / 63.0, 0) ** 2.25, 0) ** (1 / 2.25)
+    SHELL = [[r_, max(49.4 * _arch(r_), 0.4), 600 - 52 * _arch(r_), 600 + 58.8 * _arch(r_)] for r_ in (27, 27.3, 28, 29.4, 31.5, 34.5, 38.5, 44, 51, 60, 70, 80, 90)]
+    SHELL += [[100, 48.6, 548, 657.6], [110, 47, 548, 654.4], [120, 44.6, 549, 650], [130, 40, 552, 645.6], [138, 34.6, 560, 642], [148, 30, 572, 638], [158, 27, 583, 636], [168, 25, 590, 635]]
 
 # ---------------------------------------------------------------- the body and its bones
 
@@ -875,6 +879,30 @@ elif CUT == "tied":  # combed back and tied at the back of the head; two strands
         at_("up6" + k_, 12, (sg * 24, 148, 642), (sg * 25, 133, 650), (sg * 21, 117, 659), (sg * 12, 104, 665), (sg * 2, 95, 668), peak=0.45)
     at_("f_long", 6.5, (12, 34, 580), (22, 46, 557), (32, 60, 550), (39, 80, 552), (41, 104, 557), (38, 130, 560), (34, 150, 562))
     at_("f_thin", 4.5, (8, 35, 578), (-4, 46, 555), (-18, 58, 546), (-29, 74, 545), (-34, 94, 549), (-33, 114, 553))
+elif CUT == "buzz":  # no locks: the cap alone
+    LOCKS.clear()
+elif CUT == "samurai":  # all of it drawn up tight to a knot high on the crown, two strands fallen out at the brow
+    LOCKS.clear()
+    KNOT = np.array([0.0, 42, 641])
+    mid_ = np.array([0.0, 88, 600])
+    skin_ = np.concatenate([scalp(np.arange(-180, 180, 4.0), np.full(90, r_)) for r_ in np.arange(28, 160, 2.0)]) - mid_
+    far_ = np.linalg.norm(skin_, axis=1)
+    for i_, (o_, r_, z_, w_) in enumerate([(5, 66, 556, 9.5), (16, 67, 557, 10), (27, 72, 560, 10), (37, 76, 565, 10.5), (45, 84, 577, 11), (49.5, 91, 594, 11.5), (50, 99, 612, 12), (48.5, 109, 628, 12), (42, 122, 642, 12), (30, 134, 648, 11.5), (11, 139, 650, 11)]):
+        for sg, k_ in ((1, "L"), (-1, "R")):
+            a_, b_ = np.array([sg * o_, r_, z_]) - mid_, KNOT + [sg * 1.5, 0, 0] - mid_
+            if EARS == "elf" and 594 <= z_ <= 628:
+                a_[1] -= 7
+            la, lb = np.linalg.norm(a_), np.linalg.norm(b_)
+            w = math.acos(np.clip(a_ @ b_ / la / lb, -1, 1))
+            way_ = []
+            for t_ in np.linspace(0, 1, 7):
+                d_ = (math.sin((1 - t_) * w) * a_ / la + math.sin(t_ * w) * b_ / lb) / math.sin(w)
+                on_ = far_[np.argmax(skin_ @ d_ / far_)] + 0.6
+                k = float(smooth(t_, 0, 0.3))
+                way_.append(tuple(mid_ + d_ * (la * (1 - k) + on_ * k)))
+            at_(f"up{i_}{k_}", w_, *way_, peak=0.4)
+    at_("f_a", 5, (7, 65, 556), (10, 56, 548), (17, 63, 543), (23, 75, 545), (26, 88, 549), (25, 99, 553))
+    at_("f_b", 4, (-5, 65, 556), (-9, 57, 549), (-15, 65, 544.5), (-18, 78, 546), (-16, 91, 549))
 elif CUT == "back":  # thrown back from the forehead, all of it
     for k_, o_ in enumerate((-33, -20, -7, 7, 20, 33)):
         e_ = 5 * math.sin(k_ * 2.4)
@@ -895,7 +923,7 @@ if CUT in "ab":
 
 
 # A head with a crown to it: the hair stands higher over the brow than the sheets have it, and lies closer at the sides (the shell).
-up_ = lambda r: r - 6.5 * (1 - smooth(r, 26, 74))
+up_ = lambda r: r + (0 if CUT == "buzz" else -6.5) * (1 - smooth(r, 26, 74))
 tall = lambda c: np.stack([c[:, 0], up_(c[:, 1]), c[:, 2]], 1)
 
 
@@ -923,10 +951,28 @@ def outline(name):
 
 FRINGE = [outline(k)[0] for k in LOCKS if k.startswith("f_")] + [[(-60, 40), (60, 40), (50, 92), (38, 78), (22, 69), (0, 67), (-22, 69), (-38, 78), (-50, 92)]]
 SIDES = [outline(k)[1] for k in ("earL", "overL", "up4L", "tmqL") if k in LOCKS][:2]
+if CUT == "buzz":  # nothing hangs: no shade on brow or temple
+    FRINGE = SIDES = [[(-1, -99), (1, -99), (0, -98)]]
 
 
 def crown(q):
     r = row(q.p)
+    if CUT == "buzz":  # cropped: the sides closer than the top, one soft light, short pricks of hair
+        a = np.abs((q.uv[:, 0] - 0.5) * math.tau / 0.98)
+        top_ = np.interp(a, [0, 0.7, 1.2, 2.2, math.pi], [99, 84, 72, 78, 88])
+        c = mixed(mixed(HAIR, HAIR_LIT, 0.55), HAIR, smooth(top_ - r, -5, 5))
+        c = mixed(c, HAIR_LOW, 0.6 * smooth(a, 1.9, 2.5) * smooth(r, 84, 112))
+        turn_ = (q.uv[:, 0] - 0.5) * math.tau / 0.98
+        for at_a, at_r, long_, high in ((0.75, 47, 0.62, 4.6), (-0.95, 49, 0.3, 3.2), (2.5, 46, 0.4, 3.6)):
+            u = (turn_ - at_a) / long_
+            c = mixed(c, mixed(HAIR_LIT, GLOSS, 0.4), 0.42 * smooth(1 - u**2 - ((r - at_r - 2.5 * u**2) / high / 1.5) ** 2, 0, 0.55))
+        u, w = a * 46, r / 2.6
+        k = np.floor(w)
+        x = u + 0.5 * (k % 2) + 0.31 * np.sin(k * 7.1)
+        prick = (np.abs(x - np.floor(x) - 0.5) < 0.09) * (np.abs(w - k - 0.5) < 0.3) 
+        some = np.sin(np.floor(x) * 12.99 + k * 78.2)
+        c = mixed(c, STRAND, prick * (some > 0) * 0.6 * smooth(r, 34, 44))
+        return mixed(c, mixed(HAIR_LIT, GLOSS, 0.35), prick * (some < -0.35) * 0.6 * smooth(r, 34, 44))
     c = mixed(HAIR, HAIR_LOW, 0.55 + 0.45 * smooth(r, 60, 100))
     return mixed(c, STRAND, (1 - smooth(q.edge, 0.15, 0.55)) * 0.9)
 
@@ -946,6 +992,12 @@ def hair():
     edge = np.interp(ang, [0, 12, 24, 31, 38, 48, 80, 100, 112, 124, 180], [66, 66, 70, 78, 88, 97, 103, 104, 106, 116, 141])
     if CUT in ("tied", "back"):  # a hairline that is seen: fine points where the hair leaves the brow
         edge = np.interp(ang, [0, 10, 20, 30, 40, 50, 60, 80, 100, 112, 124, 180], [66, 63.5, 64, 70, 80, 89, 95, 101, 106, 114, 128, 141]) + 4.5 * np.abs(2 * (ang / 7.3 % 1) - 1) ** 1.4 * smooth(ang, 66, 50) - 1.5
+    elif CUT == "samurai":
+        edge = np.interp(ang, [0, 10, 20, 30, 40, 50, 60, 80, 100, 112, 124, 180], [67, 65, 65.5, 71, 81, 90, 96, 102, 107, 116, 131, 146]) + 1.4 * np.abs(2 * (ang / 3.1 % 1) - 1) ** 1.4 * smooth(ang, 66, 50) + 1.2
+        if EARS == "elf":  # clear of the long ear
+            edge -= 7 * smooth(ang, 70, 84) * smooth(ang, 124, 108)
+    elif CUT == "buzz":  # a clean line: brow, a corner at the temple, down before the ear and round behind it
+        edge = curve([[0, 63], [14, 62.6], [25, 64], [32, 69.5], [38, 76], [47, 80.5], [56, 86], [65, 98], [72, 104], [84, 103.5], [96, 103.5], [107, 111], [121, 125], [142, 136.5], [162, 140], [180, 141]], ang)[:, 0]
     edge = edge + 0 * (1 - np.abs(2 * ((ang / 10.5) % 1) - 1)) * smooth(ang, 56, 64)  # it ends in points too
     g = np.minimum(edge - r, 6)
     n = normals(v, f)
@@ -983,6 +1035,25 @@ def hair():
         n = unit(normals(v, f) * 0.4 + np.concatenate([np.repeat(N, 9, 0), np.repeat(N, 5, 0)]) * 0.6)
         put(f"lock_{name}", v, f, uv, f"lock_{name}", head(len(v)) if hold is None else hold(np.concatenate([t.repeat(9), t.repeat(5)]), v), "hair", n=n, keep=keep)
 
+    if CUT == "samurai":  # a full tail that stands off the crown and falls behind
+        lifted = lambda o, r, z: XYZ(o, up_(np.asarray(r, float)), z)
+        joints = rig.chain("LongHair_T_", [lifted(0, r_, z_) for r_, z_ in ((44, 688), (74, 703), (108, 706), (142, 699))], "Bip_C_Head")
+        swings = lambda _t, v: rig.column(joints, "Bip_C_Head", np.interp(np.where(zed(v) < 676, 20, row(v)), [40, 66, 96, 130], np.arange(4)), Weights(rig, len(v)), np.ones(len(v))).done()
+        a_, b_ = np.meshgrid(np.linspace(0, math.tau, 25), np.linspace(0, math.tau, 9))
+        way = unit(P(0, 0.62, 0.78))
+        c = np.cos(a_)[..., None] * P(1, 0, 0) + np.sin(a_)[..., None] * np.cross(way, P(1, 0, 0))
+        cen = lifted(0, 39, 645)
+        v = (cen + (c * (7.4 + 1.6 * np.cos(b_))[..., None] + way * (4.2 * np.sin(b_))[..., None]) * S).reshape(-1, 3)
+        chart("band", 96, 32, lambda q: np.repeat(STRAP[None], len(q.uv), 0))
+        put("band", v, outward(v, quads(25, 9), (cen + c * 7.4 * S).reshape(-1, 3)[quads(25, 9)].mean(1)), grid_uv(25, 9), "band", head(len(v)), "cloth")
+        for i, pts in enumerate(([(0, 44, 639, 5, 5), (0, 34, 651, 7.5, 7), (0, 28, 666, 11, 9), (0, 33, 684, 14.5, 10.5), (0, 56, 700, 17, 11), (0, 92, 706, 17, 10.5), (0, 128, 702, 13.5, 8.5), (-1, 158, 694, 7.5, 5), (-2, 182, 687, 0.3, 0.3)],
+                                 [(4, 40, 644, 2, 2), (9, 27, 662, 5, 4), (14, 34, 686, 7, 5), (17, 64, 703, 7.6, 5), (17.5, 100, 706, 6.6, 4.4), (17, 132, 699, 4, 3), (20, 156, 694, 0.3, 0.3)],
+                                 [(-4, 40, 644, 2, 2), (-9, 27, 663, 5, 4), (-14, 36, 688, 7, 5), (-17, 68, 704, 7.6, 5), (-17, 106, 706, 6.6, 4.4), (-14.5, 142, 699, 4, 3), (-16, 168, 692, 0.3, 0.3)],
+                                 [(0, 36, 648, 2, 2), (1, 21, 664, 5.5, 3.6), (3, 24, 686, 8, 4.4), (5, 50, 708, 8.6, 4.6), (4, 90, 716, 7.6, 4.2), (2, 130, 711, 5, 3), (5, 164, 703, 0.3, 0.3)],
+                                 [(0, 40, 646, 2, 2), (-3, 22, 666, 4, 3), (-7, 28, 690, 5.4, 3.6), (-9, 58, 710, 5.6, 3.6), (-8, 92, 717, 4.4, 3), (-11, 120, 718, 0.3, 0.3)])):
+            v, f, uv, t = tress(lifted, pts, (0, 90, 640), 12, 34)
+            chart(f"tail{i}", 170, 420, lock_paint(70 + i, gloss=False))
+            put(f"tail{i}", v, f, uv, f"tail{i}", swings(t, v), "hair")
     if CUT == "tied":  # the tail swings from its band
         joints = rig.chain("LongHair_T_", [XYZ(0, r_, z_) for r_, z_ in ((100, 684), (130, 690), (165, 686), (200, 680))], "Bip_C_Head")
         swings = lambda _t, v: rig.column(joints, "Bip_C_Head", np.interp(row(v), [98, 118, 150, 185], np.arange(4)), Weights(rig, len(v)), np.ones(len(v))).done()
@@ -1001,7 +1072,7 @@ def hair():
             chart(f"tail{i}", 150, 420, lock_paint(70 + i, gloss=False))
             put(f"tail{i}", v, f, uv, f"tail{i}", swings(t, v), "hair")
     for name in LOCKS:
-        lay(name, thick=0.08 if CUT in ("tied", "back") and name.startswith(("up", "tm")) else 0.2)
+        lay(name, thick=0.08 if CUT in ("tied", "back", "samurai") and name.startswith(("up", "tm")) else 0.2)
 
 
 # ---------------------------------------------------------------- collar, belt, skirts, cape, shoulders, cuffs, shoes
