@@ -2,7 +2,7 @@
  * A character beside the sheets it was built from: npx tsx scripts/sheet-look.ts <seraphine|elian|/path.vrm> [name] [views,by,name]
  * → .shots/look/<name>-<view>.png; scripts/sheet-look.py lays them out. LAB_URL: a vite that is up.
  * A model that brings its drawing's stance (<file>.pose.json, from kit.py) stands in it; STANCE=game: as the game has her stand; POSE: the stance file of a packed one.
- * SKIN: a skin colour of the creator, for its base bodies; COLOUR, UNDER: colours of their hair (c2602f). HERO: whose rig wears the file (seraphine). TALL: his or her height, m.
+ * SKIN: a skin colour of the creator, for its base bodies; COLOUR, UNDER: colours of their hair (c2602f); FACE: eyes,nose,mouth (keen,straight,full); MOOD: expressions (happy=1,aa=0.4). HERO: whose rig wears the file (seraphine). TALL: his or her height, m.
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { closeBrowser, launchChromium } from './lib/harness';
@@ -59,7 +59,10 @@ await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).
       if (o.isMesh && o.geometry.type === 'CircleGeometry') o.visible = false;
     });
     // SKIN: one of the creator's tones (src/game/looks.ts).
-    if (hairColour) hairColour.setHair(r.vrm.scene, { colour: 0x${process.env.COLOUR ?? '0'}, under: ${process.env.UNDER ? `0x${process.env.UNDER}` : 'null'} });
+    ${process.env.FACE ? `r.setFace({ eyes: '${process.env.FACE.split(',')[0]}', nose: '${process.env.FACE.split(',')[1]}', mouth: '${process.env.FACE.split(',')[2]}' });` : ''}
+    for (const [mood, weight] of ${JSON.stringify((process.env.MOOD ?? '').split(',').filter(Boolean).map((m) => [m.split('=')[0], Number(m.split('=')[1] ?? 1)]))}) r.vrm.expressionManager.setValue(mood, weight);
+    r.vrm.expressionManager.update();
+    if (hairColour) hairColour.setHair(r.vrm.scene, { colour: 0x${process.env.COLOUR || '0'}, under: ${process.env.UNDER ? `0x${process.env.UNDER}` : 'null'} });
     if (skinTone) skinTone.setSkin(r.vrm.scene, '${process.env.SKIN ?? ''}', '${process.env.HERO === 'elian' ? 'male' : 'female'}');
     // The drawing's stance: every bone as built, then the turns it was built with.
     const pose = ${stance};

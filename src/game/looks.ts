@@ -36,3 +36,18 @@ export interface HairChoice {
   colour: number | null;
   under?: number | null;
 }
+
+export type EyesId = 'clear' | 'gentle' | 'keen' | 'dreamy';
+export type NoseId = 'fine' | 'straight' | 'button';
+export type MouthId = 'small' | 'smiling' | 'full';
+
+/** The parts of a face. The first of each is the one Seraphine and Elian have; every one goes with every other. */
+export interface FaceChoice {
+  eyes: EyesId;
+  nose: NoseId;
+  mouth: MouthId;
+}
+export const OWN_FACE: Readonly<FaceChoice> = { eyes: 'clear', nose: 'fine', mouth: 'small' };
+export const EYES: Record<EyesId, string> = { clear: 'Clear', gentle: 'Gentle', keen: 'Keen', dreamy: 'Dreamy' };
+export const NOSES: Record<NoseId, string> = { fine: 'Fine', straight: 'Straight', button: 'Button' };
+export const MOUTHS: Record<MouthId, string> = { small: 'Small', smiling: 'Smiling', full: 'Full' };
