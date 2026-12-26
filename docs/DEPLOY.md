@@ -12,7 +12,20 @@ AURELITH is a static web app. The server only sends files (HTML, JS, WASM, model
 address. Sirius is paused while the owner moves homelab's services to k3s there. Homelab is also a k3s worker; AURELITH stays a plain Docker
 Compose project beside its other containers, on its own port. When k3s takes over, the same image can run as a Deployment.
 
-**Order:** worktree → local `main` → `git push origin main` → `scripts/deploy-homelab.sh`. See *Release flow* in `AGENTS.md`.
+**To release: `scripts/deploy-release.sh`**, by the owner or an agent, after the full check run and the merge into the local `main` (*Release flow* in `AGENTS.md`).
+
+| Step | What it does | It stops when |
+| --- | --- | --- |
+| 1. Look | finds the main checkout, fetches GitHub, asks the live page for its version | not on `main`; source files uncommitted (changed pictures in `docs/shots` are fine); GitHub ahead or gone another way; no SSH to the server; another release running |
+| 2. Ask | lists the commits that would go live; `--yes` answers, `--dry-run` ends here | that version is live already, or the answer is no |
+| 3. Check | build, unit tests, smoke test; logs in `.logs/release-*.log`; not repeated for a commit that passed | one of them fails |
+| 4. Push | this very commit to GitHub's `main`, never by force | GitHub refuses it |
+| 5. Deploy | `deploy-homelab.sh`: over SSH `git pull --ff-only`, `docker compose build`, `up -d` | GitHub's `main` is another commit by then; the build fails (the running game stays) |
+| 6. Prove | waits until `/version.json` says that commit and the page is the game | two minutes without it |
+
+The image that ran before stays on the server as `aurelith:previous`. `rollback` lets the two change places in a few seconds; a second `rollback` undoes it. GitHub's `main`
+is not touched by that. The commit gets into the image as a build argument (`AURELITH_COMMIT` in `compose.yaml` and the `Dockerfile`).
+`scripts/deploy-rehearsal.sh` plays all of it through against a pretend server; run it after changing any of these files.
 
 ## sirius (Docker)
 

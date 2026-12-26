@@ -1,7 +1,10 @@
 # AURELITH on a home server: `docker compose up -d --build` (scripts/deploy-sirius.sh).
 services:
   aurelith:
-    build: .
+    build:
+      context: .
+      args:
+        AURELITH_COMMIT: ${AURELITH_COMMIT:-}
     image: aurelith:latest
     container_name: aurelith
     ports:

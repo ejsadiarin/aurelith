@@ -116,6 +116,23 @@ The Training Grounds are where combat changes get checked. Every dummy goes thro
 | Swarm | Twelve small, killable dummies | AoE, chains, merged numbers |
 | Flyer | Hovers 8 m up and bobs | Aiming upward |
 
+## Releasing
+
+`scripts/deploy-release.sh` releases the game to the homelab server. It is the only official way, for people and coding agents alike.
+
+```sh
+scripts/deploy-release.sh             # shows what is live and what would go live, asks, checks, pushes, deploys
+scripts/deploy-release.sh --dry-run   # only shows it
+scripts/deploy-release.sh status      # this computer, GitHub and the live game, side by side
+scripts/deploy-release.sh rollback    # brings back the version that was live before
+```
+
+1. Merge what you want to release into `main` in the main checkout. The full check run (`npm run gates -- --all`) comes before that merge.
+2. Run the script. It stops, and says why, if something is uncommitted, if GitHub has newer work or if the server can't be reached.
+3. It runs the build, the unit tests and the smoke test (about two minutes), pushes `main` and has the server build that commit. It says "released" only when the page itself answers with the new version.
+
+You need an SSH key for the server and push rights on GitHub; it never asks for a password. Run it as often as you like: finished steps are skipped, nothing is forced, and a build that fails leaves the running game alone. More in [`docs/DEPLOY.md`](docs/DEPLOY.md).
+
 ## Tech
 
 - Three.js (WebGL2), TypeScript, Vite.

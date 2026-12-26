@@ -19,5 +19,9 @@ FROM nginx:1.29-alpine
 LABEL org.aurelith.app="1"
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
+# Which version this is, for whoever asks (/version.json, scripts/deploy-release.sh).
+ARG AURELITH_COMMIT=
+LABEL org.aurelith.commit="$AURELITH_COMMIT"
+RUN printf '{"commit":"%s"}\n' "$AURELITH_COMMIT" > /usr/share/nginx/html/version.json
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -q -O /dev/null http://127.0.0.1/ || exit 1

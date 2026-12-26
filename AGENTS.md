@@ -19,7 +19,8 @@ and walk beneath the Crownless Arch.
 - `npm run test` — Vitest unit tests.
 - `npm run smoke` — headless Playwright smoke test.
 - `npm run shot -- <name>` — deterministic screenshot via the debug API.
-- `npm run deploy` — build and restart production on port 4180 on this machine (`scripts/deploy.sh prod`).
+- `npm run deploy` — build and restart the local preview on port 4180 on this machine (`scripts/deploy.sh prod`).
+- `scripts/deploy-release.sh` — **the official release to production** (homelab); see Release flow.
 
 ## Environment: check it first
 
@@ -220,7 +221,7 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
    - Measure, don't assume, that FPS didn't regress. Use the perf HUD (`?debug=1`) or `npm run perf:tour`, and say which machine measured it (fps differs a lot between orion and WSLg). Budget: ≥ 60 fps at 1440×900 on the host GPU and ≥ 30 fps on a laptop iGPU. Note before/after numbers in the issue comment.
 3. **Visual verification.** Capture screenshots or a short clip with the Playwright scripts in `scripts/` (from #2). Commit them to `docs/shots/<issue-number>/` only if they are small (<300 KB each, JPEG/WebP). Always describe what you verified in the closing comment.
 4. **Redeploy** (the owner plays from other devices). See `docs/DEPLOY.md`:
-   - **Tailnet production on homelab**: follow the Release flow below; its last step is `scripts/deploy-homelab.sh`. It pulls origin/main there, rebuilds the Docker image (nginx serving `dist/`) and checks `http://100.117.44.99:4180/` for the game. Don't deploy to sirius during the owner's k3s migration.
+   - **Tailnet production on homelab**: follow the Release flow below; its last step is `scripts/deploy-release.sh`. The homelab pulls origin/main there, rebuilds the Docker image (nginx serving `dist/`) and checks `http://100.117.44.99:4180/` for the game. Don't deploy to sirius during the owner's k3s migration.
    - **The dev machine you're on** (orion or absolute; see Environment): `scripts/deploy.sh all` restarts the local preview (:4180, restart after every build: preview caches the file list) and Vite dev (:5173, HMR). Verify with `curl -sf http://127.0.0.1:4180/ | grep -q AURELITH` and the same for :5173. On orion other tailnet devices can play them directly; on absolute (WSL NAT) only that machine can.
 5. **Close-out comment** on the issue covering:
    - what changed, with key files
@@ -249,17 +250,21 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
 
 ## Release flow
 
-The local `main` (the repo's main checkout, not a worktree) is where all work comes together. "Redeploy", "deploy" and "make it live" mean all
-four steps, in this order:
+The local `main` (the repo's main checkout, not a worktree) is where all work comes together. "Redeploy", "deploy", "release" and "make it live" mean all
+of steps 1–3, in this order:
 
-1. **Commit** in the worktree; gates green there.
+1. **Commit** in the worktree. **The full check run is the agent's job and comes before the merge**: `npm run gates -- --all` green on what will be merged.
+   The release script does not replace it: it repeats only the build, the unit tests and the smoke test.
 2. **Merge into the local `main`**, in the main checkout (the first line of `git worktree list`): `git fetch origin`, `git merge --ff-only origin/main`,
    then `git merge <branch>`. Resolve conflicts here. If the merge brought in work the branch was not tested with, run the gates again.
-3. **Push from the local `main`**, if it is ahead: `git push origin main`.
-4. **Deploy to homelab**: `scripts/deploy-homelab.sh` from the main checkout. It goes in over SSH, pulls `main` from GitHub, rebuilds and checks the page.
+3. **Push and deploy** with the one official script, for the owner and agents alike: `scripts/deploy-release.sh --yes` from the main checkout (without `--yes` it asks).
+   It stops if something is uncommitted, GitHub is ahead or the homelab can't be reached; checks; pushes `main` (never by force); lets the homelab
+   build that very commit; and says "released" only when the page itself answers with it (`/version.json`). Safe to repeat.
+4. Something wrong once it is live: `scripts/deploy-release.sh rollback` brings back the version before, then tell the owner and fix `main`.
 
-Afterwards the local `main`, `origin/main` and the commit in `scripts/deploy-homelab.sh status` are the same. Say so, or say what differs.
+Afterwards the local `main`, `origin/main` and the live game are the same: `scripts/deploy-release.sh status` shows all three. Say so, or say what differs.
 
+- Don't release by hand (`git push` plus `scripts/deploy-homelab.sh`): the script is the way. If it stops, fix what it names; never work around it.
 - Never `git push origin HEAD:main` from a worktree, and never deploy what is not on the local `main`.
 - Several worktrees ready at once: merge them one after another, then push and deploy once. Leave out unfinished (`wip`) branches and name them.
 - The main checkout may hold uncommitted files of the owner's (screenshots in `docs/shots`). Never discard, stash or commit them. If they block a
@@ -273,13 +278,13 @@ Production is homelab since 2026-12-22 (details in `docs/DEPLOY.md`); sirius is 
 | --- | --- | --- | --- |
 | **orion**: the laptop, Fedora 44, native Linux | `100.119.212.55` | local preview :4180 + Vite dev :5173, reachable over the tailnet | `scripts/deploy.sh <prod\|dev\|all\|status>` |
 | **absolute**: the Windows box, WSL2 | `100.93.180.107` | local preview :4180 + Vite dev :5173, inside WSL only | `scripts/deploy.sh <prod\|dev\|all\|status>` |
-| **homelab** | `100.117.44.99` | Docker `aurelith` on :4180 | `scripts/deploy-homelab.sh [deploy\|status\|logs]` |
+| **homelab** | `100.117.44.99` | Docker `aurelith` on :4180 | `scripts/deploy-release.sh [--yes\|--dry-run\|status\|rollback]`; logs: `scripts/deploy-homelab.sh logs` |
 | **sirius** (paused) | `100.94.168.122` | — | `scripts/deploy-sirius.sh` |
 
 `scripts/deploy.sh` is idempotent: it kills only the listener on the target port, rebuilds production,
 starts a detached Vite process under `.logs/` and waits for HTTP 200; `status` shows PIDs, ports, HTTP
-codes and the served commit. `scripts/deploy-homelab.sh` deploys origin/main (steps 1–3 of the Release flow first; the first
-run clones the repo).
+codes and the served commit. `scripts/deploy-release.sh` calls `scripts/deploy-homelab.sh`, which deploys origin/main (the first run clones
+the repo). After changing a deploy script, the Dockerfile's last stage or `compose.yaml`: `scripts/deploy-rehearsal.sh` (20 s, touches nothing real).
 
 - Production for other devices: <http://100.117.44.99:4180/> (homelab).
 
