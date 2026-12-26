@@ -33,6 +33,7 @@ export type ActionId =
   | 'ultimate'
   | 'swapBuild'
   | 'sheathe'
+  | 'emote'
   | 'dodge'
   | 'skill1'
   | 'skill2'
@@ -136,6 +137,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'gear', label: 'Reliquary', group: 'Interface', context: 'field', defaultCode: 'KeyI' },
   { id: 'inventory', label: 'Backpack', group: 'Interface', context: 'field', defaultCode: 'KeyB' },
   { id: 'skills', label: 'Constellation', group: 'Interface', context: 'field', defaultCode: 'KeyK' },
+  { id: 'emote', label: 'Emotes: gestures and moods (hold or tap)', group: 'Interface', context: 'field', defaultCode: 'KeyU' },
   { id: 'mute', label: 'Mute', group: 'Interface', context: 'field', defaultCode: '' },
   { id: 'training', label: 'Training panel', group: 'Interface', context: 'field', defaultCode: 'KeyY' },
   { id: 'settings', label: 'Settings', group: 'Interface', context: 'field', defaultCode: 'F10' },
@@ -218,7 +220,7 @@ export function migrateParryKey(bindings: Record<ActionId, string>, raw: unknown
 }
 
 /** Where a new action goes when its default key is taken. */
-const SPARE_CODES = ['KeyH', 'KeyJ', 'KeyO', 'KeyU', 'KeyN', 'KeyL', 'KeyY', 'F6', 'F7', 'F8'];
+const SPARE_CODES = ['KeyH', 'KeyJ', 'KeyO', 'KeyN', 'KeyL', 'KeyY', 'F6', 'F7', 'F8'];
 
 export function sanitizeBindings(raw: unknown): Record<ActionId, string> {
   return placeNewActions(readBindings(raw), raw);

@@ -6,6 +6,7 @@
  *
  * Origin at the feet, facing +Z.
  */
+import type { Mood } from '../vrm/VrmFace';
 import { DizzyPose } from '../anim/Dizzy';
 import { FAMILY, type WeaponFamily } from '../../game/builds';
 import type { Stance } from '../../game/stance';
@@ -82,7 +83,7 @@ export interface RigInput extends GraphInput {
   /** #95: whether the weapon is in hand or put away (absent: in hand). */
   stance?: Stance;
   /** What the hero is doing, for a face that can show it (#75). */
-  mood?: 'calm' | 'focus' | 'strike' | 'hurt' | 'dead' | 'victory' | 'tender' | 'laugh' | 'shy' | 'surprise';
+  mood?: Mood;
 }
 
 /**
@@ -287,6 +288,7 @@ export class HeroRig implements HeroBody {
     this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     if (input.stance) this.carry.update(dt, input.stance, this.family, this.graph, this.root, this.other, swing);
+    if (this.graph.state === 'emote') this.graph.setGrip(false, false);
     this.grip.update(dt, this.family === 'twinblades' ? arm.held[1] : undefined, swing);
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);

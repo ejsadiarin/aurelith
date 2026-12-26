@@ -1,0 +1,34 @@
+/* The emote wheel (#207): smoked glass and pale gold, as the skill picker. */
+.emote-wheel {
+  position: fixed;
+  z-index: 60;
+  width: 440px;
+  height: 440px;
+  color: #f5f0e4;
+  user-select: none;
+  animation: emote-in 0.12s ease-out;
+}
+.emote-wheel[hidden] { display: none; }
+.emote-wheel > svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.4)); }
+.emote-wheel .slice { fill: rgba(18, 20, 21, 0.9); stroke: var(--gold-soft); stroke-width: 1; }
+.emote-wheel .figure { overflow: visible; }
+.emote-wheel .figure * { fill: none; stroke: #f0e2bd; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.emote-wheel .figure .head { fill: #f0e2bd; }
+.emote-wheel text { fill: #f5f0e4; font: 600 12px/1 var(--sans); text-anchor: middle; }
+.emote-wheel .key { fill: #c9b684; font-size: 11px; }
+.emote-wheel .is-picked .slice { fill: rgba(226, 203, 148, 0.96); stroke: #fff4d2; }
+.emote-wheel .is-picked text { fill: #1d1a12; }
+.emote-wheel .is-picked .figure * { stroke: #1d1a12; }
+.emote-wheel .is-picked .figure .head { fill: #1d1a12; }
+.emote-wheel > b {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 78px;
+  font: 600 12px/1.2 var(--sans);
+  text-align: center;
+  text-shadow: 0 1px 4px #000, 0 0 2px #000;
+  transform: translate(-50%, -50%);
+}
+@keyframes emote-in { from { opacity: 0; transform: scale(0.92); } }
+@media (prefers-reduced-motion: reduce) { .emote-wheel { animation: none; } }

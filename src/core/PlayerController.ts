@@ -14,6 +14,8 @@ import { surfAt } from '../world/anime/swash';
 import { MOOD } from '../world/anime/moods';
 import { spring, stepSpring } from '../visuals/anim/springs';
 import { MotionProbe } from '../debug/MotionProbe';
+import { STRINGS } from '../ui/strings';
+import { FEELING_LASTS, FEELINGS, GESTURES, type Feeling, type Gesture } from '../game/emotes';
 import { FightSense, FLIGHT_RULE, flightRefusal, type FlightClaim } from '../game/travel';
 import { Swim, SWIM, type SwimIntent } from '../game/Swim';
 import { Wading, type WaderState } from './Wading';
@@ -84,6 +86,38 @@ export class PlayerController extends CameraDirector {
   protected toggleSheathe(): void {
     if (this.mode !== 'playing' || !this.pilgrim || this.pilgrim.dead || this.ui.hasOpenPanel()) return;
     this.mage.toggleStance();
+  }
+
+  /** #207: the emote key. */
+  protected toggleEmotes(): void {
+    if (this.ui.emotes.isOpen || !this.emotesRefused()) this.ui.emotes.press();
+  }
+
+  /** Emotes belong to quiet moments on the ground; says why not. */
+  private emotesRefused(): boolean {
+    if (this.mode !== 'playing' || !this.pilgrim || this.pilgrim.dead || this.ui.hasOpenPanel()) return true;
+    const why = this.fight.on || this.bossSpawned ? STRINGS.emotes.fight : this.swim.active || this.flight.active || this.airborne ? STRINGS.emotes.ground : null;
+    if (why) this.ui.showTutorial(why, 2200);
+    return why !== null;
+  }
+
+  protected override gesture(gesture: Gesture): void {
+    if (this.emotesRefused()) return;
+    this.moveTarget = null;
+    if (!this.mage.gesture(gesture)) this.ui.showTutorial(STRINGS.emotes.still, 2200);
+  }
+
+  protected override feel(feeling: Feeling): void {
+    if (!this.emotesRefused()) this.mage.emote(feeling.mood, FEELING_LASTS, true);
+  }
+
+  /** `__aurelith.emotes`. */
+  debugEmotes() {
+    return {
+      state: () => ({ open: this.ui.emotes.isOpen, gesturing: this.mage.gesturing, mood: this.mage.faceMood }),
+      gesture: (id: string) => GESTURES.filter((g) => g.id === id).forEach((g) => this.gesture(g)),
+      feel: (id: string) => FEELINGS.filter((f) => f.id === id).forEach((f) => this.feel(f)),
+    };
   }
 
   /** Camera-relative WASD, or the click-to-move target with arrival. */
@@ -749,6 +783,7 @@ export class PlayerController extends CameraDirector {
       }
     }
     this.fight.update(dt, hunted);
+    if (this.fight.on) this.ui.emotes.close();
   }
 
   private flightRefused(): 'stones' | 'fight' | null {

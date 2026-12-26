@@ -109,7 +109,7 @@ export interface GraphInput {
   localVelocityZ?: number;
 }
 
-type BaseState = 'swim' | 'loco' | 'air' | 'land' | 'dash' | 'flight' | 'glide' | 'knockdown' | 'death' | 'victory' | 'fidget' | 'interact';
+type BaseState = 'swim' | 'loco' | 'air' | 'land' | 'dash' | 'flight' | 'glide' | 'knockdown' | 'death' | 'victory' | 'fidget' | 'interact' | 'emote';
 
 /** Humanoid roles → bone names of the UAL skeleton. */
 const BONE = {
@@ -492,6 +492,7 @@ export class AnimGraph {
   get feetPlanted(): boolean {
     if (this.action && (this.action.hop > 0.02 || this.action.turn > 0.01)) return false;
     const state = this.state;
+    if (state === 'emote') return !this.gesture?.steps;
     return state === 'loco' || state === 'land' || state === 'fidget' || state === 'interact' || state === 'victory';
   }
 
@@ -522,6 +523,18 @@ export class AnimGraph {
   /** The feet are the hero's own to place: standing, not running, jumping or falling. */
   get standing(): boolean {
     return (this.state_ === 'loco' || this.state_ === 'fidget') && (this.overlaid ? !this.legsFree : !this.moving);
+  }
+
+  private gesture: { clip: string; loop?: boolean; steps?: boolean } | null = null;
+
+  /** A gesture of the emote wheel (#207), while standing: until it ends, or the hero moves, acts or is struck. */
+  emote(gesture: { clip: string; loop?: boolean; steps?: boolean }): boolean {
+    const free = this.state_ === 'loco' || this.state_ === 'fidget' || this.state_ === 'interact' || this.state_ === 'emote';
+    if (!free || this.overlaid || !this.clips.has(gesture.clip)) return false;
+    this.gesture = gesture;
+    this.moving = false;
+    this.enter('emote', 0.35);
+    return true;
   }
 
   /** One-shots (hurt) and base overrides (knockdown, death, victory…). */
@@ -925,6 +938,15 @@ export class AnimGraph {
       if (state !== 'interact' || this.stateTime > (this.kneeling ? 3.6 : 1.6) || input.speed > MOVE_ON) this.enter('loco', state === 'dash' ? BLEND.dashEnd : 0.36, state === 'dash' ? 0.35 : 0);
       return;
     }
+    if (state === 'emote') {
+      const length = this.clips.get(this.gesture?.clip ?? '')?.duration ?? 0;
+      if (input.speed > 0.2 || this.overlaid || this.hurtTime < 0.36 || (!this.gesture?.loop && this.stateTime > length - 0.45)) {
+        this.moving = input.speed > MOVE_OFF;
+        this.idleTime = 0;
+        this.enter('loco', input.speed > 0.2 ? 0.24 : 0.5);
+      }
+      return;
+    }
     // Idle fidgets after a quiet while.
     if (state === 'loco') {
       if (input.speed < 0.05 && !this.overlaid && this.hurtTime > 1) this.idleTime += dt;
@@ -1049,6 +1071,10 @@ export class AnimGraph {
       }
       case 'fidget':
         this.at(this.manner.fidgets[this.fidgetIndex], time, legs, torso, 'base', 1);
+        break;
+      case 'emote':
+        if (this.gesture?.loop) this.loop(this.gesture.clip, time, legs, torso, 'base', 1);
+        else if (this.gesture) this.at(this.gesture.clip, time, legs, torso, 'base', 1);
         break;
       case 'interact':
         if (this.kneeling) this.loop(CLIP.kneel, time, legs, torso, 'base', 1);

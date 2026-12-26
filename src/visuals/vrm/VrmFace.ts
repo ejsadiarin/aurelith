@@ -7,7 +7,7 @@ import type { VRM } from '@pixiv/three-vrm';
 import { clamp, damp, hash01 } from '../characters/ProceduralKit';
 
 /** What the body is doing, for the face. */
-export type Mood = 'calm' | 'focus' | 'strike' | 'hurt' | 'dead' | 'victory' | 'tender' | 'laugh' | 'shy' | 'surprise';
+export type Mood = 'calm' | 'focus' | 'strike' | 'hurt' | 'dead' | 'victory' | 'tender' | 'laugh' | 'shy' | 'surprise' | 'happy' | 'sad' | 'angry';
 
 /** Expression weights per mood (three-vrm preset names; VRM 0.x names are mapped by the loader). */
 const LOOKS: Record<Mood, Readonly<Record<string, number>>> = {
@@ -24,14 +24,18 @@ const LOOKS: Record<Mood, Readonly<Record<string, number>>> = {
   // Looked at from very near: eyes aside, a small smile.
   shy: { relaxed: 0.5, sad: 0.16, blink: 0.18 },
   surprise: { Surprised: 0.62, oh: 0.1 },
+  // Put on by hand (#207): eyes open, mouth shut.
+  happy: { relaxed: 1, Surprised: 0.14 },
+  sad: { sad: 0.8, Surprised: 0.08 },
+  angry: { angry: 0.62 },
 };
 /** Colour in the cheeks. */
-const FLUSH: Record<Mood, number> = { calm: 0.3, focus: 0.22, strike: 0.4, hurt: 0.45, dead: 0, victory: 0.75, tender: 1, laugh: 0.9, shy: 1.5, surprise: 0.35 };
+const FLUSH: Record<Mood, number> = { calm: 0.3, focus: 0.22, strike: 0.4, hurt: 0.45, dead: 0, victory: 0.75, tender: 1, laugh: 0.9, shy: 1.5, surprise: 0.35, happy: 0.75, sad: 0.4, angry: 0.5 };
 const CHANNELS = ['happy', 'relaxed', 'angry', 'sad', 'aa', 'ih', 'oh', 'Surprised', 'blink'] as const;
 type Channel = (typeof CHANNELS)[number];
 
 /** How fast a mood arrives, 1/s: blows land on the face at once, calm returns slowly. */
-const ATTACK: Record<Mood, number> = { calm: 5, focus: 9, strike: 26, hurt: 30, dead: 4, victory: 4, tender: 3, laugh: 9, shy: 2.6, surprise: 24 };
+const ATTACK: Record<Mood, number> = { calm: 5, focus: 9, strike: 26, hurt: 30, dead: 4, victory: 4, tender: 3, laugh: 9, shy: 2.6, surprise: 24, happy: 4, sad: 3, angry: 8 };
 
 /** Someone looks from nearer than this (m), this long (s): shy for a while, then used to it. */
 const SHY_RANGE = 1.15;

@@ -137,8 +137,8 @@ export class VrmHeroRig implements HeroBody {
     this.carry = new WeaponCarry(context, this.arms, (piece) => this.cel.weld(piece), hero === 'elian' ? 0.045 : 0);
     const bone = (name: string): THREE.Bone => this.bones.get(name) as THREE.Bone;
     this.staff = new StaffStand(hero, bone('upperarm_r'), bone('lowerarm_r'), bone('hand_r'));
-    // A model built from its own sheets brings its cape with it (`Sec_CoatCape…`, assets-src/characters/elian.py).
-    if (attire === 'traveller' && !scene.getObjectByName('J_Sec_CoatCape0_0')) this.addCape(context);
+    // A model built from its own sheets (`Painted`) brings its cape with it, or has none (assets-src/characters/elian.py).
+    if (attire === 'traveller' && !this.materials.some((m) => /Painted/.test(m.name))) this.addCape(context);
     for (const material of this.materials) {
       if (!(material instanceof MToonMaterial) || classify(material.name) !== 'cloth') continue;
       this.clothMaterials.push(material);
@@ -232,12 +232,14 @@ export class VrmHeroRig implements HeroBody {
       idle: input.speed < 0.05 && this.graph.state === 'loco',
     });
     const arm = this.arms.families[this.family];
-    // Long shafts are walked with, not worn: nobody swims with one in the hand (#153).
-    if (this.family === 'staff' || this.family === 'spear') for (const held of arm.held) held.object.visible = !swims;
+    // Long shafts are walked with, not worn: nobody swims (#153) or claps (#207) with one in the hand.
+    const gesturing = this.graph.state === 'emote';
+    if (this.family === 'staff' || this.family === 'spear') for (const held of arm.held) held.object.visible = !swims && !gesturing;
     this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root);
     if (!swims) this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, this.weaponPose.weight);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     if (input.stance) this.carry.update(dt, input.stance, this.family, this.graph, this.root, this.other, swing);
+    if (gesturing) this.graph.setGrip(false, false);
     this.staff.seat(arm.held[0]);
     this.grip.update(dt, this.family === 'twinblades' ? arm.held[1] : undefined, swing);
     this.scabbard.update(dt, arm, swing);

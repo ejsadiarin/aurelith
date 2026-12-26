@@ -10,6 +10,8 @@
  * controller owns `root.rotation.x/z` (lean) and `root.scale` (squash).
  */
 import type { Stroke } from './hero/PetHand';
+import type { Gesture } from '../game/emotes';
+import type { Mood } from './vrm/VrmFace';
 import type { ChargeSpell } from '../game/aimShapes';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -769,7 +771,9 @@ export class Mage {
     input.charge = this.chargeSpell ? this.chargeRatio : 0;
     input.glow = this.spellGlow;
     this.hurtT = Math.max(0, this.hurtT - dt);
-    input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 || this.stunned > 0 ? 'hurt' : this.moved.for > 0 ? this.moved.mood : this.stroke.on ? 'tender' : this.actionMood();
+    // A face put on by hand gives way to a fight.
+    if (this.moved.chosen && (this.timeline.id !== null || this.chargeSpell !== null || this.hurtT > 0)) this.moved.for = 0;
+    input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 || this.stunned > 0 ? 'hurt' : this.moved.for > 0 ? this.moved.mood : this.gesturing && this.gestureMood ? this.gestureMood : this.stroke.on ? 'tender' : this.actionMood();
     this.moved.for = Math.max(0, this.moved.for - dt);
     // Air on hair and cloth: a slow golden-hour breeze minus the body's own
     // velocity, so the cape streams when running and lifts when falling.
@@ -857,12 +861,31 @@ export class Mage {
     trail.push(_smearBase, _smearTip);
   }
 
-  private readonly moved: { mood: 'laugh' | 'surprise'; for: number } = { mood: 'laugh', for: 0 };
+  private readonly moved: { mood: Mood; for: number; chosen: boolean } = { mood: 'laugh', for: 0, chosen: false };
+  private gestureMood: Mood | null = null;
 
   /** Something happened that shows on the face for a moment (#149). */
-  emote(mood: 'laugh' | 'surprise', seconds: number): void {
+  emote(mood: Mood, seconds: number, chosen = false): void {
     this.moved.mood = mood;
     this.moved.for = seconds;
+    this.moved.chosen = chosen;
+  }
+
+  /** A gesture of the emote wheel (#207); false when the body is busy. */
+  gesture(gesture: Gesture): boolean {
+    if (this.timeline.id !== null || this.chargeSpell !== null || !this.rig?.graph.emote(gesture)) return false;
+    this.drawing.putAway();
+    this.gestureMood = gesture.mood ?? null;
+    return true;
+  }
+
+  get faceMood(): string {
+    return this.rigInput.mood ?? 'calm';
+  }
+
+  /** Whether a gesture is going on. */
+  get gesturing(): boolean {
+    return this.rig?.graph.state === 'emote';
   }
 
   /** Bearing down through the windup, a shout as it lands. */

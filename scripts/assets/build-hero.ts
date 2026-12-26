@@ -181,6 +181,16 @@ const MOVES: MoveSpec[] = [
   { file: 'run-female', name: 'Run_Her', inStepWith: 'Walk_Loop' },
   { file: 'walk-relaxed', name: 'Walk_Him', inStepWith: 'Walk_Loop' },
   { file: 'run-anime', name: 'Sprint_Him', inStepWith: 'Walk_Loop' },
+  // #207: gestures of the emote wheel (`src/game/emotes.ts`).
+  { file: 'greeting', name: 'Emote_Wave' },
+  { file: 'bow', name: 'Emote_Bow' },
+  { file: 'clapping', name: 'Emote_Clap_Loop' },
+  { file: 'cheer-two-arms', name: 'Emote_Cheer_Loop', centred: true },
+  { file: 'salute', name: 'Emote_Salute' },
+  { file: 'dance-charleston', name: 'Emote_Dance_Loop', centred: true },
+  { file: 'sit-ground-idle', name: 'Emote_Sit_Loop' },
+  { file: 'confused', name: 'Emote_Puzzled' },
+  { file: 'reject', name: 'Emote_No' },
 ];
 
 /** Bones whose translation tracks survive; every other bone keeps its own rest length. */

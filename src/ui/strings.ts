@@ -30,6 +30,11 @@ export const STRINGS = {
     bearings: ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'],
     noGrounds: 'The Training Grounds lie on no map.',
   },
+  emotes: {
+    fight: 'Not in a fight.',
+    ground: 'Not without ground under your feet.',
+    still: 'Stand still for that.',
+  },
   boss: {
     warden: {
       line: 'Every champion sent to the Arch is still here.',

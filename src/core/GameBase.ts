@@ -1,3 +1,5 @@
+import type { Feeling, Gesture } from '../game/emotes';
+import type { Mood } from '../visuals/vrm/VrmFace';
 import type { EffectChip } from '../ui/EffectRow';
 import { FACE_BEND } from '../visuals/vrm/drawnFace';
 import type { Beat, Mark } from '../game/ai/warden';
@@ -479,6 +481,8 @@ export class GameBase {
       },
       onSpell: (spell) => this.castFromUI(spell),
       canSwapSkills: () => this.canSwapSkills(),
+      onGesture: (gesture) => this.gesture(gesture),
+      onFeeling: (feeling) => this.feel(feeling),
       onInteract: () => this.interact(),
       onRespawn: () => this.respawn(),
       onVictoryContinue: () => this.continueAfterVictory(),
@@ -1204,6 +1208,8 @@ export class GameBase {
   openSettings(): void {}
   protected castFromUI(spell: SpellId): void {}
   protected canSwapSkills(): boolean { return false; }
+  protected gesture(_gesture: Gesture): void {}
+  protected feel(_feeling: Feeling): void {}
   protected interact(): void {}
   protected respawn(): void {}
   protected onBossBeat(_enemy: Enemy, _beat: Beat, _x: number, _z: number, _yaw: number): void {}
@@ -1277,7 +1283,7 @@ export class GameBase {
 
   /** Physics debug/test surface (#5): world stats and queries, plus click-to-move. */
   /** The place's mood and sound (#128): hold one with `hold(id)`, let go with `hold(null)`. */
-  debugMood(): { state: () => { id: string; weights: Record<string, number>; lamps: number; sound: unknown }; hold: (id: MoodId | null) => void; wear: (attire: Attire, dye?: string) => Promise<boolean>; emote: (mood: 'laugh' | 'surprise', seconds?: number) => void; hour: (h: number | null) => { hour: number; shares: number[]; light: number; night: number }; quality: (steps: number) => void } {
+  debugMood(): { state: () => { id: string; weights: Record<string, number>; lamps: number; sound: unknown }; hold: (id: MoodId | null) => void; wear: (attire: Attire, dye?: string) => Promise<boolean>; emote: (mood: Mood, seconds?: number) => void; hour: (h: number | null) => { hour: number; shares: number[]; light: number; night: number }; quality: (steps: number) => void } {
     return {
       state: () => ({ id: mood.id, weights: { ...mood.weights }, lamps: mood.lamps.length, sound: { ...this.audio.scapeStats } }),
       hold: (id) => void (mood.forced = id),

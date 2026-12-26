@@ -114,7 +114,7 @@ Later sheets overrule earlier ones for colours and trims. Check that front and s
 | --- | --- |
 | Shared: base body, rig, weights, cutting, charts, baking, VRM writer | `assets-src/characters/kit.py` |
 | Seraphine: her tables, parts and paint; `--seaside [ivory\|lagoon\|coral\|midnight]` for the beach | `assets-src/characters/seraphine.py` |
-| Elian: his own tables, parts and paint on the male base; the game's Elian since 2026-12-26 (approved). `DYES=1` also paints Crimson and Forest; the beach outfit is still the older model | `assets-src/characters/elian.py` |
+| Elian: his own tables, parts and paint on the male base; the game's Elian since 2026-12-26 (approved). `DYES=1` also paints Crimson and Forest; `--seaside [lagoon\|ivory\|coral\|midnight]` for the beach (his own bare body: `*_OWN` tables; ankles are ours, the base body has no feet) | `assets-src/characters/elian.py` |
 | A coat split in front that falls open round a raised thigh (`Sec_Flap_*`) | `src/visuals/vrm/OpenCoat.ts` |
 | Where each character's figures stand on the sheets: add yours here first | `scripts/sheet_layout.py` |
 | Pictures in the drawing's stance, beside the sheets, measured | `scripts/sheet-look.ts`, `scripts/sheet-look.py`, `scripts/sheet-diff.py` (outlines), `scripts/sheet-tone.py` (colours) |

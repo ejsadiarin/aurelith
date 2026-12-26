@@ -132,6 +132,11 @@ export class Stance {
     this.quick = 0;
   }
 
+  /** #207: empty hands for a gesture; put away as by the key. */
+  putAway(): void {
+    if (this.state === 'ready' || this.state === 'drawing') this.toggle();
+  }
+
   /** `engaged`: a fight is about. `busy`: the weapon is in use this moment. */
   update(dt: number, engaged: boolean, busy = false): void {
     if (engaged || busy) {

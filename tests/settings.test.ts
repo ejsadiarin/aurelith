@@ -125,10 +125,10 @@ describe('SettingsStore', () => {
 
 describe('bindings', () => {
   it('rebinding skill slot 1 to U updates the lookup', () => {
-    const { bindings, swapped } = rebind(DEFAULT_BINDINGS, 'skill1', 'KeyU');
+    const { bindings, swapped } = rebind(DEFAULT_BINDINGS, 'skill1', 'KeyP');
     expect(swapped).toEqual([]);
     const map = new BindingMap(bindings);
-    expect(map.action('KeyU')).toBe('skill1');
+    expect(map.action('KeyP')).toBe('skill1');
     expect(map.action('KeyQ')).toBeUndefined();
   });
 

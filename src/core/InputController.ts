@@ -114,6 +114,9 @@ export class InputController extends SkillShots {
       case 'sheathe':
         this.toggleSheathe();
         break;
+      case 'emote':
+        this.toggleEmotes();
+        break;
       case 'swapBuild':
         this.swapBuild();
         break;
@@ -231,6 +234,7 @@ export class InputController extends SkillShots {
     const keyup = (event: KeyboardEvent): void => {
       this.keys.delete(event.code);
       if (this.bindings.usesCode('attack', event.code)) this.releaseAttack();
+      if (this.bindings.usesCode('emote', event.code)) this.ui.emotes.release();
       if (this.isAimKey(event.code)) {
         // Skill shot (#31): releasing the art's key casts at the preview. With
         // "toggle charge" a charge art waits for its second press instead.

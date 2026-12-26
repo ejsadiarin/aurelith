@@ -11,6 +11,8 @@ import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, diffic
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
 import { SkillPicker, type PickSlot } from './SkillPicker';
+import { EmoteWheel } from './EmoteWheel';
+import type { Feeling, Gesture } from '../game/emotes';
 import { weaponIcon, weaponRow, secondRow, SECOND_NOTE } from './weapons';
 import { hudFx } from './HudFx';
 import { WEAPON_LIGHT, WeaponStage } from './WeaponStage';
@@ -86,6 +88,8 @@ export interface UICallbacks {
   onSpell: (spell: SpellId) => void;
   /** #176: may the skills on the keys change now? Not in a fight; it says so itself. */
   canSwapSkills: () => boolean;
+  onGesture: (gesture: Gesture) => void;
+  onFeeling: (feeling: Feeling) => void;
   onInteract: () => void;
   onRespawn: () => void;
   onVictoryContinue: () => void;
@@ -801,6 +805,7 @@ export class UI {
     this.closePanels();
     this.hideSpellTooltip();
     this.picker.close();
+    this.emotes.close();
     this.hideTutorial();
     this.worldMap.open(this.mapSnapshot);
   }
@@ -813,6 +818,7 @@ export class UI {
 
   showTitle(hasSave: boolean, save: SaveData | null = null, completed = save?.bossDefeated ?? false): void {
     this.picker.close();
+    this.emotes.close();
     this.hasSave = hasSave;
     this.selectedHero = save?.heroId === 'elian' ? 'elian' : 'seraphine';
     this.sandboxChoice = Boolean(save?.sandbox);
@@ -1156,6 +1162,12 @@ export class UI {
     },
   });
 
+  /** #207: gestures and moods. */
+  readonly emotes = new EmoteWheel({
+    gesture: (gesture) => this.callbacks.onGesture(gesture),
+    feel: (feeling) => this.callbacks.onFeeling(feeling),
+  });
+
   closePicker(): void {
     this.picker.close();
   }
@@ -1364,6 +1376,7 @@ export class UI {
 
   openPanel(panel: PanelName): void {
     this.picker.close();
+    this.emotes.close();
     if (!this.pilgrim) return;
     this.worldMap.close();
     this.hideSpellTooltip();

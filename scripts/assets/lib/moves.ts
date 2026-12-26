@@ -18,6 +18,8 @@ export interface MoveSpec {
   name: string;
   /** Our loop whose left foot it steps with. */
   inStepWith?: string;
+  /** Danced round the hero's own spot, wherever the clip was made. */
+  centred?: boolean;
 }
 
 const SRC = '.cache/assets-src/mesh2motion/human/animations';
@@ -65,6 +67,19 @@ function begin(clip: THREE.AnimationClip, by: number): void {
   }
 }
 
+/** Bring the hips' middle over the clip back over the root. */
+function centre(root: THREE.Object3D, clip: THREE.AnimationClip): void {
+  const pelvis = root.getObjectByName('pelvis') as THREE.Object3D;
+  const track = clip.tracks.find((t) => t.name === 'pelvis.position');
+  if (!track || !pelvis.parent) return;
+  root.updateMatrixWorld(true);
+  const off = new THREE.Vector3();
+  for (let i = 0; i < track.values.length; i += 3) off.add(pelvis.parent.localToWorld(new THREE.Vector3().fromArray(track.values, i)));
+  off.divideScalar(track.values.length / 3).setY(0);
+  const by = pelvis.parent.worldToLocal(off.clone()).sub(pelvis.parent.worldToLocal(new THREE.Vector3()));
+  for (let i = 0; i < track.values.length; i += 3) new THREE.Vector3().fromArray(track.values, i).sub(by).toArray(track.values, i);
+}
+
 /** Read the clips and bring them onto the skeleton of `library` (a GLB with our clips). */
 export async function readMoves(library: Uint8Array, specs: readonly MoveSpec[]): Promise<THREE.AnimationClip[]> {
   const ours = await load(library);
@@ -73,15 +88,18 @@ export async function readMoves(library: Uint8Array, specs: readonly MoveSpec[])
     if (o.name && o !== ours.scene && o.name !== 'root' && !/leaf|Armature|Scene/.test(o.name)) nodes.set(o.name, o);
   });
   return Promise.all(
-    specs.map(async ({ file, name, inStepWith }) => {
+    specs.map(async ({ file, name, inStepWith, centred }) => {
       const theirs = await load(readFileSync(`${SRC}/${file}.glb`));
       theirs.scene.traverse((o) => {
         if (o.name === 'head') o.name = 'Head';
       });
       const [clip] = theirs.animations;
       for (const track of clip.tracks) track.name = track.name.replace(/^head\./, 'Head.');
-      clip.name = name;
+      // Under a neutral name: the retargeter leaves out the heroes' own clips (`OWN_CLIP`).
+      clip.name = 'move';
       const [made] = retargetClips({ root: theirs.scene, clips: [clip] }, { root: ours.scene, nodes });
+      made.name = name;
+      if (centred) centre(ours.scene, made);
       const model = inStepWith ? ours.animations.find((c) => c.name === inStepWith) : undefined;
       if (model) begin(made, (leftStance(ours.scene, made) - leftStance(ours.scene, model) + 1) % 1);
       return made;
