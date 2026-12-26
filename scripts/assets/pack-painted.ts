@@ -20,7 +20,7 @@ const WARDROBE: Record<string, Array<[RegExp, number, number]>> = {
   field: [[/Liner/, 2900, 0.006], [/HAIR/, 10300, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 12300, 0.002]],
   town: [[/Liner/, 5000, 0.006], [/HAIR/, 10000, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 10500, 0.002]],
   // Elian from his sheets (elian.py): steel on his shoulders, skirts and a cape whose linings keep every triangle.
-  drawn: [[/Liner/, 4000, 0.006], [/HAIR/, 10100, 0.002], [/Skin_SKIN/, 4300, 0.001], [/Steel/, 1500, 0.0012], [/Gold/, 300, 0.002], [/_CLOTH/, 9700, 0.002]],
+  drawn: [[/Liner/, 4000, 0.006], [/HAIR/, 9000, 0.0025], [/Skin_SKIN/, 3600, 0.0015], [/Steel/, 1400, 0.0012], [/Gold/, 300, 0.002], [/_CLOTH/, 9000, 0.0025]],
   ritual: [[/Liner/, 4000, 0.006], [/HAIR/, 9500, 0.002], [/Skin_SKIN/, 4200, 0.001], [/_CLOTH/, 11000, 0.002]],
 };
 const BUDGET: Array<[RegExp, number, number]> = [
