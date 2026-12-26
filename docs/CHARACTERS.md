@@ -29,6 +29,8 @@ changed on Seraphine (`seraphine.py`; `--old` builds her as she was):
 - **Paint on the face's chart must not depend on depth.** It is seen from ahead, so what lies behind the jaw's edge shares its pixels, and blotches appear.
 - **Hair**: a third of the strokes, twice as broad, a flat shade on one side of each clump, a shade behind the side locks, the fringe drawn to end in points
   (it used to be cut off at one row), gloss in patches with tongues.
+- **Triangles**: the rounder face costs 3,200; `pack-painted.ts` takes most back where it is flat, its expressions counted as part of its shape. The base outfit
+  must stay near 35,400: the staff adds 9,200 and `smoke` stops at 45,000. Elian's file is still at 38,500: thin him before he becomes the default.
 - **Far eye**: past three quarters its lashes stood out before the nose's bridge: `FACE_FAR` in `drawnFace.ts` sinks them.
 - **Elian** the same way: ears and jaw rounded, the fringe laid to the temples (`TEMPLE`), the eye whites' outer corners behind the cheek.
 
