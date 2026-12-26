@@ -37,7 +37,7 @@ import { SpringBones, type SpringCollider } from '../anim/SpringBones';
 import { SpringCloth } from '../hero/procedural/Cape';
 import { CelKit } from './celKit';
 import { buildVrmKits, CAPES, type VrmKits } from './kit';
-import { DrawnFace, faceUniforms } from './drawnFace';
+import { DrawnFace, faceUniforms, measureIris } from './drawnFace';
 import { classify, smoothFaceNormals, tuneMaterials } from './materials';
 import { MANNERS } from './manner';
 import { retargetClips, type RetargetSource } from './retarget';
@@ -248,6 +248,8 @@ export class VrmHeroRig implements HeroBody {
     this.root.updateWorldMatrix(true, true);
     this.dress?.update(dt, this.family, input.stance?.drawn ?? 1, input.glow ?? 0);
     this.face.update(dt, input.mood ?? 'calm', this.hasEye ? this.eye : null);
+    const lids = (name: string): number => this.vrm.expressionManager?.getValue(name) ?? 0;
+    this.faceBend.uFaceShut.value = Math.max(lids('blink'), lids('happy'), lids('angry') * 0.35, lids('sad') * 0.4);
     this.graph.watched = this.hasEye && this.eye.distanceTo(this.root.getWorldPosition(_watch)) < 3.2;
     this.vrm.nodeConstraintManager?.update();
     this.skirt?.update(dt, input.grounded ? input.speed : Math.max(input.speed, 3.6));
@@ -408,6 +410,7 @@ export class VrmHeroRig implements HeroBody {
       if (kind === 'overlay') mesh.userData.noGhost = true;
       if (kind === 'skin' && mesh.isSkinnedMesh && mesh.morphTargetInfluences?.length) smoothFaceNormals(mesh, head, FACE_SMOOTHING);
       const drawn = mesh.isSkinnedMesh ? DrawnFace.of(mesh, this.faceBend) : null;
+      if (drawn && /Painted.*Lash/.test(materials[0]?.name ?? '')) measureIris(mesh.geometry, this.faceBend);
       // The gaze and the drawn face need the camera, and the facade never sees one: note it as we are drawn.
       mesh.onBeforeRender = (_renderer, _scene, camera) => {
         this.eye.setFromMatrixPosition(camera.matrixWorld);

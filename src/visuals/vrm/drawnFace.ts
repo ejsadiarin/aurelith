@@ -7,6 +7,9 @@
  *    modelled eye shrinks to a sliver, and a lock hanging over it is tucked back;
  *  - the far eye: past three quarters its lashes would stand out before the
  *    bridge of the nose; they sink behind it (characters built from drawings);
+ *  - the iris: painted on a card, it stayed nearly round in profile and seemed
+ *    to look at the watcher; there it narrows and moves to the front of the eye,
+ *    the white behind it, so the eyes look where the head does (drawn heroes);
  *  - from above: the face tips up a little out of its fringe.
  *
  * It works in the bind pose, before the skin moves: the watcher is brought into
@@ -28,6 +31,8 @@ export interface FaceUniforms {
   /** Whoever is looking. */
   uFaceView: { value: THREE.Vector3 };
   uFaceBend: { value: number };
+  /** How far the lids are closed, 0..1: a closed eye keeps its iris under the lid. */
+  uFaceShut: { value: number };
 }
 
 /** From the eye's joint to the middle of the drawn eye, m, on every VRoid head. */
@@ -38,6 +43,10 @@ uniform vec3 uFaceMid;
 uniform vec3 uFaceIris;
 uniform vec3 uFaceView;
 uniform float uFaceBend;
+uniform float uFaceShut;
+#ifdef FACE_FAR
+  attribute vec3 faceIris;
+#endif
 #ifdef FACE_LOCKS
   attribute float faceLock;
 #endif
@@ -70,6 +79,8 @@ vec3 drawnFace( vec3 p ) {
   #endif
 
   #ifdef FACE_FAR
+    float ahead = smoothstep( 0.72, 1.0, abs( round.x ) ) * smoothstep( 0.45, 0.0, round.y ) * step( 0.0, side * off.x ) * hold;
+    off += faceIris * vec3( 1.0, 0.42 + 0.85 * uFaceShut, 1.0 - smoothstep( 0.55, 0.85, uFaceShut ) ) * ahead;
     off.z += 0.03 * smoothstep( 0.74, 0.86, abs( round.x ) ) * smoothstep( 0.0, 0.012, -side * off.x ) * hold;
   #endif
 
@@ -98,7 +109,7 @@ export function shareFace(material: MToonMaterial, uniforms: FaceUniforms): void
 }
 
 export function faceUniforms(): FaceUniforms {
-  return { uFaceMid: { value: new THREE.Vector3() }, uFaceIris: { value: new THREE.Vector3() }, uFaceView: { value: new THREE.Vector3(0, 0, -100) }, uFaceBend: FACE_BEND };
+  return { uFaceMid: { value: new THREE.Vector3() }, uFaceIris: { value: new THREE.Vector3() }, uFaceView: { value: new THREE.Vector3(0, 0, -100) }, uFaceBend: FACE_BEND, uFaceShut: { value: 0 } };
 }
 
 const _bone = new THREE.Matrix4();
@@ -194,6 +205,70 @@ export function measureLocks(geometry: THREE.BufferGeometry, face: FaceUniforms,
   }
   geometry.setAttribute('faceLock', new THREE.BufferAttribute(out, 1));
 }
+
+/** In profile: how wide the iris stays, how far it moves to the front, how much of the lash before it is drawn in, and how far
+ * out and back the lash's outer end goes to close over the white, m. */
+const IRIS = { narrow: 0.5, ahead: 0.007, lash: 0.5, out: 0.005, back: 0.006 };
+
+/**
+ * For a drawn hero's eyes: how far each point of iris, spark and lash moves
+ * in profile, kept as `faceIris`. They share one material: the iris and its spark
+ * are the pieces round the eye's middle, the lash is the wide one over them.
+ */
+export function measureIris(geometry: THREE.BufferGeometry, face: FaceUniforms): void {
+  const position = geometry.getAttribute('position');
+  const index = geometry.index as THREE.BufferAttribute;
+  const parent = new Int32Array(position.count).map((_, i) => i);
+  const find = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  const places = new Map<string, number>();
+  for (let i = 0; i < index.count; i++) {
+    const v = index.getX(i);
+    const key = `${Math.round(position.getX(v) * 1e4)},${Math.round(position.getY(v) * 1e4)},${Math.round(position.getZ(v) * 1e4)}`;
+    const same = places.get(key);
+    if (same === undefined) places.set(key, v);
+    else parent[find(v)] = find(same);
+    parent[find(v)] = find(index.getX(i - (i % 3)));
+  }
+  const pieces = new Map<number, { box: THREE.Box3; points: number[] }>();
+  for (const v of new Set(Array.from(index.array))) {
+    const root = find(v);
+    const piece = pieces.get(root) ?? { box: new THREE.Box3(), points: [] };
+    piece.box.expandByPoint(_point.fromBufferAttribute(position, v));
+    piece.points.push(v);
+    pieces.set(root, piece);
+  }
+  const out = new Float32Array(position.count * 3);
+  const middle = new THREE.Vector3().copy(face.uFaceMid.value).add(face.uFaceIris.value);
+  for (const side of [-1, 1]) {
+    const here = [...pieces.values()].filter(({ box }) => {
+      const x = ((box.min.x + box.max.x) / 2 - face.uFaceMid.value.x) * side;
+      return Math.abs(x - face.uFaceIris.value.x) < 0.015 && box.min.y < middle.y && box.max.y > middle.y;
+    });
+    const round = here.filter(({ box }) => box.max.x - box.min.x < 0.035);
+    if (!round.length) continue;
+    const front = Math.min(...round.map(({ box }) => box.min.z));
+    const goal = front - IRIS.ahead;
+    const level = Math.min(...round.map(({ box }) => (box.min.y + box.max.y) / 2));
+    for (const { points } of round) {
+      for (const v of points) {
+        out[v * 3 + 2] = goal + (position.getZ(v) - front) * IRIS.narrow - position.getZ(v);
+        out[v * 3 + 1] = -Math.max(position.getY(v) - level, 0);
+      }
+    }
+    for (const { points } of here.filter((piece) => !round.includes(piece))) {
+      for (const v of points) {
+        const end = THREE.MathUtils.smoothstep((position.getX(v) - face.uFaceMid.value.x) * side - face.uFaceIris.value.x, 0.006, 0.02);
+        out[v * 3] = side * end * IRIS.out;
+        out[v * 3 + 2] = Math.max(goal - position.getZ(v), 0) * IRIS.lash + end * IRIS.back;
+      }
+    }
+  }
+  geometry.setAttribute('faceIris', new THREE.BufferAttribute(out, 3));
+}
+const _point = new THREE.Vector3();
 
 /** Thin hair shows the skull between its strands: from here up (m over the eyes) and back it takes the hair's colour. */
 const SCALP = { up: 0.07, behind: 0.035 };
