@@ -3,6 +3,7 @@
  * player's own skills. Production preview, fixed steps.
  *
  * Usage: npm run rivals:check   (RIVALS_ONLY=both,guards,summary,clean,styles,play  RIVALS_SEEDS=6  RIVALS_LEVEL=middle  RIVALS_SHOTS=0)
+ *  - panel:   the Duel tab with the real mouse: rival, level, start, end, and nothing goes on without a duel
  *  - both:    a cast costs the rival its own Focus and cooldown and not the player's; blows hurt both ways
  *  - guards:  the player's parry turns the rival's blow, the rival's turns the player's
  *  - summary: the numbers add up to the health that was lost; the main save is untouched
@@ -15,7 +16,7 @@ import { RIVALS } from './lib/rivalPilots';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 import { PAIRS, PLAYSTYLES } from '../src/training/presets';
 
-const DEFAULT = ['both', 'guards', 'summary', 'clean', 'styles'];
+const DEFAULT = ['panel', 'both', 'guards', 'summary', 'clean', 'styles'];
 const only = (process.env.RIVALS_ONLY ?? '').split(',').filter(Boolean);
 const runs = (part: string): boolean => (only.length ? only.includes(part) : DEFAULT.includes(part));
 const seeds = Number(process.env.RIVALS_SEEDS ?? 6);
@@ -39,7 +40,7 @@ interface State {
   summary: { won: boolean; player: { damage: number }; rival: { damage: number } } | null;
 }
 
-const preview = await startPreview(4261);
+const preview = await startPreview(Number(process.env.RIVALS_PORT ?? 4261));
 const browser = await launchChromium();
 
 async function enter(seed = 17): Promise<{ page: Page; errors: string[]; d: <T>(js: string) => Promise<T>; step: (n: number) => Promise<void>; state: () => Promise<State> }> {
@@ -64,6 +65,25 @@ const setRival = (w: World, far: number): Promise<unknown> => w.d(`(() => { cons
 const press = (art: string, x = 'v.foe.x', z = 'v.foe.z'): string => `(() => { let done = false; __a.rival.pilot((v) => { if (done || v.busy) return null; done = true; return { press: '${art}', hold: 0.05, aimX: ${x}, aimZ: ${z} }; }); })()`;
 
 try {
+  if (runs('panel')) {
+    console.log('the panel');
+    const w = await enter();
+    await w.d(`(() => { __a.training.panel(true); __a.pause(false); })()`);
+    await w.page.click('[data-tab="duel"]');
+    await w.page.click('[data-rival="noon"]');
+    await w.page.click('[data-level="easy"]');
+    if (shots) await w.page.screenshot({ path: '.shots/rivals/panel.png' });
+    await w.page.click('[data-act="duel"]');
+    await w.page.waitForFunction(() => (window as unknown as { __aurelith: { rival: { state(): { phase: string } } } }).__aurelith.rival.state().phase === 'fight', null, { timeout: 15000 });
+    const on = await w.d<{ name: string; level: string; label: string }>(`(() => { const s = __a.rival.state(); return { name: s.rival.name, level: s.level, label: document.querySelector('[data-act="duel"]').textContent }; })()`);
+    check(on.name === 'Pride of Noon' && on.level === 'easy', `two clicks and a start: ${on.name}, ${on.level}; the button now says “${on.label}”`);
+    await w.page.click('[data-act="duel"]');
+    const off = await w.state();
+    check(off.phase === 'none' && !(await w.page.locator('.duel-bar').isVisible()), 'and ends it again');
+    check(w.errors.length === 0, `no page errors ${w.errors[0]?.slice(0, 200) ?? ''}`);
+    await w.page.close();
+  }
+
   if (runs('both')) {
     console.log('both ways');
     const w = await enter();
@@ -180,7 +200,8 @@ try {
     const first = await measure();
     const seen: number[] = [first.geometries];
     let last = first;
-    for (let i = 0; i < 3; i++) {
+    const rounds = Number(process.env.RIVALS_ROUNDS ?? 3);
+    for (let i = 0; i < rounds; i++) {
       await round();
       last = await measure();
       seen.push(last.geometries);
@@ -208,7 +229,8 @@ try {
         const s = await w.state();
         bar = s.rival?.bar ?? bar;
         for (const r of s.ledgers?.rival ?? []) used.set(r.art, r);
-        if (s.phase === 'over') break;
+        // Enough of the bar seen: on to the next.
+        if (s.phase === 'over' || (!process.env.RIVALS_LONG && [...used.values()].filter((r) => r.casts > 0 && bar.includes(r.art)).length >= Math.min(4, bar.filter(Boolean).length - 2) && [...used.values()].some((r) => r.damage > 0))) break;
       }
       const arts = bar.filter((a): a is string => a !== null);
       const attacks = arts.filter((a) => (used.get(a)?.casts ?? 0) > 0);
