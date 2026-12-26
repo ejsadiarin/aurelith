@@ -12,7 +12,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, shrink, smooth, spread, swell, to_line, unit, wiggle
+from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounder, sample, shrink, smooth, spread, swell, to_line, unit, wiggle
 
 SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivory, lagoon, coral, midnight
 if SEA:
@@ -21,6 +21,10 @@ if SEA:
 BASE = "--base" in sys.argv  # the creator's base body (#155): barefoot, in plain underwear, as tall as every created hero
 if BASE:
     sys.argv.remove("--base")
+EARS = "elf"
+if "--ears" in sys.argv:  # elf (hers) or round
+    EARS = sys.argv.pop(sys.argv.index("--ears") + 1)
+    sys.argv.remove("--ears")
 SEA = SEA or BASE  # bare feet and her own skin
 CLEAN = "--old" not in sys.argv  # since 2026-12-26: one flat tone on a round face, hair in broad clumps (docs/CHARACTERS.md); --old: as before
 sys.argv = [x for x in sys.argv if x != "--old"]
@@ -114,6 +118,10 @@ model = Model(rig)
 put, chart = model.put, model.chart
 BONES = rig.BONES
 SHADE = dict(cloth=(0.66, 0.58, 0.74), skin=(0.95, 0.79, 0.78), hair=(0.94, 0.905, 0.885))
+
+
+if BASE:  # full thighs that taper to a slim knee, a calf that sits high, a slender ankle
+    LEGS = [[r, m, w + float(np.interp(r, [484, 532, 580, 620, 652, 676, 712, 736, 772, 810, 844, 880, 905], [0, 1.8, 1.6, 0.2, -0.9, -1.2, -0.6, -0.8, -2.2, -2.4, -1.4, -0.8, 0])), a, b] for r, m, w, a, b in LEGS]
 
 
 def body():
@@ -216,14 +224,17 @@ def body():
         a = np.abs(off(v))
         v0, k_ = v, smooth(arm, 0.2, 0.6)[:, None]
         v = swell(v0, n, a, r, [
-            (29, 252, 17, 20, 4.0, -1), (0, 250, 8, 24, -7.0, -1),  # the bust, two forms with a valley between
+            (29, 250, 17, 19, 5.0, -1), (0, 249, 8.5, 25, -12.0, -1),  # the bust, two forms with a valley between
             (0, 322, 3.5, 36, -1.1, -1), (11, 318, 8, 34, 0.8, -1), (27, 330, 5, 34, -0.9, -1),  # belly
             (0, 300, 6, 70, -2.0, 1), (17, 300, 10, 60, 1.2, 1), (34, 226, 15, 18, 1.4, 1),  # the back's furrow, shoulder blades
             (47, 548, 14, 46, 1.6, -1), (30, 622, 8, 20, 1.6, -1), (40, 570, 16, 44, 1.2, 1), (38, 662, 8, 9, 1.4, -1),  # thigh, knee
-            (52, 738, 8, 30, 1.3, 1), (36, 728, 8, 26, 1.6, 1)], S)
+            (44, 732, 14, 30, 1.4, 1)], S)
         lean = a - np.interp(r, [203, 335, 434], [65, 107, 152])
-        v = v * (1 - k_) + k_ * swell(v0, n, lean, r, [(4, 226, 14, 18, 1.6, 0), (-3, 282, 9, 24, 1.1, -1), (5, 268, 10, 26, 1.3, 1), (5, 362, 9, 22, 1.0, 0)], S)
-    n = calm(v, f, 9 if BASE else 22)
+        v = v * (1 - k_) + k_ * swell(v0, n, lean, r, [(4, 226, 14, 18, 1.0, 0)], S)
+    n = calm(v, f, 22)
+    if BASE:  # the light falls on each form of its own there; arms and legs stay smooth
+        k = smooth(row(v), 214, 230) * (1 - smooth(row(v), 284, 296)) * (arm < 0.2)
+        n = unit(n + (calm(v, f, 5) - n) * k[:, None])
     if SEA:
         return v, w0, arm, dict(f=f, n=n, uv=uv, along=along)
     c = along[f].mean(1)
@@ -542,8 +553,10 @@ def hair(bv, bw, arm, cheek):
     fringe = np.where(r > 48, within(FRINGE, o, np.where(r > 70, r_, r)), 4)
     fringe = np.where(r < 46, 4, np.minimum(fringe, np.interp(np.abs(o), [35, 39, 46, 50, 60], [95.5, 93, 89, 80, 70]) - r))
     sides = np.minimum(np.interp(ang, [44, 52, 62, 74, 82, 90, 110], [91, 90, 88, 87, 92, 93, 97]) - r, 5)
+    if EARS != "elf":  # a round ear stands behind the lock: the hair falls over its top and closes behind it
+        sides = np.minimum(np.interp(ang, [44, 52, 62, 74, 82, 90, 110], [91, 90, 91, 97, 100.5, 102, 104]) - r, 5)
     ahead = np.where(ang < 45, fringe, sides)
-    behind = np.minimum((ang - np.interp(r, [80, 90, 112, 150, 432], [96, 97, 104, 100, 96])) * 0.5, np.where(r < 235, 5, within(TIPS, o, r)))
+    behind = np.minimum((ang - np.interp(r, [80, 90, 112, 150, 432], [96, 97, 104, 100, 96] if EARS == "elf" else [80, 80, 84, 92, 96])) * 0.5, np.where(r < 235, 5, within(TIPS, o, r)))
     g = np.maximum(ahead, behind)
     n = normals(v, f)
     v, w_, f = cut_along(v, np.concatenate([uv, n, np.clip(g, -4, 4)[:, None]], 1), f, g)
@@ -701,77 +714,33 @@ def hair(bv, bw, arm, cheek):
 
 
 # The ear as sheet 04 has it from the side (z, row): its outline, what is hollow, the shell, the ridge between.
-e4 = lambda *q: np.array([(604.1 + (x - 860) / 13.63, 87.5 + y / 13.63) for x, y in q])
-EAR_TOP = [[625, 93.7], [629, 90.2], [635, 88], [651, 86.8], [672, 84]]
-EAR_LOW = [[625, 117.5], [629, 118.7], [633, 118.4], [640, 114], [651, 106.8], [662, 96.6], [672, 84.6]]
-HOLLOW = e4((1205, 335), (1232, 285), (1247, 245), (1238, 205), (1234, 170), (1262, 140), (1330, 112), (1450, 72), (1560, 36), (1690, -14), (1640, 60), (1560, 135), (1480, 205), (1400, 262), (1320, 295), (1250, 315))
-SHELL_IN = e4((1205, 335), (1232, 285), (1247, 245), (1238, 205), (1234, 170), (1262, 142), (1310, 140), (1342, 170), (1345, 215), (1322, 255), (1290, 285), (1250, 312))
-RIDGE = e4((1330, 118), (1395, 200), (1318, 292))
+HUMAN = []  # the base body's own ears, put by face()
+
+
+def human_ears():
+    """Round ears for her: the base body's, set where the elf's begin, with the drawing his have."""
+    v, f = HUMAN
+    on = np.unique(f)
+    o, r, z = np.abs(off(v[on])), row(v[on]), zed(v[on])
+    tz, tr = (z - z.min()) / np.ptp(z), (r - r.min()) / np.ptp(r)
+    shell = np.polyval(np.polyfit(tz, o, 2), tz)
+    v = v.copy()
+    v[on] = XYZ(np.sign(off(v[on])) * (np.interp(tz, [0, 0.25, 0.6, 1], [39.4, 42, 45.4, 48.4]) + np.clip(o - shell, -4, 4) * 0.4), 97.5 + 23 * tr, 610 + 21.5 * tz + 2 * smooth(tz, 0.15, 0.7))
+    drawn = round_ear(SKIN, SKIN_LOW, RGB(0xEDA9A4)[0])
+    chart("ear", 300, 300, lambda q: drawn(99.6 + 32.3 * q.uv[:, 1], 600.2 + 25.4 * q.uv[:, 0]))
+    uv = np.zeros((len(v), 2))
+    uv[on] = np.stack([tz, tr], 1)
+    for sg in (1, -1):
+        us, inv = np.unique(f[np.sign(off(v[f]).mean(1)) == sg], return_inverse=True)
+        n = unit(normals(v, f)[us] * 0.6 + unit(v[us] - XYZ(0, 100, 616)) * 0.4)
+        put(f"ear{sg}", v[us], inv.reshape(-1, 3), uv[us], "ear", Weights(rig, len(us)).add("Bip_C_Head", 1.0).done(), "skin", n=n, keep=True)
 
 
 def ears():
-    T = np.linspace(0, 1, 48)
-    s_ = np.linspace(-1, 1, 37)
-    mid = curve([[0, 42, 622, 107], [0.11, 47, 627, 106.4], [0.25, 54, 634, 103.8], [0.45, 64, 644, 99.6], [0.65, 74, 654, 95.6], [0.85, 85, 664, 91.4], [1, 94, 672, 88.4]], T)
-    high = curve([[0, 13.6], [0.11, 14.2], [0.25, 13], [0.45, 9.9], [0.65, 6.9], [0.85, 3.5], [1, 0.35]], T)[:, 0]
-
-    def own(q):
-        """A point of the drawn ear on this one: px along it, px across it."""
-        t = np.clip((q[:, 0] - 625) / 47, 0, 1)
-        a, b = np.interp(q[:, 0], *np.array(EAR_TOP).T), np.interp(q[:, 0], *np.array(EAR_LOW).T)
-        return np.stack([t * 56, (q[:, 1] - (a + b) / 2) / ((b - a) / 2) * np.interp(t, T, high)], 1)
-
-    hollow, shell, ridge = own(HOLLOW), own(SHELL_IN), own(RIDGE)
-
-    def relief(x, y):
-        """How deep it is carved, px."""
-        d = 1.6 * smooth(inside(hollow, x, y), 0.2, 3.2) + 1.8 * smooth(inside(shell, x, y), 0.2, 3.4)
-        return d - 1.3 * pen(ridge, x, y, 1.5, 0.8)
-
-    def blade(sg, back):
-        U, V = np.meshgrid(s_, T)
-        h = high[:, None]
-        cup = (np.abs(U) ** 2.2) * h * 0.34 * (1 - 0.5 * V) - 0.12 * h
-        flat = np.where(back, cup - (1 - np.abs(U) ** 4) * np.minimum(h * 0.3 + 2.4 * (1 - V), 5) - 0.5, cup)
-        deep = flat if back else flat - relief(V * 56, U * h) * np.minimum(h / 9, 1) * (1 - np.abs(U) ** 6)
-        make = lambda d: XYZ(sg * (mid[:, 0, None] + d * 0.66), mid[:, 2, None] + U * h, mid[:, 1, None] - d * 0.75).reshape(-1, 3)
-        v, f = make(deep), quads(len(s_), len(T))
-        f = outward(v, f, v[f].mean(1) + (P(-sg * -0.66, 0, 0.75) if not back else P(sg * -0.66, 0, -0.75)))
-        return v, f, make(flat)
-
-    def paint(q):
-        s, t = q.uv[:, 1] * 2 - 1, q.uv[:, 0]
-        h = np.interp(t, T, high)
-        x, y = t * 56, s * h
-        rose, warm, deep, core, ink = RGB(0xF9C3BE, 0xF5AEAD, 0xEE9A9C, 0xE3868B, 0x8E3F43)
-        c = mixed(SKIN, SKIN_LOW, 0.45 * smooth(s, 0.35, 0.95))
-        c = mixed(c, RGB(0xFFFBF8)[0], 0.8 * pen([(9, -h[0] * 0 - 10.2), (22, -9.0), (40, -4.2)], x, y, 0.8, 0.5))  # light on the rolled rim
-        a = inside(hollow, x, y)
-        on = smooth(a, -0.15, 0.2)
-        k = mixed(rose, warm, smooth(-y + 0.05 * x, -1.0, 1.4))
-        # Under the rim it is dark, in a wedge that runs out toward the tip.
-        top = -y - np.interp(x, hollow[4:10, 0], -hollow[4:10, 1])
-        k = mixed(k, deep, smooth(top, -3.4 * (1 - x / 62), -3.4 * (1 - x / 62) + 0.7) * smooth(x, 8, 12))
-        k = mixed(k, RGB(0xFBD3CD)[0], pen(ridge, x, y, 1.5, 0.35) * 0.95)
-        k = mixed(k, RGB(0xFBD3CD)[0], pen([(18, 2.2), (30, 1.6), (44, -0.6)], x, y, 0.7, 0.4) * 0.6)
-        b = inside(shell, x, y)
-        k = mixed(k, deep, smooth(b, 0, 0.35))
-        k = mixed(k, core, smooth(b, 0.9, 1.4) * smooth(y - 0.4 * x, 2, -3))
-        c = mixed(c, k, on)
-        # The pen follows the hollow round the shell and out under the rim.
-        near_ = to_line(hollow[:10], x, y)
-        c = mixed(c, ink, (1 - smooth(near_, 0.12 + 0.12 * (x < 14), 0.42)) * (0.85 - 0.6 * smooth(x, 12, 36)))
-        d = np.minimum((1 - np.abs(s)) * h, (1 - t) * 40)
-        return mixed(c, OUTLINE, 1 - smooth(d, 0.16, 0.42))
-
-    chart("ear", 900, 380, paint)
-    chart("earback", 64, 64, lambda q: mixed(SKIN, SKIN_LOW, 0.3 + 0 * q.uv[:, 0]))
-    for sg in (1, -1):
-        for back in (False, True):
-            v, f, flat = blade(sg, back)
-            f = f if ((np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]) @ P(-sg * 0.66, 0, -0.75)).sum() > 0) != back else f[:, ::-1]
-            # Its light is the smooth blade's: what is carved is drawn.
-            put(f"ear{sg}{back}", v, f, grid_uv(len(s_), len(T))[:, ::-1], "earback" if back else "ear", Weights(rig, len(v)).add("Bip_C_Head", 1.0).done(), "skin", n=normals(flat, f))
+    if EARS == "elf":
+        elf_ears(rig, put, chart, XYZ, SKIN, SKIN_LOW, OUTLINE)
+    else:
+        human_ears()
 
     # The head behind the jaw: neck and nape run on up under the hair.
     ro = np.linspace(106, 151, 12)
@@ -1133,6 +1102,9 @@ def face():
         n = unit(n)
     piece("face", f, lambda p: np.stack([0.5 + off(p) / 96, (row(p) - 52) / 104], 1), "face", "face", n=n, under=-calm(v1, f, 1)[:, 1])
 
+    if EARS != "elf":
+        ve, fe, _along = rounder(v, tri[skin[1]])
+        HUMAN[:] = [warp(ve), fe]
     chart("white", 64, 128, lambda q: mixed(RGB(0xBFC1D6)[0], RGB(0xFCFCFE)[0], smooth(q.uv[:, 1], 0.3, 0.52)))
     piece("white", tri[key("EyeWhite")], lambda p: np.stack([np.clip(0.5 + off(p) / 100, 0, 1), np.clip((row(p) - 90) / 24, 0, 1)], 1), "white", "eye")
 
@@ -1254,7 +1226,7 @@ def underwear(bv, bw, arm, b):
     back = smooth(z - (t[:, 1] + t[:, 2]) / 2, -6, 6)
     # Under the arms the edge is told by the depth, or it runs in steps there.
     side = smooth(a, 44, 54)
-    over = np.interp(a, [0, 14, 26, 38, 50, 60], [226, 224.5, 220, 221, 226, 230]) * (1 - back) + np.interp(a, [0, 60], [240, 244]) * back
+    over = np.interp(a, [0, 14, 26, 38, 50, 60], [227, 226, 222, 221, 225, 230]) * (1 - back) + np.interp(a, [0, 60], [240, 244]) * back
     over = over * (1 - side) + curve([[540, 222], [570, 226], [585, 243], [605, 253], [632, 255], [655, 249], [700, 242]], z)[:, 0] * side
     strap = np.minimum(4.6 - np.abs(a - np.interp(r, [188, 222], [35, 32])), 232 - r)
     d_ = np.clip(6 - np.abs(r - over - strap), 0, None)
@@ -1271,8 +1243,10 @@ def underwear(bv, bw, arm, b):
             c = np.repeat(CLOTH[None], len(r), 0) * lit(q, 0.05)[:, None]
             a, fr = np.abs(o), 1 - smooth(q.n[:, 2], 0.0, 0.25)
             if name == "top":
-                c = mixed(c, CLOTH_LOW, 0.75 * fr * smooth(r - np.interp(a, [0, 5, 14, 28, 42, 52, 60], [252, 262, 268, 270, 264, 254, 238]), -0.7, 0.7))
-                c = mixed(c, CLOTH_LOW, 0.6 * fr * smooth(2.6 * smooth(r, 230, 262) + 0.4 - a, -1.2, 1.2) * smooth(r, 228, 238))
+                c = mixed(c, CLOTH_LOW, 0.75 * fr * smooth(r - np.interp(a, [0, 4, 12, 28, 42, 52, 60], [245, 259, 268.5, 272, 266, 254, 238]), -0.7, 0.7))
+                c = mixed(c, CLOTH_LOW, 0.6 * fr * smooth(0.6 + 3.4 * smooth(r, 232, 256) - a, -1.0, 1.0) * smooth(r, 229, 236))
+                for l in ([(6, 276), (14, 271.5), (26, 274)], [(52, 262), (46, 268), (38, 273)]):  # folds that gather at the band
+                    c = mixed(c, SEAM, 0.3 * fr * pen(l, a, r, 0.8, 0.5))
             c = mixed(c, CLOTH_LOW, 0.55 * smooth(np.abs(q.n[:, 0]), 0.80, 0.86) * (r > 240))
             y = bands(r, a)
             c = mixed(c, BAND, smooth(y, -0.25, 0.25))
@@ -1334,20 +1308,16 @@ def bare_skin(bv, bw, b, under):
         c = mixed(c, SKIN_LOW, 0.55 * fr * pen([(24, 190), (40, 187.5), (57, 188)], a, r, 0.7, 0.5) * (t < 0.2))  # collarbone
         if BASE:  # waist and back, a few quiet lines
             on = t < 0.05
-            back, up, leg = (1 - fr) * on, t > 0.05, r > 470
-            lean = a - np.interp(r, [203, 335, 434], [65, 107, 152])
+            back, leg = (1 - fr) * on, r > 470
             d_ = a - curve(LEGS, np.maximum(r, 440))[:, 0]
             say = lambda c, x, k, *shapes: forms(c, x, r, shapes, SKIN_LOW, k, 0.7)
-            c = say(c, o, 0.6 * fr * on, [(-0.6, 290), (0.6, 290), (1.6, 318), (0.6, 352), (-0.6, 352), (-1.6, 318)])
-            c = say(c, a, 0.6 * fr * on, [(24, 291), (27, 305), (28, 325), (25, 350), (17, 376), (22, 348), (24.5, 322)],
+            c = say(c, o, 0.45 * fr * on, [(-0.6, 290), (0.6, 290), (1.6, 318), (0.6, 352), (-0.6, 352), (-1.6, 318)])
+            c = say(c, a, 0.45 * fr * on, [(24, 291), (27, 305), (28, 325), (25, 350), (17, 376), (22, 348), (24.5, 322)],
                     [(60, 362), (52, 376), (38, 392), (46, 388), (57, 377)],  # the hip bone
                     [(5, 192.5), (22, 187), (46, 184), (24, 190)])  # the collarbone
             c = say(c, a, 0.6 * back, [(17, 212), (21, 234), (38, 249), (56, 245), (39, 255), (22, 246)])
-            c = say(c, lean, 0.5 * up, [(-10, 238), (1, 251), (13, 239), (1, 256)])
-            c = say(c, lean, 0.5 * up * fr, [(7, 262), (9, 290), (5, 320), (6, 290)])
-            c = say(c, lean, 0.55 * up * (1 - fr), [(-6, 266), (0, 288), (7, 268), (1, 296)])
-            c = say(c, d_, 0.5 * leg * fr, [(22, 510), (21, 560), (13, 628), (17, 560)], [(-16, 600), (-15, 624), (-7, 644), (-12, 624)], [(6, 694), (9, 750), (4, 850), (5, 760)])
-            c = say(c, d_, 0.5 * leg * (1 - fr), [(-1, 530), (1, 530), (1.5, 590), (0, 640), (-1.5, 590)], [(-19, 764), (-8, 784), (1, 773), (9, 780), (19, 754), (12, 800), (0, 812), (-12, 802)])
+            c = say(c, d_, 0.42 * leg * fr, [(25, 505), (24, 560), (14, 640), (19, 566)])  # the thigh's one long line
+            c = say(c, d_, 0.45 * leg * (1 - fr), [(-17, 772), (0, 790), (17, 768), (8, 806), (0, 812), (-8, 806)])
             c = mixed(c, SKIN_LOW * 0.92, 0.9 * fr * on * pen([(0, 358), (0.2, 361), (0, 364.5)], o, r, 0.8, 0.3))  # the navel
             c = mixed(c, SKIN_LOW, 0.5 * (1 - fr) * on * pen([(0, 205), (0.4, 290), (0, 372)], o, r, 0.9, 0.5))
         c = mixed(c, SKIN_LOW, 0.4 * np.exp(-(((t - 0.98) / 0.07) ** 2)) * smooth(nz, 0, 0.6))  # the elbow
@@ -1414,7 +1384,7 @@ def bare_skin(bv, bw, b, under):
             nv, _y = place(0.625 + 0.135 * ny, nx * (0.62 if i == 0 else 0.7), 0.42 - 0.25 * ro**3)
             np_, nf = nv.reshape(-1, 3), quads(15, 3)
             nf = nf[np.array([len(np.unique(np.round(np_[g], 7), axis=0)) == 3 for g in nf])]
-            put(f"nail{i}{sg}", np_, outward(np_, nf, np.repeat((np_.mean(0) - P(0, 0.01, 0))[None], len(nf), 0)), np.stack([nx.ravel() * 0.5 + 0.5, ny.ravel() * 0.5 + 0.5], 1), "nail", foot(np_), "liner", keep=True)
+            put(f"nail{i}{sg}", np_, outward(np_, nf, np.repeat((np_.mean(0) - P(0, 0.01, 0))[None], len(nf), 0)), np.stack([nx.ravel() * 0.5 + 0.5, ny.ravel() * 0.5 + 0.5], 1), "nail", foot(np_), "nail" if BASE else "liner", keep=True)
 
 
 def seaside(bv, bw, arm, b):
@@ -1698,7 +1668,7 @@ if __name__ == "__main__":
         Image.fromarray(model.recolour()).save(f"{OUT}.{DYE}.png")
         sys.exit()
     sheet = model.write(OUT, "Seraphine",
-        dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name="Ser_Painted_Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name="Ser_Painted_HAIR", shade=SHADE["hair"], outline=True), under=dict(name="Ser_Painted_Under_HAIR", shade=(0.86, 0.84, 0.92)), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92))),
+        dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name="Ser_Painted_Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name="Ser_Painted_HAIR", shade=SHADE["hair"], outline=True), under=dict(name="Ser_Painted_Under_HAIR", shade=(0.86, 0.84, 0.92)), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92)), **(dict(nail=dict(name="Ser_Painted_Nail_Liner_CLOTH", shade=(0.86, 0.84, 0.92))) if BASE else {})),
         # stiffness, gravity, drag, radius, what it lies on
         dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), **(dict(Sleeve=(0.7, 0.4, 0.4, 0.012, [1, 2, 3])) if OUTFIT == "ritual" else {}), Coat=(0.8, 0.45, 0.4, 0.012, [2, 3, 4, 5]) if SEA or OUTFIT == "town" else (1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
     if len(sys.argv) > 3:

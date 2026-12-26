@@ -14,7 +14,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, rounder, sample, smooth, swell, to_line, unit
+from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounded, rounder, sample, smooth, swell, to_line, unit
 
 SEA = "--seaside" in sys.argv  # dressed for the beach; its colours: lagoon (the first), ivory, coral, midnight
 if SEA:
@@ -24,6 +24,10 @@ BASE = "--base" in sys.argv  # the creator's base body (#155): barefoot, in plai
 if BASE:
     sys.argv.remove("--base")
     SEA, DYE = True, "lagoon"
+EARS = "round"
+if "--ears" in sys.argv:  # round (his) or elf
+    EARS = sys.argv.pop(sys.argv.index("--ears") + 1)
+    sys.argv.remove("--ears")
 OUT = sys.argv[2]
 SOLE, TALL, CZ = (996.0, 1.9375, 610.0) if BASE else (1004.0, 1.96, 610.0)  # the base is 1.90 m barefoot
 S = TALL / 981
@@ -208,7 +212,7 @@ def body(own=False):
             v = swell(v0, n, np.where(r > 500, d, a), r, [
                 (36, 240, 26, 20, 3.2, -1), (0, 246, 6, 26, -2.4, -1),  # chest
                 (0, 335, 3.5, 50, -1.4, -1), (13, 330, 8, 46, 1.2, -1), (28, 335, 4.5, 46, -1.2, -1),  # belly
-                (0, 300, 7, 80, -2.4, 1), (20, 330, 11, 60, 1.6, 1), (44, 236, 20, 24, 2.4, 1), (62, 268, 14, 26, 1.8, 1),  # back
+                (0, 300, 6, 90, -3.4, 1), (13, 362, 8, 44, 2.4, 1), (16, 222, 11, 24, 1.8, 1), (44, 234, 17, 18, 3.2, 1), (56, 284, 17, 32, 3.4, 1), (30, 300, 8, 30, -1.4, 1),  # back
                 (14, 585, 12, 40, 2.2, -1), (-15, 632, 9, 20, 3.0, -1), (15, 636, 8, 20, 1.6, -1), (0, 676, 10, 10, 1.6, -1), (0, 600, 16, 40, 1.8, 1),  # thigh, knee
                 (-10, 740, 9, 28, 2.4, 1), (10, 732, 9, 26, 2.0, 1)], S)
             v = v * (1 - k_) + k_ * swell(v0, n, lean, r, [(3, 238, 20, 22, 2.6, 0), (-5, 306, 11, 22, 2.8, -1), (6, 292, 11, 28, 2.8, 1), (9, 378, 9, 24, 1.8, 0)], S)
@@ -300,8 +304,11 @@ def seaside():
             # Behind: the thigh's two halves, the shade under the calf's two heads.
             c = say(c, d, 0.65 * leg * rear, [(1, 566), (2.4, 620), (0, 668), (-2.4, 620)], [(0, 706), (1.8, 742), (0, 776), (-1.8, 742)], [(-28, 758), (-12, 790), (0, 776), (11, 785), (28, 748), (18, 806), (0, 832), (-18, 814)])
             # The back: its furrow, shoulder blades, the edge of the broad muscle.
-            c = say(c, o, 0.6 * back, [(-1, 210), (1, 210), (3, 300), (1, 392), (-1, 392), (-3, 300)])
-            c = say(c, a, 0.7 * back, [(17, 210), (21, 238), (40, 255), (66, 248), (42, 265), (20, 250)], [(80, 262), (64, 296), (50, 346), (52, 400), (80, 400)])
+            c = say(c, o, 0.65 * back, [(-1, 214), (1, 214), (3.4, 300), (1, 396), (-1, 396), (-3.4, 300)])
+            c = say(c, a, 0.6 * back,
+                    [(17, 256), (10, 280), (2.5, 312), (5, 280), (11, 258)],  # the trapezius ends in a point
+                    [(25, 214), (28, 236), (42, 252), (72, 247), (50, 267), (28, 256), (21, 236)],  # round the shoulder blade
+                    [(74, 262), (64, 296), (44, 334), (19, 384), (47, 352), (66, 332), (90, 300)])  # the lat's edge, down to the spine
             return c
         c = low(c, 0.6 * smooth(r, 616, 612) * smooth(r, 480, 500))  # the shorts' shade
         # A cord round his neck, a band round his left wrist.
@@ -582,7 +589,7 @@ def feet(bv):
             p = ankle + v + (v @ bend.T - v) * turned
             leg, tip = smooth(r, 922, 950), smooth(-px[:, 2], -590, -574) * (px[:, 1] > 930)
             put(f"foot{i}{s}", p, f, uv, {"body": "foot"}.get(str(kind), str(kind)), Weights(rig, len(p)).add(f"Bip_{s}_LowerLeg", 1 - leg + 1e-6).add(f"Bip_{s}_Foot", leg * (1 - tip) + 1e-6).add(f"Bip_{s}_ToeBase", leg * tip + 1e-6).done(),
-                "liner" if kind == "nail" else "skin", n=unit(n + (n @ bend.T - n) * turned), extra=dict(px=px), keep=True if kind != "body" else 900)
+                "nail" if kind == "nail" else "skin", n=unit(n + (n @ bend.T - n) * turned), extra=dict(px=px), keep=True if kind != "body" else 900)
 
 
 def pendant(bv, bw, arm):
@@ -640,16 +647,6 @@ def white(c, d, half, ink=0.5):
     """A band of white cloth about d = 0, its lower side in a cool shade, thin ink along both edges."""
     c = mixed(c, INK, line(d, half + ink) * 0.9)
     return mixed(c, mixed(TRIM, TRIM_LOW, smooth(d / half, 0.45, 0.9) * 0.55), line(d, half))
-
-
-def rounded(pts, closed=False):
-    """A bent line without its corners."""
-    q = np.array(pts, float)
-    for _ in range(3):
-        a, b = (q, np.roll(q, -1, 0)) if closed else (q[:-1], q[1:])
-        m = np.stack([a * 0.75 + b * 0.25, a * 0.25 + b * 0.75], 1).reshape(-1, 2)
-        q = m if closed else np.concatenate([q[:1], m, q[-1:]])
-    return q
 
 
 def halo(c, x, y, big, tone, dark):
@@ -1659,49 +1656,42 @@ def face():
         f2 = np.array([[i, i + 1, i + k] for i in range(k - 1)] + [[i + 1, i + k + 1, i + k] for i in range(k - 1)])
         for name, far_ in (("jaw", close), ("lobe", lobe)):
             vv = np.concatenate([near_, far_])
-            put(f"{name}{sg}", vv, outward(vv, f2, P(sg * 0.02, 1.70, -0.12)), np.stack([np.tile(np.linspace(0, 1, k), 2), np.repeat([0.0, 1.0], k)], 1), name, head(2 * k), "eye", morph=np.concatenate([m1[:, e], m1[:, e] * 0.5], 1), keep=True)
+            put(f"{name}{sg}", vv, outward(vv, f2, P(sg * 0.02, 1.70, -0.12)), np.stack([np.tile(np.linspace(0, 1, k), 2), np.repeat([0.0, 1.0], k)], 1), name, head(2 * k), "flesh" if BASE else "eye", morph=np.concatenate([m1[:, e], m1[:, e] * 0.5], 1), keep=True)
 
         # Between cheek and ear one saw the hair behind them as dark specks: skin stands there, seen from ahead only.
         vv = XYZ(sg * np.array([28, 41, 43, 40, 36, 28.0]), np.array([98, 98, 116, 126, 131, 131.0]), 607.0)
         f2 = np.array([[0, i, i + 1] for i in range(1, 5)])
-        put(f"gap{sg}", vv, outward(vv, f2, P(0, vv[0, 1], 0.2)), np.stack([np.linspace(0, 1, 6), np.linspace(0, 1, 6) ** 2], 1), "lobe", head(6), "eye", morph=np.zeros((len(m1), 6, 3)), keep=True)
+        put(f"gap{sg}", vv, outward(vv, f2, P(0, vv[0, 1], 0.2)), np.stack([np.linspace(0, 1, 6), np.linspace(0, 1, 6) ** 2], 1), "lobe", head(6), "flesh" if BASE else "eye", morph=np.zeros((len(m1), 6, 3)), keep=True)
 
     # The ears are the base body's; what is hollow in them is drawn, as sheet 04 has it.
-    HOLLOW = s4((1130, 336), (1134, 322), (1141, 311), (1149, 306), (1157, 314), (1160, 330), (1157, 346), (1149, 360), (1138, 364), (1128, 372), (1127, 360), (1135, 348), (1132, 340))
-    LINES = [s4((1132, 328), (1139, 314), (1147, 307), (1155, 312), (1159, 326)), s4((1131, 331), (1143, 331), (1150, 341), (1150, 354), (1141, 361), (1129, 363), (1125, 371)), s4((1133, 334), (1137, 341), (1134, 350), (1127, 360))]
+    if EARS == "elf":  # hers, on his head: a little shorter, closer to the skull
+        elf_ears(rig, put, chart, XYZ, SKIN, SKIN_LOW, OUTLINE, [[0, 38.6, 606, 116.5], [0.11, 43, 611, 116], [0.25, 49, 618, 113.4], [0.45, 57.5, 627.5, 109.2], [0.65, 66.5, 637, 105], [0.85, 76, 646.5, 100.8], [1, 84, 654, 97.6]], 0.94)
+    else:
+        ear_ = round_ear(SKIN, SKIN_LOW, ROSE)
+        ear = lambda q: ear_(row(q.p), zed(q.p))
 
-    HOLLOW, LINES = rounded(HOLLOW, True), [rounded(l) for l in LINES]
-
-    def ear(q):
-        r, z = row(q.p), zed(q.p)
-        c = mixed(np.repeat(SKIN[None], len(r), 0), SKIN_LOW, 0.4 * smooth(r, 126, 131))
-        c = mixed(c, ROSE, 0.9 * smooth(inside(HOLLOW, z, r), -0.25, 0.25))
-        for l in LINES:
-            c = mixed(c, RGB(0x5A2A2A)[0], pen(l, z, r, 0.34, 0.22) * 0.95)
-        return mixed(c, SKIN_LOW, smooth(inside([(603, 90), (606, 90), (606, 140), (598, 140)], z, r), 0, 1) * 0.0)
-
-    f = tri[skin[1]]
-    chart("ear", 300, 300, ear)
-    v2 = v1.copy()
-    on = np.unique(f)
-    # Where the side view has them: from the cheek back, round behind, a flat shell that stands off the head.
-    e = v2[on]
-    o_, r_, z_ = np.abs(off(e)), row(e), zed(e)
-    print("ears: off", o_.min(), o_.max(), "row", r_.min(), r_.max(), "z", z_.min(), z_.max())
-    u = np.clip((z_ - z_.min()) / np.ptp(z_), 0, 1)
-    z_ = z_ + 0.8 * u + 3.6 * smooth(u, 0.15, 0.7)
-    r_ = 116 + (r_ - 116) * np.where(r_ < 116, 0.96, 0.9)
-    shell = np.polyval(np.polyfit(u, o_, 2), u)
-    o_ = np.interp(u, [0, 0.25, 0.6, 1], [38.6, 41, 45, 48.4]) + np.clip(o_ - shell, -4, 4) * 0.45
-    o_ = np.where(u < 0.06, np.abs(off(e)), o_)
-    v2[on] = XYZ(np.sign(off(e)) * o_, r_, z_)
-    uv = lambda p: np.stack([np.clip((zed(p) - 596) / 36, 0, 1), np.clip((row(p) - 98) / 38, 0, 1)], 1)
-    used, inv = np.unique(f, return_inverse=True)
-    for sg in (1, -1):  # one drawing for both: they are mirror images
-        fs = f[np.sign(off(v2[f]).mean(1)) == sg]
-        us, inv = np.unique(fs, return_inverse=True)
-        nn = unit(normals(v2, f)[us] * 0.6 + unit(v2[us] - XYZ(0, 110, 600)) * 0.4)
-        put(f"ear{sg}", v2[us], inv.reshape(-1, 3), uv(v2[us]), "ear", head(len(us)), "skin", n=nn, keep=True)
+        f = tri[skin[1]]
+        chart("ear", 300, 300, ear)
+        v2 = v1.copy()
+        on = np.unique(f)
+        # Where the side view has them: from the cheek back, round behind, a flat shell that stands off the head.
+        e = v2[on]
+        o_, r_, z_ = np.abs(off(e)), row(e), zed(e)
+        print("ears: off", o_.min(), o_.max(), "row", r_.min(), r_.max(), "z", z_.min(), z_.max())
+        u = np.clip((z_ - z_.min()) / np.ptp(z_), 0, 1)
+        z_ = z_ + 0.8 * u + 3.6 * smooth(u, 0.15, 0.7)
+        r_ = 116 + (r_ - 116) * np.where(r_ < 116, 0.96, 0.9)
+        shell = np.polyval(np.polyfit(u, o_, 2), u)
+        o_ = np.interp(u, [0, 0.25, 0.6, 1], [38.6, 41, 45, 48.4]) + np.clip(o_ - shell, -4, 4) * 0.45
+        o_ = np.where(u < 0.06, np.abs(off(e)), o_)
+        v2[on] = XYZ(np.sign(off(e)) * o_, r_, z_)
+        uv = lambda p: np.stack([np.clip((zed(p) - 596) / 36, 0, 1), np.clip((row(p) - 98) / 38, 0, 1)], 1)
+        used, inv = np.unique(f, return_inverse=True)
+        for sg in (1, -1):  # one drawing for both: they are mirror images
+            fs = f[np.sign(off(v2[f]).mean(1)) == sg]
+            us, inv = np.unique(fs, return_inverse=True)
+            nn = unit(normals(v2, f)[us] * 0.6 + unit(v2[us] - XYZ(0, 110, 600)) * 0.4)
+            put(f"ear{sg}", v2[us], inv.reshape(-1, 3), uv(v2[us]), "ear", head(len(us)), "skin", n=nn, keep=True)
 
     chart("white", 64, 128, lambda q: mixed(RGB(0x9A9FB8)[0], RGB(0xF1F3F8)[0], smooth(q.uv[:, 1], 0.22, 0.3)))
     # Its outer corner lies behind the cheek, never through it.
@@ -1842,7 +1832,7 @@ if __name__ == "__main__":
         Image.fromarray(model.recolour()).save(f"{OUT}.{DYE}.png")
         sys.exit()
     sheet = model.write(OUT, "Elian",
-        {k: m for k, m in dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), lash=named("Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named("HAIR", shade=SHADE["hair"], outline=True), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84))).items() if any(q["material"] == k for q in model.parts)},
+        {k: m for k, m in dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named("Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named("HAIR", shade=SHADE["hair"], outline=True), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84)), nail=named("Nail_Liner_CLOTH", shade=(0.80, 0.80, 0.84))).items() if any(q["material"] == k for q in model.parts)},
         # stiffness, gravity, drag, radius, what it lies on
         {} if BASE else dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
     # The other colours of the same clothes: only the picture differs, <out>.<dye>.png. Hue, how strong, how light; the borders' own colour.

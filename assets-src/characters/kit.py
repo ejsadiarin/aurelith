@@ -750,3 +750,109 @@ _MODEL = None
 
 def _paint(name):
     return _MODEL._bake(name)
+
+
+# ---------------------------------------------------------------- ears, for every head
+
+
+def rounded(pts, closed=False):
+    """A bent line without its corners."""
+    q = np.array(pts, float)
+    for _ in range(3):
+        a, b = (q, np.roll(q, -1, 0)) if closed else (q[:-1], q[1:])
+        m = np.stack([a * 0.75 + b * 0.25, a * 0.25 + b * 0.75], 1).reshape(-1, 2)
+        q = m if closed else np.concatenate([q[:1], m, q[-1:]])
+    return q
+
+
+e4 = lambda *q: np.array([(604.1 + (x - 860) / 13.63, 87.5 + y / 13.63) for x, y in q])
+EAR_TOP = [[625, 93.7], [629, 90.2], [635, 88], [651, 86.8], [672, 84]]
+EAR_LOW = [[625, 117.5], [629, 118.7], [633, 118.4], [640, 114], [651, 106.8], [662, 96.6], [672, 84.6]]
+HOLLOW = e4((1205, 335), (1232, 285), (1247, 245), (1238, 205), (1234, 170), (1262, 140), (1330, 112), (1450, 72), (1560, 36), (1690, -14), (1640, 60), (1560, 135), (1480, 205), (1400, 262), (1320, 295), (1250, 315))
+SHELL_IN = e4((1205, 335), (1232, 285), (1247, 245), (1238, 205), (1234, 170), (1262, 142), (1310, 140), (1342, 170), (1345, 215), (1322, 255), (1290, 285), (1250, 312))
+RIDGE = e4((1330, 118), (1395, 200), (1318, 292))
+EAR_LINE = [[0, 42, 622, 107], [0.11, 47, 627, 106.4], [0.25, 54, 634, 103.8], [0.45, 64, 644, 99.6], [0.65, 74, 654, 95.6], [0.85, 85, 664, 91.4], [1, 94, 672, 88.4]]
+
+
+def elf_ears(rig, put, chart, XYZ, SKIN, SKIN_LOW, OUTLINE, mid=EAR_LINE, big=1.0):
+    """Long ears, a blade each, carved and drawn as Seraphine's sheet 04 has them. `mid`: along the ear, (off, z, row) of its middle in the character's own pixels."""
+    T = np.linspace(0, 1, 48)
+    s_ = np.linspace(-1, 1, 37)
+    mid = curve(mid, T)
+    high = curve([[0, 13.6], [0.11, 14.2], [0.25, 13], [0.45, 9.9], [0.65, 6.9], [0.85, 3.5], [1, 0.35]], T)[:, 0]
+
+    def own(q):
+        """A point of the drawn ear on this one: px along it, px across it."""
+        t = np.clip((q[:, 0] - 625) / 47, 0, 1)
+        a, b = np.interp(q[:, 0], *np.array(EAR_TOP).T), np.interp(q[:, 0], *np.array(EAR_LOW).T)
+        return np.stack([t * 56, (q[:, 1] - (a + b) / 2) / ((b - a) / 2) * np.interp(t, T, high)], 1)
+
+    hollow, shell, ridge = own(HOLLOW), own(SHELL_IN), own(RIDGE)
+
+    def relief(x, y):
+        """How deep it is carved, px."""
+        d = 1.6 * smooth(inside(hollow, x, y), 0.2, 3.2) + 1.8 * smooth(inside(shell, x, y), 0.2, 3.4)
+        return d - 1.3 * pen(ridge, x, y, 1.5, 0.8)
+
+    def blade(sg, back):
+        U, V = np.meshgrid(s_, T)
+        h = high[:, None]
+        cup = (np.abs(U) ** 2.2) * h * 0.34 * (1 - 0.5 * V) - 0.12 * h
+        flat = np.where(back, cup - (1 - np.abs(U) ** 4) * np.minimum(h * 0.3 + 2.4 * (1 - V), 5) - 0.5, cup)
+        deep = flat if back else flat - relief(V * 56, U * h) * np.minimum(h / 9, 1) * (1 - np.abs(U) ** 6)
+        make = lambda d: XYZ(sg * (mid[:, 0, None] + d * 0.66), mid[:, 2, None] + U * h * big, mid[:, 1, None] - d * 0.75).reshape(-1, 3)
+        v, f = make(deep), quads(len(s_), len(T))
+        f = outward(v, f, v[f].mean(1) + (P(-sg * -0.66, 0, 0.75) if not back else P(sg * -0.66, 0, -0.75)))
+        return v, f, make(flat)
+
+    def paint(q):
+        s, t = q.uv[:, 1] * 2 - 1, q.uv[:, 0]
+        h = np.interp(t, T, high)
+        x, y = t * 56, s * h
+        rose, warm, deep, core, ink = RGB(0xF9C3BE, 0xF5AEAD, 0xEE9A9C, 0xE3868B, 0x8E3F43)
+        c = mixed(SKIN, SKIN_LOW, 0.45 * smooth(s, 0.35, 0.95))
+        c = mixed(c, RGB(0xFFFBF8)[0], 0.8 * pen([(9, -h[0] * 0 - 10.2), (22, -9.0), (40, -4.2)], x, y, 0.8, 0.5))  # light on the rolled rim
+        a = inside(hollow, x, y)
+        on = smooth(a, -0.15, 0.2)
+        k = mixed(rose, warm, smooth(-y + 0.05 * x, -1.0, 1.4))
+        # Under the rim it is dark, in a wedge that runs out toward the tip.
+        top = -y - np.interp(x, hollow[4:10, 0], -hollow[4:10, 1])
+        k = mixed(k, deep, smooth(top, -3.4 * (1 - x / 62), -3.4 * (1 - x / 62) + 0.7) * smooth(x, 8, 12))
+        k = mixed(k, RGB(0xFBD3CD)[0], pen(ridge, x, y, 1.5, 0.35) * 0.95)
+        k = mixed(k, RGB(0xFBD3CD)[0], pen([(18, 2.2), (30, 1.6), (44, -0.6)], x, y, 0.7, 0.4) * 0.6)
+        b = inside(shell, x, y)
+        k = mixed(k, deep, smooth(b, 0, 0.35))
+        k = mixed(k, core, smooth(b, 0.9, 1.4) * smooth(y - 0.4 * x, 2, -3))
+        c = mixed(c, k, on)
+        # The pen follows the hollow round the shell and out under the rim.
+        near_ = to_line(hollow[:10], x, y)
+        c = mixed(c, ink, (1 - smooth(near_, 0.12 + 0.12 * (x < 14), 0.42)) * (0.85 - 0.6 * smooth(x, 12, 36)))
+        d = np.minimum((1 - np.abs(s)) * h, (1 - t) * 40)
+        return mixed(c, OUTLINE, 1 - smooth(d, 0.16, 0.42))
+
+    chart("ear", 900, 380, paint)
+    chart("earback", 64, 64, lambda q: mixed(SKIN, SKIN_LOW, 0.3 + 0 * q.uv[:, 0]))
+    for sg in (1, -1):
+        for back in (False, True):
+            v, f, flat = blade(sg, back)
+            f = f if ((np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]) @ P(-sg * 0.66, 0, -0.75)).sum() > 0) != back else f[:, ::-1]
+            # Its light is the smooth blade's: what is carved is drawn.
+            put(f"ear{sg}{back}", v, f, grid_uv(len(s_), len(T))[:, ::-1], "earback" if back else "ear", Weights(rig, len(v)).add("Bip_C_Head", 1.0).done(), "skin", n=normals(flat, f))
+
+
+_side = lambda *q: [(546 + (x - 948) / 2.8, 166 + (y - 483) / 2.76) for x, y in q]
+ROUND_HOLLOW = _side((1130, 336), (1134, 322), (1141, 311), (1149, 306), (1157, 314), (1160, 330), (1157, 346), (1149, 360), (1138, 364), (1128, 372), (1127, 360), (1135, 348), (1132, 340))
+ROUND_LINES = [_side((1132, 328), (1139, 314), (1147, 307), (1155, 312), (1159, 326)), _side((1131, 331), (1143, 331), (1150, 341), (1150, 354), (1141, 361), (1129, 363), (1125, 371)), _side((1133, 334), (1137, 341), (1134, 350), (1127, 360))]
+
+ROUND_HOLLOW, ROUND_LINES = rounded(ROUND_HOLLOW, True), [rounded(l) for l in ROUND_LINES]
+
+
+def round_ear(SKIN, SKIN_LOW, ROSE):
+    """A human ear's drawing: colours for (row, z) in Elian's pixels, where it lies at z 600 to 625, rows 99 to 131."""
+    def paint(r, z):
+        c = mixed(np.repeat(SKIN[None], len(r), 0), SKIN_LOW, 0.4 * smooth(r, 126, 131))
+        c = mixed(c, ROSE, 0.9 * smooth(inside(ROUND_HOLLOW, z, r), -0.25, 0.25))
+        for l in ROUND_LINES:
+            c = mixed(c, RGB(0x5A2A2A)[0], pen(l, z, r, 0.34, 0.22) * 0.95)
+        return c
+    return paint

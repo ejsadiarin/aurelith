@@ -77,6 +77,10 @@ repo, `references/2026-12-26-code-made-pilot/`. What it does better, and where i
 - **Definition** (owner: "more defined", biceps, triceps, legs): first the tables (width), then `swell` (soft hills along the normals), then `forms` (flat shade in shapes with
   round outlines). Thin lines read as scratches and corners as tattoos: give each muscle a filled shape that runs out in a point.
 - Moves of trunk and arm are blended by the arm's weight, never switched, or the armpit tears.
+- **Ears** (`--ears elf|round`, on either builder): both kinds live in `kit.py` (`elf_ears`, `round_ear`). Her hair is cut open for the long ear, so a round one needs it closed.
+- **Skin colours**: six tones in `src/game/looks.ts`, multiplied in by `src/visuals/vrm/skin.ts`. Whatever is skin must be in a material named `…SKIN`, `…Flesh…` or `…Nail…`
+  (`SKIN=honey` before `sheet-look.ts` shows one).
+- Her figure: forms that catch the light themselves (less smoothed normals there), not light spots painted on; arms and legs with almost no lines.
 - Cloth spans creases (`ease` in `kit.py`, and the span in `underwear`, `trunks`); it never shows what lies between the thighs.
 
 ## What went wrong, and what each thing cost
