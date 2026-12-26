@@ -711,7 +711,7 @@ REELS.styles = [
   style('plain', 'The Plain Mage · Zoltraak and hexagon shields', [[0, 18], [2.6, 16], [-2.6, 16]], [[0.4, 'Q', 0, 18], [1.4, 'E', 0, 18], [4, 'R', 0, 17], [6.4, 'Z', 0, 25]], 8.6),
   style('infinite', 'Red and Blue · bare hands, gravity, then Hollow Purple', [[0, 18], [3, 17], [-3, 17]], [[0.4, 'Q', 0, 18], [3, 'F', 0, 18], [4.6, 'R', 0, 18], [5.6, 'T', 0, 24]], 10),
   style('wildfire', 'Burning Season · fire driven by wind', [[0, 18], [3, 17], [-3, 17]], [[0.4, 'Q', 0, 20], [2.2, 'E', 0, 18], [5, 'R', 0, 17]], 8.4),
-  style('winter', 'Winter Court · wand, water and ice', [[0, 19], [2.6, 18], [-2.6, 18]], [[0.4, 'Q', 0, 19], [2.4, 'E', 0, 19], [4.6, 'R', 0, 18]], 7.4),
+  style('winter', 'Winter Court · wand, water and ice', [[0, 19], [2.6, 18], [-2.6, 18]], [[0.4, 'Q', 0, 19], [2.4, 'E', 0, 19], [3.8, 'E', 0, 19], [5.2, 'R', 0, 18]], 7.4),
   style('oath', 'The Oathkeeper · longsword and shield', [[0, 25], [1.8, 24]], [[0.4, 'Q', 0, 24], [2, 'F', 0, 24], [3.6, 'Z', 0, 24], [5.2, 'R', 0, 20]], 7.4),
   style('thousand', 'Ten Thousand Cuts · twin longswords, tempo', [[0, 27.4], [1.6, 26]], [[0.4, 'Q', 0, 27], [1.1, 'Q', 0, 27], [1.8, 'Q', 0, 27], [2.5, 'Q', 0, 27], [3.2, 'Q', 0, 27], [4.4, 'R', 0, 20], [5.4, 'R', 0, 30], [6.8, 'C', 0, 26]], 9),
 ];

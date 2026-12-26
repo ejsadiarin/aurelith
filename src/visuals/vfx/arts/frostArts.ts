@@ -68,10 +68,11 @@ export function frostBurst(m: Matter, kit: VfxKit, x: number, y: number, z: numb
   for (const side of [-1, 0, 1]) {
     const px = x - dz * side * half * 0.6;
     const pz = z + dx * side * half * 0.6;
-    m.crystals.shards(px, y + 0.7, pz, 5, 8.5, rnd(0.14, 0.34), dx * 0.4 - dz * side * 0.7, dz * 0.4 + dx * side * 0.7);
-    breath(m, px, y + 0.6, pz, -dz * side * 4, rnd(1.6, 3.4), dx * side * 4, 1.9, rnd(0.8, 1.3), 0.5);
+    m.crystals.shards(px, y + 0.7, pz, 7, 8.5, rnd(0.18, 0.42), dx * 0.4 - dz * side * 0.7, dz * 0.4 + dx * side * 0.7);
+    // The ice is what is seen flying: only a little cold rolls off to the sides.
+    if (side) breath(m, px, y + 0.35, pz, -dz * side * 4.5, rnd(0.5, 1.2), dx * side * 4.5, 1.3, rnd(0.6, 0.9), 0.26);
   }
-  m.light(x, y + 1, z, 0xc8ecff, 11, 8, 0.2);
+  m.light(x, y + 1, z, 0xa9dcff, 4, 6, 0.2);
   kit.distort(x, y + 0.8, z, 0.18);
 }
 

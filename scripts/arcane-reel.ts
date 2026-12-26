@@ -69,9 +69,9 @@ const frameOut = async (): Promise<void> => {
   if (!film.stdin.write(frame)) await once(film.stdin, 'drain');
 };
 
-async function scene(id: string, caption: string, mobs: number[][], seconds: number, beats: Beat[], style = 'plain', kind = 'vanguard'): Promise<void> {
+async function scene(id: string, caption: string, mobs: number[][], seconds: number, beats: Beat[], style = 'plain', kind = 'vanguard', side = 0): Promise<void> {
   if (only.length && !only.includes(id)) return;
-  await d(`(async () => { __a.training.playstyle('${style.replace('-foes', '')}'); __a.training.reset(); __a.training.clear(); __a.teleport(0, 24); ${JSON.stringify(style !== 'plain' ? [] : mobs)}.forEach(([x, z]) => __a.training.spawn('${kind === 'striker' ? kind : 'sentinel'}', x, z)); __a.arts.face(Math.PI); await __a.step(700, { render: false }); ${style !== 'plain' ? `${JSON.stringify(mobs)}.forEach(([x, z]) => __a.spawnEnemy('${kind}', x, z)); await __a.step(20, { render: false });` : ''} document.getElementById('reel-caption').textContent = ${JSON.stringify(caption)}; await __a.step(2); })()`);
+  await d(`(async () => { __a.training.playstyle('${style.replace('-foes', '')}'); __a.training.reset(); __a.training.clear(); __a.hollow.list().forEach((e) => __a.hollow.hit(e.id, 1e9)); __a.teleport(0, 24); ${side ? `__a.camera({ x: ${side}, y: 1.4 + ${side} * 0.16, z: 24 - ${side} * 0.32 }, { x: 0, y: 1.15, z: 24 - ${side} * 0.32 })` : '__a.clearCamera()'}; ${JSON.stringify(style !== 'plain' ? [] : mobs)}.forEach(([x, z]) => __a.training.spawn('${kind === 'striker' ? kind : 'sentinel'}', x, z)); __a.arts.face(Math.PI); await __a.step(700, { render: false }); ${style !== 'plain' ? `${JSON.stringify(mobs)}.forEach(([x, z]) => __a.spawnEnemy('${kind}', x, z)); await __a.step(20, { render: false });` : ''} document.getElementById('reel-caption').textContent = ${JSON.stringify(caption)}; await __a.step(2); })()`);
   const left = [...beats].sort((a, b) => a[0] - b[0]);
   for (let f = 0; f < seconds * 30; f++) {
     while (left.length && left[0][0] <= f / 30) await left.shift()![1]();
@@ -81,7 +81,7 @@ async function scene(id: string, caption: string, mobs: number[][], seconds: num
 
 await openGame(page, process.env.SMOKE_URL ?? 'http://127.0.0.1:4171', 'play=1&training=1&seed=17&debug=1&mute=1&hero=seraphine');
 await waitForPlaying(page);
-await page.addStyleTag({ content: `[style*="z-index: 9999"] { opacity: 0 !important } #tutorial, .tutorial, .zone-title, .region-banner, #banner, #toasts, .toasts, .toast, #toast-stack, .loot-compare, .loot-card, .hint, .perf-hud { display: none !important }
+await page.addStyleTag({ content: `[style*="z-index: 9999"] { opacity: 0 !important } #tutorial, .tutorial, .zone-title, .region-banner, #banner, #toasts, .toasts, .toast, #toast-stack, .loot-compare, .loot-card, .hint, .perf-hud, #aurelith-perf { display: none !important }
 #reel-caption { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 100000; padding: 7px 16px; background: rgba(12, 13, 15, .78); color: #fff; font: 600 19px system-ui; border-radius: 6px }` });
 await d(`(() => { const c = document.createElement('div'); c.id = 'reel-caption'; document.body.append(c); __a.training.panel(false); __a.pause(); __a.settings.set('controls.castMode', 'click'); __a.training.playstyle('plain'); __a.training.toggle('noCooldowns', false); __a.training.toggle('infiniteFocus', true); __a.training.toggle('godMode', true); })()`);
 
@@ -103,13 +103,13 @@ await scene('flash', 'Flashcut (Q): one step, deeper', [[0, 19], [0.8, 15]], 2.6
 const run4: Beat[] = [[1.2, down('KeyD')], [2.2, up('KeyD')], [2.2, down('KeyW')], [3.4, up('KeyW')], [3.4, down('KeyA')], [4.6, up('KeyA')]];
 await scene('dome', 'Cloister (1): all round you, wherever you go, in the air too', [[1, 19], [5, 16], [-3, 14]], 6.6, [[0.4, press('Digit1')], ...run4, [4.8, press('Space')], [5.2, press('Space')]], 'plain-foes');
 await scene('hallow', 'Hallowed Ground (F): the ring goes with you', [[1, 19], [5, 16], [-3, 14]], 5.6, [...art(0.3, 'KeyF', 0, 21), ...run4], 'oath');
-await scene('rain', 'Rainfall (Q), then Ice Spears (E): soaked at once', [[-2, 13], [1, 12], [3, 14]], 4.2, [...art(0.4, 'KeyQ', 0.6, 13), ...art(1.3, 'KeyE', 0.6, 13)], 'winter');
+await scene('rain', 'Rainfall (Q), then Ice Spears (R): soaked at once', [[-2, 13], [1, 12], [3, 14]], 4.2, [...art(0.4, 'KeyQ', 0.6, 13), ...art(1.3, 'KeyR', 0.6, 13)], 'winter');
 await scene('winter', 'Winter Court: Rainfall (Q), Frostbreak (E), and E again', [[-1.4, 14], [1, 12], [0.4, 17]], 6, [...art(0.4, 'KeyQ', 0, 14), ...art(2, 'KeyE', 0, 14), [3.6, press('KeyE')]], 'winter-foes');
 await scene('stun', 'Rune Mirror (F): whoever strikes it is stunned', [[0, 21]], 4.5, [[0.2, mirrorWhenStruck]], 'plain', 'striker');
-const meets = (caption: string, id: string, kind: string, mobs: number[][], code: string, seconds = 5): Promise<void> => scene(id, caption, mobs, seconds, [[0.1, meet(code)], [2.6, meet(code)]], 'oath-foes', kind);
+const meets = (caption: string, id: string, kind: string, mobs: number[][], code: string, side = 5, seconds = 4): Promise<void> => scene(id, caption, mobs, seconds, [[0.1, meet(code)]], 'oath-foes', kind, side);
 await meets("Parry (X): a vanguard's blow", 'parry-blow', 'vanguard', [[0, 20]], 'KeyX');
-await meets("Parry (X): an archer's bolt", 'parry-bolt', 'archer', [[0, 13]], 'KeyX', 6);
-await meets("Parry (X): an Ashwing's dive", 'parry-dive', 'flyer', [[0, 15]], 'KeyX', 6);
+await meets("Parry (X): an archer's bolt", 'parry-bolt', 'archer', [[0, 15]], 'KeyX', 9);
+await meets("Parry (X): an Ashwing's dive", 'parry-dive', 'flyer', [[0, 17]], 'KeyX', 8);
 await meets("Oath's Answer (E): take the blow, give it back", 'oath-answer', 'golem', [[0, 20]], 'KeyE');
 await meets('Tower Guard (C): met as it goes up, the blow costs nothing', 'tower-meets', 'vanguard', [[0, 20]], 'KeyC');
 film.stdin.end();
