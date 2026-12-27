@@ -304,6 +304,7 @@ export const CUE_TRIM: Readonly<Record<string, readonly [release: number, impact
   witchtime: [-3.3, 0],
   dodge: [-3.5, 0],
   'parry:arcane': [2.2, 0],
+  'parry:stave': [-1.6, 0],
   'parry:shield': [-2.8, 0],
   'parry:ring': [0.9, 0],
   parry: [6, 0],

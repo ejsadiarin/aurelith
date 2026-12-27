@@ -1013,6 +1013,8 @@ export const CUES: Record<string, AudioCue> = {
   dodge: { release: mix(CLOTH(1.2, 0.45), at(0.7, GALE.rush(1.55))), priority: 2, tier: 'basic' },
   // #65: the clang of a timed parry; the chime of a rune pane meeting something.
   'parry:arcane': { release: mix(PANE(0.95, 62), BLOW.force(1, 0.8), ARCANE.breath(0.4, 0.4), L([], [sub(180, 70, 0.25, 0.08)])), priority: 4 },
+  // #218: a bow's stave takes it: wood, and the weight behind.
+  'parry:stave': { release: mix(L([s('wood_heavy', 1, { rate: 1.05 }), s('wood_push', 0.7, { rate: 0.9 }), s('punch_heavy', 0.5)], [sub(130, 50, 0.25, 0.12)]), GALE.edge(1.1)), priority: 4 },
   'parry:shield': { release: mix(STEEL.clang(0.75), STEEL.plate(0.9), L([s('punch_heavy', 0.6)], [sub(120, 45, 0.3, 0.14)])), priority: 4 },
   // #97: a parry's own cast cue is just the blade coming up; the ring above is the reward.
   'parry:ring': { release: mix(STEEL.clang(1), BLOW.plate(0.9, 0.6, 1), BLOW.weight(1, 0.6)), priority: 4 },

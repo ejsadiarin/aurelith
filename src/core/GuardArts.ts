@@ -344,7 +344,7 @@ export class GuardArts extends BowArts {
     this.playerFacing = Math.atan2(dir.x, dir.z);
     this.mage.setFacing(this.playerFacing, true);
     parryStrike(this.vfx, this.playerPos, this.playerFacing, this.parryEdge, this.mage.hand, attacker?.alive ? attacker.pos : null);
-    this.audio.parry(PARRY_STYLE.cue);
+    this.audio.parry(this.mage.hand === 'bow' ? 'parry:stave' : PARRY_STYLE.cue);
     this.shake(PARRY_STYLE.shake, 0.32);
     this.shove(dir.x, dir.z, PARRY_STYLE.move, 0.16);
     this.showPlayerStatus(PARRY_STYLE.label);

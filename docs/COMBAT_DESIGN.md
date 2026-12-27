@@ -44,7 +44,7 @@ weaves, waits and punishes.
 | **Staff** | stand still: wide, far, destructive, slow casts; best against many | blasts ×1.35, range ×1.25, casts ×0.8 |
 | **Wand** | quick, on the move, control over damage; best one on one | casts ×1.35, holds ×1.45 |
 | **Runehands** (unarmed wizard) | draw in, throw off, be somewhere else | Lodestone, Recoil, Elsewhere, then Hollow Purple |
-| **Bow** | secondary weapon | only its basic shot, no skills (owner, 2026-12-22) |
+| **Bow** | wind and distance (#218; a full weapon since 2026-12-27) | arrows stay standing; Homeward calls them back through whoever is between. Longshot hits harder the farther it flew, Parting Shot leaves whoever came close. Counters: step off the line, leave the circle, put a wall between |
 
 First to build: **Katana, Longsword, Staff, Runehands**. Two ways to rush, two ways to answer.
 

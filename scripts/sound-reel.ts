@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -257,7 +257,25 @@ function swaps(): Scene[] {
   ];
 }
 
-const all = { duel, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+/** #218: each skill of the bow, then what they are for together. */
+function bow(): Scene[] {
+  const at: Scene['at'] = [0, 30, Math.PI];
+  const foes = (...xz: [number, number][]): string => `__a.training.reset(); ${arm('bow')}; __a.loadout.reset(); ${xz.map(([x, z]) => `__a.training.spawn('sentinel', ${x}, ${z})`).join('; ')}`;
+  const cast = (id: string, z: number, x = 0): string => `__a.cast('${id}', { target: { x: ${x}, z: ${z} } })`;
+  const one = (id: SpellId, note: string, setup: string, beats: Scene['beats'], seconds: number, cam: Scene['cam']): Scene => ({ title: SPELLS[id].name, note, at, setup, beats, seconds, cam });
+  return [
+    one('longshot', 'the farther it flew, the harder it hits', foes([0, 24], [0.3, 16], [0, 7]), [[0.4, cast('longshot', 7)]], 2.6, [5.5, 4, 2.6, 9]),
+    one('fivefold', 'five arrows, and they stay standing', foes([0, 24], [3, 20], [-3, 20]), [[0.4, cast('fivefold', 18)]], 2.4, [4.5, 5, 3.2, 7]),
+    one('arrowfall', 'a moment to leave the circle', foes([0, 18], [1.8, 17], [-1.8, 16.6]), [[0.4, cast('arrowfall', 17)]], 3.8, [7, 5, 4, 9]),
+    one('partingshot', 'away from whoever came too close', `${foes()}; __a.training.toggle('freezeDummies', false); __a.training.spawn('striker', 0, 28)`, [[0.4, cast('partingshot', 28)]], 2.4, [8, -3, 2.8, -4]),
+    one('homeward', 'every standing arrow comes back, through whoever is between', `__a.training.toggle('freezeDummies', true); ${foes([0, 23], [2, 24.5], [-2, 24.5])}`, [[0.3, cast('arrowfall', 14)], [2.7, cast('fivefold', 14)], [4.2, cast('homeward', 20)]], 6.2, [7, 6, 4.4, 9]),
+    one('tailwind', 'light feet, and two arrows for one', foes([0, 20]), [[0.3, "__a.cast('tailwind')"], [1.3, 'V'], [2.2, 'V'], [3.1, 'V']], 4, [4, 4, 2.4, 5]),
+    { title: SPELLS.parry.name, note: 'the stave turns a blow', at, setup: `${foes()}; __a.training.toggle('freezeDummies', false); window.__foe = __a.training.spawn('striker', 0, 27.6)[0]`, beats: [[0, "guard:0.13:__a.cast('parry', { target: { x: 0, z: 27 } })"]], seconds: 2.2, cam: [4.4, 2, 2.1, 1.8] },
+    one('horizon', 'the Ultimate', `__a.training.toggle('freezeDummies', true); ${foes([0, 20], [1.6, 14], [-1.4, 10])}`, [[0.3, "__a.ultimate.set('horizon'); __a.ultimate.fill(); __a.aim.cursor(0, 10)"], [0.4, '__a.ultimate.cast()']], 4.6, [6, 7, 3.6, 9]),
+  ];
+}
+
+const all = { bow, duel, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
