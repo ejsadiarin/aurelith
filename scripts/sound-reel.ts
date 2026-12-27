@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air|combos [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -14,6 +14,8 @@ import { captureErrors, closeBrowser, debug, launchChromium, openGame, waitForPl
 import { holding } from './lib/wield';
 import { RIVALS } from './lib/rivalPilots';
 import { SPELLS } from '../src/game/content';
+import { COMBOS } from '../src/training/combos';
+import { PLAYSTYLES } from '../src/training/presets';
 import type { SpellId } from '../src/game/types';
 
 interface Scene {
@@ -198,6 +200,21 @@ function parry(): Scene[] {
   ];
 }
 
+/** #210: every combo of every playstyle on a rival who stands, by the player the check uses; the keys are in the caption. */
+function combos(): Scene[] {
+  const rules = "for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns']) __a.training.toggle(rule, false); __a.training.panel(false)";
+  return PLAYSTYLES.flatMap((style) => (COMBOS[style.id] ?? []).map((combo): Scene => {
+    const letters = combo.keys.map((key) => (key === 'basic' ? 'V' : 'QERFZ'[(style.skills as readonly string[]).indexOf(key)]));
+    const from = ['staff', 'bow', 'wand'].includes(style.family) ? 9 : 5.5;
+    return {
+      title: `${style.name}: ${combo.name}`, note: letters.join(' › '), at: [0, 13, Math.PI], follow: true, seconds: 5.4,
+      setup: `${rules}; __a.rival.stop(); __a.training.playstyle('${style.id}'); await __a.rival.start('${style.id === 'plain' ? 'oath' : 'plain'}', 'middle'); __a.rival.force({ idle: true, drill: 'stand' })`,
+      until: "__a.rival.state().phase === 'fight'",
+      beats: [[0.1, `__a.rival.pilot((${RIVALS.combo})(${JSON.stringify(combo.keys)}, ${from}, 0.4))`], [5.2, '__a.rival.pilot(null)']],
+    };
+  }));
+}
+
 /** #216: up on the wind and down on somebody, each strike by itself, then in a row. */
 function air(): Scene[] {
   const at: Scene['at'] = [0, 30, Math.PI];
@@ -306,7 +323,7 @@ function bow(): Scene[] {
   ];
 }
 
-const all = { bow, duel, parry, air, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+const all = { bow, duel, parry, air, combos, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -323,10 +340,11 @@ const errors = captureErrors(page);
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
 await openGame(page, url, `play=1&${['world', 'court', 'swim'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
 await waitForPlaying(page, { timeout: 60_000 });
-await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${['court', 'duel', 'parry'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;bottom:60px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
+await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${['court', 'duel', 'parry', 'combos'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${reel === 'combos' ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 await page.mouse.click(640, 400);
+// A scripted player presses for the default casting (click); everything else casts at once.
 // Capped: without vsync the game runs ahead of the graphics card until its queue is full, and the picture stands still for seconds.
-await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', 'quick'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
+await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', '${['duel', 'parry', 'combos'].includes(reel) ? 'click' : 'quick'}'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
 await page.waitForTimeout(3500);
 // Whether a still picture is the game's fault or the recorder's: every frame the game took too long over.
 await page.evaluate(`(() => { window.__gaps = []; let last = performance.now(); const f = () => { const n = performance.now(); if (n - last > 120) window.__gaps.push([(last - window.__t0) / 1000, (n - last) / 1000]); last = n; requestAnimationFrame(f); }; f(); })()`);
@@ -380,6 +398,7 @@ for (const scene of scenes) {
   }
   await page.waitForTimeout(Math.max(0, (start + scene.seconds - (await clock())) * 1000));
   cuts.push([start, await clock()]);
+  if (reel === 'combos') console.log(`  cast and hit: ${await debug<string>(page, "(__a.rival.state().ledgers?.player ?? []).map((r) => `${r.art} ${r.casts}/${r.hits}`).join(', ')")}`);
   console.log(`${scene.title.padEnd(18)} ${scene.note.padEnd(30)} ${(await heard()).filter((h) => h.t > from && !h.id.startsWith('step:')).map((h) => `${h.id.replace(' release', '')}@${(h.t - t0).toFixed(2)}`).join(', ')}`);
 }
 const gaps = await page.evaluate<[number, number][]>('window.__gaps');

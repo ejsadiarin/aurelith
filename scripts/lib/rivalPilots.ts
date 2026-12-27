@@ -1,3 +1,10 @@
+import { CHARGE_MAX } from '../../src/game/aimShapes';
+
+/** Metres from which a skill can reach: the pilot walks there first, as anybody would. */
+const COMBO_REACH: Record<string, number> = { crescendo: 3.2, silence: 8.5, recoil: 4.5, nova: 4.5, cinderquake: 4.5, sunfall: 11, thunderstep: 7, flashcut: 10, skyclap: 14, swallow: 7, wake: 13, undertow: 8, icicle: 6, hallow: 3.5, sunder: 9, stormpoints: 5, tide1: 5, tide7: 6, tide10: 9, tide8: 7, tide6: 4, partingshot: 3.2, shieldrush: 6 };
+/** Seconds the button is held for what has to be charged. */
+const COMBO_HOLD: Record<string, number> = { cannon: CHARGE_MAX.cannon * 0.45 };
+
 /**
  * Two ways to play the player's side of a duel (#82), as source for the page:
  * `(seed) => (view) => wish`, called every frame (`__a.rival.pilot`).
@@ -95,6 +102,34 @@ export const RIVALS = {
       if (answers.length && open === 0 && t - thrown >= AT[art]) { open = t + 1.9; n++; wait = 1.6; thrown = -1; return { ...stay, press: 'parry', hold: 0.05 }; }
       if (t - thrown > 2) { thrown = -1; wait = 0.5; answers = []; open = -1; }
       return stay;
+    };
+  }`,
+  /**
+   * One combo (#210), key after key as each comes ready; `from`: metres at which it begins. What it saw is in
+   * `window.__combo`: when the first and the last key went down, the longest hold (s). The check and the film play it.
+   */
+  combo: `(keys, from, wait = 0) => {
+    const REACH = ${JSON.stringify(COMBO_REACH)}, HOLD = ${JSON.stringify(COMBO_HOLD)};
+    const seen = (window.__combo = { first: -1, end: -1, held: 0 });
+    let i = 0, t = 0, waited = 0, run = 0, last = null, vx = 0, vz = 0;
+    return (v) => {
+      t += 1 / 60;
+      const f = v.foe;
+      if (last) { vx += ((f.x - last.x) * 60 - vx) * 0.1; vz += ((f.z - last.z) * 60 - vz) * 0.1; }
+      last = { x: f.x, z: f.z };
+      const c = (n) => Math.max(-7, Math.min(7, n)) * 0.2;
+      const dx = f.x - v.x, dz = f.z - v.z, far = Math.hypot(dx, dz) || 1;
+      const like = Math.min(v.basicReach * 0.75, 7);
+      const want = { aimX: f.x + c(vx), aimZ: f.z + c(vz), moveX: far > like ? dx / far : 0, moveZ: far > like ? dz / far : 0 };
+      if (f.doing.phase === 'reel') { run += 1 / 60; seen.held = Math.max(seen.held, run); } else run = 0;
+      if (t < wait || i >= keys.length || v.busy) return want;
+      const key = keys[i];
+      if (i > 0) waited += 1 / 60;
+      if (key === 'basic') { if (v.basicReady && far < v.basicReach) { i++; waited = 0; return { ...want, basic: true }; } if (waited > 1.2) { i++; waited = 0; } return want; }
+      if (i === 0 && far > Math.min(REACH[key] ?? 99, from)) return { ...want, moveX: dx / far, moveZ: dz / far };
+      if (v.ready.includes(key) && (v.aloft || far < (REACH[key] ?? 99))) { i++; waited = 0; if (seen.first < 0) seen.first = t; seen.end = t; return { ...want, press: key, hold: HOLD[key] ?? 0.05 }; }
+      if (waited > 1.6) { i++; waited = 0; }
+      return want;
     };
   }`,
 } as const;
