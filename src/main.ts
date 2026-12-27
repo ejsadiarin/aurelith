@@ -104,7 +104,7 @@ async function boot(): Promise<void> {
   try {
     const flags = parseFlags();
     setBootProgress(0.04, 'Waking the old laws');
-    prefetchBoot();
+    prefetchBoot(vrmRigRequested());
     if (vrmRigRequested()) prefetchCode();
     const heights = heightsAhead();
     // Rapier's WASM (#5) must be ready before the world builds its colliders.

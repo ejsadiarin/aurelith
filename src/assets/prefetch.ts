@@ -5,7 +5,9 @@ import { ASSETS } from './AssetManifest';
  * each step used to wait for its own files; now they come down while the valley is being built. Only the
  * browser's cache is filled: whoever needs a file loads it as before, and a missing one is noticed there.
  */
-const AT_BOOT = /^(vrm-(seraphine|elian)|boss-warden|enemy-.+|creature-.+|terrain-.+)$/;
+const AT_BOOT = /^(creature-.+|terrain-.+)$/;
+/** The anime bodies: not for who plays the older heroes (`?rig=classic`). */
+const ANIME = /^(vrm-(seraphine|elian)|boss-warden|enemy-.+)$/;
 
 const LOOSE = [
   'assets/world/flora.bin',
@@ -14,9 +16,9 @@ const LOOSE = [
   'assets/world/sprays.webp',
 ];
 
-export function prefetchBoot(): void {
+export function prefetchBoot(anime: boolean): void {
   const base = import.meta.env.BASE_URL ?? '/';
-  const files = [...LOOSE, ...ASSETS.filter((a) => a.group === 'boot' || AT_BOOT.test(a.id)).map((a) => a.url)];
+  const files = [...LOOSE, ...ASSETS.filter((a) => a.group === 'boot' || AT_BOOT.test(a.id) || (anime && ANIME.test(a.id))).map((a) => a.url)];
   for (const url of files) {
     void fetch(`${base}${url}`)
       .then((answer) => answer.arrayBuffer())
