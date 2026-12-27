@@ -66,6 +66,8 @@ export interface EnemyVisual {
 
 /** Metres from the hero beyond which nobody walks. */
 const FAR_OFF = 90;
+/** Metres from the hero within which walls are felt every frame. */
+const FEELS_ALWAYS = 14;
 
 /** #14 AI phases: per-kind state machines over approach/circle/kite → windup → attack → recover. */
 export type AiPhase = 'idle' | 'approach' | 'circle' | 'kite' | 'windup' | 'attack' | 'recover';
@@ -1084,6 +1086,9 @@ export class EnemyManager {
    * move swept through Rapier's character controller against walls, huts,
    * trunks and pillars, so knockback cannot tunnel through scenery.
    */
+  /** Where each one last stood clear of every wall, and the frame's number. */
+  private readonly felt = new WeakMap<Enemy, THREE.Vector3>();
+  private frameCount = 0;
   /** Where the hero is. */
   private readonly near = new THREE.Vector3();
 
@@ -1122,8 +1127,16 @@ export class EnemyManager {
       enemy.pos.z = from.z;
       return;
     }
+    // Some way off it feels for walls every third frame, over the ground it has covered since (#217).
+    const felt = (this.felt.get(enemy) ?? new THREE.Vector3(Infinity, 0, 0)) as THREE.Vector3;
+    this.felt.set(enemy, felt);
+    const far = enemy.knockTimer <= 0 && Math.hypot(from.x - this.near.x, from.z - this.near.z) > FEELS_ALWAYS;
+    const known = Math.hypot(felt.x - from.x, felt.z - from.z) < 1;
+    if (far && known && (this.frameCount + enemy.id) % 3 !== 0) return;
+    const start = far && known ? felt.setY(from.y) : from;
     const mover = this.world.enemyMover(enemy.radius);
-    mover.move(from, dx, dz, _resolved);
+    mover.move(start, enemy.pos.x - start.x, enemy.pos.z - start.z, _resolved);
+    felt.copy(_resolved);
     enemy.pos.x = _resolved.x;
     enemy.pos.z = _resolved.z;
     if (mover.blocked && enemy.knockTimer > 0) {
@@ -2338,6 +2351,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
   ): void {
     this.time = elapsed;
     this.near.copy(player);
+    this.frameCount++;
     this.ambientRespawn += dt;
 
     this.refreshGroup(dt, player);

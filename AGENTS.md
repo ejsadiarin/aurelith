@@ -99,6 +99,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | `src/visuals/AimPreview.ts` | terrain-conforming painterly aim decals (disc, range ring, travel strip with charge ghost, arrow head, reach ring) |
 | `src/core/EncounterDirector.ts` | shrines, boss, interaction, HUD presentation, loot, death/respawn |
 | `src/core/Renderer.ts`, `src/core/PostFx.ts` | renderer factory; pmndrs `postprocessing` stack (#19): N8AO → bloom · god rays · ACES · golden-hour LUT · vignette → SMAA → impact; `warmUp()` precompiles the impact pass |
+| `src/assets/prefetch.ts`, `src/world/terrain/heightsAhead.ts`, `src/world/scatter/scatterAhead.ts`, `src/core/frameMatrices.ts`, `src/core/gpu.ts` | a fast start and no hang (#217): files are fetched at once, height tiles and the scatter come from workers (`bootTiles.json`: rerun `npx tsx scripts/boot-tiles.ts` after the land changes), shaders are handed to the driver early (`startCompile`, `PostFx.compile`) and no frame is drawn before they are ready. **Never add or hide a light with a zone: their number is part of every shader** (`World.lamps`). Far trimeshes: `Physics.addTrimeshLater`; set somebody down far away only after `World.arriveAt`. Hidden or unseen bodies get no matrices while a frame is drawn |
 | `src/core/events.ts` | typed `hit`/`kill`/`cast`/`worldDamage`/`playerHurt` bus |
 | `src/core/rng.ts` | seeded mulberry32 used by all gameplay randomness |
 | `src/core/DetailLod.ts` | distance-based mesh LOD and shadow pruning |
@@ -345,6 +346,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   and edits surviving save + reload (a new journey clears them). `tests/terrainV2.test.ts` covers heights and edits.
   Splat textures: `npm run assets:terrain` (ambientCG sources in `.cache/assets-src/terrain/`). Settings → Graphics →
   Faceted terrain. `__aurelith.terrain.{stats,carve,sample,facets,edits,prepare,heightAt}`.
+- Start (#217): `npm run boot:check` (production preview, ~20 s): seconds to the title, programs linked by entering the Training Grounds (≤ 12; Windows builds each slowly, so count them), the longest stand-still.
 - Perf (#35): `npm run perf:tour` (GPU route: headless on orion, headed WSLg on absolute; 1440×900, production preview): fps / p50 / p95 / draw calls at the start,
   the three shrines, the ESE pass, the outer lands and the veil; `PERF_CRATERS=200` repeats it after a crater field,
   `PERF_URL` tours a deploy. Both GPU routes disable vsync, so fps is uncapped throughput; on WSLg p95 shows ANGLE queue

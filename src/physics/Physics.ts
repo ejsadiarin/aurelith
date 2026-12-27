@@ -138,6 +138,8 @@ function trimBookkeeping(world: Rapier.World): void {
 
 /** Triangles in one waiting piece of far scenery. */
 const PIECE = 900;
+/** How far ahead of the hero they are made (m). */
+const SOON = 240;
 
 export interface MeshShape {
   v: Float32Array;
@@ -156,13 +158,19 @@ export function piecesOf(v: Float32Array, index: Uint32Array): Array<MeshShape &
   const out: Array<MeshShape & { x: number; z: number; r: number }> = [];
   const slot = new Int32Array(v.length / 3).fill(-1);
   const cut = (tris: Uint32Array): void => {
-    const min = [Infinity, Infinity, Infinity];
-    const max = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < tris.length; i++) for (let c = 0; c < 3; c++) {
-      const at = v[tris[i] * 3 + c];
-      if (at < min[c]) min[c] = at;
-      if (at > max[c]) max[c] = at;
+    let [x0, y0, z0, x1, y1, z1] = [v[tris[0] * 3], v[tris[0] * 3 + 1], v[tris[0] * 3 + 2], v[tris[0] * 3], v[tris[0] * 3 + 1], v[tris[0] * 3 + 2]];
+    for (let i = 1; i < tris.length; i++) {
+      const at = tris[i] * 3;
+      const [x, y, z] = [v[at], v[at + 1], v[at + 2]];
+      if (x < x0) x0 = x;
+      else if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      else if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+      else if (z > z1) z1 = z;
     }
+    const min = [x0, y0, z0];
+    const max = [x1, y1, z1];
     if (tris.length > PIECE * 3) {
       const axis = [0, 1, 2].reduce((a, c) => (max[c] - min[c] > max[a] - min[a] ? c : a), 0);
       const middle = ((min[axis] + max[axis]) / 2) * 3;
@@ -421,6 +429,7 @@ export class Physics {
   }
 
   private readonly later = new Set<Waiting>();
+  private breath = 0;
 
   /**
    * A static triangle mesh that may wait (#217): whoever comes near finds it there, the rest are added a piece
@@ -482,8 +491,10 @@ export class Physics {
       this.later.delete(w);
       w.make();
     }
-    if (!one) return;
+    // Then what comes next into reach, a piece every few steps. The far lands wait until somebody goes there.
+    if (!one || ++this.breath % 4 !== 0) return;
     for (const w of this.later) {
+      if (Math.hypot(w.x - x, w.z - z) - w.r > SOON) continue;
       this.later.delete(w);
       w.make();
       break;

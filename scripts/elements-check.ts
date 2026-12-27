@@ -451,7 +451,12 @@ async function main(): Promise<void> {
       check((s.last?.hits ?? 0) >= 1, 'soaked, even one who stands still draws it', JSON.stringify(s.last));
       await reset();
       await run(`__a.training.toggle('freezeDummies', false)`);
-      for (const x of [-5, 0.5, 5]) await spawn('runner', x, 20 - Math.abs(x) * 0.6);
+      // Out of step: they start their rounds of 9.4 s a third apart. In step they were all under it or all away from
+      // it, and whether it struck three times or five was chance.
+      for (const x of [-5, 0.5, 5]) {
+        await spawn('runner', x, 20 - Math.abs(x) * 0.6);
+        await step(188, false);
+      }
       await throwIt('stormcloud', 0, 20);
       await step(100);
       await shot('storm-cloud');

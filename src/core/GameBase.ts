@@ -21,6 +21,7 @@ import { hollowKit, prepareHollowKit } from '../visuals/hollow/HollowKit';
 import type { AnimeKitData } from '../visuals/hollow/AnimeKit';
 import { vrmRigRequested } from '../visuals/vrm/flag';
 import { gpuName } from './gpu';
+import { drawFrame, lookFrom, skipUnseen } from './frameMatrices';
 import { EMBERWICK } from '../world/village/Emberwick';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { preparePropKit } from '../world/props/PropKit';
@@ -859,12 +860,17 @@ export class GameBase {
     this.lastTriangles = info.render.triangles;
   }
 
+  private readonly drawPost = (): void => this.postFx.render();
+
   protected renderFrame(): void {
     this.rewarmIfLightsChanged();
     this.renderer.info.reset();
     this.placeContactShadows();
     aimPeek(this.renderer, this.camera, this.cameraFollowLive && !this.cameraOverride && this.mode === 'playing' ? this.playerPos : null);
-    this.postFx.render();
+    lookFrom(this.camera);
+    for (const enemy of this.enemies.all) skipUnseen(enemy.model.root, enemy.model.height + 1);
+    for (const folk of this.world.villagers.group.children) skipUnseen(folk, 3);
+    drawFrame(this.drawPost);
     this.captureRenderInfo();
   }
 

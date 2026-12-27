@@ -283,6 +283,13 @@ export const GATES: readonly Gate[] = [
   { id: 'second', script: 'second:check', triggers: ['src/combat/freeHand.ts', 'src/core/SecondHand.ts', 'src/game/builds.ts', 'src/game/Pilgrim.ts', 'src/visuals/hero/WeaponCarry.ts', 'src/ui/LoadoutView.ts', 'src/ui/weapons.ts'], browser: true },
   { id: 'village', script: 'village:check', triggers: ['src/world/village/', 'src/core/EncounterDirector.ts'], browser: true },
   {
+    // #217: the start, and the way into the Training Grounds without a hang.
+    id: 'boot',
+    script: 'boot:check',
+    triggers: ['src/main.ts', 'src/core/GameBase.ts', 'src/core/PostFx.ts', 'src/core/frameMatrices.ts', 'src/world/World.ts', 'src/world/Terrain.ts', 'src/world/terrain/', 'src/world/scatter/', 'src/world/creatures/', 'src/physics/', 'src/assets/', 'src/visuals/vfx/matter/', 'scripts/boot-check.ts'],
+    browser: true,
+  },
+  {
     id: 'perf',
     script: 'perf:tour',
     triggers: ['src/core/Renderer.ts', 'src/core/PostFx.ts', 'src/core/DetailLod.ts', 'src/world/', 'src/visuals/ContactShadows.ts'],
