@@ -287,6 +287,11 @@ export class WardArts extends GuardArts implements WardRules {
   protected strikingArt: string | null = null;
   private tornAt = -1;
 
+  /** The last blow had a shield to go through first: it hurts, it does not stun. */
+  protected get wasShielded(): boolean {
+    return this.elapsed - this.tornAt < 0.05;
+  }
+
   /** #214: a blade came at it with the whole body behind: a hole to follow through, and the storm in the cells goes with them. */
   private tearBarrier(b: Standing, x: number, y: number, z: number, share: number): void {
     b.cells.tear(x, y, z, share);
@@ -518,9 +523,10 @@ export class WardArts extends GuardArts implements WardRules {
           if (tear !== undefined && b.cells.at(met.x, met.y, met.z) >= 0) {
             this.tearBarrier(b, met.x, met.y, met.z, tear);
             this.wardTally.blocked++;
-            this.combatTimer = Math.max(this.combatTimer, 3);
             this.showPlayerStatus(this.barriers.includes(b) ? 'TORN' : 'BROKEN');
-            return;
+            // The rest of it comes through the hole it made.
+            amount *= WARDS.cloister.follows;
+            continue;
           }
           const charged = b.cells.charged > 0;
           const left = this.strikeBarrier(b, met.x, met.y, met.z, attack?.power ?? (heavy ? 4 : 1.5), element);

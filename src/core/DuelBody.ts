@@ -64,7 +64,7 @@ export class DuelBody extends InputController {
       burned: (amount, source) => this.burnedBy(amount, source),
       moved: (dx, dz) => this.movedBy(dx, dz),
       lifted: (speed) => this.liftedBy(speed),
-      held: (seconds) => (this.duel?.phase === 'fight' && !this.steadyFooting() && this.stunHero(Math.min(DUEL.heldMost, seconds)) ? this.mage.stunned : 0),
+      held: (seconds) => (this.duel?.phase === 'fight' && !this.steadyFooting() && !this.wasShielded && this.stunHero(Math.min(DUEL.heldMost, seconds)) ? this.mage.stunned : 0),
       rooted: (seconds) => this.rootedBy(seconds),
       slowed: (factor, onIce) => {
         this.duelSlow = factor * (onIce ? 0.92 : 1);
@@ -209,6 +209,10 @@ export class DuelBody extends InputController {
   /** #214: between fighters the ground is no shelter: 1.9 s out of reach would undo the very blow that earned it. Holds have limits of their own (`StunGuard`). */
   protected override get canFall(): boolean {
     return this.duel === null;
+  }
+
+  protected override healShare(): number {
+    return this.duel ? DUEL.mend : super.healShare();
   }
 
   protected override blowGrace(): number {

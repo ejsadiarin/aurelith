@@ -14,13 +14,16 @@ export const DUEL = {
   damage: 0.2,
   /** #210, #214: a skill that is right against a crowd of Hollow and too much against one hero: this share of it. */
   share: {
-    zoltraak: 0.5, zolring: 0.75, zoltrain: 0.8, zolrain: 0.8, wardshock: 0.5,
+    basic: 0.5, zoltraak: 0.35, zolring: 0.6, zoltrain: 0.65, zolrain: 0.65, wardshock: 0.5,
     faultline: 0.5, cinderquake: 0.65, sunrend: 0.8,
-    tidal9: 0.65, tidal6: 0.8, tidal7: 0.8,
-    stormpoints: 0.45,
+    tidal9: 0.6, tidal6: 0.8, tidal7: 0.8,
+    stormpoints: 0.38, sunder: 0.85, verdict: 0.9,
     cyclone: 0.33, firestorm: 0.33, wildfire: 0.65, starfall: 0.8,
-    waterprison: 0.5, frostbreak: 0.8, icespears: 0.8,
+    waterprison: 0.6, frostbreak: 0.7, icespears: 0.75,
+    crescendo: 0.5, wake: 0.4, windshear: 0.7, flashcut: 1.3, thunderstep: 1.15,
   } as Readonly<Record<string, number>>,
+  /** Dawnmend between heroes gives back this share of what it does elsewhere. */
+  mend: 0.5,
   /** Share of a blow's shove and lift that moves a fighter. */
   push: 0.6,
   lift: 0.75,

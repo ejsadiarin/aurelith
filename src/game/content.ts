@@ -1008,7 +1008,7 @@ export const SPELLS: Record<
     cooldown: WARDS.cloister.cooldown,
     glyph: 'i-cloister',
     school: 'Light',
-    description: 'A sphere of shining hexagons all round you for 7 s. It goes where you go, also through the air, stops shots and blows from every side and keeps everyone at its edge. Every cell breaks by itself, and a hole stays a hole. A blade that dashes into it tears a large one; three such dashes break it.',
+    description: 'A sphere of shining hexagons all round you for 7 s. It goes where you go, also through the air, stops shots and blows from every side and keeps everyone at its edge. Every cell breaks by itself, and a hole stays a hole. A blade that dashes into it tears a large one and half the blow comes through; three such dashes break it.',
   },
   veil: {
     name: 'Rainveil',

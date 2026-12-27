@@ -26,19 +26,19 @@ export const COMBOS: Readonly<Record<string, readonly Combo[]>> = {
   ],
   current: [
     { name: 'Into the whirlpool', keys: ['tide6', 'tide8', 'tide10'], why: 'The whirlpool holds them under the waterfall.', out: 'Dash out of the pull before the basin lands.' },
-    { name: 'Drop and wheel', keys: ['tide7', 'tide1', 'basic', 'tide10'], why: 'The thrust is quick, the cut follows it.', out: 'Sidestep the thrust; it is one narrow line.' },
+    { name: 'Drop and wheel', keys: ['tide7', 'basic', 'tide6', 'tide10'], why: 'The thrust gets in, the whirlpool keeps them there for the dragon.', out: 'Sidestep the thrust; it is one narrow line. The dragon can be guarded.' },
   ],
   rainspear: [
-    { name: 'The whole pool', keys: ['undertow', 'icicle', 'skybolt', 'stormlance'], why: 'Hauled in, frozen, and the ice bursts into water that carries the bolt.', out: 'Parry or sidestep the haul: everything after it needs you close.' },
+    { name: 'The whole pool', keys: ['undertow', 'icicle', 'skybolt'], why: 'Hauled in, frozen, and the bolt finds them standing in the wet.', out: 'Parry or sidestep the haul: everything after it needs you close.' },
     { name: 'A thousand after', keys: ['undertow', 'stormlance', 'stormpoints'], why: 'Wet, struck, and still in reach of the point.', out: 'Get behind them: the thrusts turn slowly.' },
   ],
   plain: [
     { name: 'Written and sealed', keys: ['zoltraak', 'zoltraak', 'zoltraak', 'zolring', 'zolrain'], why: 'Three runes hold the feet, and Skyfall finds them there.', out: 'You can still guard while rooted; Mirror and Parry answer all of it.' },
-    { name: 'Five runes', keys: ['zoltrain', 'zolring', 'zoltraak', 'basic'], why: 'A Barrage that lands writes most of the runes at once.', out: 'Leave the fan sideways: only its middle hits often.' },
+    { name: 'Five runes', keys: ['zoltrain', 'zoltraak', 'zoltraak', 'zolring'], why: 'A Barrage that lands writes most of the runes at once.', out: 'Leave the fan sideways: only its middle hits often.' },
   ],
   infinite: [
-    { name: 'The heap', keys: ['chains', 'lodestone', 'gravity', 'recoil'], why: 'Bound first, then drawn, then blown away.', out: 'Sidestep the chains; they show where they come from.' },
-    { name: 'Behind you', keys: ['elsewhere', 'recoil', 'chains', 'gravity'], why: 'Blown back from where you were not, and bound where they land.', out: 'Come back in at once: the hands are empty after it.' },
+    { name: 'The heap', keys: ['chains', 'gravity', 'recoil'], why: 'Bound first, then drawn, then blown away.', out: 'Sidestep the chains; they show where they come from.' },
+    { name: 'Keep away', keys: ['recoil', 'chains', 'gravity'], why: 'Blown back, struck in the air, and bound where they land.', out: 'Come back in at once: the hands are empty after it.' },
   ],
   wildfire: [
     { name: 'Firestorm', keys: ['wildfire', 'cyclone', 'starfall'], why: 'The wind takes up the fire and holds them in it.', out: 'Go through the thin edge of the fire early.' },
@@ -46,7 +46,7 @@ export const COMBOS: Readonly<Record<string, readonly Combo[]>> = {
   ],
   winter: [
     { name: 'Winter comes', keys: ['rainfall', 'frostbreak', 'frostbreak', 'icespears'], why: 'Soaked, frozen where they stand, burst with the ice.', out: 'Leave the rain before the lane of ice; dry feet do not freeze.' },
-    { name: 'Held under', keys: ['waterprison', 'icespears', 'nova'], why: 'The prison holds one still for the spears.', out: 'The prison breaks with the first hard blow: it is one hit, not three.' },
+    { name: 'Held under', keys: ['waterprison', 'icespears', 'frostbreak'], why: 'The prison holds one still for the spears and for the lane of ice.', out: 'The prison breaks with the first hard blow: it is one hit, not three.' },
   ],
   oath: [
     { name: 'Judgement', keys: ['shieldrush', 'verdict', 'sunder'], why: 'The rush carries them, the sword pins them for Sunder.', out: 'Evade sideways as the shield comes; it does not turn.' },
@@ -54,7 +54,7 @@ export const COMBOS: Readonly<Record<string, readonly Combo[]>> = {
   ],
   thousand: [
     { name: 'Full tempo', keys: ['swallow', 'swallow', 'swallow', 'crescendo'], why: 'Every dash that lands opens the next, and all of it feeds the last.', out: 'One evade ends the chain: a miss takes the next dash and the tempo.' },
-    { name: 'The cuts you left', keys: ['wake', 'thunderstep', 'windshear', 'crescendo'], why: 'The hanging cuts slow them, the stun keeps them there.', out: 'Do not stand where the dash went through.' },
+    { name: 'The cuts you left', keys: ['wake', 'thunderstep', 'crescendo'], why: 'The hanging cuts slow them, the stun keeps them there.', out: 'Do not stand where the dash went through.' },
   ],
   skyhunter: [
     { name: 'All home', keys: ['arrowfall', 'fivefold', 'homeward'], why: 'Eleven arrows stand behind them, and all come back at once.', out: 'Stand beside the archer’s line: they fly straight home.' },

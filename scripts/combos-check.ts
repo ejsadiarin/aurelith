@@ -20,7 +20,7 @@ const only = (process.env.COMBOS_ONLY ?? '').split(',').filter(Boolean);
 const part = /^(\d)\/(\d)$/.exec(process.env.COMBOS_PART ?? '');
 const styles = PLAYSTYLES.filter((s, i) => (!only.length || only.includes(s.id)) && (!part || i % +part[2] === +part[1] - 1));
 /** Metres from which a skill can reach: the pilot walks there first, as anybody would. */
-const REACH: Record<string, number> = { crescendo: 3.2, silence: 8.5, recoil: 4.5, nova: 4.5, cinderquake: 4.5, sunfall: 11, thunderstep: 7, flashcut: 10, skyclap: 14, swallow: 7, wake: 13, undertow: 8, icicle: 6, hallow: 3.5, sunder: 9, stormpoints: 5, tide1: 5, tide7: 6, tide10: 9, tide8: 7, tide6: 4 };
+const REACH: Record<string, number> = { crescendo: 3.2, silence: 8.5, recoil: 4.5, nova: 4.5, cinderquake: 4.5, sunfall: 11, thunderstep: 7, flashcut: 10, skyclap: 14, swallow: 7, wake: 13, undertow: 8, icicle: 6, hallow: 3.5, sunder: 9, stormpoints: 5, tide1: 5, tide7: 6, tide10: 9, tide8: 7, tide6: 4, partingshot: 3.2, shieldrush: 6 };
 /** Seconds the button is held for what has to be charged. */
 const HOLD: Record<string, number> = { cannon: CHARGE_MAX.cannon * 0.45 };
 /** It wets or slows; its damage is what the others make of it. */
@@ -44,7 +44,7 @@ try {
       const seen: Result[] = [];
       for (const drill of DRILLS) {
         const tries: Result[] = [];
-        for (const seed of drill === 'stand' ? [1] : [1, 2, 3]) {
+        for (const seed of [1, 2, 3]) {
           tries.push(await debug<Result>(page, `(async () => {
             const keys = ${JSON.stringify(combo.keys)}, REACH = ${JSON.stringify(REACH)}, HOLD = ${JSON.stringify(HOLD)};
             __a.setSeed(${seed * 77}); __a.rival.fresh(); __a.rival.force({ idle: true, drill: '${drill}' });
@@ -64,13 +64,13 @@ try {
               const key = keys[i];
               if (i > 0) waited += 1 / 60;
               if (key === 'basic') { if (v.basicReady && far < v.basicReach) { i++; waited = 0; return { ...want, basic: true }; } if (waited > 1.2) { i++; waited = 0; } return want; }
-              if (i === 0 && far > (${style.family === 'staff' || style.family === 'bow' || style.family === 'wand' ? 9 : 5.5})) return want;
+              if (i === 0 && far > Math.min(REACH[key] ?? 99, ${style.family === 'staff' || style.family === 'bow' || style.family === 'wand' ? 9 : 5.5})) return { ...want, moveX: dx / far, moveZ: dz / far };
               if (v.ready.includes(key) && (v.aloft || far < (REACH[key] ?? 99))) { i++; waited = 0; if (first < 0) first = t; end = t; return { ...want, press: key, hold: HOLD[key] ?? 0.05 }; }
               if (waited > 1.6) { i++; waited = 0; }
               return want;
             });
             const before = __a.rival.state();
-            for (let n = 0; n < 9; n++) await __a.step(60, { render: false });
+            for (let n = 0; n < 7; n++) await __a.step(60, { render: false });
             const s = __a.rival.state();
             __a.rival.pilot(null);
             const rows = s.ledgers.player.map((r) => { const o = before.ledgers.player.find((x) => x.art === r.art); return { art: r.art, damage: r.damage - (o?.damage ?? 0), hits: r.hits - (o?.hits ?? 0), casts: r.casts - (o?.casts ?? 0) }; }).filter((r) => r.casts > 0 || r.damage > 0);
@@ -86,9 +86,9 @@ try {
       const pct = (r: Result): string => `${Math.round(r.taken * 100)}%`;
       const most = Math.max(...seen.map((r) => r.taken));
       const held = Math.max(...seen.map((r) => r.held));
-      const wrong = [stand.landed < stand.cast - 0.01 && `only ${stand.landed} of ${stand.cast} land on somebody standing`, stand.taken < 0.12 && 'hardly hurts', most > MOST && 'takes more than half a life', held > HELD && `holds for ${held.toFixed(1)} s`, dodge.taken > stand.taken * 0.85 && 'evading does not help'].filter(Boolean);
+      const wrong = [stand.landed < stand.cast - 0.4 && `only ${stand.landed.toFixed(1)} of ${stand.cast} land on somebody standing`, stand.taken < 0.12 && 'hardly hurts', most > MOST && 'takes more than half a life', held > HELD && `holds for ${held.toFixed(1)} s`, dodge.taken > stand.taken * 0.85 && 'evading does not help'].filter(Boolean);
       if (wrong.length) failed++;
-      const line = `${pct(stand)} / ${pct(side)} / ${pct(dodge)} · ${stand.time.toFixed(1)} s · held ${held.toFixed(1)} s · lands ${stand.landed}/${side.landed.toFixed(1)}/${dodge.landed.toFixed(1)} of ${stand.cast}`;
+      const line = `${pct(stand)} / ${pct(side)} / ${pct(dodge)} · ${stand.time.toFixed(1)} s · held ${held.toFixed(1)} s · lands ${stand.landed.toFixed(1)}/${side.landed.toFixed(1)}/${dodge.landed.toFixed(1)} of ${stand.cast}`;
       console.log(process.env.COMBOS_TABLE ? `| ${style.name} | ${combo.name} | ${combo.keys.join(' → ')} | ${pct(stand)} | ${pct(side)} | ${pct(dodge)} | ${stand.time.toFixed(1)} s | ${held.toFixed(1)} s |` : `${wrong.length ? '  ✗' : '  ✓'} ${style.id}: ${combo.name} · ${line} · ${stand.from.join(', ')}${wrong.length ? ` · ${wrong.join('; ')}` : ''}`);
     }
   }

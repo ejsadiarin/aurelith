@@ -36,8 +36,10 @@ export const WARDS = {
     hold: 3.45,
     /** The part of its cells it needs to hold together: those under the ground are never struck. */
     least: 0.55,
-    /** #214: a blade that dashes into it is stopped, and tears this share of its cells out where it struck. */
+    /** #214: a blade that dashes into it loses half its force, and tears this share of its cells out where it struck. */
     tears: { flashcut: 0.16, thunderstep: 0.16, petal: 0.16, skyclap: 0.2, shieldrush: 0.16, heron: 0.16, wake: 0.16, swallow: 0.06 } as Readonly<Record<string, number>>,
+    /** Share of that blow that comes through its own hole. */
+    follows: 0.5,
   },
   /** Both barriers. */
   barrier: {

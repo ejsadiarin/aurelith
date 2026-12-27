@@ -910,6 +910,11 @@ export class CombatAbilities extends ElementalCombat {
    * and publish `hit` on the bus for feedback/audio/UI subscribers.
    */
 
+  /** #214: what a heal gives back of its whole (`DuelBody`). */
+  protected healShare(): number {
+    return 1;
+  }
+
   protected applyHit(
     enemy: Enemy,
     amount: number,
@@ -1242,7 +1247,7 @@ export class CombatAbilities extends ElementalCombat {
   protected castMend(): void {
     if (!this.pilgrim) return;
     const amount = this.pilgrim.stats.maxHp * 0.35 * this.pilgrim.damageMultiplier('mend');
-    const healed = this.pilgrim.heal(amount);
+    const healed = this.pilgrim.heal(amount * this.healShare());
     this.spellFlourish(0xa9f5c8, 1);
     this.vfx.heal(this.playerPos.clone());
     this.audio.cast('heal');
