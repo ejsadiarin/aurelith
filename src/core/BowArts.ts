@@ -11,7 +11,7 @@ import type { EffectChip } from '../ui/EffectRow';
 import type { ArrowGround } from '../visuals/vfx/arts/arrowArts';
 import { bowLoose } from '../visuals/vfx/arts/arrowArts';
 import {
-  drawBreath, fallMark, fallWave, homeCall, homeCatch, homeOut, horizonEnd, horizonFly, horizonGather, horizonLoose, longshotLoose, longshotThrough, partingBurst, tailwindRise, tailwindStep, volleyUp,
+  drawBreath, fallMark, fallWave, homeCall, homeCatch, homeOut, horizonEnd, horizonFly, horizonGather, horizonLoose, longshotLoose, longshotThrough, partingBurst, standGlint, tailwindRise, tailwindStep, volleyUp,
 } from '../visuals/vfx/arts/bowArts';
 import type { Running } from './BladeArts';
 import { distanceXZ } from './GameSupport';
@@ -82,6 +82,8 @@ export class BowArts extends PathArts {
   private readonly falls: Fall[] = [];
   private windLeft = 0;
   private windStep = 0;
+  private glint = 0;
+  private glintNext = 0;
   private aimed: ShotPath | null = null;
   private great: Horizon | null = null;
   private readonly soilHere = (x: number, z: number): number => this.world.heightAt(x, z);
@@ -186,7 +188,7 @@ export class BowArts extends PathArts {
     const ground = hit ?? 'air';
     const length = Math.max(0.01, from.distanceTo(to));
     const shot = this.elements.launch(source, from, to, seconds, 0.25, 0, 'bolt');
-    const arrow = this.vfx.arrows.loose(from, to, seconds, shot);
+    const arrow = this.vfx.arrows.loose(from, to, seconds, shot, source === 'longshot' ? 2.6 : source === 'basic' ? 1 : 1.8);
     this.keep(arrow);
     const shaft: Shaft = { arrow, from: from.clone(), to: to.clone(), length, seconds, t: 0, gone: 0, shot, source, halfWidth, through, ground, struck: new Set(), into };
     this.shafts.push(shaft);
@@ -319,12 +321,12 @@ export class BowArts extends PathArts {
     for (let i = 0; i < 5; i++) {
       const yaw = b.yaw + (i - 2) * 0.09;
       const to = new THREE.Vector3(from.x + Math.sin(yaw) * 20, from.y + 30 + (i % 2) * 3, from.z + Math.cos(yaw) * 20);
-      const id = this.vfx.arrows.loose(from, to, 0.55, null);
+      const id = this.vfx.arrows.loose(from, to, 0.55, null, 1.8);
       this.scheduler.schedule(0.54, () => this.vfx.arrows.take(id));
     }
     const at = this.spot.clone();
     this.falls.push({ t: 0, wave: 0, at });
-    fallMark(this.vfx.kit, at.x, at.y, at.z, s.radius, s.falls + s.waves * s.every);
+    fallMark(this.vfx.matter, this.vfx.kit, at.x, at.y, at.z, s.radius, s.falls + s.waves * s.every);
     this.audio.cue('arrowfall_loose', { at: this.playerPos });
     this.combatKick(2);
     this.fireHint('arrowfall', 'Arrowfall. It comes down in a moment, and the ground stays full of arrows.', 4400);
@@ -347,7 +349,7 @@ export class BowArts extends PathArts {
         : new THREE.Vector3(f.at.x + _spot.x, this.world.heightAt(f.at.x + _spot.x, f.at.z + _spot.z) + 0.02, f.at.z + _spot.z);
       const from = new THREE.Vector3(to.x + Math.sin(k * 2.1) * 1.6, to.y + 17, to.z + Math.cos(k * 2.1) * 1.6);
       const ground = on ? 'body' : (this.arrowMeets(from, to) ?? 'earth');
-      const id = this.vfx.arrows.loose(from, to, 0.2, null);
+      const id = this.vfx.arrows.loose(from, to, 0.2, null, 1.8);
       this.keep(id);
       this.scheduler.schedule(0.2, () => {
         if (on?.alive) this.vfx.arrows.land(id, 'body', on);
@@ -402,7 +404,7 @@ export class BowArts extends PathArts {
       const at = this.spot.clone().setY(this.world.heightAt(this.spot.x, this.spot.z) + 0.03);
       _dir.subVectors(at, from).normalize();
       bowLoose(this.vfx.matter, from.x, from.y, from.z, _dir.x, _dir.y, _dir.z, this.world.heightAt(p.x, p.z));
-      const id = this.vfx.arrows.loose(from, at, 0.09, null);
+      const id = this.vfx.arrows.loose(from, at, 0.09, null, 2.2);
       this.keep(id);
       this.audio.cue('fivefold_loose', { at: p, gain: 0.7 });
       this.blow(s.damage);
@@ -512,6 +514,15 @@ export class BowArts extends PathArts {
     return super.speedScale() * (this.windLeft > 0 ? BOW.tailwind.speed : 1);
   }
 
+  /** One standing arrow after the other gives a sign, while Homeward could call them. */
+  private stepGlints(dt: number): void {
+    this.glint -= dt;
+    if (this.glint > 0 || !this.mine.length || !this.pilgrim?.loadout.includes('homeward')) return;
+    this.glint = Math.max(0.05, 1.1 / this.mine.length);
+    this.glintNext = (this.glintNext + 1) % this.mine.length;
+    if (this.vfx.arrows.whereIs(this.mine[this.glintNext], _a) === 'stands') standGlint(this.vfx.matter, _a.x, _a.y, _a.z);
+  }
+
   private stepWinds(dt: number): void {
     if (this.windLeft <= 0) return;
     this.windLeft = Math.max(0, this.windLeft - dt);
@@ -574,7 +585,7 @@ export class BowArts extends PathArts {
     const soil = this.world.heightAt(_a.x, _a.z);
     // Nothing on the field stops it, but another skill as strong may meet it.
     const goes = this.elements.carry(g.shot, _a);
-    horizonFly(this.vfx.matter, this.vfx.kit, _a, g.yaw, soil, s.speed, s.halfWidth, g.beat++);
+    horizonFly(this.vfx.matter, this.vfx.kit, _a, g.yaw, soil, s.speed, s.halfWidth, g.beat++, g.head);
     while (g.dug + s.dig.every <= g.head) {
       g.dug += s.dig.every;
       pathPointAt(g.path, g.dug, _pt);
@@ -640,6 +651,7 @@ export class BowArts extends PathArts {
     }
     for (let i = this.falls.length - 1; i >= 0; i--) if (this.stepFall(this.falls[i], dt)) this.falls.splice(i, 1);
     this.stepWinds(dt);
+    this.stepGlints(dt);
     this.stepGreat(dt);
   }
 

@@ -11,6 +11,7 @@ export type ArrowGround = 'body' | 'wood' | 'stone' | 'earth';
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const AIR = 0xdfe8ec;
 const BARK = 0x8a6a45;
+const GREEN = 0xc9f0e6;
 
 /** The string snaps home: a breath of air thrown off it, and the dust under the front foot. */
 export function bowLoose(m: Matter, x: number, y: number, z: number, dx: number, dy: number, dz: number, ground: number): void {
@@ -25,9 +26,12 @@ export function bowLoose(m: Matter, x: number, y: number, z: number, dx: number,
 
 const _wake: LineSpawn = { ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0, tail: 0.026, head: 0.026, life: 0.28, color: AIR, heat: 1, cover: 0.6 };
 
-/** One step of the flight: a thread of torn air from where the nock was to where it is. `was` moves on. */
-export function arrowWake(m: Matter, was: THREE.Vector3, point: THREE.Vector3, dir: THREE.Vector3, length: number): void {
+/** One step of the flight: a thread of torn air from where the nock was to where it is. `was` moves on. `strong`: a skill's (#218), wider and in the wind's colour. */
+export function arrowWake(m: Matter, was: THREE.Vector3, point: THREE.Vector3, dir: THREE.Vector3, length: number, strong = 1): void {
   const o = _wake;
+  o.tail = o.head = 0.026 * strong;
+  o.heat = strong > 1 ? 1.7 : 1;
+  o.color = strong > 1 ? GREEN : AIR;
   o.ax = was.x;
   o.ay = was.y;
   o.az = was.z;

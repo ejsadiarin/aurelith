@@ -36,6 +36,8 @@ interface Arrow {
   t: number;
   seconds: number;
   arch: number;
+  /** How plain its wake is: 1 for a shot, more for a skill. */
+  wake: number;
   spin: number;
   from: THREE.Vector3;
   to: THREE.Vector3;
@@ -125,12 +127,12 @@ export class Arrows {
     this.mesh.visible = false;
     const v = (): THREE.Vector3 => new THREE.Vector3();
     for (let i = 0; i < POOL; i++) {
-      this.pool.push({ phase: 'idle', id: 0, t: 0, seconds: 1, arch: 0, spin: 0, from: v(), to: v(), p: v(), dir: v().set(0, 0, 1), last: v(), velocity: v(), shot: null, body: null, inP: v(), inDir: v(), shake: 0, axis: v(), check: 0 });
+      this.pool.push({ phase: 'idle', id: 0, t: 0, seconds: 1, arch: 0, wake: 1, spin: 0, from: v(), to: v(), p: v(), dir: v().set(0, 0, 1), last: v(), velocity: v(), shot: null, body: null, inP: v(), inDir: v(), shake: 0, axis: v(), check: 0 });
     }
   }
 
   /** The point leaves `from` and is at `to` after `seconds`. Returns its handle. */
-  loose(from: THREE.Vector3, to: THREE.Vector3, seconds: number, shot: BoltFlight | null): number {
+  loose(from: THREE.Vector3, to: THREE.Vector3, seconds: number, shot: BoltFlight | null, wake = 1): number {
     let a = this.pool[0];
     for (const other of this.pool) {
       if (other.phase === 'idle') {
@@ -147,6 +149,7 @@ export class Arrows {
     a.from.copy(from);
     a.to.copy(to);
     a.arch = Math.min(0.42, from.distanceTo(to) * 0.021);
+    a.wake = wake;
     a.spin = Math.random() * 6;
     a.shot = shot;
     a.body = null;
@@ -187,7 +190,7 @@ export class Arrows {
       a.dir.normalize();
       a.spin += dt * 26;
       // Not before the nock has left the string.
-      if (a.p.distanceTo(a.from) > ARROW_LENGTH * DRAWN) arrowWake(this.matter, a.last, a.p, a.dir, ARROW_LENGTH * DRAWN);
+      if (a.p.distanceTo(a.from) > ARROW_LENGTH * DRAWN) arrowWake(this.matter, a.last, a.p, a.dir, ARROW_LENGTH * DRAWN, a.wake);
     }
   }
 
@@ -234,6 +237,7 @@ export class Arrows {
     a.from.copy(a.p);
     a.to.copy(to);
     a.arch = 0;
+    a.wake = 2.2;
     a.shot = shot;
     a.body = null;
     a.shake = 0;
@@ -341,7 +345,7 @@ export class Arrows {
     const fast = a.velocity.length();
     if (fast > 12) {
       a.dir.copy(a.velocity).divideScalar(fast);
-      arrowWake(this.matter, a.last, a.p, a.dir, ARROW_LENGTH * DRAWN);
+      arrowWake(this.matter, a.last, a.p, a.dir, ARROW_LENGTH * DRAWN, a.wake);
     } else {
       // Tumbling: the heavy head goes first.
       _d.copy(a.dir);

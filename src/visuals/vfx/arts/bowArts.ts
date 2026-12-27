@@ -65,9 +65,10 @@ export function longshotThrough(m: Matter, x: number, y: number, z: number, dx: 
 }
 
 /** Where the volley will come down, for as long as it is on its way. */
-export function fallMark(kit: VfxKit, x: number, y: number, z: number, radius: number, seconds: number): void {
-  kit.spawn('ring', { x, y: y + 0.1, z, from: radius * 2.3, to: radius * 2, duration: seconds, erode: 0.8, ...WIND, intensity: 1.4, opacity: 0.8 });
-  kit.spawn('sigil', { x, y: y + 0.08, z, from: radius * 2.1, to: radius * 1.8, duration: seconds, erode: 0.6, spin: 0.8, ...WIND, intensity: 0.8, opacity: 0.5 });
+export function fallMark(m: Matter, kit: VfxKit, x: number, y: number, z: number, radius: number, seconds: number): void {
+  m.steel.hoop(x, y + 0.09, z, 0, radius * 1.03, radius, 0.05, seconds, GREEN, 1.5, true);
+  m.steel.hoop(x, y + 0.08, z, 0, radius, radius * 0.3, 0.02, seconds, AIR, 1, true);
+  kit.spawn('sigil', { x, y: y + 0.08, z, from: radius * 2, to: radius * 1.8, duration: seconds, erode: 0.6, spin: 0.8, ...WIND, intensity: 0.8, opacity: 0.4 });
 }
 
 /** The volley leaves for the sky. */
@@ -90,7 +91,7 @@ export function fallWave(m: Matter, x: number, soil: (x: number, z: number) => n
 
 /** The arrow of a Parting Shot goes off: a ball of wind that wants out. */
 export function partingBurst(m: Matter, kit: VfxKit, x: number, y: number, z: number, radius: number): void {
-  kit.spawn('ring', { x, y: y + 0.14, z, from: 0.4, to: radius * 2.3, duration: 0.42, erode: 0.35, ...WIND, intensity: 2 });
+  m.steel.hoop(x, y + 0.12, z, 0, 0.4, radius * 1.05, 0.07, 0.4, GREEN, 1.8, true);
   m.steel.hoop(x, y + 0.5, z, 0, 0.3, radius, 0.03, 0.32, GREEN, 1.5, true);
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * TAU + rnd(-0.2, 0.2);
@@ -99,12 +100,17 @@ export function partingBurst(m: Matter, kit: VfxKit, x: number, y: number, z: nu
   }
   for (const turn of [0, 2.1, 4.2]) gustOff(m, kit, x, y, z, turn, 0.8);
   chips(m, x, y + 0.1, z, 10, 6, 0, 0, 0.1);
-  kit.distort(x, y + 0.7, z, 0.5);
+  kit.distort(x, y + 0.7, z, 0.22);
 }
 
 /** The hand closes: every arrow hears it. */
 export function homeCall(m: Matter, x: number, y: number, z: number): void {
   for (let i = 0; i < 3; i++) m.steel.hoop(x, y + 0.7 + i * 0.35, z, 0, 2.6 - i * 0.5, 0.3, 0.016, 0.34 + i * 0.05, GREEN, 1.2, true);
+}
+
+/** A glint up the shaft: this one still stands and hears its archer. */
+export function standGlint(m: Matter, x: number, y: number, z: number): void {
+  needle(m, x, y + 0.15, z, x, y + 1.05, z, 0.022, 0.5, GREEN, 1.6, 0, 0.5);
 }
 
 /** One is pulled out of whatever it stood in. */
@@ -120,7 +126,7 @@ export function homeCatch(m: Matter, x: number, y: number, z: number, yaw: numbe
 
 export function tailwindRise(m: Matter, kit: VfxKit, x: number, y: number, z: number, yaw: number): void {
   for (const turn of [0, 2.1, 4.2]) gustOff(m, kit, x, y, z, yaw + turn, 1.1);
-  kit.spawn('ring', { x, y: y + 0.1, z, from: 3.4, to: 1, duration: 0.45, erode: 0.4, ...WIND, intensity: 1.5 });
+  m.steel.hoop(x, y + 0.1, z, 0, 1.7, 0.5, 0.045, 0.45, GREEN, 1.5, true);
 }
 
 /** The wind at the heels, while Tailwind lasts and the hero moves. */
@@ -165,20 +171,24 @@ export function horizonLoose(m: Matter, kit: VfxKit, from: THREE.Vector3, yaw: n
 }
 
 /** One step of the great arrow: its point, the cone of air it pushes, and the ground standing up on both sides. */
-export function horizonFly(m: Matter, kit: VfxKit, at: THREE.Vector3, yaw: number, ground: number, speed: number, half: number, beat: number): void {
+export function horizonFly(m: Matter, kit: VfxKit, at: THREE.Vector3, yaw: number, ground: number, speed: number, half: number, beat: number, gone: number): void {
   const ux = Math.sin(yaw);
   const uz = Math.cos(yaw);
+  // Never behind the archer.
+  const edge = Math.min(5, gone);
+  const tail = Math.min(9, gone);
   // The head: four long edges that meet in a point.
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * TAU + 0.785 + beat * 0.12;
     const r = half * 0.62;
     const sx = -uz * Math.cos(a) * r;
     const sz = ux * Math.cos(a) * r;
-    needle(m, at.x - ux * 5 + sx, Math.max(ground + 0.2, at.y + Math.sin(a) * r), at.z - uz * 5 + sz, at.x + ux * 1.6, at.y, at.z + uz * 1.6, 0.13, 0.13, 0xf2fbf7, 2.2, 0, 0.1);
+    needle(m, at.x - ux * edge + sx, Math.max(ground + 0.2, at.y + Math.sin(a) * r), at.z - uz * edge + sz, at.x + ux * 1.6, at.y, at.z + uz * 1.6, 0.13, 0.13, 0xf2fbf7, 2.2, 0, 0.1);
   }
-  needle(m, at.x - ux * 9, at.y, at.z - uz * 9, at.x + ux * 1.6, at.y, at.z + uz * 1.6, 0.2, 0.18, 0xffffff, 2.4, 0, 0.1);
+  needle(m, at.x - ux * tail, at.y, at.z - uz * tail, at.x + ux * 1.6, at.y, at.z + uz * 1.6, 0.2, 0.18, 0xffffff, 2.4, 0, 0.1);
   if (beat % 2 === 0) m.steel.hoop(at.x - ux, at.y, at.z - uz, yaw, half * 0.35, half * 1.15, 0.05, 0.36, GREEN, 1.5);
-  if (beat % 3 === 0) kit.spawn('ring', { x: at.x - ux * 1.5, y: at.y, z: at.z - uz * 1.5, from: half * 0.8, to: half * 2.5, duration: 0.5, erode: 0.4, ...WIND, intensity: 1.5, opacity: 0.7, yaw, pitch: Math.PI / 2 });
+  if (beat % 3 === 0) m.steel.hoop(at.x - ux * 1.5, at.y, at.z - uz * 1.5, yaw, half * 0.5, half * 1.7, 0.09, 0.5, AIR, 1.3);
+  if (beat % 8 === 0) kit.distort(at.x, at.y, at.z, 0.25);
   for (const side of [-1, 1]) {
     const v = rnd(5, 9);
     m.volumes.spawn({ sheet: 'puff', x: at.x - uz * side * 0.8, y: ground + 0.4, z: at.z + ux * side * 0.8, vx: -uz * side * v + ux * speed * 0.16, vy: rnd(4, 8), vz: ux * side * v + uz * speed * 0.16, drag: 2.2, size: 1.2, grow: rnd(2.8, 4.2), life: rnd(1, 1.7), snap: 1.5, from: 0.1, fadeOut: 0.65, opacity: 0.55, smoke: DUST, heat: 0 });

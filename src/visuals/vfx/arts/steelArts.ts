@@ -252,6 +252,8 @@ const PARRIES: Readonly<Partial<Record<WeaponFamily, ParryLook>>> = {
   longsword: { height: 1.25, tilt: 0.62, reach: 2.1, width: 0.09, cross: 0.62, sparks: 64, speed: 11, spread: 0.45, dust: 1 },
   greataxe: { height: 0.95, tilt: 0.12, reach: 2.6, width: 0.13, cross: 0.45, sparks: 90, speed: 12, spread: 0.6, dust: 1.7 },
   twinblades: { height: 1.25, tilt: Math.PI / 4, reach: 2, width: 0.06, cross: 1, sparks: 76, speed: 12, spread: 0.26, dust: 0.9 },
+  // Wood: no sparks, `parryMeet` throws splinters instead.
+  bow: { height: 1.25, tilt: 0.7, reach: 1.5, width: 0.04, cross: 0.5, sparks: 0, speed: 0, spread: 0, dust: 0.9 },
   spear: { height: 1.2, tilt: 0, reach: 1.7, width: 0.05, cross: 1, sparks: 60, speed: 11, spread: 0.4, dust: 0.8 },
 };
 export const parryLook = (family: WeaponFamily): ParryLook => PARRIES[family] ?? PARRIES.longsword!;
@@ -269,6 +271,19 @@ export function parryGuard(m: Matter, family: WeaponFamily, rig: SteelRig | null
   const heavy = family === 'greataxe';
   for (const side of family === 'twinblades' ? [-1, 1] : [1]) {
     m.edges.blade({ x: x - ux * 0.2, y: y + look.height, z: z - uz * 0.2, yaw, roll: side * (look.tilt + 0.35), size: heavy ? 1.1 : 0.85, grow: heavy ? 1.45 : 1.15, life: heavy ? 0.24 : 0.18, sweep: 0.45, color: COLD, edge: 0.7 });
+  }
+}
+
+/** #218: a stave takes the blow: bark and dust fly off it, and the air is knocked aside. */
+function splinters(m: Matter, x: number, y: number, z: number, ux: number, uz: number): void {
+  m.steel.hoop(x, y, z, Math.atan2(ux, uz), 0.2, 1.7, 0.02, 0.24, COLD, 1.3);
+  for (let i = 0; i < 16; i++) {
+    const out = rnd(-4, 4);
+    m.flakes.spawn({ kind: 'reed', x, y, z, vx: uz * out - ux * rnd(0, 2), vy: rnd(1, 4.5), vz: -ux * out - uz * rnd(0, 2), size: rnd(0.1, 0.26), life: rnd(0.6, 1.2), color: i % 2 ? 0xa98a5e : 0xd8c79a });
+  }
+  for (let i = 0; i < 8; i++) {
+    const out = rnd(-4, 4);
+    m.volumes.spawn({ sheet: 'puff', x, y, z, vx: uz * out + ux * 2, vy: rnd(-0.5, 2), vz: -ux * out + uz * 2, drag: 4, size: 0.15, grow: 0.42, life: rnd(0.3, 0.55), snap: 1.4, from: 0.3, fadeOut: 0.7, opacity: 0.55, smoke: 0xdce8df, heat: 0 });
   }
 }
 
@@ -290,7 +305,8 @@ export function parryMeet(m: Matter, family: WeaponFamily, x: number, y: number,
   steel.hoop(px, py, pz, yaw, 0.25, look.reach * 0.8, 0.014, 0.2, COLD, 0.9);
   const n = look.sparks;
   const fan = (dx: number, dy: number, dz: number, share: number): void => steel.fan(px, py, pz, dx, dy, dz, Math.round(n * share), look.speed, look.spread, 0.027, 0.95);
-  if (family === 'twinblades') for (const way of [-1, 1]) fan(rx * way - ux * 0.15, 0.85, rz * way - uz * 0.15, 0.5);
+  if (family === 'bow') splinters(m, px, py, pz, ux, uz);
+  else if (family === 'twinblades') for (const way of [-1, 1]) fan(rx * way - ux * 0.15, 0.85, rz * way - uz * 0.15, 0.5);
   else if (family === 'spear') {
     // Thrown off the turning shaft, all round.
     for (let i = 0; i < 6; i++) {

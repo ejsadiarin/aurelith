@@ -111,6 +111,13 @@ vec3 hoop(vec3 c, vec2 q, float r, float w, float squash, vec3 M, vec3 H, float 
 /** How lightning wanders. */
 float jag(float x, float seed) { float s = 0.0, a = 1.0, f = 1.0; for (int i = 0; i < 3; i++) { float u = x * f + seed * 17.0, j = floor(u); s += a * (mix(hash(vec2(j, seed)), hash(vec2(j + 1.0, seed)), u - j) - 0.5); a *= 0.42; f *= 2.7; } return s; }
 /** A bolt from a to b: a line that breaks, w thick at a, amp how far it strays. */
+vec3 spirit(vec3 c, vec2 p, float v, float R, vec3 D, vec3 M, vec3 H);
+/* An arrow from its nock a to its point b, s its size. */
+vec3 arrow(vec3 c, vec2 p, vec2 a, vec2 b, float s, vec3 D, vec3 M, vec3 H) {
+  vec2 d = normalize(b - a); float L = length(b - a), x = dot(p - b, d), y = abs(dot(p - b, vec2(-d.y, d.x)));
+  float shaft = min(0.024 * s - y, min(-x - 0.12 * s, x + L)), head = min(-x * 0.42 - y, x + 0.27 * s + 0.35 * y);
+  float vane = min(min(0.095 * s - y, x + L + 0.1 * s - y * 0.9), 0.24 * s - (x + L) - y * 1.1);
+  c = spirit(c, p, vane, 0.05, D, M, H); c = spirit(c, p, shaft, 0.03, D * 1.6, H * 0.8, H); return spirit(c, p, head, 0.06, D, mix(M, vec3(0.8, 0.9, 1.0), 0.6), vec3(1.0)); }
 vec3 zap(vec3 c, vec2 p, vec2 a, vec2 b, float amp, float w, vec3 M, vec3 H, float seed) {
   vec2 t = along(p, a, b), last = vec2(0.0); float l = length(b - a), d = 9.0, at = 0.0; t.x *= l;
   for (int i = 1; i <= 30; i++) { float x = float(i) / 30.0; vec2 o = vec2(x * l, amp * pow(max(0.0, sin(PI * min(x, 0.999))), 0.6) * jag(x * 3.4 * l, seed)); float e = seg(t, last, o) + 0.4 * w * x; if (e < d) { d = e; at = x; } last = o; }

@@ -38,6 +38,8 @@ const zap = (e: Light, a: string, b: string, amp: number, w: number, seed = '1.0
 const shard = (e: Light, at: string, a: string, w: string, h: string): string => `c = shard(c, p, ${at}, ${a}, ${w}, ${h}, ${E[e]});`;
 const wet = (e: Light, v: string, R: number): string => `c = wet(c, p, ${v}, ${f(R)}, ${E[e]});`;
 const rock = (v: string, n: number, seed: string, under: string, lava = 'vec3(0.0)'): string => `c = rock(c, p, ${v}, ${f(n)}, ${seed}, ${under}, ${lava});`;
+/** An arrow, nock to point. */
+const arrow = (e: Light, a: string, b: string, s: string): string => `c = arrow(c, p, ${a}, ${b}, ${s}, ${E[e]});`;
 /** A ring lying flat about `at`. */
 const hoop = (e: Light, at: string, r: string, w: number, squash: number, seed = '1.0'): string => `c = hoop(c, (p - ${at}) * vec2(1.0, ${f(squash)}), ${r}, ${f(w)}, ${f(squash)}, ${MH(e)}, ${seed});`;
 
@@ -226,6 +228,20 @@ export const ARTS: Record<string, string> = {
     ${each(4, `float b = k * 1.5708 + 0.7854; vec2 q = rot(-b) * p; float tip = smoothstep(0.03, 0.0, abs(q.y) - 0.09 * smoothstep(0.84, 0.56, q.x)) * step(0.56, q.x) * step(q.x, 0.84); c = mix(c, ${H('void')} * 1.3, tip);`)} ${flare('arcane', 'vec2(0.0)', 0.4)} ${motes('void', 6)}`),
   // Everything away from the fingertip.
   recoil: on('red', `vec2 o = vec2(-0.6, 0.0), q = p - o; ${each(3, `${arc('red', 'q', '0.72 + 0.37 * k', '-0.9 + 0.08 * k', '1.8 - 0.16 * k', '0.2 + 0.03 * k', 'k + 2.0')}`)} c = globe(c, q, 0.27, 1.5, ${E.red}, 2.0); ${flare('red', 'o', 0.7)} ${motes('red', 3)}`, 'vec2(-0.4, 0.0)'),
+  // The bow (#218). One arrow, and the air it has gone through.
+  longshot: on('gale', `${each(4, `vec2 q = rot(0.6) * p - vec2(-0.52 + 0.32 * k, 0.0); c = hoop(c, q.yx * vec2(1.0, 2.8), 0.6 - 0.11 * k, 0.02, 2.8, ${MH('gale')}, k + 1.0);`)} ${lance('gale', 'vec2(-1.1, -0.75)', 'vec2(0.5, 0.34)', '0.1', 1, '2.0')} ${arrow('leaf', 'vec2(-0.72, -0.49)', 'vec2(0.8, 0.55)', '1.5')} ${flare('gale', 'vec2(0.78, 0.53)', 0.55)} ${motes('gale', 2)}`),
+  // Five from one string.
+  fivefold: on('gale', `vec2 o = vec2(0.0, -1.05); ${rune('gale', 'p - o', 0.9, 0.7)} ${each(5, `float a = 1.5708 + (k - 2.0) * 0.34; vec2 d = polar(a, 1.0); ${lance('gale', 'o + d * 0.3', 'o + d * 1.3', '0.05', 1, 'k + 1.0')} ${arrow('leaf', 'o + d * 0.72', 'o + d * (1.72 - 0.05 * abs(k - 2.0))', '1.15')}`)} ${motes('gale', 5)}`, 'vec2(0.0, -0.5)'),
+  // Out of the sky, onto the ring.
+  arrowfall: on('gale', `${hoop('gale', 'vec2(0.0, -0.62)', '0.86', 0.03, 2.9)} ${hoop('gale', 'vec2(0.0, -0.62)', '0.5', 0.016, 2.9, '4.0')} ${each(5, `float x = -0.64 + 0.32 * k, y = -0.62 + 0.3 * abs(sin(k * 2.3 + 0.6)); ${lance('gale', 'vec2(x + 0.12, 1.1)', 'vec2(x, y + 0.5)', '0.035', 0, 'k')} ${arrow('leaf', 'vec2(x + 0.09, y + 0.86)', 'vec2(x, y)', '1.1')}`)} ${motes('gale', 7)}`, 'vec2(0.0, -0.4)'),
+  // Up and away; the arrow stays behind.
+  partingshot: on('gale', `vec2 o = vec2(-0.42, -0.55); ${each(3, hoop('gale', 'vec2(-0.42, -0.6)', '0.3 + 0.2 * k', 0.022, 2.6, 'k'))} ${arc('gale', 'p - vec2(0.3, -0.62)', '0.98', '0.55', '2.0', '0.2', '3.0')} ${arc('gale', 'p - vec2(0.34, -0.62)', '0.74', '0.6', '1.7', '0.1', '6.0')} ${arrow('leaf', 'vec2(0.62, 0.5)', 'o', '1.5')} ${flare('gale', 'o', 0.8)} ${motes('gale', 9)}`, 'vec2(-0.3, -0.4)'),
+  // All of them, back to one hand.
+  homeward: on('gale', `${rune('gale', 'p', 0.8, 0.7)} ${each(6, `float a = 0.52 + k * 1.0472; vec2 d = polar(a, 1.0); ${arc('gale', 'rot(-a) * p', '0.62', '0.12', '0.75', '0.07', 'k')} ${arrow('leaf', 'd * 1.05', 'd * 0.27', '1.05')}`)} ${flare('gale', 'vec2(0.0)', 0.6)} ${motes('gale', 3)}`),
+  // Two where there was one, and the wind behind them.
+  tailwind: on('gale', `${each(4, `${arc('gale', '(rot(-0.5) * p - vec2(-0.25, -0.1)) * vec2(0.8, 1.5)', '0.5 + 0.17 * k', '1.6 + 0.2 * k', '3.1', '0.1', 'k + 2.0')}`)} ${arrow('leaf', 'vec2(-0.7, -0.12)', 'vec2(0.52, 0.68)', '1.35')} ${arrow('leaf', 'vec2(-0.36, -0.62)', 'vec2(0.84, 0.17)', '1.35')} ${motes('gale', 6)}`),
+  // One arrow as long as the land, and the sun behind it.
+  horizon: on('sun', `c += ${M('sun')} * 0.9 * exp(-abs(p.y + 0.05) * 7.0); ${each(4, `vec2 q = p - vec2(-0.62 + 0.36 * k, -0.02); c = hoop(c, q.yx * vec2(1.0, 2.7), 0.88 - 0.17 * k, 0.024, 2.7, ${MH('gale')}, k + 1.0);`)} ${lance('sun', 'vec2(-1.2, -0.02)', 'vec2(0.7, -0.02)', '0.2', 1, '5.0')} ${arrow('gale', 'vec2(-0.95, -0.02)', 'vec2(0.92, -0.02)', '2.4')} ${flare('sun', 'vec2(0.88, -0.02)', 0.7)} ${motes('sun', 4)}`),
   // The hollow sun, over its own ground.
   sanctum: on('dark', `vec2 o = vec2(0.0, -0.6), q = p - o; float r = length(q); if (p.y > o.y) { c = mix(c, vec3(0.05, 0.01, 0.13) + ${M('void')} * (0.35 * smoothstep(0.5, 0.95, r) + 0.25 * veins(p * 2.0 + 3.0)), smoothstep(0.93, 0.9, r) * 0.85); c = wire(c, r - 0.92, 0.022, ${MH('void')}); } vec2 s = p - vec2(0.0, 0.05); float d = length(s), a = atan(s.y, s.x); c += vec3(1.0, 0.6, 0.35) * (1.3 * exp(-max(d - 0.22, 0.0) * 9.0) * (0.4 + rays(a, 4.5, d * 2.0))); c += ${H('sun')} * 1.4 * smoothstep(0.025, 0.0, abs(d - 0.23)); c = mix(vec3(0.01, 0.0, 0.02), c, smoothstep(0.205, 0.222, d)); c = shade(c, person((p - vec2(0.0, -0.4)) / 0.52) * 0.52, vec3(0.04, 0.01, 0.1), ${MH('void')}); ${hoop('void', 'o', '0.92', 0.022, 4.4)} ${rune('void', '(p - o) * vec2(1.0, 3.6)', 0.6, 1.4)} ${flare('sun', 'vec2(0.16, 0.21)', 0.5)}`, 'vec2(0.0, 0.1)'),
   // Blades out of a clear sky.
