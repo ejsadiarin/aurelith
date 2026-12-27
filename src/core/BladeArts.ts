@@ -1,6 +1,6 @@
 import type { EffectChip } from '../ui/EffectRow';
 import { AIR, SKYWARD, fromAir, skywardDrift, strikesFromAir } from '../combat/air';
-import { EARNING, LAST_STEP, STEERED, lastStep, type StepTarget } from '../combat/lastStep';
+import { EARNING, LAST_STEP, ON_THE_WAY, STEERED, WALKS, lastStep, type StepTarget } from '../combat/lastStep';
 import * as THREE from 'three';
 import { BLADES, SKILL_BUFFER, HeldGuard, ReedFlurry, fromFront, oathDamage, petalLanding, reedRoll, stillwaterDamage, type BladeSkillId } from '../combat/blades';
 import type { ActionId } from '../combat/abilityAnims';
@@ -267,7 +267,7 @@ export class BladeArts extends ArcaneArts {
     const goes = STEERED[id];
     if (goes !== undefined) {
       const aimed = yaw;
-      yaw = lastStep(p.x, p.z, aimed, goes, this.steppable());
+      yaw = lastStep(p.x, p.z, aimed, goes, this.steppable(ON_THE_WAY[id] ?? 0));
       const far = Math.hypot(dx, dz);
       if (yaw !== aimed) aim.set(p.x + Math.sin(yaw) * far, aim.y, p.z + Math.cos(yaw) * far);
     }
@@ -315,8 +315,50 @@ export class BladeArts extends ArcaneArts {
     return undefined;
   }
 
-  private *steppable(): Generator<StepTarget> {
-    for (const enemy of this.enemies.all) if (enemy.alive) yield { x: enemy.pos.x, z: enemy.pos.z, radius: enemy.radius };
+  /** How everyone about has been walking lately (m/s). */
+  private readonly walks = new Map<Enemy, { x: number; z: number; vx: number; vz: number }>();
+
+  private watchWalks(dt: number): void {
+    if (dt <= 0) return;
+    const { walks } = this;
+    for (const enemy of walks.keys()) if (!enemy.alive) walks.delete(enemy);
+    const k = 1 - Math.exp(-dt * 12);
+    for (const enemy of this.enemies.all) {
+      if (!enemy.alive) continue;
+      const w = walks.get(enemy);
+      if (!w) {
+        walks.set(enemy, { x: enemy.pos.x, z: enemy.pos.z, vx: 0, vz: 0 });
+        continue;
+      }
+      const vx = (enemy.pos.x - w.x) / dt;
+      const vz = (enemy.pos.z - w.z) / dt;
+      // A dash, a throw or a teleport is no way of walking.
+      if (vx * vx + vz * vz < WALKS * WALKS * 1.7) {
+        w.vx += (vx - w.vx) * k;
+        w.vz += (vz - w.vz) * k;
+      }
+      w.x = enemy.pos.x;
+      w.z = enemy.pos.z;
+    }
+  }
+
+  /** Where somebody will be in so many seconds if they walk on as they do. */
+  protected ahead(enemy: Enemy, seconds: number, out: THREE.Vector3): THREE.Vector3 {
+    const w = this.walks.get(enemy);
+    return out.set(enemy.pos.x + (w?.vx ?? 0) * seconds, enemy.pos.y, enemy.pos.z + (w?.vz ?? 0) * seconds);
+  }
+
+  /** On Skyward's wind: the hands are free all the way. */
+  protected get riding(): boolean {
+    return this.wind !== null;
+  }
+
+  private *steppable(ahead: number): Generator<StepTarget> {
+    for (const enemy of this.enemies.all) {
+      if (!enemy.alive) continue;
+      const w = this.walks.get(enemy);
+      yield { x: enemy.pos.x + (w?.vx ?? 0) * ahead, z: enemy.pos.z + (w?.vz ?? 0) * ahead, radius: enemy.radius };
+    }
   }
 
   /** The skills of `FamilyArts` (#83, #101), built on this layer: the press, and every step while one runs. */
@@ -418,6 +460,7 @@ export class BladeArts extends ArcaneArts {
     this.updateSplit(dt);
     this.updateQueue(dt);
     this.rideWind(dt);
+    this.watchWalks(dt);
     const b = this.blade;
     if (!b) return;
     const pilgrim = this.pilgrim;

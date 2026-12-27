@@ -1,6 +1,6 @@
 /**
  * Combos (#210): every combo of every playstyle against a hero who stands, one who walks from side to side and one who
- * also evades what they see coming: what it takes from a full life bar, how long, how many of its skills land, how long
+ * also evades and guards what they see coming: what it takes from a full life bar, how long, how many of its skills land, how long
  * it holds somebody without a gap. Production preview, fixed steps, the duel's own rules.
  *
  *   npm run combos:check     COMBOS_ONLY=thunder,oath  COMBOS_PART=1/2  COMBOS_PORT  SMOKE_URL
@@ -9,6 +9,7 @@
  * when evading does not help at all. Prints a line per combo; `COMBOS_TABLE=1` as a table for the docs.
  */
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { CHARGE_MAX } from '../src/game/aimShapes';
 import { COMBOS } from '../src/training/combos';
 import { PLAYSTYLES } from '../src/training/presets';
 
@@ -18,6 +19,12 @@ const MOST = 0.5;
 const only = (process.env.COMBOS_ONLY ?? '').split(',').filter(Boolean);
 const part = /^(\d)\/(\d)$/.exec(process.env.COMBOS_PART ?? '');
 const styles = PLAYSTYLES.filter((s, i) => (!only.length || only.includes(s.id)) && (!part || i % +part[2] === +part[1] - 1));
+/** Metres from which a skill can reach: the pilot walks there first, as anybody would. */
+const REACH: Record<string, number> = { crescendo: 3.2, silence: 8.5, recoil: 4.5, nova: 4.5, cinderquake: 4.5, sunfall: 11, thunderstep: 7, flashcut: 10, skyclap: 14, swallow: 7, wake: 13, undertow: 8, icicle: 6, hallow: 3.5, sunder: 9, stormpoints: 5, tide1: 5, tide7: 6, tide10: 9, tide8: 7, tide6: 4 };
+/** Seconds the button is held for what has to be charged. */
+const HOLD: Record<string, number> = { cannon: CHARGE_MAX.cannon * 0.45 };
+/** It wets or slows; its damage is what the others make of it. */
+const HARMLESS = new Set(['basic', 'skyward', 'elsewhere', 'rainfall']);
 const DRILLS = ['stand', 'sidestep', 'dodge'] as const;
 
 interface Result { taken: number; time: number; landed: number; cast: number; held: number; from: string[] }
@@ -39,7 +46,7 @@ try {
         const tries: Result[] = [];
         for (const seed of drill === 'stand' ? [1] : [1, 2, 3]) {
           tries.push(await debug<Result>(page, `(async () => {
-            const keys = ${JSON.stringify(combo.keys)};
+            const keys = ${JSON.stringify(combo.keys)}, REACH = ${JSON.stringify(REACH)}, HOLD = ${JSON.stringify(HOLD)};
             __a.setSeed(${seed * 77}); __a.rival.fresh(); __a.rival.force({ idle: true, drill: '${drill}' });
             await __a.step(${8 + seed * 13}, { render: false });
             let i = 0, t = 0, waited = 0, held = 0, run = 0, last = null, vx = 0, vz = 0, first = -1, end = -1;
@@ -58,7 +65,7 @@ try {
               if (i > 0) waited += 1 / 60;
               if (key === 'basic') { if (v.basicReady && far < v.basicReach) { i++; waited = 0; return { ...want, basic: true }; } if (waited > 1.2) { i++; waited = 0; } return want; }
               if (i === 0 && far > (${style.family === 'staff' || style.family === 'bow' || style.family === 'wand' ? 9 : 5.5})) return want;
-              if (v.ready.includes(key)) { i++; waited = 0; if (first < 0) first = t; end = t; return { ...want, press: key, hold: 0.05 }; }
+              if (v.ready.includes(key) && (v.aloft || far < (REACH[key] ?? 99))) { i++; waited = 0; if (first < 0) first = t; end = t; return { ...want, press: key, hold: HOLD[key] ?? 0.05 }; }
               if (waited > 1.6) { i++; waited = 0; }
               return want;
             });
@@ -68,7 +75,7 @@ try {
             __a.rival.pilot(null);
             const rows = s.ledgers.player.map((r) => { const o = before.ledgers.player.find((x) => x.art === r.art); return { art: r.art, damage: r.damage - (o?.damage ?? 0), hits: r.hits - (o?.hits ?? 0), casts: r.casts - (o?.casts ?? 0) }; }).filter((r) => r.casts > 0 || r.damage > 0);
             const name = (k) => (k === 'basic' ? 'bolt' : k);
-            const arts = [...new Set(keys.filter((k) => k !== 'basic' && k !== 'skyward' && k !== 'elsewhere').map(name))];
+            const arts = [...new Set(keys.filter((k) => !${JSON.stringify([...HARMLESS])}.includes(k)).map(name))];
             return { taken: rows.reduce((n, r) => n + r.damage, 0) / s.rival.maxHp, time: end - first, landed: arts.filter((a) => rows.some((r) => r.art === a && r.hits > 0)).length, cast: arts.length, held, from: rows.filter((r) => r.damage > 0).map((r) => r.art + ' ' + Math.round(r.damage)) };
           })()`));
         }

@@ -386,10 +386,14 @@ export class RivalFighter extends DuelBody {
       d.at = d.t + RIVAL_SKILL.middle.reaction;
     }
     if (d.at < 0 || d.t < d.at || this.occupied) return out;
+    const guard = this.kit.findIndex((a) => a.use === 'guard' && this.canPress(a.art));
     if (d.t > d.at + 0.4) d.at = -1;
     else if (this.dashCooldown <= 0) {
       d.at = -1;
       return { ...out, evade: true, evadeX: out.moveX, evadeZ: out.moveZ };
+    } else if (guard >= 0) {
+      d.at = -1;
+      return { ...out, press: this.kit[guard].art, hold: this.kit[guard].hold };
     }
     return out;
   }

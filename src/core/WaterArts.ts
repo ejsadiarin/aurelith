@@ -1,3 +1,4 @@
+import { DUEL } from '../game/fighter';
 import { releaseAfter } from '../game/builds';
 import * as THREE from 'three';
 import { TIDE, laneAt, laneRuns, laneYaw, lanePoint, prisonAnswer, prisonDamage, running, tideWave, type PrisonEnd, type TideWave } from '../combat/waters';
@@ -408,7 +409,7 @@ export class WaterArts extends StoneArts {
         this.elements.chill(enemy);
         prisonFreeze(m, enemy.pos.x, enemy.pos.y + half, enemy.pos.z, size);
         this.audio.cue('prison_freeze', { at: enemy.pos });
-      } else if (p.end || p.t >= k.hold * this.style.control) {
+      } else if (p.end || p.t >= (enemy.fighter ? DUEL.heldMost : k.hold * this.style.control)) {
         this.openPrison(p, p.end ?? 'time', true);
         return true;
       } else {
@@ -469,7 +470,9 @@ export class WaterArts extends StoneArts {
     p.enemy = best;
     p.ball = this.vfx.matter.water.ball(best.pos.x, best.pos.y + 0.6, best.pos.z);
     if (this.lastWater?.id === 'waterprison') this.lastWater.held = 1;
-    this.enemies.onFrozen(best);
+    // #210: a hero is held as long as anything may hold them; the same one again half as long.
+    if (best.fighter) this.enemies.stun(best, DUEL.heldMost);
+    else this.enemies.onFrozen(best);
     this.audio.cue('prison_close', { at });
     return true;
   }

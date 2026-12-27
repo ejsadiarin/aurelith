@@ -8,10 +8,19 @@ import type * as THREE from 'three';
 import type { Enemy, HitWeight } from './Enemies';
 import type { ElementAttack } from '../combat/elements/table';
 
-/** What a blow, a throw and a hold do between fighters. The same for both: this is not where a skill is balanced. */
+/** What a blow, a throw and a hold do between fighters. The same for both. */
 export const DUEL = {
   /** Skills are written against the health of the Hollow. */
   damage: 0.2,
+  /** #210, #214: a skill that is right against a crowd of Hollow and too much against one hero: this share of it. */
+  share: {
+    zoltraak: 0.5, zolring: 0.75, zoltrain: 0.8, zolrain: 0.8, wardshock: 0.5,
+    faultline: 0.5, cinderquake: 0.65, sunrend: 0.8,
+    tidal9: 0.65, tidal6: 0.8, tidal7: 0.8,
+    stormpoints: 0.45,
+    cyclone: 0.33, firestorm: 0.33, wildfire: 0.65, starfall: 0.8,
+    waterprison: 0.5, frostbreak: 0.8, icespears: 0.8,
+  } as Readonly<Record<string, number>>,
   /** Share of a blow's shove and lift that moves a fighter. */
   push: 0.6,
   lift: 0.75,
@@ -22,6 +31,8 @@ export const DUEL = {
   /** Held still at least this long (s) is a bind, not the look of a blow; it lasts at most `bindMost`. */
   bindFrom: 0.4,
   bindMost: 1.2,
+  /** #210: nothing holds a hero longer than this at once, ice and water neither; the next hold is half as long, the third none (`StunGuard`). */
+  heldMost: 1.2,
   /** A parried fighter stands open this long (s). */
   parried: 1.1,
 } as const;

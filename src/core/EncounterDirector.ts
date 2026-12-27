@@ -1115,7 +1115,7 @@ export class EncounterDirector extends TidalStance {
     // Heavy blows that take a real chunk knock the pilgrim down (i-frames while
     // down, root-locked until the get-up); everything else flinches away from
     // the source (#12).
-    if (heavy && !result.died && result.actual >= this.pilgrim.stats.maxHp * 0.18) {
+    if (heavy && !result.died && this.canFall && result.actual >= this.pilgrim.stats.maxHp * 0.18) {
       this.mage.knockdown(source);
       this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 1.9);
     } else if (!steady) {
@@ -1139,6 +1139,11 @@ export class EncounterDirector extends TidalStance {
   /** #82: a fighter's blow is past every guard: what its element makes of it. */
   protected blowLands(amount: number): number {
     return amount;
+  }
+
+  /** Whether a great blow throws the hero to the ground, where nothing reaches them for a while. */
+  protected get canFall(): boolean {
+    return true;
   }
 
   /** Seconds a hero cannot be hurt again after a blow. */

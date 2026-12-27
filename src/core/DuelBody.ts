@@ -64,7 +64,7 @@ export class DuelBody extends InputController {
       burned: (amount, source) => this.burnedBy(amount, source),
       moved: (dx, dz) => this.movedBy(dx, dz),
       lifted: (speed) => this.liftedBy(speed),
-      held: (seconds) => (this.duel?.phase === 'fight' && !this.steadyFooting() && this.stunHero(seconds) ? this.mage.stunned : 0),
+      held: (seconds) => (this.duel?.phase === 'fight' && !this.steadyFooting() && this.stunHero(Math.min(DUEL.heldMost, seconds)) ? this.mage.stunned : 0),
       rooted: (seconds) => this.rootedBy(seconds),
       slowed: (factor, onIce) => {
         this.duelSlow = factor * (onIce ? 0.92 : 1);
@@ -93,7 +93,7 @@ export class DuelBody extends InputController {
     // A shot has a shooter, not somebody within reach.
     this.enemies.shooter = near ? null : foe;
     this.strikingArt = blow.source;
-    this.onPlayerHit(blow.amount * DUEL.damage, blow.weight === 'heavy' || blow.weight === 'cataclysm', _from, near ? foe : undefined);
+    this.onPlayerHit(blow.amount * DUEL.damage * (DUEL.share[blow.source] ?? 1), blow.weight === 'heavy' || blow.weight === 'cataclysm', _from, near ? foe : undefined);
     this.enemies.shooter = null;
     this.elements.struckBy = null;
     this.strikingArt = null;
@@ -206,6 +206,11 @@ export class DuelBody extends InputController {
     return this.taking ? this.taking.land(amount) : super.blowLands(amount);
   }
 
+  /** #214: between fighters the ground is no shelter: 1.9 s out of reach would undo the very blow that earned it. Holds have limits of their own (`StunGuard`). */
+  protected override get canFall(): boolean {
+    return this.duel === null;
+  }
+
   protected override blowGrace(): number {
     return this.taking ? 0 : super.blowGrace();
   }
@@ -277,7 +282,7 @@ export class DuelBody extends InputController {
 
   /** The body is given to something that does not let go yet. */
   protected get occupied(): boolean {
-    return this.hands.art !== null || this.blade !== null || this.mage.rootLocked || this.reeling() || !this.mage.action.cancelable || this.dash !== null;
+    return this.hands.art !== null || this.blade !== null || this.mage.rootLocked || this.reeling() || !this.mage.action.cancelable || (this.dash !== null && !this.riding);
   }
 
   /** One frame of a mind's wishes, through the same doors as the keys and the mouse. */

@@ -1287,7 +1287,7 @@ export class CombatAbilities extends ElementalCombat {
     if (spell === 'rasengan') {
       this.fireHint('charge-rasengan', `${this.artKeyOf('rasengan')}, then hold the click to gather the Rasengan. Release to hurl the spiral.`, 4800);
     } else if (spell === 'zoltraak') {
-      this.fireHint('charge-zoltraak', `${this.artKeyOf('zoltraak')}, then click: five of them, and each comes back by itself. Hold past the mark to charge a sniper shot.`, 5000);
+      this.fireHint('charge-zoltraak', `${this.artKeyOf('zoltraak')}, then click: three of them, and each comes back by itself. Hold past the mark to charge a sniper shot.`, 5000);
     } else if (spell === 'thunder') {
       this.fireHint('charge-thunder', `${this.artKeyOf('thunder')}, then click to chain thunder. Hold to call Honoikazuchi no Kami.`, 5000);
     }

@@ -39,8 +39,8 @@ export const RIVALS = {
       const cap = (n) => Math.max(-7, Math.min(7, n));
       if (last && s.t > last.t) { const k = (s.t - last.t); vx += (cap((s.x - last.x) / k) - vx) * 0.2; vz += (cap((s.z - last.z) / k) - vz) * 0.2; }
       last = s;
-      const lead = 0.25 + (melee ? 0.2 : 0.1);
-      const want = { aimX: s.x + vx * lead * 0.65, aimZ: s.z + vz * lead * 0.65, moveX: (dx / far) * inward - (dz / far) * side * 0.6, moveZ: (dz / far) * inward + (dx / far) * side * 0.6 };
+      const lead = 0.25 + (melee ? 0.28 : 0.1);
+      const want = { aimX: s.x + vx * lead * 0.85, aimZ: s.z + vz * lead * 0.85, moveX: (dx / far) * inward - (dz / far) * side * 0.6, moveZ: (dz / far) * inward + (dx / far) * side * 0.6 };
       if (Math.floor(t / 1.7) % 2) side = 1; else side = -1;
       // A real wind-up: out of its way a moment before it lets go.
       if (s.phase === 'windup' && s.id !== 'basic' && s.serial !== answered) {
@@ -57,7 +57,8 @@ export const RIVALS = {
       if (v.hp < 0.5 && v.ready.includes('mend')) return { ...want, press: 'mend', hold: 0.05 };
       const buff = s.phase !== 'windup' && v.ready.find((a) => BUFFS.has(a));
       if (buff) return { ...want, press: buff, hold: 0.05 };
-      const art = v.ready.filter((a) => !KEEP.has(a));
+      const REACH = { thunderstep: 8, flashcut: 11, silence: 9, skyclap: 15, crescendo: 3.5, swallow: 8, reed: 4, galedraw: 16 };
+      const art = v.ready.filter((a) => !KEEP.has(a) && far < (REACH[a] ?? 99));
       const open = s.phase === 'recovery' || s.phase === 'reel';
       if (art.length && (v.aloft || (melee && v.landed) || basics >= (melee ? 2 : 1) || open || far > v.basicReach) && far < (melee ? 9 : 20)) { basics = 0; return { ...want, press: art[n++ % art.length], hold: 0.05 }; }
       if (v.basicReady && far < v.basicReach - 0.1) { basics++; swung = t; return { ...want, basic: true }; }

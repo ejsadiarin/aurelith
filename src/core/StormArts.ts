@@ -187,7 +187,8 @@ export class StormArts extends FireArts {
         at = enemy;
       }
     }
-    const to = at ? at.pos : aim;
+    // #214: a leap comes down where they are walking to, most of the way; who stops or turns is missed by that much.
+    const to = at ? this.ahead(at, (s.tell + s.air) * (this.struckDown ? AIR.quick : 1) * 0.7, _tip) : aim;
     const away = distanceXZ(to, p);
     const yaw = away > 0.1 ? Math.atan2(to.x - p.x, to.z - p.z) : this.playerFacing;
     // The feet come down beside them, not inside.

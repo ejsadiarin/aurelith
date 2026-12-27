@@ -38,7 +38,7 @@ export const COMBOS: Readonly<Record<string, readonly Combo[]>> = {
   ],
   infinite: [
     { name: 'The heap', keys: ['chains', 'lodestone', 'gravity', 'recoil'], why: 'Bound first, then drawn, then blown away.', out: 'Sidestep the chains; they show where they come from.' },
-    { name: 'Behind you', keys: ['lodestone', 'elsewhere', 'recoil', 'basic'], why: 'Slowed by the stone, they cannot turn in time.', out: 'Dash away from the stone, not from the hand.' },
+    { name: 'Behind you', keys: ['elsewhere', 'recoil', 'chains', 'gravity'], why: 'Blown back from where you were not, and bound where they land.', out: 'Come back in at once: the hands are empty after it.' },
   ],
   wildfire: [
     { name: 'Firestorm', keys: ['wildfire', 'cyclone', 'starfall'], why: 'The wind takes up the fire and holds them in it.', out: 'Go through the thin edge of the fire early.' },
