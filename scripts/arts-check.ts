@@ -141,7 +141,7 @@ async function main(): Promise<void> {
       await debug(page, `(__a.loadout.reset(), __a.training.spawn('sentinel', ${P.x}, ${P.z - 10}))`);
       await step(4);
       await cursor(`${P.x}, ${P.z - 10}`);
-      // #57/#85: a fresh bar per weapon: Q E R F Z X C cast the skills, 1 2 3 the buffs.
+      // #57/#85: a fresh bar per weapon: Q E R F Z cast the skills, C the guard (#215), 1 2 3 the buffs.
       const KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3'];
       const bars = (['staff', 'katana'] as const).map((family): [string, Array<[string, string]>] => [family, defaultLoadout(family).flatMap((art, i): Array<[string, string]> => (art ? [[KEYS[i], art]] : []))]);
       const misses: string[] = [];
@@ -165,7 +165,7 @@ async function main(): Promise<void> {
             if (last?.id !== art || last.time === before) misses.push(`${code} cast ${last?.id}, not ${art}`);
             if (art === 'breath') await holdKey(code, 4);
             // #97: a parry is committed to (window and, missed, 0.4 s open).
-            if (art === 'parry') await step(40);
+            if (art === 'parry' || art === 'mirror') await step(40);
           }
           // #83: a blade skill has the hero until it is done.
           await step(40);
@@ -219,7 +219,7 @@ async function main(): Promise<void> {
       await debug(page, `(async () => { __a.resume(); __a.start({ sandbox: true }); })()`);
       await waitForPlaying(page, { timeout: 120_000 });
       await debug(page, '__a.builds.plain(true)');
-      await debug(page, `(() => { __a.loadout.set(0, 'cannon'); __a.loadout.set(5, 'gravity'); __a.save(); })()`);
+      await debug(page, `(() => { __a.loadout.set(0, 'cannon'); __a.loadout.set(4, 'gravity'); __a.save(); })()`);
       await openGame(page, url, 'debug=1&mute=1');
       await page.waitForSelector('#btn-continue', { state: 'visible', timeout: 60_000 });
       await page.click('#btn-continue');
@@ -227,7 +227,7 @@ async function main(): Promise<void> {
       await debug(page, '__a.builds.plain(true)');
       const restored = await debug<string[]>(page, '__a.loadout.get()');
       const hotbar = await page.$$eval('.mythic-slot[data-slot]', (els) => els.map((el) => (el as HTMLElement).dataset.spell));
-      if (restored[0] === 'cannon' && restored[5] === 'gravity' && hotbar[0] === 'cannon' && hotbar[5] === 'gravity') ok(`loadout survives save + reload + Continue: ${restored.join(', ')}`);
+      if (restored[0] === 'cannon' && restored[4] === 'gravity' && hotbar[0] === 'cannon' && hotbar[4] === 'gravity') ok(`loadout survives save + reload + Continue: ${restored.join(', ')}`);
       else fail(`persistence: loadout ${restored.join(',')}, hotbar ${hotbar.join(',')}`);
       await debug(page, '(__a.loadout.reset(), __a.save())');
       await openGame(page, url, 'play=1&training=1&seed=25&debug=1&mute=1');

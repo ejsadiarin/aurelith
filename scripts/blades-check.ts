@@ -56,7 +56,7 @@ const handsOf = (id: SpellId): readonly string[] => {
   return need.kind === 'blade' ? (need.families ?? WEAPON_FAMILIES) : [];
 };
 /** #97: the guard skills and who may slot them (lock only). */
-const GUARD_HANDS: Record<string, string[]> = { parry: ['katana', 'longsword', 'twinblades', 'greataxe', 'spear'], mirror: ['staff', 'wand', 'runehands'], tower: ['longsword'] };
+const GUARD_HANDS: Record<string, string[]> = { parry: ['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'bow'], mirror: ['staff', 'wand', 'runehands'], tower: ['longsword'] };
 let failed = false;
 const check = (pass: boolean, m: string, detail = ''): void => {
   if (!pass) failed = true;
@@ -132,13 +132,13 @@ async function main(): Promise<void> {
 
     if (want('keys')) {
       for (const [weapon, keys] of [
-        ['katana', [['q', 'flashcut', true], ['c', 'petal', true], ['e', 'stillwater', false], ['f', 'reed', false]]],
+        ['katana', [['q', 'flashcut', true], ['z', 'petal', true], ['e', 'stillwater', false], ['f', 'reed', false]]],
         ['longsword', [['q', 'shieldrush', true], ['e', 'oath', false], ['r', 'sunder', true], ['1', 'rally', false]]],
       ] as const) {
         await reset(weapon);
         await run('__a.loadout.reset()');
         // Off the default bar since #111; still in the pool.
-        if (weapon === 'katana') await run("(__a.loadout.set(1, 'stillwater'), __a.loadout.set(3, 'reed'))");
+        if (weapon === 'katana') await run("(__a.loadout.set(1, 'stillwater'), __a.loadout.set(3, 'reed'), __a.loadout.set(4, 'petal'))");
         const cast: string[] = [];
         const previewed: string[] = [];
         for (const [key, id, aimed] of keys) {
@@ -824,7 +824,7 @@ async function main(): Promise<void> {
           await run(`__a.builds.wield('${weapon}')`);
           for (const art of [...KATANA, ...LONGSWORD, ...Object.keys(GUARD_HANDS), ...Object.values(OTHERS).flat()]) {
             const mine = (weapon === 'katana' && KATANA.includes(art)) || (weapon === 'longsword' && LONGSWORD.includes(art)) || (GUARD_HANDS[art] ?? (Object.values(OTHERS).flat().includes(art as SpellId) ? handsOf(art as SpellId) : [])).includes(weapon);
-            const slotted = await run<boolean>(`__a.loadout.set(${SLOT_CATEGORY[art as SpellId] === 'buff' ? 7 : 0}, '${art}')`);
+            const slotted = await run<boolean>(`__a.loadout.set(${SLOT_CATEGORY[art as SpellId] === 'buff' ? 7 : art in GUARD_HANDS ? 6 : 0}, '${art}')`);
             const casts = mine ? true : await run<boolean>(`__a.cast('${art}')`);
             if (slotted !== mine || casts !== mine) wrong.push(`${weapon} ${art}`);
           }

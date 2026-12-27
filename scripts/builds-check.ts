@@ -1,13 +1,13 @@
 /**
  * Builds check (#80, #85), production preview, real keys and clicks:
  *  - a v9 save written to localStorage loads through Continue with nothing lost
- *  - the start screen offers eight weapons (every journey carries a bow; it has only its shot); `?weapon=`, `?class=` and `__a.start` pick one
+ *  - the start screen offers nine weapons (every journey carries a bow); `?weapon=`, `?class=` and `__a.start` pick one
  *  - no class wording in the title, start screen, HUD, journal, Training panel, loadout or backpack
  *  - landed hits earn mastery, a one-school robe focuses, each family keeps its arts
  *  - H swaps two builds, but not within 5 s of a fight; a full bag refuses two hands
  *  - the held weapon decides the arts in a journey, the sandbox and the Training Grounds: a staff
  *    refuses blade arts and a katana spells (slot and cast), while the sandbox attunes every element
- *  - every weapon but the bow takes up a bar of usable arts; the bow shows only its shot and the evade
+ *  - every weapon takes up a bar of usable arts, the bow too (#218)
  *  - a two-handed weapon puts the off-hand back in the bag
  *  - shots at 1280×800 and 390×844 → docs/shots/85/
  *
@@ -17,7 +17,7 @@ import { defaultLoadout } from '../src/game/loadout';
 import { mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import sharp from 'sharp';
-import { ART_REQUIREMENT, weaponAllows } from '../src/game/builds';
+import { weaponAllows } from '../src/game/builds';
 import type { SpellId } from '../src/game/types';
 import { acceptLeavePrompts, closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
@@ -165,9 +165,10 @@ async function main(): Promise<void> {
     const staff = s.equipped.weapon;
     check(staff?.family === 'staff' && staff.rarity === 'epic' && staff.level === 6 && staff.power === 30, 'v9 save: the staff is now a staff weapon with its stats', JSON.stringify(staff));
     check(s.bag.some((it) => it.id === 'spare-longsword'), 'v9 save: a spare blade is packed for the kindled Moonfang');
-    check(s.needs.starfall === null && s.needs.nova === null && s.needs.purple !== null, 'v9 save: the raiment keeps its kindled spells; unkindled ones add no school', JSON.stringify(s.needs));
+    check(s.needs.starfall === null && s.attunement.includes('frost') && s.needs.rasengan !== null, 'v9 save: the raiment keeps its kindled spells; unkindled ones add no school', JSON.stringify(s.needs));
     check(s.shrinesLit.verdant === true && !s.shrinesLit.tide, 'v9 save: the lit Halo Stone stays lit', JSON.stringify(s.shrinesLit));
-    check(OLD_SAVE.loadout.every((art, i) => (art === 'purple' ? s.loadout[i] !== null && s.loadout[i] !== 'purple' : s.loadout[i] === (art === 'ward' ? 'cloister' : art))), 'v9 save: the loadout keeps its keys, and the one that held Hollow Purple takes the next skill', s.loadout.join(','));
+    // #215: Q E and F Z stay, Hollow Purple's key takes the next skill, nothing that was on X or C finds a gap.
+    check(['starfall', 'zoltraak', null, 'rasengan', 'moonfang', null, null, 'cloister', 'mend', 'breath'].every((art, i) => (i === 2 ? Boolean(s.loadout[2]) && s.loadout[2] !== 'purple' : s.loadout[i] === art)), 'v9 save: five skills stay on their keys, and the one that held Hollow Purple takes the next skill', s.loadout.join(','));
     const draughts = await debug<number>(page, `__a.inventory.state().entries.reduce((n, e) => n + (e.kind === 'consumable' ? e.count : 0), 0)`);
     check(draughts === 2, 'v9 save: the draughts survive', String(draughts));
 
@@ -177,10 +178,11 @@ async function main(): Promise<void> {
     check(!(await armed(page)) && slot.locked && slot.title.includes('Needs a blade'), 'a staff refuses Moonfang and the slot says why', slot.title);
     check((await said(page)).includes('needs a blade'), 'pressing it says why');
 
+    await debug(page, `__a.loadout.set(2, 'nova')`);
     const frostless = await debug<string>(page, `__a.builds.give('robe', undefined, ['solar'])`);
     await debug(page, `__a.builds.equip('${frostless}')`);
     await step(page, 4);
-    await press(page, 'c');
+    await press(page, 'r');
     s = await build(page);
     slot = await slotTitle(page, 'nova');
     check(s.cooldowns.nova === 0 && slot.locked && slot.title.includes('Frost'), 'Frost Nova is refused without frost', slot.title);
@@ -287,7 +289,7 @@ async function main(): Promise<void> {
     await press(box, 'Escape');
 
     const arts = Object.keys(s.cooldowns).filter((a) => !['bolt', 'step', 'sanctum', 'requiem'].includes(a));
-    const blades = arts.filter((a) => ART_REQUIREMENT[a as SpellId].kind === 'blade');
+    const blades = arts.filter((a) => !weaponAllows(a as SpellId, 'staff'));
     const spells = arts.filter((a) => !blades.includes(a));
     // #83: the katana has its own; the longsword's skills are refused like a spell.
     const known = arts.filter((a) => weaponAllows(a as SpellId, 'katana'));
@@ -346,7 +348,7 @@ async function main(): Promise<void> {
       const held = s.loadout.filter((art) => art !== null);
       const bad = held.filter((art) => s.needs[art!] !== null);
       const chips = await yard.$$eval('.spell-slot[data-slot]', (els) => els.map((el) => (el as HTMLElement).dataset.spell || null));
-      if (s.family !== family || (family === 'bow' ? held.length !== 0 : held.length < (family === 'greataxe' ? 3 : 4)) || bad.length || chips.join() !== s.loadout.join()) bare.push(`${family} (${s.family}): ${s.loadout.join(',')} · unusable ${bad.join(',')}`);
+      if (s.family !== family || held.length < 7 || bad.length || chips.join() !== s.loadout.join()) bare.push(`${family} (${s.family}): ${s.loadout.join(',')} · unusable ${bad.join(',')}`);
       for (const art of held) if (!(await casts(yard, art!))) bare.push(`${family}: ${art} did not cast`);
       await debug(yard, `(async () => { if (__a.state().tidal > 0) __a.cast('breath'); __a.training.reset(); await __a.step(60, { render: false }); })()`);
     }
@@ -357,22 +359,16 @@ async function main(): Promise<void> {
     await press(yard, 'f');
     check((await build(yard)).loadout[3] === null, 'an empty slot stays empty and its key does nothing');
 
-    /* ---- the bow: its shot, and nothing else ----------------------------- */
+    /* ---- the bow: a weapon like the others (#218) ------------------------ */
     await debug(yard, `__a.builds.wield('bow')`);
     await step(yard, 4);
-    const bowArts: string[] = [];
-    for (const art of Object.keys((await build(yard)).cooldowns)) {
-      if (art !== 'bolt' && art !== 'step' && (await casts(yard, art))) bowArts.push(art);
-    }
-    check(bowArts.length === 0, 'bow: no skill, buff or ultimate casts', bowArts.join(', '));
-    // The shot needs something to shoot at.
-    await debug(yard, `(async () => { __a.training.spawn('sentinel', __a.state().player.pos.x, __a.state().player.pos.z - 8); await __a.step(4); })()`);
-    check(await casts(yard, 'bolt'), 'bow: the basic shot looses');
+    const foreign: string[] = [];
+    for (const art of Object.keys((await build(yard)).cooldowns)) if (!weaponAllows(art as SpellId, 'bow') && (await casts(yard, art))) foreign.push(art);
+    check(foreign.length === 0, 'bow: nothing of another weapon casts', foreign.join(', '));
     const shown = await yard.$$eval('.hotbar-wrap .spell-slot', (els) => els.filter((el) => el.getClientRects().length > 0).map((el) => (el as HTMLElement).dataset.spell ?? el.id));
-    check(shown.join() === 'bolt,btn-dash', 'bow: the HUD shows the basic attack and the evade', shown.join());
+    check(['bolt', 'longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward', 'parry', 'tailwind'].every((art) => shown.includes(art)), 'bow: the HUD shows its skills', shown.join());
     await openLoadout(yard);
-    const page85 = await yard.locator('#loadout-body').innerText();
-    check(/only its shot/i.test(page85) && (await yard.locator('#loadout-body [data-loadout-slot], #loadout-body [data-loadout-art]').count()) === 0, 'bow: the Loadout tab says so, with no empty rows', page85.replace(/\n/g, ' '));
+    check((await yard.locator('#loadout-body [data-loadout-art="longshot"]').count()) === 1, 'bow: the Loadout tab offers them');
     await press(yard, 'Escape');
     await yard.close();
     }
@@ -400,7 +396,7 @@ async function main(): Promise<void> {
     await title.locator('#btn-begin').click({ timeout: 180_000 });
     await title.waitForTimeout(900);
     const offered = await title.$$eval('.weapon-card', (els) => els.map((el) => (el as HTMLElement).dataset.weapon));
-    check(offered.join() === FAMILIES.filter((f) => f !== 'bow').join(), 'the start screen offers eight weapons, not the bow', offered.join());
+    check(offered.join() === FAMILIES.join(), 'the start screen offers nine weapons', offered.join());
     await noClassWords(title, 'start screen');
     await title.locator('.weapon-card[data-weapon="greataxe"]').click();
     await title.locator('#class-begin').click();

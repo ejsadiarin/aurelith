@@ -74,6 +74,7 @@
     "defence:check": "tsx scripts/defence-check.ts",
     "styles:check": "tsx scripts/styles-check.ts",
     "blades:check": "tsx scripts/blades-check.ts",
+    "bow:check": "tsx scripts/bow-check.ts",
     "arts:check": "tsx scripts/arts-check.ts",
     "ultimate:check": "tsx scripts/ultimate-check.ts",
     "combat:check": "tsx scripts/combat-check.ts",

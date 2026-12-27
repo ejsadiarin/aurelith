@@ -6,7 +6,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
-import { WEAPON_FAMILIES, hasArts, weaponAllows, type WeaponFamily } from '../src/game/builds';
+import { WEAPON_FAMILIES, canBeSecond, weaponAllows, type WeaponFamily } from '../src/game/builds';
 import { freeHandCast } from '../src/combat/freeHand';
 import { LOADOUT_ARTS, isUltimate } from '../src/game/loadout';
 import { closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
@@ -21,7 +21,7 @@ const check = (ok: boolean, what: string): void => {
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`);
 };
-const pairs = WEAPON_FAMILIES.flatMap((a) => WEAPON_FAMILIES.filter((b) => b !== a).map((b) => [a, b] as [WeaponFamily, WeaponFamily]));
+const pairs = WEAPON_FAMILIES.flatMap((a) => WEAPON_FAMILIES.filter((b) => b !== a && canBeSecond(b)).map((b) => [a, b] as [WeaponFamily, WeaponFamily]));
 
 const browser = await launchChromium();
 const errors: string[] = [];
@@ -47,7 +47,6 @@ if (wants('cast') || wants('basic')) {
     if (n % shares !== share || !wants('cast')) continue;
     const lent = LOADOUT_ARTS.filter((art) => !isUltimate(art) && !weaponAllows(art, first) && weaponAllows(art, second));
     const mine = lent.filter((_, i) => i % 8 === n % 8);
-    if (!hasArts(second)) continue;
     const got = await debug<Array<[string, string, string, boolean]>>(page, `(async () => {
       const out = [];
       __a.builds.wield('${first}'); __a.builds.second('${second}');
@@ -111,7 +110,7 @@ if (wants('rest')) {
   for (const hero of ['seraphine', 'elian']) {
     const page = await open(hero, 520, 720);
     await page.addStyleTag({ content: '#ui,#aurelith-perf,.training-panel{opacity:0!important}' });
-    const show: Array<[WeaponFamily, WeaponFamily]> = [['katana', 'runehands'], ['katana', 'greataxe'], ['katana', 'longsword'], ['twinblades', 'staff'], ['greataxe', 'spear'], ['staff', 'katana'], ['staff', 'spear'], ['longsword', 'bow'], ['wand', 'twinblades'], ['bow', 'greataxe']];
+    const show: Array<[WeaponFamily, WeaponFamily]> = [['katana', 'runehands'], ['katana', 'twinblades'], ['katana', 'longsword'], ['katana', 'bow'], ['twinblades', 'wand'], ['greataxe', 'longsword'], ['staff', 'katana'], ['staff', 'bow'], ['longsword', 'bow'], ['wand', 'twinblades'], ['bow', 'katana']];
     const shots: Buffer[] = [];
     for (const angle of [2.6, 0.5]) for (const [first, second] of show) {
       await debug(page, `(async () => { __a.builds.wield('${first}'); __a.builds.second('${second}'); __a.arts.face(0); __a.stance.force('rest', true); document.querySelectorAll('body > *').forEach((e) => { if (!e.querySelector('canvas') && e.tagName !== 'CANVAS') e.style.opacity = 0; }); await __a.step(60, { render: false }); const p = __a.state().player.pos; __a.camera({ x: p.x + Math.sin(${angle}) * 3.1, y: p.y + 1.5, z: p.z + Math.cos(${angle}) * 3.1 }, { x: p.x, y: p.y + 1.02, z: p.z }); await __a.step(2); })()`);
@@ -127,11 +126,12 @@ if (wants('rest')) {
 
 if (wants('ui')) {
   const page = await open('seraphine', 1440, 900);
-  await debug(page, "(async () => { __a.builds.wield('katana'); __a.builds.second('runehands'); __a.loadout.set(3, 'lodestone'); __a.loadout.set(4, 'recoil'); await __a.step(5); __a.loadout.open(); await __a.step(20); __a.resume(); })()");
+  await debug(page, "(async () => { __a.builds.wield('katana'); __a.builds.second('runehands'); __a.loadout.set(4, 'recoil'); await __a.step(5); __a.loadout.open(); await __a.step(20); __a.resume(); })()");
   await page.waitForTimeout(600);
   await page.screenshot({ path: `${OUT}/loadout.jpg`, type: 'jpeg', quality: 85 });
-  await page.click('[data-second="spear"]');
-  check((await debug<State>(page, state)).second === 'spear', 'a click in the Loadout takes a second weapon');
+  check((await page.locator('[data-second="spear"], [data-second="greataxe"], [data-second="staff"]').count()) === 0, 'greataxe, spear and staff are not offered as the second (#215)');
+  await page.click('[data-second="wand"]');
+  check((await debug<State>(page, state)).second === 'wand', 'a click in the Loadout takes a second weapon');
   await page.click('[data-second=""]');
   check((await debug<State>(page, state)).second === null, 'None puts it down');
   await page.close();

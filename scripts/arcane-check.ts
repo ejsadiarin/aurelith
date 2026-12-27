@@ -140,7 +140,7 @@ try {
   await step(2);
   await at(0, 8, 2);
   await d('__a.training.resetStats()');
-  await page.keyboard.press('KeyC');
+  await page.keyboard.press('KeyF');
   await step(8);
   await click();
   await d(`__a.camera({ x: 8, y: 5.4, z: 18 }, { x: 0.8, y: 2, z: 8 })`);

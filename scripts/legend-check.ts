@@ -3,7 +3,7 @@
  *  - the Warden arrives with its line and its name, the HUD away and the hero safe and still
  *  - any key goes straight to the fight; then the hero answers to the keys again
  *  - the dusk deepens with each phase and is gone after the fall and on the title
- *  - all eight weapons stand on the stage, each with its story; Begin takes the chosen one
+ *  - all nine weapons stand on the stage, each with its story; Begin takes the chosen one
  *
  *   npm run legend:check    (LEGEND_PORT=4195, SMOKE_URL to test a deploy)
  */
@@ -110,7 +110,7 @@ async function stage(browser: Browser, url: string): Promise<void> {
     if (await page.locator('#weapon-stage.is-missing').count()) empty.push(family);
     if ((await page.locator('#weapon-story li').count()) !== 4) untold.push(family);
   }
-  check(families.length === 8 && empty.length === 0, 'eight weapons stand on the stage', { families, empty });
+  check(families.length === 9 && empty.length === 0, 'nine weapons stand on the stage', { families, empty });
   check(untold.length === 0, 'each tells what it does', untold);
   await page.click('.weapon-card[data-weapon="spear"]');
   await page.click('#class-begin');

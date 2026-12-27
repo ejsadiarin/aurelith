@@ -38,17 +38,17 @@ interface AimState {
   chase: { active: boolean; target: number | 'prop' | null; moving: boolean; reach: number; ring: boolean; inReach: boolean; lastEnd: string | null };
 }
 
-const LOADOUT = ['starfall', 'nova', 'beam', 'zoltraak', 'cyclone', 'rasengan', 'thunder', 'cloister', 'mend'];
-const ARTS: Array<{ spell: string; code: string; kind: string }> = [
-  // #57: the check slots these 7 skills on Q E R F Z X C (LOADOUT below); buffs on 1 2 3.
+const LOADOUT = ['starfall', 'nova', 'beam', 'zoltraak', 'cyclone', null, null, 'cloister', 'mend'];
+const ARTS: Array<{ spell: string; code: string; kind: string; slot?: number }> = [
+  // #215: five skills on Q E R F Z (LOADOUT above), two more take Z in turn; buffs on 1 2 3.
   { spell: 'starfall', code: 'KeyQ', kind: 'circle' },
   { spell: 'nova', code: 'KeyE', kind: 'self' },
   { spell: 'beam', code: 'KeyR', kind: 'line' },
   { spell: 'mend', code: 'Digit2', kind: 'self' },
   { spell: 'zoltraak', code: 'KeyF', kind: 'line' },
   { spell: 'cyclone', code: 'KeyZ', kind: 'line' },
-  { spell: 'rasengan', code: 'KeyX', kind: 'arrow' },
-  { spell: 'thunder', code: 'KeyC', kind: 'circle' },
+  { spell: 'rasengan', code: 'KeyZ', kind: 'arrow', slot: 4 },
+  { spell: 'thunder', code: 'KeyZ', kind: 'circle', slot: 4 },
   { spell: 'cloister', code: 'Digit1', kind: 'self' },
   { spell: 'breath', code: 'Digit3', kind: 'self' },
 ];
@@ -109,7 +109,7 @@ async function main(): Promise<void> {
     await enterTraining('mage');
     // #57: this check's loadout (every keyed art in reach).
     await debug(page, `${JSON.stringify(LOADOUT)}.forEach((art, slot) => __a.loadout.set(slot, art))`);
-    const slotted = await debug<string[]>(page, '__a.loadout.get()');
+    const slotted = await debug<Array<string | null>>(page, '__a.loadout.get()');
     if (JSON.stringify(slotted.slice(0, LOADOUT.length)) !== JSON.stringify(LOADOUT)) fail(`loadout set: ${slotted.join(',')}`);
     const hero = (await debug<{ x: number; z: number }>(page, '__a.state().player.pos'));
     // The Grounds camera looks down −z from behind the hero: aim ahead of it.
@@ -125,6 +125,7 @@ async function main(): Promise<void> {
     for (const art of ARTS) {
       // #85: the held weapon decides: a staff for the spells, a katana for the breath.
       await wield(page, art.spell);
+      if (art.slot !== undefined) await debug(page, `__a.loadout.set(${art.slot}, '${art.spell}')`);
       if (art.spell === 'breath') await debug(page, "__a.loadout.set(9, 'breath')");
       // Fresh ground each art: rubble from the last cast would move the cursor ray.
       await debug(page, `(async () => { __a.training.reset(); __a.teleport(${hero.x}, ${hero.z}); })()`);
@@ -184,13 +185,13 @@ async function main(): Promise<void> {
     const unaimed: string[] = [];
     for (const [art, weapon] of [['parry', 'katana'], ['mirror', 'staff'], ['tower', 'longsword']]) {
       for (const mode of ['click', 'skillshot']) {
-        await debug(page, `(__a.settings.set('controls.castMode', '${mode}'), __a.builds.wield('${weapon}'), __a.loadout.set(0, '${art}'))`);
+        await debug(page, `(__a.settings.set('controls.castMode', '${mode}'), __a.builds.wield('${weapon}'), __a.loadout.set(6, '${art}'))`);
         await step(30);
-        await page.keyboard.down('KeyQ');
+        await page.keyboard.down('KeyC');
         await step(2);
         const state = await aim();
         const up = await debug<{ id: string } | null>(page, '__a.guards.state().up');
-        await page.keyboard.up('KeyQ');
+        await page.keyboard.up('KeyC');
         if (state.aiming !== null || up?.id !== art) unaimed.push(`${art} (${mode}): aiming ${state.aiming}, up ${up?.id}`);
         await step(420);
       }
@@ -430,11 +431,12 @@ async function main(): Promise<void> {
       for (const shot of throws) {
         await debug(page, `(async () => { __a.training.reset(); ${shot.setup}; })()`);
         await step(30, true);
+        await debug(page, "__a.loadout.set(4, 'rasengan')");
         if (shot.cam) await debug(page, shot.cam);
         await step(4, true);
         await cursor(shot.aimAt.x, shot.aimAt.z);
         await step(2, true);
-        await page.keyboard.press('KeyX');
+        await page.keyboard.press('KeyZ');
         await step(6, true);
         const p = await pathInfo();
         await page.screenshot({ path: `docs/shots/62/rasengan-${shot.name}-preview.jpg`, type: 'jpeg', quality: 70 });

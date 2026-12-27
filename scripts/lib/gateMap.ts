@@ -173,6 +173,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // #218: the bow's skills, their counters, arrows that stand and come home.
+    id: 'bow',
+    script: 'bow:check',
+    triggers: ['src/core/BowArts.ts', 'src/combat/bow.ts', 'src/combat/bowSwings.ts', 'src/visuals/vfx/arts/bowArts.ts', 'src/visuals/vfx/arts/arrowArts.ts', 'src/visuals/vfx/Arrows.ts', 'src/core/PathArts.ts'],
+    browser: true,
+  },
+  {
     id: 'ultimate',
     script: 'ultimate:check',
     triggers: ['src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/combat/resonance.ts', 'src/combat/beamClash.ts', 'src/game/loadout.ts', 'src/game/content.ts', 'src/core/AnimeArts.ts'],

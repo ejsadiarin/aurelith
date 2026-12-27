@@ -731,15 +731,17 @@ async function main(): Promise<void> {
     };
     const sideCamera = (P: V): Promise<unknown> => debug(page, `__a.camera({ x: ${P.x + 4}, y: ${P.y + 2.4}, z: ${P.z + 2.6} }, { x: ${P.x}, y: ${P.y + 1.1}, z: ${P.z - 1.6} })`);
     /** A fresh yard with the real Focus and cooldowns; `godMode` off when health matters. */
+    let guardArt: string | null = null;
     const yard = async (classId: string, family: string | null, godMode: boolean): Promise<V> => {
       await enter(classId, { cooldowns: true, frozen: false });
       if (family) await arm(family);
       await debug(page, `(__a.training.toggle('infiniteFocus', false), __a.training.toggle('godMode', ${godMode}), __a.loadout.reset(), __a.verbs.unlock())`);
+      if (guardArt) await debug(page, `__a.loadout.set(6, '${guardArt}')`);
       await step(30, false);
       await page.mouse.move(640, 250);
       return hero();
     };
-    const BLADES_ALL = ['katana', 'longsword', 'twinblades', 'greataxe', 'spear'];
+    const BLADES_ALL = ['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'bow'];
 
     if (want('parry')) {
       mkdirSync(GUARD_OUT, { recursive: true });
@@ -902,6 +904,8 @@ async function main(): Promise<void> {
 
     if (want('tower')) {
       mkdirSync(GUARD_OUT, { recursive: true });
+      // #215: off the default bar; it takes the guard's key.
+      guardArt = 'tower';
       const P = await yard('warrior', 'longsword', false);
       const key = await keyOf('tower');
       const id = await striker(P);
@@ -1004,6 +1008,7 @@ async function main(): Promise<void> {
       await shot('../97/tower-no-shield');
       if ((await guards()).up === null && (await vitals()).focus >= f2 && (await cooldown('tower')) === 0 && /needs a shield/i.test(status)) ok('without a shield Tower Guard is refused with "needs a shield", nothing spent');
       else fail(`no shield: up ${JSON.stringify((await guards()).up)}, cooldown ${await cooldown('tower')}, message ${/needs a shield/i.test(status)}`);
+      guardArt = null;
     }
 
     // ---- #104: the new defences -------------------------------------------
@@ -1323,13 +1328,13 @@ async function main(): Promise<void> {
       await arm('katana');
       await page.mouse.move(640, 300);
       const lastCast = (): Promise<string | null> => debug<string | null>(page, '__a.aim.state().lastCast?.id ?? null');
-      const forms = ['tide1', 'tide2', 'tide3', 'tide5', 'tide6', 'tide7', 'tide11'];
+      const forms = ['tide1', 'tide3', 'tide5', 'tide7', 'tide11'];
       await debug(page, `(${JSON.stringify(forms)}.forEach((art, slot) => __a.loadout.set(slot, art)), __a.loadout.set(9, 'breath'))`);
       await page.keyboard.press('Digit3');
       await step(20);
       const breathing = await debug<number>(page, '__a.state().tidal');
       const wrong: string[] = [];
-      for (const [i, code] of ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC'].entries()) {
+      for (const [i, code] of ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ'].entries()) {
         await page.keyboard.press(code);
         await step(2);
         if (await debug<boolean>(page, 'Boolean(__a.aim.state().aiming)')) {
@@ -1340,7 +1345,7 @@ async function main(): Promise<void> {
         const id = await lastCast();
         if (id !== forms[i]) wrong.push(`${code} → ${id}, not ${forms[i]}`);
       }
-      if (breathing > 0 && wrong.length === 0) ok(`water forms cast from the seven skill keys, under the breath (${breathing.toFixed(1)} s left)`);
+      if (breathing > 0 && wrong.length === 0) ok(`water forms cast from the five skill keys, under the breath (${breathing.toFixed(1)} s left)`);
       else fail(`water forms: breath ${breathing.toFixed(1)}, ${wrong.join('; ')}`);
     }
 

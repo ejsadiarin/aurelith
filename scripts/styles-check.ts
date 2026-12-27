@@ -1,5 +1,5 @@
 /**
- * Playstyles (#106, #112): each of the ten is taken with one click in the
+ * Playstyles (#106, #112): each is taken with one click in the
  * Training Grounds and played with the real keys and mouse, key by key: every
  * skill goes off, every attack hurts someone, the Ultimate empties the gauge.
  * Then the four combinations the bars are built on are played and must pay.
@@ -11,7 +11,7 @@ import { SKILL_ROLE } from '../src/game/loadout';
 import { PLAYSTYLES, type Playstyle } from '../src/training/presets';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
-const KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC'] as const;
+const KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ'] as const;
 const BUFFS = ['Digit1', 'Digit2', 'Digit3'] as const;
 const only = (process.env.STYLES_ONLY ?? '').split(',').filter(Boolean);
 let failed = 0;
@@ -59,11 +59,12 @@ async function play(browser: Browser, url: string, style: Playstyle): Promise<vo
   const lines: Array<[boolean, string]> = [];
   await w.d(`(() => { __a.training.playstyle('${style.id}'); __a.training.toggle('noCooldowns', false); __a.training.toggle('infiniteFocus', true); })()`);
   const bar = await w.d<(string | null)[]>(`__a.loadout.get()`);
-  lines.push([style.skills.every((id, i) => bar[i] === id), `${style.name}: the bar is filled`]);
-  for (const [i, id] of [...style.skills, ...style.buffs].entries()) {
-    const code = i < style.skills.length ? KEYS[i] : BUFFS[i - style.skills.length];
+  lines.push([style.skills.every((id, i) => bar[i] === id) && bar[6] === style.guard, `${style.name}: the bar is filled`]);
+  const keyed = [...style.skills.map((id, i) => [KEYS[i], id] as const), ['KeyC', style.guard] as const, ...style.buffs.map((id, i) => [BUFFS[i], id] as const)];
+  for (const [code, id] of keyed) {
     // Two reach no further than the blade in the hand.
     const near = id === 'crescendo' || id === 'stonebreaker' || id === 'hallow';
+    // Homeward needs arrows behind them; they are shot before the place is made new.
     await w.d(place(near ? '[[0, 15.4]]' : '[[0, 13.6], [1.6, 13], [-1.6, 13]]'));
     await w.step(40);
     const before = await w.damage();
