@@ -33,8 +33,8 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   },
   {
     id: 'thunder', name: 'Thunder, Then Silence', line: 'Lightning and wind. In, through, up, down, and silence.', family: 'katana', difficulty: 3,
-    skills: ['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'silence'], guard: 'parry', buffs: ['corona'], ultimate: 'cleave',
-    combo: 'Flashcut (Q) in, Thunderstep (E) through them so they carry the charge, Gale Draw (R) lifts them, Skyclap (F) falls on them and jumps to everyone charged. End on Silence (Z).',
+    skills: ['flashcut', 'thunderstep', 'skyward', 'skyclap', 'silence'], guard: 'parry', buffs: ['corona'], ultimate: 'cleave',
+    combo: 'Skyward (R) takes you up. Come down with Thunderstep (E): it stuns, and they carry the charge. Skyclap (F) on top, then Silence (Z) for whoever still stands. Flashcut (Q) when they run.',
   },
   {
     id: 'current', name: 'The Quiet Current', line: 'The water path. Never the same form twice.', family: 'katana', difficulty: 2,

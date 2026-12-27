@@ -9,6 +9,7 @@
  *  - summary: the numbers add up to the health that was lost; the main save is untouched
  *  - clean:   several duels leave GPU resources and physics bodies as they were
  *  - styles:  every playstyle and pair takes the field and uses its bar
+ *  - versus:  one style against another, sides swapped every other duel: who wins, and with what (RIVALS_PAIRS=thunder:plain, RIVALS_FIRST=1 for the first seed; not in the default run)
  *  - play:    mashing against weaving over seeds (not in the default run: some minutes)
  */
 import type { Page } from '@playwright/test';
@@ -273,6 +274,45 @@ try {
         console.log(`  ${mine} (${how}) against ${theirs}, ${level}: ${won} of ${seeds} won · ${lines.join(' ')}`);
       }
     }
+  }
+  if (runs('versus')) {
+    const level = process.env.RIVALS_LEVEL ?? 'middle';
+    const first = Number(process.env.RIVALS_FIRST ?? 1);
+    const w = await enter(1);
+    for (const pair of (process.env.RIVALS_PAIRS ?? 'thunder:plain').split(',')) {
+      const [a, b] = pair.split(':');
+      const tally = { duels: 0, rounds: [0, 0], won: 0, seconds: 0, close: 0, damage: [new Map<string, [number, number, number]>(), new Map<string, [number, number, number]>()], defended: [0, 0] };
+      for (let seed = first; seed < first + seeds; seed++) {
+        const swapped = seed % 2 === 0;
+        await w.d(`__a.setSeed(${seed * 101})`);
+        await begin(w, swapped ? b : a, swapped ? a : b, level, false);
+        await w.d(`__a.rival.pilot((${RIVALS.weave})(${seed}))`);
+        let s = await w.state();
+        for (let i = 0; i < 80 && s.phase !== 'over'; i++) {
+          await w.step(360);
+          s = await w.state();
+        }
+        const mine = swapped ? 'rival' : 'player';
+        const theirs = swapped ? 'player' : 'rival';
+        const wins = [s.wins![mine], s.wins![theirs]];
+        tally.duels++;
+        tally.seconds += s.seconds;
+        tally.rounds[0] += wins[0];
+        tally.rounds[1] += wins[1];
+        if (wins[0] > wins[1]) tally.won++;
+        if (Math.min(...wins) > 0) tally.close++;
+        [mine, theirs].forEach((side, i) => {
+          tally.defended[i] += s.defence![side as 'player' | 'rival'].defended;
+          for (const r of s.ledgers![side as 'player' | 'rival']) {
+            const t = tally.damage[i].get(r.art) ?? [0, 0, 0];
+            tally.damage[i].set(r.art, [t[0] + r.damage, t[1] + r.hits, t[2] + r.casts]);
+          }
+        });
+        console.log(`    seed ${seed}${swapped ? ' (swapped)' : ''}: ${a} ${wins[0]} : ${wins[1]} ${b} · ${Math.round(s.seconds)} s`);
+      }
+      console.log(`VERSUS ${JSON.stringify({ a, b, ...tally, damage: tally.damage.map((m) => [...m].map(([art, v]) => [art, ...v.map(Math.round)]).sort((x, y) => Number(y[1]) - Number(x[1]))) })}`);
+    }
+    if (w.errors.length) check(false, `page errors: ${w.errors[0].slice(0, 200)}`);
   }
 } finally {
   await closeBrowser(browser);

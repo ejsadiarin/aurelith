@@ -10,7 +10,9 @@ export type FamilySkillId = 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'winds
   // #110: the fire axe. #111: storm and gale for the katana, lightning for the spear.
   | 'sunrend' | 'cinderquake' | 'dayarc' | 'unbowed' | 'galedraw' | 'skyclap' | 'stormlance'
   // #113: Silence for the katana, Thousand Points for the spear, two for the twin longswords, two for the longsword.
-  | 'silence' | 'stormpoints' | 'swallow' | 'wake' | 'hallow' | 'verdict';
+  | 'silence' | 'stormpoints' | 'swallow' | 'wake' | 'hallow' | 'verdict'
+  // #216: up on the wind, for the katana.
+  | 'skyward';
 
 /** Seconds somebody thrown up at `launch` m/s is off the ground (`Enemies`: 20 m/s²). */
 export const airTime = (launch: number): number => (2 * launch) / 20;

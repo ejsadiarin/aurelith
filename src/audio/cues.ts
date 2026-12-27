@@ -844,6 +844,8 @@ export const CUES: Record<string, AudioCue> = {
   homeward: { release: CLOTH(1, 0.3), impact: mix(L([s('arrow_thud', 0.7, { rate: 1.2 })]), BLOW.edge(1.2, 0.9)), priority: 3, tier: 'soft', impactTier: 'hit' },
   homeward_call: { release: mix(GALE.breath(1.25), after(0.08, L([s('wind_slash', 0.7, { rate: 1.3 }), s('arrow_fly', 0.8, { rate: 0.85, at: 0.05 }), s('arrow_fly', 0.6, { rate: 1.1, at: 0.14 })]))), priority: 4 },
   homeward_catch: { release: L([s('arrow_thud', 0.35, { rate: 1.6 }), s('cloth', 0.35, { rate: 1.4 })]), priority: 2, tier: 'faint' },
+  skyward: { release: mix(CLOTH(1.2, 0.4), at(0.5, STEEL.draw(1.3)), GALE.edge(0.85), after(0.05, GALE.rush(1.15)), after(0.3, GALE.breath(1.3), 0.6)), priority: 4 },
+  skyward_strike: { release: mix(GALE.edge(1.15), GALE.rush(1.5)), priority: 3 },
   tailwind: { release: CLOTH(0.9, 0.35), priority: 3, tier: 'soft' },
   tailwind_rise: { release: mix(GALE.breath(1.1), after(0.1, GALE.rush(1.2)), after(0.25, GALE.stay(1.8, 1.25, 0.2), 0.6)), priority: 4 },
   horizon: { release: mix(L([s('bow_shot', 1, { rate: 0.6 }), s('blast', 0.8, { rate: 0.85 })], [sub(95, 30, 1.2, 0.26)]), GALE.edge(0.6), GALE.rush(0.6), after(0.1, GALE.stay(1.5, 0.9, 0.4))), impact: mix(L([s('blast', 0.6, { rate: 1.1 })]), GALE.edge(0.8), BLOW.weight(0.75, 1)), tail: after(0.35, STONE.fall(0.6, 0.85)), priority: 6, weight: 'cataclysm' },

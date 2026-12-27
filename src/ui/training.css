@@ -416,6 +416,37 @@ body.is-training #hotbar-objective {
   font: 500 12px/1.42 var(--sans);
 }
 
+/* #210: one combo: its name, its keys in a row, why it lands and the way out of it. */
+.tp-combo > b {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 700;
+}
+
+.tp-combo > .tp-keys {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  align-items: center;
+  margin-bottom: 5px;
+}
+
+.tp-combo > .tp-keys > span {
+  min-width: 28px;
+}
+
+.tp-combo > .tp-keys > i {
+  font-style: normal;
+  color: var(--gold);
+}
+
+.tp-combo > em {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  opacity: 0.72;
+}
+
 /* ---------- pairs (#176) ---------- */
 .tp-picks {
   display: grid;

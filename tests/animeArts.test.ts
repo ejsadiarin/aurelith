@@ -37,7 +37,7 @@ describe('loadout (#25, #57)', () => {
   it('every ability has a slot category; skills and buffs are the pools', () => {
     for (const id of Object.keys(SPELLS) as SpellId[]) expect(SLOT_CATEGORY[id], id).toBeDefined();
     expect(LOADOUT_ARTS).toEqual(expect.arrayContaining([...DEFAULT_LOADOUT.filter((art) => art !== null), ...NEW_ARTS.filter((id) => id !== 'dawnbringer')]));
-    expect(LOADOUT_ARTS).toHaveLength(94); // 86 skills (#218: five of the bow) + 8 buffs (Tailwind)
+    expect(LOADOUT_ARTS).toHaveLength(95); // 86 skills (#218: five of the bow) + 8 buffs (Tailwind)
     for (const id of ['cleave', 'purple', 'dawnbringer', 'risingsun'] as const) expect(SLOT_CATEGORY[id]).toBe('ultimate');
     expect(SLOT_CATEGORY.starfall).toBe('skill');
     expect(SLOT_CATEGORY.cloister).toBe('buff');

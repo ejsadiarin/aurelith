@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -184,6 +184,34 @@ function duel(): Scene[] {
   return [bout('You: katana. The rival: staff.', 'thunder', 'plain', 1), bout('You: staff. The rival: katana.', 'plain', 'thunder', 2)];
 }
 
+/** #216: what a parry is good for: against another katana, then against a mage. */
+function parry(): Scene[] {
+  const rules = "for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns']) __a.training.toggle(rule, false); __a.training.panel(false)";
+  const bout = (note: string, theirs: string, seed: number, seconds: number, answers: string[]): Scene => ({
+    title: '', note, at: [0, 13, Math.PI], follow: true, seconds,
+    setup: `${rules}; __a.setSeed(${seed}); __a.training.playstyle('thunder'); __a.rival.pilot((${RIVALS.parry})(${JSON.stringify(answers)}))`,
+    beats: [[0.2, `__a.rival.start('${theirs}', 'middle')`], [5, "document.querySelector('.sr-cap').innerHTML = ''"]],
+  });
+  return [bout('Katana against katana: parry (C), then punish', 'thunder', 3, 32, ['silence', 'skyclap']), bout('Against the mage: parry the shot, step in', 'plain', 5, 30, ['silence', 'skyclap'])];
+}
+
+/** #216: up on the wind and down on somebody, each strike by itself, then in a row. */
+function air(): Scene[] {
+  const at: Scene['at'] = [0, 30, Math.PI];
+  const foes = (...xz: [number, number][]): string => `__a.training.reset(); __a.training.toggle('freezeDummies', true); __a.training.toggle('infiniteFocus', true); __a.training.playstyle('thunder'); ${xz.map(([x, z]) => `__a.training.spawn('sentinel', ${x}, ${z})`).join('; ')}`;
+  const cast = (t: number, id: string, z: number, x = 0): [number, string] => [t, `__a.cast('${id}', { target: { x: ${x}, z: ${z} } })`];
+  const down = (id: SpellId, note: string, z: number): Scene => ({ title: `Skyward, ${SPELLS[id].name}`, note, at, setup: foes([0, z]), beats: [cast(0.4, 'skyward', z), cast(1.05, id, z)], seconds: 2.7, cam: [8.5, 2, 3, 4] });
+  return [
+    { title: 'Skyward', note: 'straight up, and a moment at the top', at, setup: foes(), beats: [cast(0.4, 'skyward', 24)], seconds: 2.4, cam: [6.5, 3, 2.6, 1] },
+    { title: 'Skyward', note: 'with W: ten degrees forward', at, look: Math.PI, setup: foes(), beats: [[0.2, 'down:KeyW'], cast(0.6, 'skyward', 24), [1.7, 'up:KeyW']], seconds: 2.6, cam: [9, 0, 2.8, 5] },
+    down('thunderstep', 'down as lightning, and a short stun', 24),
+    down('flashcut', 'one long cut down', 21),
+    down('petal', 'over them, and behind', 24),
+    down('skyclap', 'no leap: it falls at once', 23),
+    { title: 'All of it', note: 'Skyward, Thunderstep, Skyclap, Silence', at, setup: foes([0, 24], [1.7, 23.4], [-1.7, 23.4]), beats: [cast(0.4, 'skyward', 24), cast(1.0, 'thunderstep', 24), cast(1.75, 'skyclap', 24), cast(2.9, 'silence', 24)], seconds: 5, cam: [9, 3, 3.4, 5] },
+  ];
+}
+
 /** #213: every weapon on the run: from the side out, about, and on past the camera. `REEL_HERO` picks who. */
 function run(): Scene[] {
   const hold = (key: string, from: number, to: number): [number, string][] => [[from, `down:${key}`], [to, `up:${key}`]];
@@ -275,7 +303,7 @@ function bow(): Scene[] {
   ];
 }
 
-const all = { bow, duel, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+const all = { bow, duel, parry, air, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -292,7 +320,7 @@ const errors = captureErrors(page);
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
 await openGame(page, url, `play=1&${['world', 'court', 'swim'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
 await waitForPlaying(page, { timeout: 60_000 });
-await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${reel === 'court' || reel === 'duel' ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;bottom:60px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
+await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${['court', 'duel', 'parry'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;bottom:60px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 await page.mouse.click(640, 400);
 // Capped: without vsync the game runs ahead of the graphics card until its queue is full, and the picture stands still for seconds.
 await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', 'quick'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);

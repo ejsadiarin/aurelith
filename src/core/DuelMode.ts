@@ -231,11 +231,20 @@ export class DuelMode extends DuelBody {
         defence: this.duel ? { player: { ...count(this.duel.ledgers.player) }, rival: { ...count(this.duel.ledgers.rival) } } : null,
         summary: this.lastSummary,
       }),
+      /** #210: the same round once more, both fresh and in their corners. */
+      fresh: (): void => {
+        const { duel } = this;
+        if (!duel) return;
+        this.beginRound();
+        duel.phase = 'fight';
+        duel.clock = 0;
+      },
       /** Tell the rival: stand still (`idle`), or press one skill now. */
-      force: (what: { idle?: boolean; press?: LoadoutArt; hold?: number; at?: { x: number; z: number } }): boolean => {
+      force: (what: { idle?: boolean; drill?: 'stand' | 'sidestep' | 'dodge'; press?: LoadoutArt; hold?: number; at?: { x: number; z: number } }): boolean => {
         const { rival } = this;
         if (!rival || !this.duel) return false;
         if (what.idle !== undefined) rival.standsBy = what.idle;
+        if (what.drill) rival.drill = what.drill;
         if (what.press) rival.forced = { art: what.press, hold: what.hold ?? 0.05 };
         if (what.at) rival.asFighter.moved(what.at.x - rival.asFighter.pos.x, what.at.z - rival.asFighter.pos.z);
         return true;
@@ -255,7 +264,7 @@ export class DuelMode extends DuelBody {
     this.driven = true;
     const idle: Intent = { moveX: 0, moveZ: 0, walk: false, aimX: rival.asFighter.pos.x, aimZ: rival.asFighter.pos.z, basic: false, evade: false, evadeX: 0, evadeZ: 0, press: null, hold: 0 };
     const want = duel.phase === 'fight' && !pilgrim.dead ? pilot({
-      x: this.playerPos.x, z: this.playerPos.z, hp: pilgrim.hp / pilgrim.stats.maxHp, busy: this.occupied, basicReady: pilgrim.cooldowns.bolt <= 0, basicReach: this.basicReach(), evadeReady: this.dashCooldown <= 0,
+      x: this.playerPos.x, z: this.playerPos.z, hp: pilgrim.hp / pilgrim.stats.maxHp, busy: this.occupied, basicReady: pilgrim.cooldowns.bolt <= 0, basicReach: this.basicReach(), evadeReady: this.dashCooldown <= 0, aloft: this.airborne,
       ready: pilgrim.loadout.filter((art): art is LoadoutArt => art !== null && this.canPress(art)),
       foe: { x: rival.asFighter.pos.x, z: rival.asFighter.pos.z, facing: rival.asFighter.facing, doing: rival.asFighter.doing },
     }) : null;

@@ -25,7 +25,7 @@ export const RIVALS = {
     const KEEP = new Set([...GUARDS, 'cloister', 'mend', 'veil', 'lattice', 'corona', 'rally', 'emberbrand', 'breath', 'noon', 'hallow', 'elsewhere', 'recoil', 'unbowed']);
     const BUFFS = new Set(['cloister', 'corona', 'rally', 'emberbrand', 'breath', 'noon']);
     const seen = [];
-    let t = 0, basics = 2, answered = -1, side = 1, n = seed, swung = -1;
+    let t = 0, basics = 2, answered = -1, side = 1, n = seed, swung = -1, last = null, vx = 0, vz = 0;
     return (v) => {
       t += 1 / 60;
       seen.push({ t, x: v.foe.x, z: v.foe.z, phase: v.foe.doing.phase, id: v.foe.doing.id, serial: v.foe.doing.serial, left: v.foe.doing.left });
@@ -35,7 +35,12 @@ export const RIVALS = {
       const melee = v.basicReach < 7;
       const like = melee ? v.basicReach * 0.7 : v.basicReach * 0.75;
       const inward = far > like + 0.4 ? 1 : far < like - 0.6 ? -1 : 0;
-      const want = { aimX: s.x, aimZ: s.z, moveX: (dx / far) * inward - (dz / far) * side * 0.6, moveZ: (dz / far) * inward + (dx / far) * side * 0.6 };
+      // Where they will be, as far as a person can tell: the way they went just now, not a dash.
+      const cap = (n) => Math.max(-7, Math.min(7, n));
+      if (last && s.t > last.t) { const k = (s.t - last.t); vx += (cap((s.x - last.x) / k) - vx) * 0.2; vz += (cap((s.z - last.z) / k) - vz) * 0.2; }
+      last = s;
+      const lead = 0.25 + (melee ? 0.2 : 0.1);
+      const want = { aimX: s.x + vx * lead * 0.65, aimZ: s.z + vz * lead * 0.65, moveX: (dx / far) * inward - (dz / far) * side * 0.6, moveZ: (dz / far) * inward + (dx / far) * side * 0.6 };
       if (Math.floor(t / 1.7) % 2) side = 1; else side = -1;
       // A real wind-up: out of its way a moment before it lets go.
       if (s.phase === 'windup' && s.id !== 'basic' && s.serial !== answered) {
@@ -54,8 +59,36 @@ export const RIVALS = {
       if (buff) return { ...want, press: buff, hold: 0.05 };
       const art = v.ready.filter((a) => !KEEP.has(a));
       const open = s.phase === 'recovery' || s.phase === 'reel';
-      if (art.length && (basics >= (melee ? 2 : 1) || open || far > v.basicReach) && far < (melee ? 9 : 20)) { basics = 0; return { ...want, press: art[n++ % art.length], hold: 0.05 }; }
+      if (art.length && (v.aloft || basics >= (melee ? 2 : 1) || open || far > v.basicReach) && far < (melee ? 9 : 20)) { basics = 0; return { ...want, press: art[n++ % art.length], hold: 0.05 }; }
       if (v.basicReady && far < v.basicReach - 0.1) { basics++; swung = t; return { ...want, basic: true }; }
+      return want;
+    };
+  }`,
+  /**
+   * For the film: waits for the blow, turns it at the right moment and answers while the other one is open
+   * (`list`: the answers in their order). It reads the wind-up without delay; nobody plays like this every time.
+   */
+  parry: `(list) => {
+    let t = 0, raised = -9, open = 0, side = 1, n = 0;
+    return (v) => {
+      t += 1 / 60;
+      const dx = v.foe.x - v.x, dz = v.foe.z - v.z, far = Math.hypot(dx, dz) || 1;
+      const { phase, id, left } = v.foe.doing;
+      side = Math.floor(t / 1.3) % 2 ? 1 : -1;
+      const inward = far > 2.3 ? 1 : far < 1.7 ? -0.6 : 0;
+      const want = { aimX: v.foe.x, aimZ: v.foe.z, moveX: (dx / far) * inward - (dz / far) * side * 0.35, moveZ: (dz / far) * inward + (dx / far) * side * 0.35, walk: far < 5 };
+      const reel = phase === 'reel';
+      if (reel) open = t + 0.25;
+      if (v.busy) return want;
+      if (t < open) {
+        const art = list.map((_, i) => list[(n + i) % list.length]).find((a) => v.ready.includes(a));
+        if (art) { n = list.indexOf(art) + 1; return { ...want, press: art, hold: 0.05 }; }
+        return v.basicReady ? { ...want, basic: true } : want;
+      }
+      const flying = far > 5 ? Math.min(0.2, far / 60) : 0;
+      if (phase === 'windup' && left + flying <= 0.1 && v.ready.includes('parry') && t - raised > 0.4) { raised = t; return { ...want, press: 'parry', hold: 0.05 }; }
+      if (far > 7 && t - raised < 0.7 && t - raised > 0.1 && v.ready.includes('thunderstep')) return { ...want, press: 'thunderstep', hold: 0.05 };
+      if (v.basicReady && far < 2.6 && !v.ready.includes('parry')) return { ...want, basic: true };
       return want;
     };
   }`,

@@ -342,7 +342,7 @@ export class TwinArts extends SpearArts {
       return;
     }
     if (b.phase !== 'move' || this.dash) return;
-    const length = this.stepWet ? t.wet : t.length;
+    const length = Math.min(this.airReach, this.stepWet ? t.wet : t.length);
     const went = distanceXZ(this.from, p);
     const ux = Math.sin(b.yaw);
     const uz = Math.cos(b.yaw);

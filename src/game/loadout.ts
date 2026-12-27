@@ -128,6 +128,8 @@ export const SLOT_CATEGORY = {
   homeward: 'skill',
   tailwind: 'buff',
   horizon: 'ultimate',
+  // #216.
+  skyward: 'skill',
 } as const satisfies Record<SpellId, SlotCategory>;
 
 /** #97: what a skill is for. Nothing is forced: the loadout screen only shows the mix. */
@@ -240,6 +242,7 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   homeward: 'attack',
   tailwind: 'support',
   horizon: 'attack',
+  skyward: 'movement',
 };
 
 /** "5 attack, 1 defence, 1 movement"; with no defence at all, "…, 0 defence: glass cannon". */

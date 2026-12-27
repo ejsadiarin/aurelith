@@ -275,6 +275,7 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   partingshot: { shape: { kind: 'self', radius: BOW.partingshot.radius }, color: 0xc9f0e6 },
   homeward: { shape: { kind: 'self', radius: 2.2 }, color: 0xc9f0e6 },
   tailwind: { shape: { kind: 'self', radius: 2.2 }, color: 0xc9f0e6 },
+  skyward: { shape: { kind: 'self', radius: 1.6 }, color: 0xc9f0e6 },
   horizon: { shape: { kind: 'line', length: BOW.horizon.length, halfWidth: BOW.horizon.halfWidth, fixed: true }, color: 0xc9f0e6 },
 };
 

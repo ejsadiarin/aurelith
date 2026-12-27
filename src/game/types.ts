@@ -123,7 +123,9 @@ export type SpellId =
   | 'partingshot'
   | 'homeward'
   | 'tailwind'
-  | 'horizon';
+  | 'horizon'
+  // #216.
+  | 'skyward';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 

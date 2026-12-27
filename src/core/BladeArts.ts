@@ -1,4 +1,5 @@
 import type { EffectChip } from '../ui/EffectRow';
+import { AIR, SKYWARD, fromAir, skywardDrift, strikesFromAir } from '../combat/air';
 import { EARNING, LAST_STEP, STEERED, lastStep, type StepTarget } from '../combat/lastStep';
 import * as THREE from 'three';
 import { BLADES, SKILL_BUFFER, HeldGuard, ReedFlurry, fromFront, oathDamage, petalLanding, reedRoll, stillwaterDamage, type BladeSkillId } from '../combat/blades';
@@ -16,7 +17,7 @@ import {
 } from '../visuals/vfx/arts/bladeArts';
 import { bladeGlint, oathHeld, oathStand, rushBrace, rushFurrow, steelBite, stillSteel } from '../visuals/vfx/arts/steelArts';
 import { PLAYER_BOUNDS, distanceXZ, type GameOptions } from './GameSupport';
-import { flashGale, flashGust } from '../visuals/vfx/arts/stormBladeArts';
+import { airStrike, flashGale, flashGust, skywardGo, skywardRide, skywardTop } from '../visuals/vfx/arts/stormBladeArts';
 import type { StoneSkillId } from './StoneArts';
 import { ArcaneArts } from './ArcaneArts';
 import { STONE } from '../combat/stone';
@@ -68,7 +69,7 @@ const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>([
   'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'faultline', 'stonebreaker',
   'undertow', 'icicle', 'skybolt', 'heron', 'windshear', 'emberbrand', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'noon', 'winteredge',
   'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance',
-  'silence', 'stormpoints', 'swallow', 'wake', 'hallow', 'verdict',
+  'skyward', 'silence', 'stormpoints', 'swallow', 'wake', 'hallow', 'verdict',
   'longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward', 'tailwind',
 ]);
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
@@ -117,9 +118,9 @@ export class BladeArts extends ArcaneArts {
       super.castSpell(spell);
       return;
     }
-    if (this.flight.active || this.airborne) {
+    if (this.flight.active || !this.airAllows(spell)) {
       this.audio.ui();
-      this.showPlayerStatus('NEEDS FOOTING');
+      this.showPlayerStatus(strikesFromAir(spell) && !this.flight.active ? 'LAND FIRST' : 'NEEDS FOOTING');
       return;
     }
     if (this.mage.rootLocked || !this.mage.tryCancelAction()) {
@@ -133,6 +134,98 @@ export class BladeArts extends ArcaneArts {
     this.stopChase('cast');
     this.moveTarget = null;
     this.startBlade(spell, aim);
+  }
+
+  // ---- from the air (#216) ----------------------------------------------------------
+
+  /** Strikes since the feet were last on the ground, and whether Skyward was used since then. */
+  private airStrikes = 0;
+  private risen = false;
+  /** Skyward's own time in the air: rising, then hanging at the top for so long yet (s). */
+  private wind: { rising: boolean; hold: number; emit: number } | null = null;
+  /** The running skill was begun off the ground; how far its dash goes from there (m). */
+  protected struckDown = false;
+  protected airReach = Infinity;
+
+  /** Can it be begun where the hero is now? On the ground everything can. */
+  protected airAllows(art: SpellId): boolean {
+    return !this.airborne || !isBladeSkill(art) || fromAir(art, this.airStrikes, this.risen);
+  }
+
+  /** Caught in the air: the hero hangs where they are until the blow goes. */
+  private beginFromAir(id: BladeSkillId, yaw: number): void {
+    this.struckDown = this.airborne && id !== 'skyward';
+    this.airReach = Infinity;
+    if (!this.struckDown) return;
+    this.airStrikes++;
+    this.wind = null;
+    this.leap = null;
+    this.dash = null;
+    this.endGlide();
+    this.airFlip = -1;
+    this.jumpCut = true;
+    this.hang = this.airY;
+    const goes = STEERED[id];
+    if (goes === undefined) return;
+    // Down at the one it was aimed at and just past them, not over their head.
+    const p = this.playerPos;
+    _b.set(p.x + Math.sin(yaw) * goes, 0, p.z + Math.cos(yaw) * goes);
+    for (const enemy of this.enemies.enemiesAlongLine(p, _b, AIR.beside)) this.airReach = Math.min(this.airReach, Math.max(AIR.least, distanceXZ(enemy.pos, p) + AIR.past));
+  }
+
+  private updateSkyward(b: Running): void {
+    if (b.t < SKYWARD.tell) return;
+    const p = this.playerPos;
+    const intent = this.readMoveIntent();
+    const lean = Math.hypot(intent.dirX, intent.dirZ) > 0.1 ? skywardDrift() : 0;
+    skywardGo(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, intent.dirX * lean, intent.dirZ * lean, SKYWARD.height, SKYWARD.rise);
+    this.loco.halt();
+    if (!this.airborne) this.airY = p.y;
+    this.airborne = true;
+    this.airFlip = -1;
+    this.jumpWindup = 0;
+    this.jumpCut = true;
+    this.jumpFromY = this.airY;
+    this.risen = true;
+    this.hang = null;
+    this.leap = { t: 0, dur: SKYWARD.rise, height: SKYWARD.height / 4, from: this.airY, to: this.airY + SKYWARD.height };
+    if (lean > 0) this.dash = { from: p.clone(), to: new THREE.Vector3(p.x + intent.dirX * lean, 0, p.z + intent.dirZ * lean), t: 0, dur: SKYWARD.rise, keepFacing: true, quiet: true, skill: true };
+    this.wind = { rising: true, hold: SKYWARD.hold, emit: 0 };
+    this.fovKick = Math.min(9, this.fovKick + 3);
+    this.fireHint('skyward', 'Skyward. Strike down from here: two skills before you land.', 4600);
+    this.endBlade();
+  }
+
+  /** What carries the hero after Skyward, with or without a skill of theirs. */
+  private rideWind(dt: number): void {
+    if (!this.airborne) {
+      this.wind = null;
+      if (!this.blade) {
+        this.airStrikes = 0;
+        this.risen = false;
+      }
+      return;
+    }
+    const w = this.wind;
+    if (!w) return;
+    const p = this.playerPos;
+    w.emit -= dt;
+    if (w.emit <= 0) {
+      w.emit = 0.03;
+      skywardRide(this.vfx.matter, p.x, p.y, p.z, w.rising);
+    }
+    if (w.rising) {
+      if (this.leap) return;
+      w.rising = false;
+      this.hang = this.airY;
+      skywardTop(this.vfx.matter, p.x, p.y, p.z);
+      return;
+    }
+    w.hold -= dt;
+    if (w.hold > 0) return;
+    this.wind = null;
+    this.hang = null;
+    this.jumpVelocity = 0;
   }
 
   /** How far from the hero an aimed point may lie (m). */
@@ -179,6 +272,7 @@ export class BladeArts extends ArcaneArts {
       if (yaw !== aimed) aim.set(p.x + Math.sin(yaw) * far, aim.y, p.z + Math.cos(yaw) * far);
     }
     this.playerFacing = yaw;
+    this.beginFromAir(id, yaw);
     this.pressedAt = this.elapsed;
     this.lastBlade = { id, hits: 0, power: 0, blowAt: -1, missed: false, slammed: false, taken: 0, shield: false, travelled: 0, interrupted: false };
     this.struck.clear();
@@ -193,7 +287,7 @@ export class BladeArts extends ArcaneArts {
       return;
     }
     this.blade = { id, phase: id === 'stillwater' || id === 'oath' ? 'hold' : 'tell', t: 0, yaw };
-    if (id !== 'reed') this.mage.perform(id as ActionId, {}, this.poseAim(id, aim));
+    if (id !== 'reed') this.mage.perform((id === 'skyclap' && this.struckDown ? 'skyclap_air' : id) as ActionId, {}, this.poseAim(id, aim));
     if (id === 'flashcut') {
       this.mage.root.updateMatrixWorld(true);
       flashTell(this.vfx.matter, this.hilt(_a), p.x, p.y, p.z, yaw);
@@ -300,10 +394,17 @@ export class BladeArts extends ArcaneArts {
   /** Straight ahead at one speed; walls stop it. */
   protected rush(length: number, seconds: number, yaw: number): void {
     const p = this.playerPos;
+    length = Math.min(length, this.airReach);
     const x = THREE.MathUtils.clamp(p.x + Math.sin(yaw) * length, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
     const z = THREE.MathUtils.clamp(p.z + Math.cos(yaw) * length, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
     this.from.copy(p);
     this.dash = { from: p.clone(), to: new THREE.Vector3(x, 0, z), t: 0, dur: seconds, keepFacing: true, quiet: true, skill: true };
+    if (!this.struckDown) return;
+    this.hang = null;
+    this.jumpFromY = -Infinity;
+    this.leap = { t: 0, dur: seconds, height: 0, from: this.airY, to: this.world.groundAt(x, z, p.y + 0.6) };
+    airStrike(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, x, this.leap.to, z);
+    this.audio.cue('skyward_strike', { at: p });
   }
 
   /** Loose timber and stone along a cut or a charge; the ground is left alone. */
@@ -316,6 +417,7 @@ export class BladeArts extends ArcaneArts {
     this.updateRally(dt);
     this.updateSplit(dt);
     this.updateQueue(dt);
+    this.rideWind(dt);
     const b = this.blade;
     if (!b) return;
     const pilgrim = this.pilgrim;
@@ -337,6 +439,7 @@ export class BladeArts extends ArcaneArts {
       case 'faultline': this.updateFaultline(b); break;
       case 'stonebreaker': this.updateStonebreaker(b); break;
       case 'rally': break;
+      case 'skyward': this.updateSkyward(b); break;
       default: this.updateSkill(b, dt);
     }
   }
@@ -349,11 +452,17 @@ export class BladeArts extends ArcaneArts {
     this.oath.lower();
     this.blade = null;
     this.carried = null;
+    // Whatever held them up there for the blow lets go.
+    if (this.struckDown && !this.wind) this.hang = null;
+    this.struckDown = false;
+    this.airReach = Infinity;
   }
 
   protected dropBlade(): void {
     if (this.dash?.skill) this.dash = null;
     this.leap = null;
+    if (this.wind) this.hang = null;
+    this.wind = null;
     this.endBlade();
   }
 
@@ -376,10 +485,10 @@ export class BladeArts extends ArcaneArts {
       // The line runs with the hero, as far as walls will let it.
       _dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw));
       _a.copy(p).setY(p.y + 0.9);
-      _b.copy(_a).addScaledVector(_dir, length);
+      _b.copy(_a).addScaledVector(_dir, Math.min(length, this.airReach));
       const clear = this.world.physics.sphereCast(_a, _b, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER);
       _a.copy(p);
-      _b.copy(p).addScaledVector(_dir, length * Math.min(1, clear));
+      _b.copy(p).addScaledVector(_dir, Math.min(length, this.airReach) * Math.min(1, clear));
       _b.y = this.world.heightAt(_b.x, _b.z);
       flashLine(this.vfx.matter, this.vfx.kit, _a, _b);
       flashGale(this.vfx.matter, this.vfx.kit, _a, _b);
@@ -504,7 +613,7 @@ export class BladeArts extends ArcaneArts {
       // No ledge catches the hero on the way (#53).
       this.jumpFromY = -Infinity;
       const over = this.carried ? Math.max(0, this.carried.model.height - 1.9) : 0;
-      this.leap = { t: 0, dur: air, height: height + Math.min(4, over), from: p.y, to: this.world.groundAt(this.spot.x, this.spot.z, this.petalFrom + 0.6) };
+      this.leap = { t: 0, dur: air, height: this.struckDown ? 0.6 : height + Math.min(4, over), from: p.y, to: this.world.groundAt(this.spot.x, this.spot.z, this.petalFrom + 0.6) };
       petalLeap(this.vfx.matter, p.x, p.y, p.z);
       bladeGlint(this.vfx.matter, this.mage.rig, 0.3, 0.05, 0.6);
       this.audio.cue('petal_leap', { at: p });

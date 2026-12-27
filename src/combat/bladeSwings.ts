@@ -800,6 +800,36 @@ const hasten = (spec: SwingSpec, release: number): SwingSpec => {
 /** The butt of the axe in the ground between the feet, both hands on it: nothing moves this one. */
 const PLANTED = { r: [-0.05, -0.1, 0.34], d: [0.02, 0.99, 0.04], along: -0.2 } as const;
 
+/** Gale Draw (#111); Skyward (#216) goes up with the same cut. */
+const GALE_DRAW = {
+  id: 'galedraw',
+  release: 0.26,
+  active: 0.12,
+  left: 'own',
+  trail: 'r',
+  sheathed: 0.23,
+  body: [
+    { t: 0, hip: 14, chest: 20, lean: 10, drop: 0.1 },
+    { t: 0.12, hip: 42, chest: 70, lean: 34, side: -5, drop: 0.36, z: -0.05, fl: [0.05, -0.3], fr: [-0.02, 0.32], pl: [32, 12] },
+    { t: 0.21, hip: 46, chest: 76, lean: 36, side: -5, drop: 0.38, z: -0.06, pl: [36, 14] },
+    { t: 0.26, hip: 0, chest: 16, lean: 14, side: 0, drop: 0.24, z: 0.14, x: 0, fr: [-0.02, 0.6], pl: [6, 28] },
+    { t: 0.31, hip: -28, chest: -34, lean: -10, side: 4, drop: 0.08, z: 0.18, pl: [-4, 40] },
+    { t: 0.4, hip: -36, chest: -56, lean: -16, side: 6, drop: 0.05, pr: [-10, 0] },
+    { t: 0.62, hip: -36, chest: -57, lean: -15, side: 6, drop: 0.06 },
+    { t: 0.94, hip: -10, chest: -16, lean: 4, side: 0, drop: 0.04, z: 0.06, fl: [0.03, -0.02], fr: [-0.02, 0.14], pl: [0, 0], pr: [0, 0] },
+  ],
+  keys: [
+    { t: 0, r: [0.1, -0.27, 0.26], d: SHEATHED, l: [0.2, -0.31, 0.13], ld: HILT, lf: SHEATH, aim: 0 },
+    { t: 0.12, r: [0.13, -0.31, 0.2], d: SHEATHED },
+    { t: 0.22, r: [0.14, -0.32, 0.18], d: SHEATHED },
+    { t: 0.26, r: [0.04, -0.14, 0.5], d: [0.4, -0.2, 0.9], l: [0.24, -0.33, 0.02], aim: 0.2 },
+    { t: 0.31, r: [-0.2, 0.24, 0.46], d: [-0.36, 0.62, 0.7], l: [0.28, -0.28, 0.0] },
+    { t: 0.4, r: [-0.34, 0.5, 0.14], d: [-0.4, 0.9, -0.16], l: [0.3, -0.24, 0.0] },
+    { t: 0.62, r: [-0.34, 0.5, 0.1], d: [-0.42, 0.86, -0.28], aim: 0 },
+    { t: 0.94, r: [-0.36, -0.16, 0.18], d: [-0.55, 0.2, 0.8], l: [0.25, -0.26, 0.12] },
+  ],
+} satisfies SwingSpec;
+
 const FIRE_AND_STORM = {
   // #110. The widest sweep there is: turned right away, then the hips, the back and the axe, all the way round.
   sunrend: { ...BASE.eclipsecut, id: 'sunrend' },
@@ -874,36 +904,13 @@ const FIRE_AND_STORM = {
     ],
   },
   // #111. From the scabbard, low, and up through everything above it: the arm ends over the head.
-  galedraw: {
-    id: 'galedraw',
-    release: 0.26,
-    active: 0.12,
-    left: 'own',
-    trail: 'r',
-    sheathed: 0.23,
-    body: [
-      { t: 0, hip: 14, chest: 20, lean: 10, drop: 0.1 },
-      { t: 0.12, hip: 42, chest: 70, lean: 34, side: -5, drop: 0.36, z: -0.05, fl: [0.05, -0.3], fr: [-0.02, 0.32], pl: [32, 12] },
-      { t: 0.21, hip: 46, chest: 76, lean: 36, side: -5, drop: 0.38, z: -0.06, pl: [36, 14] },
-      { t: 0.26, hip: 0, chest: 16, lean: 14, side: 0, drop: 0.24, z: 0.14, x: 0, fr: [-0.02, 0.6], pl: [6, 28] },
-      { t: 0.31, hip: -28, chest: -34, lean: -10, side: 4, drop: 0.08, z: 0.18, pl: [-4, 40] },
-      { t: 0.4, hip: -36, chest: -56, lean: -16, side: 6, drop: 0.05, pr: [-10, 0] },
-      { t: 0.62, hip: -36, chest: -57, lean: -15, side: 6, drop: 0.06 },
-      { t: 0.94, hip: -10, chest: -16, lean: 4, side: 0, drop: 0.04, z: 0.06, fl: [0.03, -0.02], fr: [-0.02, 0.14], pl: [0, 0], pr: [0, 0] },
-    ],
-    keys: [
-      { t: 0, r: [0.1, -0.27, 0.26], d: SHEATHED, l: [0.2, -0.31, 0.13], ld: HILT, lf: SHEATH, aim: 0 },
-      { t: 0.12, r: [0.13, -0.31, 0.2], d: SHEATHED },
-      { t: 0.22, r: [0.14, -0.32, 0.18], d: SHEATHED },
-      { t: 0.26, r: [0.04, -0.14, 0.5], d: [0.4, -0.2, 0.9], l: [0.24, -0.33, 0.02], aim: 0.2 },
-      { t: 0.31, r: [-0.2, 0.24, 0.46], d: [-0.36, 0.62, 0.7], l: [0.28, -0.28, 0.0] },
-      { t: 0.4, r: [-0.34, 0.5, 0.14], d: [-0.4, 0.9, -0.16], l: [0.3, -0.24, 0.0] },
-      { t: 0.62, r: [-0.34, 0.5, 0.1], d: [-0.42, 0.86, -0.28], aim: 0 },
-      { t: 0.94, r: [-0.36, -0.16, 0.18], d: [-0.55, 0.2, 0.8], l: [0.25, -0.26, 0.12] },
-    ],
-  },
+  galedraw: GALE_DRAW,
   // Falling Petal's leap, longer in the air; it comes down as something else.
   skyclap: { ...BASE.petal, id: 'skyclap', release: 0.74, keys: later(BASE.petal.keys, 0.42, 0.08) },
+  // #216: out of the air: the blade is up already and only comes down.
+  skyclap_air: { ...BASE.petal, id: 'skyclap_air', release: 0.37, keys: hurry(BASE.petal.keys, 0.56) },
+  // Gale Draw's rising cut, quick, and the body goes up after it.
+  skyward: { ...hasten(GALE_DRAW, 0.09), id: 'skyward' },
   // Undertow's drive, the whole length behind one step.
   stormlance: { ...hasten(BASE.undertow, 0.2), id: 'stormlance' },
   // #117: the spear is quick.

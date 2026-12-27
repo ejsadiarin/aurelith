@@ -160,6 +160,63 @@ export function galeLift(m: Matter, kit: VfxKit, x: number, y: number, z: number
   }
 }
 
+/* ---- Skyward, and striking down from the air (#216) ------------------------------------ */
+
+/** Off the ground: the wind turns up round them in a column that leans the way they go, and takes everything loose with it. */
+export function skywardGo(m: Matter, kit: VfxKit, x: number, y: number, z: number, dx: number, dz: number, height: number, rise: number): void {
+  const turn = Math.random() * TAU;
+  for (let k = 0; k < 6; k++) {
+    const n = 14;
+    const wide = k < 3 ? 0.95 : 1.5;
+    for (let i = 0; i < n; i++) {
+      const u = i / (n - 1);
+      const a = turn + (k / 3) * TAU + u * (k < 3 ? 6 : 4.2);
+      const r = wide * (1.15 - u * 0.55);
+      _pts[i].set(x + dx * u + Math.cos(a) * r, y + 0.1 + u * (height + 0.9), z + dz * u + Math.sin(a) * r);
+    }
+    kit.ribbon('trail', _pts, n, { width: k < 3 ? 0.14 : 0.07, duration: rise + 0.4, reveal: rise * 0.75, erode: 0.5, delay: k * 0.02, ...GUST, intensity: 1 });
+  }
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * TAU + rnd(-0.2, 0.2);
+    const v = rnd(3, 6);
+    puff(m, x + Math.cos(a) * 0.5, y + 0.15, z + Math.sin(a) * 0.5, Math.cos(a) * v, rnd(0.5, 1.6), Math.sin(a) * v, 0.6, 1.3, 0.7, i % 3 ? DUST : 0xdce8df);
+    if (i % 2) reed(m, x + Math.cos(a) * 0.7, y + 0.2, z + Math.sin(a) * 0.7, dx * 2 - Math.sin(a) * 3, rnd(7, 12), dz * 2 + Math.cos(a) * 3);
+  }
+  m.dustRing(x, y, z, 1.2, DUST, 12, 1.3);
+  kit.distort(x, y + 1.2, z, 0.3);
+}
+
+/** On the way up it streams past; at the top it only turns under the feet. */
+export function skywardRide(m: Matter, x: number, y: number, z: number, rising: boolean): void {
+  const a = Math.random() * TAU;
+  const r = rnd(0.35, 0.8);
+  m.volumes.spawn({ sheet: 'puff', x: x + Math.cos(a) * r, y: y + rnd(-0.5, 0.1), z: z + Math.sin(a) * r, vx: -Math.sin(a) * 2, vy: rising ? -1.5 : rnd(-1.6, -0.6), vz: Math.cos(a) * 2, drag: 1.8, size: 0.35, grow: rnd(0.8, 1.2), life: rnd(0.3, 0.5), snap: 1.4, from: 0.15, fadeOut: 0.7, opacity: 0.32, smoke: 0xdce8df, heat: 0 });
+}
+
+/** The top of it: a flat ring of air under them. */
+export function skywardTop(m: Matter, x: number, y: number, z: number): void {
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * TAU;
+    puff(m, x + Math.cos(a) * 0.4, y - 0.1, z + Math.sin(a) * 0.4, Math.cos(a) * 4, -0.2, Math.sin(a) * 4, 0.35, 0.8, 0.35, 0xdce8df);
+  }
+}
+
+/** Down out of the air at somebody: long lines of wind along the way, and the ground gives where it ends. */
+export function airStrike(m: Matter, kit: VfxKit, ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {
+  const turn = Math.random() * TAU;
+  for (let k = 0; k < 4; k++) {
+    for (let i = 0; i < 8; i++) {
+      const u = i / 7;
+      const a = turn + (k / 4) * TAU + u * 2;
+      const r = 0.7 * (1 - u * 0.6);
+      _pts[i].set(ax + (bx - ax) * u + Math.cos(a) * r, ay + 1 + (by - ay) * u + Math.sin(a) * r * 0.6, az + (bz - az) * u + Math.sin(a) * r);
+    }
+    kit.ribbon('trail', _pts, 8, { width: 0.1, duration: 0.42, reveal: 0.1, erode: 0.5, ...GUST, intensity: 1.1 });
+  }
+  m.dustRing(bx, by, bz, 1.5, DUST, 12, 1.3);
+  chips(m, bx, by + 0.1, bz, 10, 6, 0, 0, 0.13);
+}
+
 /* ---- Thunderstep: the clap ----------------------------------------------------------- */
 
 /** Where it is let go: a bolt out of the sky into the footprints, stone off the ground. */

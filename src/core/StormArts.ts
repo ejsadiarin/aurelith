@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AIR } from '../combat/air';
 import type { BladeSkillId } from '../combat/blades';
 import type { Shot } from '../combat/elements/clash';
 import { FAMILIES } from '../combat/families';
@@ -207,13 +208,16 @@ export class StormArts extends FireArts {
     const p = this.playerPos;
     if (b.phase === 'tell') {
       if (b.t > this.beat * 0.035) thunderCoil(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, Math.min(1, this.beat++ / 5));
-      if (b.t < s.tell) return;
-      this.rush(distanceXZ(p, this.spot), s.air * 0.8, b.yaw);
+      const quick = this.struckDown ? AIR.quick : 1;
+      if (b.t < s.tell * quick) return;
+      const air = s.air * quick;
+      this.rush(distanceXZ(p, this.spot), air * 0.8, b.yaw);
       this.airborne = true;
       this.airY = p.y;
       this.jumpFromY = -Infinity;
-      this.leap = { t: 0, dur: s.air, height: s.height, from: p.y, to: this.world.groundAt(this.spot.x, this.spot.z, p.y + 0.6), top: 0.4, fall: 0.86 };
-      skyRise(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z);
+      const to = this.world.groundAt(this.spot.x, this.spot.z, p.y + 0.6);
+      this.leap = this.struckDown ? { t: 0, dur: air, height: 0.5, from: p.y, to } : { t: 0, dur: air, height: s.height, from: p.y, to, top: 0.4, fall: 0.86 };
+      if (!this.struckDown) skyRise(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z);
       this.audio.cue('thunderstep_go', { at: p });
       this.shake(0.24, 0.24);
       this.beat = 0;
@@ -222,10 +226,10 @@ export class StormArts extends FireArts {
     }
     if (b.phase !== 'move') return;
     if (this.pilgrim) this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.12);
-    if (b.t > s.gone) this.setGone(true);
+    if (b.t > s.gone && !this.struckDown) this.setGone(true);
     if (b.t > this.beat * 0.045) {
       this.beat++;
-      skyWarn(this.vfx.kit, this.spot.x, this.world.heightAt(this.spot.x, this.spot.z), this.spot.z, s.radius, Math.min(1, b.t / s.air));
+      skyWarn(this.vfx.kit, this.spot.x, this.world.heightAt(this.spot.x, this.spot.z), this.spot.z, s.radius, Math.min(1, b.t / (s.air * (this.struckDown ? AIR.quick : 1))));
     }
     if (this.airborne) return;
     this.dash = null;

@@ -256,6 +256,9 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   risingsun: bladeSkill('risingsun', 2.1, { blend: 0.14 }),
   galedraw: bladeSkill('galedraw', 0.46, { blend: 0.09 }),
   skyclap: bladeSkill('skyclap', 0.92, { blend: 0.1, pre: { clip: 'NinjaJump_Start', from: 0.08, duration: 0.72, rate: 0.67 } }),
+  // #216: struck from the air there is no leap in it. Skyward leaves the hands free as soon as it lifts.
+  skyclap_air: bladeSkill('skyclap_air', 0.52, { blend: 0.08 }),
+  skyward: bladeSkill('skyward', 0.2, { blend: 0.06, rootLock: false, pre: { clip: 'NinjaJump_Start', from: 0.08, duration: 0.5, rate: 0.8 } }),
   stormlance: bladeSkill('stormlance', 0.36, { blend: 0.1 }),
   // #113. Silence is held low for all its steps; the thrusts leave the legs free.
   silence: bladeSkill('silence', 1.1, { blend: 0.05 }),

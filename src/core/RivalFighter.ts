@@ -80,7 +80,7 @@ const CHARGED: Partial<Record<ChargeSpell, number>> = { cannon: 0.42, rasengan: 
 const ESCAPES: ReadonlySet<string> = new Set(['elsewhere', 'recoil', 'partingshot', 'step']);
 const HEALS: ReadonlySet<string> = new Set(['mend']);
 /** Zones and holds whose shape says nothing about where they are good. */
-const REACH: Partial<Record<LoadoutArt, number>> = { hundredfold: 12, cinderquake: 6, unbowed: 4, reed: 4, tower: 0, hallow: 4.5, crescendo: 4, nova: 5.4, recoil: 5.5, silence: 5, stormpoints: 5.5, zolring: 22, /** Straight home through whoever is between: far enough for some to stand behind them. */ homeward: 14 };
+const REACH: Partial<Record<LoadoutArt, number>> = { hundredfold: 12, cinderquake: 6, unbowed: 4, reed: 4, tower: 0, hallow: 4.5, crescendo: 4, nova: 5.4, recoil: 5.5, silence: 5, /** Up first, then down on them. */ skyward: 11, stormpoints: 5.5, zolring: 22, /** Straight home through whoever is between: far enough for some to stand behind them. */ homeward: 14 };
 
 type AnyCanvas = Pick<HTMLCanvasElement, 'classList' | 'getBoundingClientRect'>;
 
@@ -101,6 +101,9 @@ export class RivalFighter extends DuelBody {
   private readonly marks: RuneMarks;
   /** Harness: stand still (it aims true), or press this next. */
   standsBy = false;
+  /** While it stands by (#210): only stand, walk from side to side, or also step out of what it sees coming, as late as a person. */
+  drill: 'stand' | 'sidestep' | 'dodge' = 'stand';
+  private readonly drilled = { t: 0, seen: -1, at: -1 };
   forced: { art: LoadoutArt; hold: number } | null = null;
 
   constructor(private readonly host: RivalHost) {
@@ -316,6 +319,7 @@ export class RivalFighter extends DuelBody {
       get busy() { return self().occupied; },
       get basicReady() { return (self().pilgrim?.cooldowns.bolt ?? 1) <= 0; },
       get basicReach() { return self().basicReach(); },
+      get aloft() { return self().airborne && self().playerPos.y - self().groundHere() > 1.6; },
       get evadeReady() { return self().dashCooldown <= 0; },
       ready: (i) => this.canPress(this.kit[i].art),
       running: (i) => (this.pilgrim?.repeatsLeft(this.kit[i].art) ?? 0) > 0,
@@ -362,6 +366,33 @@ export class RivalFighter extends DuelBody {
     return this.elements;
   }
 
+  private drillWish(want: Intent, dt: number): Intent {
+    const { player } = this.host;
+    const d = this.drilled;
+    d.t += dt;
+    const out = { ...want, aimX: player.pos.x, aimZ: player.pos.z };
+    if (this.drill === 'stand') return out;
+    const dx = player.pos.x - this.playerPos.x;
+    const dz = player.pos.z - this.playerPos.z;
+    const far = Math.hypot(dx, dz) || 1;
+    const side = Math.floor(d.t / 0.9) % 2 ? 1 : -1;
+    out.moveX = (-dz / far) * side;
+    out.moveZ = (dx / far) * side;
+    if (this.drill !== 'dodge') return out;
+    const { doing } = player;
+    if (doing.phase === 'windup' && doing.id !== 'basic' && doing.serial !== d.seen) {
+      d.seen = doing.serial;
+      d.at = d.t + RIVAL_SKILL.middle.reaction;
+    }
+    if (d.at < 0 || d.t < d.at || this.occupied) return out;
+    if (d.t > d.at + 0.4) d.at = -1;
+    else if (this.dashCooldown <= 0) {
+      d.at = -1;
+      return { ...out, evade: true, evadeX: out.moveX, evadeZ: out.moveZ };
+    }
+    return out;
+  }
+
   /** The rival's playing frame: `Game.update` without what belongs to a player. */
   frame(dt: number): void {
     const { pilgrim, duel } = this;
@@ -376,7 +407,7 @@ export class RivalFighter extends DuelBody {
         want = { ...STILL, press: this.forced.art, hold: this.forced.hold };
         this.forced = null;
       }
-      if (this.standsBy) want = { ...want, aimX: this.host.player.pos.x, aimZ: this.host.player.pos.z };
+      if (this.standsBy) want = this.drillWish(want, dt);
     }
     this.drive(want, dt);
     this.updateTidalMode(dt);

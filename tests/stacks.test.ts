@@ -1,7 +1,7 @@
 import { HANDS } from '../src/combat/hands';
 import { describe, expect, it } from 'vitest';
 import { resolveAim, createAimResult } from '../src/game/aimShapes';
-import { ARCANE } from '../src/combat/arcane';
+import { rootOf } from '../src/combat/arcane';
 import { CHARGES, SPELLS } from '../src/game/content';
 import { migrateSave, Pilgrim, type SaveData } from '../src/game/Pilgrim';
 
@@ -36,7 +36,7 @@ describe('skills in stacks', () => {
   });
   it('rests only when none is left, until the first is back', () => {
     const p = mage();
-    for (let i = 0; i < 5; i++) { p.tick(0.4, true); spend(p); }
+    for (let i = 0; i < CHARGES.zoltraak!.stacks; i++) { p.tick(0.4, true); spend(p); }
     expect([p.stacksLeft('zoltraak'), p.resting('zoltraak')]).toEqual([0, true]);
     p.refill('zoltraak');
     expect([p.stacksLeft('zoltraak'), p.resting('zoltraak')]).toEqual([1, false]);
@@ -51,15 +51,16 @@ describe('skills in stacks', () => {
     const p = mage();
     spend(p);
     p.readyAll();
-    expect([p.stacksLeft('zoltraak'), p.cooldowns.zoltraak]).toEqual([5, CHARGES.zoltraak!.gap]);
+    expect([p.stacksLeft('zoltraak'), p.cooldowns.zoltraak]).toEqual([3, CHARGES.zoltraak!.gap]);
   });
-  it('a Barrage is kept in three stacks and thrown to its end before the next', () => {
+  it('#214: Skyfall keeps two, a Barrage none', () => {
+    expect([CHARGES.zolrain!.stacks, CHARGES.zoltrain]).toEqual([2, undefined]);
     const p = mage();
-    expect(p.stacksLeft('zoltrain')).toBe(3);
     p.startCooldown('zoltrain', 12);
-    expect([p.stacksLeft('zoltrain'), p.inGap('zoltrain'), p.repeatsLeft('zoltrain')]).toEqual([2, true, 0]);
-    const { first, every, shots } = ARCANE.zoltrain;
-    expect(p.cooldowns.zoltrain).toBeGreaterThanOrEqual(first + every * (shots - 1) - 0.05);
+    expect([p.resting('zoltrain'), p.cooldowns.zoltrain > 5]).toEqual([true, true]);
+  });
+  it('#214: Convergence holds the feet longer for every rune, to a limit', () => {
+    expect([1, 2, 4, 5, 9].map(rootOf)).toEqual([0.25, 0.5, 1, 1.2, 1.2]);
   });
   it('a Lodestone taken away gets its whole time again, and rests once it is set down', () => {
     const p = mage();

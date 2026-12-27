@@ -140,6 +140,8 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   homeward: only('bow'),
   tailwind: only('bow'),
   horizon: only('bow'),
+  // #216.
+  skyward: only('katana'),
 };
 
 export interface FamilyProfile {

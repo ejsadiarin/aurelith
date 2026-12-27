@@ -1,3 +1,4 @@
+import { COMBOS } from './combos';
 import { CUE_IDS } from '../audio/cues';
 import { pictured } from '../ui/icons';
 import type { PickSlot } from '../ui/SkillPicker';
@@ -125,13 +126,18 @@ function styleCard(s: Playstyle): string {
     const key = TP_SLOT_KEYS[i] ?? 'T';
     return `<span title="${SPELLS[id].name}"><kbd>${key}</kbd>${pictured(id, SPELLS[id].glyph)}</span>`;
   });
+  const mine = [...barOf(s), s.ultimate];
+  const combos = (COMBOS[s.id] ?? []).map((c) => {
+    const row = c.keys.map((art) => (art === 'basic' ? `<span title="Attack"><kbd>V</kbd>${pictured('bolt', SPELLS.bolt.glyph)}</span>` : `<span title="${SPELLS[art].name}"><kbd>${TP_SLOT_KEYS[mine.indexOf(art)] ?? ''}</kbd>${pictured(art, SPELLS[art].glyph)}</span>`));
+    return `<span class="tp-combo"><b>${c.name}</b><span class="tp-keys">${row.join('<i>›</i>')}</span>${c.why}<em>Way out: ${c.out}</em></span>`;
+  }).join('');
   return `<button type="button" class="tp-style${s.second ? ' is-pair' : ''}" data-style="${s.id}" aria-pressed="false">
               <span class="tp-style-icon">${weaponIcon(s.family)}${s.second ? weaponIcon(s.second) : ''}</span>
               <span class="tp-style-text"><b>${s.name}</b><em>${FAMILY[s.family].name}${s.second ? ` + ${FAMILY[s.second].name.toLowerCase()}` : ''}</em><small>${s.line}</small></span>
               ${difficultyMark(s.difficulty)}
               <span class="tp-style-more">
                 <span class="tp-keys">${keys.join('')}</span>
-                <span class="tp-combo">${s.combo}</span>
+                ${combos || `<span class="tp-combo">${s.combo}</span>`}
               </span>
             </button>`;
 }

@@ -1,0 +1,63 @@
+/**
+ * #210: what each playstyle can string together: the keys in their order, why it
+ * connects, and how the other side gets out of it. Shown in the Training Grounds
+ * and measured by `npm run combos:check`; the table is in `docs/COMBAT_DESIGN.md`.
+ */
+import type { LoadoutArt } from '../game/loadout';
+
+export interface Combo {
+  name: string;
+  /** `basic` is a plain attack. */
+  keys: readonly (LoadoutArt | 'basic')[];
+  /** What makes it connect. */
+  why: string;
+  /** What the other one can do about it. */
+  out: string;
+}
+
+export const COMBOS: Readonly<Record<string, readonly Combo[]>> = {
+  noon: [
+    { name: 'Set it all off', keys: ['sunrend', 'faultline', 'cinderquake'], why: 'The fault throws them up over ground that burns.', out: 'Step off the line of the fault; leave the fire before the axe comes down.' },
+    { name: 'Noon falls', keys: ['faultline', 'sunfall', 'basic'], why: 'Whoever the fault lifted comes down under the axe.', out: 'Evade as the shadow reaches you: Sunfall hangs a moment at the top.' },
+  ],
+  thunder: [
+    { name: 'Down as lightning', keys: ['skyward', 'thunderstep', 'skyclap', 'silence'], why: 'Thunderstep stuns, and the charge it leaves makes Silence hit harder.', out: 'Evade or guard the first dash: without it nothing is stunned.' },
+    { name: 'Through and through', keys: ['flashcut', 'basic', 'thunderstep', 'silence'], why: 'In with one long step, back through them with the next.', out: 'Flashcut opens a moment after it has passed: guard then.' },
+  ],
+  current: [
+    { name: 'Into the whirlpool', keys: ['tide6', 'tide8', 'tide10'], why: 'The whirlpool holds them under the waterfall.', out: 'Dash out of the pull before the basin lands.' },
+    { name: 'Drop and wheel', keys: ['tide7', 'tide1', 'basic', 'tide10'], why: 'The thrust is quick, the cut follows it.', out: 'Sidestep the thrust; it is one narrow line.' },
+  ],
+  rainspear: [
+    { name: 'The whole pool', keys: ['undertow', 'icicle', 'skybolt', 'stormlance'], why: 'Hauled in, frozen, and the ice bursts into water that carries the bolt.', out: 'Parry or sidestep the haul: everything after it needs you close.' },
+    { name: 'A thousand after', keys: ['undertow', 'stormlance', 'stormpoints'], why: 'Wet, struck, and still in reach of the point.', out: 'Get behind them: the thrusts turn slowly.' },
+  ],
+  plain: [
+    { name: 'Written and sealed', keys: ['zoltraak', 'zoltraak', 'zoltraak', 'zolring', 'zolrain'], why: 'Three runes hold the feet, and Skyfall finds them there.', out: 'You can still guard while rooted; Mirror and Parry answer all of it.' },
+    { name: 'Five runes', keys: ['zoltrain', 'zolring', 'zoltraak', 'basic'], why: 'A Barrage that lands writes most of the runes at once.', out: 'Leave the fan sideways: only its middle hits often.' },
+  ],
+  infinite: [
+    { name: 'The heap', keys: ['chains', 'lodestone', 'gravity', 'recoil'], why: 'Bound first, then drawn, then blown away.', out: 'Sidestep the chains; they show where they come from.' },
+    { name: 'Behind you', keys: ['lodestone', 'elsewhere', 'recoil', 'basic'], why: 'Slowed by the stone, they cannot turn in time.', out: 'Dash away from the stone, not from the hand.' },
+  ],
+  wildfire: [
+    { name: 'Firestorm', keys: ['wildfire', 'cyclone', 'starfall'], why: 'The wind takes up the fire and holds them in it.', out: 'Go through the thin edge of the fire early.' },
+    { name: 'Lit and burnt', keys: ['starfall', 'cannon', 'basic'], why: 'The star marks the place, the beam follows whoever leaves it.', out: 'Close in: the cannon turns slowly and its caster stands still.' },
+  ],
+  winter: [
+    { name: 'Winter comes', keys: ['rainfall', 'frostbreak', 'frostbreak', 'icespears'], why: 'Soaked, frozen where they stand, burst with the ice.', out: 'Leave the rain before the lane of ice; dry feet do not freeze.' },
+    { name: 'Held under', keys: ['waterprison', 'icespears', 'nova'], why: 'The prison holds one still for the spears.', out: 'The prison breaks with the first hard blow: it is one hit, not three.' },
+  ],
+  oath: [
+    { name: 'Judgement', keys: ['shieldrush', 'verdict', 'sunder'], why: 'The rush carries them, the sword pins them for Sunder.', out: 'Evade sideways as the shield comes; it does not turn.' },
+    { name: 'On this ground', keys: ['hallow', 'basic', 'verdict', 'sunder'], why: 'Whoever stays on hallowed ground is pinned on it.', out: 'Walk off the light; it does not follow you.' },
+  ],
+  thousand: [
+    { name: 'Full tempo', keys: ['swallow', 'swallow', 'swallow', 'crescendo'], why: 'Every dash that lands opens the next, and all of it feeds the last.', out: 'One evade ends the chain: a miss takes the next dash and the tempo.' },
+    { name: 'The cuts you left', keys: ['wake', 'thunderstep', 'windshear', 'crescendo'], why: 'The hanging cuts slow them, the stun keeps them there.', out: 'Do not stand where the dash went through.' },
+  ],
+  skyhunter: [
+    { name: 'All home', keys: ['arrowfall', 'fivefold', 'homeward'], why: 'Eleven arrows stand behind them, and all come back at once.', out: 'Stand beside the archer’s line: they fly straight home.' },
+    { name: 'Not so close', keys: ['partingshot', 'longshot', 'basic'], why: 'Thrown back to where the long shot is at its best.', out: 'Come in again at once; the bow has one leap.' },
+  ],
+};

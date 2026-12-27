@@ -256,7 +256,7 @@ export class DuelBody extends InputController {
   /** Is that skill there to be pressed: off its cooldown and paid for? */
   protected canPress(art: SpellId): boolean {
     const { pilgrim } = this;
-    return pilgrim !== null && !pilgrim.dead && pilgrim.cooldowns[art] <= 0 && pilgrim.mana >= this.costOf(art) && pilgrim.abilityUnlocked(art) && !(this.rootedNow && carriesOff(art)) && (art !== 'homeward' || this.arrowsOut() > 0);
+    return pilgrim !== null && !pilgrim.dead && pilgrim.cooldowns[art] <= 0 && pilgrim.mana >= this.costOf(art) && pilgrim.abilityUnlocked(art) && this.airAllows(art) && !(this.rootedNow && carriesOff(art)) && (art !== 'homeward' || this.arrowsOut() > 0);
   }
 
   /** The body is given to something that does not let go yet. */

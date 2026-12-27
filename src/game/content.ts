@@ -1,3 +1,4 @@
+import { AIR, SKYWARD } from '../combat/air';
 import { FAMILIES, airTime } from '../combat/families';
 import { BOW } from '../combat/bow';
 import { GUARDS } from '../combat/guards';
@@ -1315,6 +1316,14 @@ export const SPELLS: Record<
     glyph: 'i-homeward',
     school: 'Gale',
     description: `Every arrow of yours still standing, in the ground or in a body, flies back to you through everyone on its way. They stand for ${BOW.stands} s; each one you catch gives back a little Focus.`,
+  },
+  skyward: {
+    name: 'Skyward',
+    cost: 14,
+    cooldown: 9,
+    glyph: 'i-skyward',
+    school: 'Gale',
+    description: `The wind throws you ${SKYWARD.height} m up, leaning the way you run, and holds you a moment at the top. From the air Flashcut, Thunderstep, Falling Petal and Skyclap strike down at whoever you aim at, ${AIR.strikes} of them before you land. Skyclap needs no leap up there and falls at once.`,
   },
   tailwind: {
     name: 'Tailwind',

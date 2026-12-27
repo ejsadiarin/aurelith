@@ -154,3 +154,22 @@ describe('registered like any other skill', () => {
     }
   });
 });
+
+describe('a blade dashes into Cloister (#214)', () => {
+  const C = WARDS.cloister;
+  const front = { x: 0, y: 1.1, z: R };
+  it('tears a hole where it struck, and the other side stands', () => {
+    const d = new HexBarrier(dome, C.cell, C.least);
+    d.tear(front.x, front.y, front.z, C.tears.thunderstep);
+    expect(d.at(front.x, front.y, front.z)).toBe(-1);
+    expect(d.at(0, 1.1, -R)).toBeGreaterThanOrEqual(0);
+    expect(d.spent).toBe(false);
+  });
+  it('three from different sides break it, with or without its star', () => {
+    for (const cell of [C.cell, C.cell * C.kindled]) {
+      const d = new HexBarrier(dome, cell, C.least);
+      const spent = [0, 2.1, 4.2].map((a) => (d.tear(Math.sin(a) * R, 1.1, Math.cos(a) * R, C.tears.flashcut), d.spent));
+      expect(spent).toEqual([false, false, true]);
+    }
+  });
+});
