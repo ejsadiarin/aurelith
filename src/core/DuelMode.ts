@@ -118,6 +118,8 @@ export class DuelMode extends DuelBody {
     this.world.resetDestruction();
     this.resonance.reset();
     this.cameraYaw = 0;
+    // #219: nobody has to look for the other one first.
+    if (this.cameraFollowsMark && this.foe) this.setLock(this.foe);
     this.combatTimer = 0;
     this.ui.updateVitals(this.pilgrim!, true);
     this.duelHud?.round(duel.wins);

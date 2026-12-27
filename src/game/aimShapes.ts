@@ -126,7 +126,7 @@ export type AimShape =
    */
   | { kind: 'arrow'; min: number; max: number; halfWidth: number; blastRadius?: number; blastPerCharge?: number }
   /** #115: a fan from the hero toward the cursor, `half` radians to either side. */
-  | { kind: 'fan'; length: number; half: number; /** Set: it ends at the cursor, no nearer than `min` m and never more than `wide` m across. */ min?: number; wide?: number }
+  | { kind: 'fan'; length: number; half: number; /** Set: never more than this wide (m) at its end, and as long as the weapon's reach makes it. */ wide?: number }
   /** Ring around the hero; Frost Nova scales with the pilgrim's `novaScale`. */
   | { kind: 'self'; radius: number; scaleBy?: 'novaScale' }
   /** #77: a wall across the aim, `min`–`range` from the hero, or along a dragged line. */
@@ -254,7 +254,7 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   galedraw: { shape: { kind: 'line', length: FAMILIES.galedraw.length, halfWidth: FAMILIES.galedraw.halfWidth, fixed: true }, color: 0xc9f0e6 },
   skyclap: { shape: { kind: 'circle', radius: FAMILIES.skyclap.radius, range: FAMILIES.skyclap.range }, color: 0xffe98a },
   stormlance: { shape: { kind: 'line', length: FAMILIES.stormlance.length, halfWidth: FAMILIES.stormlance.halfWidth, fixed: true }, color: 0xbfe9ff },
-  zoltrain: { shape: { kind: 'fan', length: ARCANE.zoltrain.range, half: ARCANE.zoltrain.half, min: ARCANE.zoltrain.least, wide: ARCANE.zoltrain.wide }, color: 0x8f96ff },
+  zoltrain: { shape: { kind: 'fan', length: ARCANE.zoltrain.range, half: ARCANE.zoltrain.half, wide: ARCANE.zoltrain.wide }, color: 0x8f96ff },
   zolrain: { shape: { kind: 'circle', radius: 5, range: 40 }, color: 0x8f96ff },
   zolring: { shape: { kind: 'circle', radius: ARCANE.zolring.radius, range: ARCANE.zolring.range }, color: 0x8f96ff },
   zolgrand: { shape: { kind: 'line', length: SKILL_RANGE.zolgrand.short, halfWidth: 2.5, fixed: true }, color: 0x8f96ff },
@@ -450,11 +450,9 @@ export function resolveAim(spell: AimSpell, input: AimInput, out: AimResult): Ai
     case 'fan': {
       let length = shape.length;
       out.fan = shape.half;
-      if (shape.min !== undefined) {
-        const flat = Math.max(shape.min, flatRange(shape.length * (input.reach ?? 1), dy));
-        length = Math.min(flat, Math.max(shape.min, distance));
-        out.clamped = distance > flat;
-        out.range = flat;
+      if (shape.wide !== undefined) {
+        length = shape.length * (input.reach ?? 1);
+        out.range = length;
         out.fan = fanHalf(length, shape.half, shape.wide);
       }
       out.pointX = input.heroX + dx * length;

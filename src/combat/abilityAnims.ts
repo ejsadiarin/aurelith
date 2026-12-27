@@ -330,7 +330,8 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   // Parry: the guard snapped up.
   parry: upper('Sword_Block', 0.12, 0.04, 0.18, 0.2, { blend: 0.06, keys: [[0, 0.1], [0.05, 0.2], [0.22, 0.5], [0.42, 0.84]] }),
   // #97: Rune Mirror: an open palm thrown up, held for the pane's half second.
-  parry_ward: upper('Spell_Simple_Enter', 0.1, 0.04, 0.5, 0.18, { blend: 0.06, keys: [[0, 0.25], [0.05, 0.46], [0.5, 0.52], [0.72, 0.53]] }),
+  // #221: as long as the pane can be held; let go, it ends (`lowerGuard`).
+  parry_ward: upper('Spell_Simple_Enter', 0.1, 0.04, 3.1, 0.18, { blend: 0.06, keys: [[0, 0.25], [0.05, 0.46], [0.6, 0.5], [3.3, 0.53]] }),
   // Dive strike from flight.
   dive: full('Sword_Dash', 0.3, 0.12, 0.14, 0.3, { smear: true, ...LUNGE }),
   // #25 Anime Arts I.

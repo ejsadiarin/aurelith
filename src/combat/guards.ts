@@ -8,22 +8,32 @@ export type GuardSkillId = 'parry' | 'mirror' | 'tower';
 
 export const GUARDS = {
   parry: {
-    cost: 16,
-    cooldown: 4,
+    cost: 8,
+    cooldown: 1.5,
     /** A blow landing this soon after the blade goes up is turned (s). */
-    window: 0.18,
+    window: 0.3,
     /** Mistimed: this long without a guard, an evade or an attack (s). */
-    open: 0.4,
+    open: 0.12,
     /** Timed: shares of the Focus cost and of the cooldown that come back. */
     focusBack: 0.5,
     cooldownBack: 0.75,
     speedOpen: 0.3,
   },
   mirror: {
-    cost: 22,
-    cooldown: 7,
-    /** The pane stands this long (s). */
-    window: 0.5,
+    cost: 10,
+    /** Runs from when the pane goes out. */
+    cooldown: 2,
+    /** The first moment: a shot goes back, a blow is turned and its owner stunned (s). */
+    window: 0.35,
+    /** Held at most, and at least (s). */
+    max: 3,
+    least: 0.35,
+    /** After that it only stops what comes from the front, for this much Focus. */
+    blow: 5,
+    heavy: 11,
+    /** Share of walking speed, and how fast it turns to the cursor (rad/s). */
+    walk: 0.6,
+    turn: 6,
     /** A returned shot, in spell power. */
     damage: 1.6,
     /** How long whoever it answers is stunned (s), and the push. */
@@ -63,8 +73,19 @@ export function parryPhase(since: number): ParryPhase {
   return since <= GUARDS.parry.window + GUARDS.parry.open + 1e-6 ? 'open' : 'done';
 }
 
-export function mirrorUp(since: number): boolean {
-  return since >= 0 && since <= GUARDS.mirror.window + 1e-6;
+export type MirrorBlow = 'return' | 'through' | 'break' | { cost: number };
+
+/** #221: a blow or a shot meets the pane raised `since` seconds ago. */
+export function mirrorBlow(since: number, front: boolean, heavy: boolean, focus: number): MirrorBlow {
+  if (since >= 0 && since <= GUARDS.mirror.window + 1e-6) return 'return';
+  if (!front) return 'through';
+  const cost = heavy ? GUARDS.mirror.heavy : GUARDS.mirror.blow;
+  return focus >= cost ? { cost } : 'break';
+}
+
+/** Is a held pane over? `held`: its key is still down. */
+export function mirrorDone(since: number, held: boolean): boolean {
+  return since >= GUARDS.mirror.max || (!held && since >= GUARDS.mirror.least);
 }
 
 /** What a timed parry gives back, from its Focus cost and the cooldown left. */

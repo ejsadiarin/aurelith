@@ -12,6 +12,9 @@ const _head = new THREE.Vector3();
 /** What the camera's boom cannot pass through (#68): ground, rock, houses, props. */
 const CAMERA_BLOCKERS = WALK_BLOCKERS | LAYER.TERRAIN;
 
+/** #219: the fastest a lock turns the view (rad/s): half a turn in about half a second, never a snap. */
+const LOCK_TURN = 5.6;
+
 export interface CameraState {
   yaw: number;
   /** The boom's elevation, rad; `viewPitch` is where the lens actually points (down positive). */
@@ -160,7 +163,7 @@ export class CameraDirector extends GameBase {
     this.flightCameraPull = THREE.MathUtils.damp(this.flightCameraPull, pullTarget, 3.4, dt);
     // #15 lock-on: pull back with the separation so both stay in frame.
     const mark = playing ? this.lockFocus : null;
-    // #178: the camera is the player's; only the setting ties it to the mark.
+    // #219: a lock turns the camera with the target (a setting).
     const lockFocus = this.cameraFollowsMark ? mark : null;
     const separation = lockFocus ? Math.hypot(lockFocus.x - this.playerPos.x, lockFocus.z - this.playerPos.z) : 0;
     this.lockPull = THREE.MathUtils.damp(this.lockPull, lockFocus ? Math.min(5, separation * 0.2) : mark ? this.passedPull(mark, wanted) : 0, 3, dt);
@@ -171,9 +174,12 @@ export class CameraDirector extends GameBase {
       const desired = Math.atan2(-(lockFocus.x - this.playerPos.x), -(lockFocus.z - this.playerPos.z));
       const off = Math.atan2(Math.sin(desired - this.cameraYaw), Math.cos(desired - this.cameraYaw));
       const dead = 0.28;
-      if (Math.abs(off) > dead) {
+      // Dragging the view wins for a moment; a dash through somebody is watched to its end before the view comes about.
+      if (Math.abs(off) > dead && this.cameraInputTimer > 0.5 && !this.dash) {
         const goal = desired - Math.sign(off) * dead;
-        this.cameraYaw = dampAngle(this.cameraYaw, goal, 4.5, dt);
+        const turn = dampAngle(this.cameraYaw, goal, 5, dt) - this.cameraYaw;
+        const most = LOCK_TURN * dt;
+        this.cameraYaw += THREE.MathUtils.clamp(turn, -most, most);
       }
     }
     // Eased in log space, so the last metre to the face is as smooth as the first ten.

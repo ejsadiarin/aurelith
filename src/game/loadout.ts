@@ -19,7 +19,7 @@ export const SLOT_CATEGORY = {
   mend: 'buff',
   step: 'utility',
   // The sphere round the hero; Aegis Ward became this one, on its place in the pool.
-  cloister: 'buff',
+  cloister: 'skill',
   zoltraak: 'skill',
   purple: 'ultimate',
   rasengan: 'skill',
@@ -289,7 +289,7 @@ export const LOADOUT_SIZE = SLOT_ACTIONS.length;
 
 export const DEFAULT_LOADOUT: readonly LoadoutSlot[] = [
   'starfall', 'zoltraak', 'beam', 'rasengan', 'chains', null, null,
-  'cloister', 'mend', 'corona',
+  'mend', 'corona', 'breath',
 ];
 
 /** #107: arts that left the bar: three became Ultimates. A key that held one is filled anew by `loadoutFor`. */
@@ -365,9 +365,9 @@ export function migrateLegacyLoadout(old: readonly unknown[]): LoadoutSlot[] {
   const arts = old.filter(isLoadoutArt);
   // Always seven places, or the buffs would slide onto other keys.
   const skills = ['starfall', ...arts.filter((a) => SLOT_CATEGORY[a] === 'skill'), 'nova', 'beam', ...DEFAULT_LOADOUT.filter((a) => a && SLOT_CATEGORY[a] === 'skill')] as string[];
-  const buffs = [...arts.filter((a) => SLOT_CATEGORY[a] === 'buff'), 'cloister', 'mend', 'breath'];
+  const buffs = [...arts.filter((a) => SLOT_CATEGORY[a] === 'buff'), 'mend', 'breath', 'corona'];
   const unique = (list: string[], n: number): string[] => list.filter((a, i) => list.indexOf(a) === i).slice(0, n);
-  const order: readonly string[] = ['cloister', 'mend', 'breath', 'corona'];
+  const order: readonly string[] = ['mend', 'breath', 'corona'];
   const buffSlots = unique(buffs, BUFF_SLOTS).sort((x, y) => order.indexOf(x) - order.indexOf(y));
   return sanitizeLoadout([...unique(skills, OPEN_SKILLS), null, null, ...buffSlots]);
 }
@@ -388,7 +388,8 @@ export function sanitizeLoadout(raw: unknown): LoadoutSlot[] {
     const { bar } = onFiveKeys(raw.map(renamed));
     for (let i = 0; i < LOADOUT_SIZE; i++) {
       const id = bar[i];
-      if (id === null || LEFT_THE_BAR.has(id)) empty.add(i);
+      // #220: Cloister was a buff once: its key stays free.
+      if (id === null || LEFT_THE_BAR.has(id) || (id === 'cloister' && slotKind(i) === 'buff')) empty.add(i);
       else if (isLoadoutArt(id) && fitsSlot(id, i) && !used.has(id)) {
         out[i] = id;
         used.add(id);
@@ -436,9 +437,9 @@ const FAMILY_LOADOUT: Record<WeaponFamily, readonly LoadoutSlot[]> = {
   twinblades: bar(['swallow', 'windshear', 'wake', 'thunderstep', 'crescendo'], 'parry', ['corona', 'emberbrand']),
   greataxe: bar(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'unbowed'], 'parry', ['noon', 'corona']),
   spear: bar(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints'], 'parry', ['corona']),
-  staff: bar(['starfall', 'zoltraak', 'cannon', 'rasengan', 'thunder'], 'mirror', ['cloister', 'mend']),
-  wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'nova'], 'mirror', ['cloister', 'mend']),
-  runehands: bar(['lodestone', 'recoil', 'elsewhere', 'chains', 'gravity'], 'mirror', ['cloister', 'mend']),
+  staff: bar(['starfall', 'zoltraak', 'cannon', 'rasengan', 'thunder'], 'mirror', ['mend']),
+  wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'nova'], 'mirror', ['mend']),
+  runehands: bar(['lodestone', 'recoil', 'elsewhere', 'chains', 'gravity'], 'mirror', ['mend']),
   bow: bar(['longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward'], 'parry', ['tailwind']),
 };
 

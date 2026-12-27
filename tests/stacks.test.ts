@@ -53,9 +53,12 @@ describe('skills in stacks', () => {
     p.readyAll();
     expect([p.stacksLeft('zoltraak'), p.cooldowns.zoltraak]).toEqual([3, CHARGES.zoltraak!.gap]);
   });
-  it('#214: Skyfall keeps two, a Barrage none', () => {
-    expect([CHARGES.zolrain!.stacks, CHARGES.zoltrain]).toEqual([2, undefined]);
+  it('#214, #220: Skyfall and the Barrage keep two', () => {
+    expect([CHARGES.zolrain!.stacks, CHARGES.zoltrain!.stacks]).toEqual([2, 2]);
     const p = mage();
+    p.startCooldown('zoltrain', 12);
+    expect(p.resting('zoltrain')).toBe(false);
+    p.tick(1.3, true);
     p.startCooldown('zoltrain', 12);
     expect([p.resting('zoltrain'), p.cooldowns.zoltrain > 5]).toEqual([true, true]);
   });
@@ -73,10 +76,10 @@ describe('skills in stacks', () => {
     p.startCooldown('lodestone', 9);
     expect([p.repeatsLeft('lodestone'), p.resting('lodestone')]).toEqual([0, true]);
   });
-  it('the Barrage fan ends at the cursor, inside its range', () => {
+  it('the Barrage fan runs its whole length, wherever the cursor is (#220)', () => {
     const at = (z: number) => ({ ...resolveAim('zoltrain', { heroX: 0, heroZ: 0, facing: 0, cursorX: 0, cursorZ: z, ratio: 0, novaScale: 1 }, createAimResult()) });
-    expect([at(2).radius, at(14).radius, at(80).radius, at(80).range]).toEqual([6, 14, 26, 26]);
-    expect(Math.tan(at(20).fan) * 20 * 2).toBeCloseTo(7);
+    expect([at(2).radius, at(14).radius, at(80).radius, at(80).range]).toEqual([26, 26, 26, 26]);
+    expect(Math.tan(at(20).fan) * 26 * 2).toBeCloseTo(7);
   });
   it('Mirror Legion leaves an older save: its keys take Convergence, its star is paid back', () => {
     const p = mage();

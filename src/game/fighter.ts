@@ -80,6 +80,8 @@ export interface Fighter {
   struck(blow: FighterBlow): number;
   /** Damage over time, as it is; never kills. */
   burned(amount: number, source: string): number;
+  /** #220: does a shield of theirs (dome, wall, a guard that is up) stand across the way from a to b? */
+  shielded(ax: number, az: number, bx: number, bz: number, radius: number): boolean;
   /** Shoved, drawn or carried by (dx, dz) metres. */
   moved(dx: number, dz: number): void;
   lifted(speed: number): void;

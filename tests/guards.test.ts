@@ -1,27 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { GUARDS, isGuardSkill, mirrorUp, parryPhase, parryRefund, towerBlow, towerDone } from '../src/combat/guards';
+import { GUARDS, isGuardSkill, mirrorBlow, mirrorDone, parryPhase, parryRefund, towerBlow, towerDone } from '../src/combat/guards';
 import { canUse, requirementLabel, weaponAllows, WEAPON_FAMILIES, FAMILY } from '../src/game/builds';
 import { SPELLS } from '../src/game/content';
 import { BUFF_SLOTS, LOADOUT_ARTS, SKILL_ROLE, SKILL_SLOTS, defaultLoadout, loadoutFor, roleMix, type LoadoutSlot, GUARD_SLOT, leftBehind } from '../src/game/loadout';
 import type { SpellId } from '../src/game/types';
 
 describe('guard rules (#97)', () => {
-  it('parry: 0.18 s window, then 0.4 s open', () => {
-    expect(parryPhase(0)).toBe('window');
-    expect(parryPhase(0.18)).toBe('window');
-    expect(parryPhase(0.19)).toBe('open');
-    expect(parryPhase(0.57)).toBe('open');
-    expect(parryPhase(0.6)).toBe('done');
+  it('parry: 0.3 s window, then hardly open (#221)', () => {
+    expect([0, 0.3, 0.31, 0.42, 0.43].map(parryPhase)).toEqual(['window', 'window', 'open', 'open', 'done']);
   });
 
   it('a timed parry gives back half the Focus and most of the cooldown', () => {
-    expect(parryRefund(16, 4)).toEqual({ focus: 8, cooldown: 1 });
-    expect(GUARDS.parry.cooldown).toBe(4);
+    expect(parryRefund(8, 1.5)).toEqual({ focus: 4, cooldown: 0.375 });
+    expect(GUARDS.parry.cooldown).toBe(1.5);
   });
 
-  it('the mirror stands half a second', () => {
-    expect(mirrorUp(0.5)).toBe(true);
-    expect(mirrorUp(0.52)).toBe(false);
+  it('the mirror answers as it goes up, then holds the front for Focus (#221)', () => {
+    expect(mirrorBlow(0.35, false, true, 0)).toBe('return');
+    expect(mirrorBlow(0.4, true, false, 50)).toEqual({ cost: GUARDS.mirror.blow });
+    expect(mirrorBlow(0.4, true, true, 50)).toEqual({ cost: GUARDS.mirror.heavy });
+    expect(mirrorBlow(0.4, true, true, 5)).toBe('break');
+    expect(mirrorBlow(0.4, false, false, 50)).toBe('through');
+    expect([mirrorDone(0.1, false), mirrorDone(0.4, false), mirrorDone(2.9, true), mirrorDone(3, true)]).toEqual([false, true, false, true]);
   });
 
   it('tower: perfect as it goes up, then Focus per blow; the back is open', () => {

@@ -125,6 +125,7 @@ export class SkillShots extends SecondHand {
   protected aimPointerDown(): void {
     const aiming = this.aiming;
     if (!aiming) return;
+    if (this.pilgrim?.resting(aiming.spell)) this.tellResting(aiming.spell);
     if (this.waits(aiming, 'held')) return;
     if (this.clickCast && isChargeSpell(aiming.spell) && !aiming.charging) {
       this.beginCharge(aiming.spell);

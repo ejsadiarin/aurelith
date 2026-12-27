@@ -142,7 +142,7 @@ describe('registered like any other skill', () => {
     }
   });
 
-  it('magic, blades, or both; on no default bar but the Cloister, which every caster starts with', () => {
+  it('magic, blades, or both; on no default bar', () => {
     expect(requirementLabel('rime')).toBe('Blade');
     for (const family of WEAPON_FAMILIES) {
       const { blade } = FAMILY[family];
@@ -150,7 +150,7 @@ describe('registered like any other skill', () => {
       expect(weaponAllows('galewheel', family), family).toBe(family !== 'bow');
       const bar = defaultLoadout(family);
       expect(bar).toHaveLength(SKILL_SLOTS + BUFF_SLOTS);
-      for (const id of WARD_SKILLS) expect(bar.includes(id), `${family} ${id}`).toBe(['staff', 'wand', 'runehands'].includes(family) && id === 'cloister');
+      for (const id of WARD_SKILLS) expect(bar.includes(id), `${family} ${id}`).toBe(false);
     }
   });
 });

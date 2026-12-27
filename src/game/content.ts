@@ -513,6 +513,8 @@ export const REPEATS: Partial<Record<SpellId, { times: number; gap: number; wind
 export const CHARGES: Partial<Record<SpellId, { stacks: number; gap: number }>> = {
   zoltraak: { stacks: 3, gap: 0.35 },
   zolrain: { stacks: 2, gap: 0.4 },
+  // #220: the second goes off once the first has fired.
+  zoltrain: { stacks: 2, gap: 1.2 },
 };
 
 export const SPELLS: Record<
@@ -796,7 +798,7 @@ export const SPELLS: Record<
     cooldown: GUARDS.parry.cooldown,
     glyph: 'i-parry',
     school: 'Guard',
-    description: 'Snap the weapon up for 0.18 s. A blow that meets it staggers whoever struck and gives back half the Focus and most of the cooldown. A shot you turn readies Thunderstep, if you carry it. Raise it too early and you stand open for 0.4 s.',
+    description: 'Snap the weapon up for 0.3 s. A blow that meets it staggers whoever struck and gives back half the Focus and most of the cooldown. A shot you turn readies Thunderstep, if you carry it. It is ready again soon either way.',
   },
   mirror: {
     name: 'Rune Mirror',
@@ -804,7 +806,7 @@ export const SPELLS: Record<
     cooldown: GUARDS.mirror.cooldown,
     glyph: 'i-mirror',
     school: 'Guard',
-    description: 'Raise a pane of shining hexagons for half a second. It sends a shot back at whoever fired it, and turns a blow aside. Either way whoever struck is stunned for a moment.',
+    description: 'Hold a pane of shining hexagons before you, up to 3 s. In its first 0.35 s it sends a shot back at whoever fired it and turns a blow aside, and whoever struck is stunned. After that it stops what comes from the front, for some Focus each time. Your back is open.',
   },
   tower: {
     name: 'Tower Guard',
@@ -950,7 +952,7 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-thunderstep',
     school: 'Blade · Storm',
-    description: 'A crackle, then 8 m as lightning, cutting everyone on the way. A clean cut stuns for 0.4 s. Cut somebody and it is ready again after 1.2 s, three times in a row at most. From soaked ground it runs 14 m. Raised stone grounds it, and you with it.',
+    description: 'A crackle, then 8 m as lightning, cutting everyone on the way. A clean cut stuns for 0.4 s. Cut somebody, or strike their shield, and it is ready again after 1.2 s, three times in a row at most. From soaked ground it runs 14 m. Raised stone grounds it, and you with it.',
   },
   crescendo: {
     name: 'Crescendo',
@@ -1246,7 +1248,7 @@ export const SPELLS: Record<
     cooldown: 12,
     glyph: 'i-zoltrain',
     school: 'Arcane',
-    description: 'Twelve circles open around you and fire one after another, fanning out to the place you point at, through everyone on the way.',
+    description: 'Twelve circles open around you and fire one after another, in a fan that always runs its full length the way you point, through everyone on the way. Two casts.',
     requiresSkill: 'zoltraak',
   },
   zolrain: {

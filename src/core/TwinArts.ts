@@ -375,6 +375,8 @@ export class TwinArts extends SpearArts {
       if (this.lastBlade) this.lastBlade.missed = true;
       this.mage.perform('overbalanced');
     }
+    // #220: a shield struck counts like a body: whoever hides behind one does not cost the next step.
+    if (this.lastBlade?.hits === 0 && this.enemies.all.some((e) => e.alive && e.fighter?.shielded(this.from.x, this.from.z, _b.x, _b.z, t.halfWidth))) this.lastBlade.hits = 1;
     if (hits === 0 && this.twin) this.loseTempo();
     this.endBlade();
   }

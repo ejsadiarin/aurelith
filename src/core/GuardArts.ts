@@ -1,6 +1,6 @@
 import { StunGuard } from '../combat/pace';
 import * as THREE from 'three';
-import { GUARDS, isGuardSkill, mirrorUp, parryPhase, parryRefund, towerBlow, towerDone, type GuardSkillId } from '../combat/guards';
+import { GUARDS, isGuardSkill, mirrorBlow, mirrorDone, parryPhase, parryRefund, towerBlow, towerDone, type GuardSkillId } from '../combat/guards';
 import { fromFront } from '../combat/blades';
 import { PARRY_STYLE } from '../combat/parryStyles';
 import type { Shot } from '../combat/elements/clash';
@@ -108,7 +108,7 @@ export class GuardArts extends BowArts {
     }
     if (guard) {
       // A shield raised from the hotbar comes down on a second press.
-      if (spell === 'tower' && guard.id === 'tower' && !guard.keyed) this.lowerGuard();
+      if (spell !== 'parry' && guard.id === spell && !guard.keyed) this.lowerGuard();
       else this.audio.ui();
       return;
     }
@@ -153,7 +153,7 @@ export class GuardArts extends BowArts {
     const p = this.playerPos;
     const yaw = this.playerFacing;
     const action = this.pilgrim ? slotActionFor(this.pilgrim.loadout, id) : null;
-    this.guard = { id, at: this.elapsed, missed: false, answered: false, keyed: id === 'tower' && action !== null && this.held(action) };
+    this.guard = { id, at: this.elapsed, missed: false, answered: false, keyed: id !== 'parry' && action !== null && this.held(action) };
     this.stopChase('cast');
     this.moveTarget = null;
     this.combatTimer = Math.max(this.combatTimer, 3);
@@ -170,7 +170,7 @@ export class GuardArts extends BowArts {
       this.dropPane();
       this.rungAt.set(0, 0, 0);
       this.pane = mirrorRaise(this.vfx, p, yaw);
-      this.fireHint('mirror', 'Rune Mirror. Raise it as a shot arrives and it goes back.', 4600);
+      this.fireHint('mirror', 'Rune Mirror. Hold the key. Raised just in time it sends the shot back.', 4600);
     } else {
       this.lastGuardStyle = 'tower';
       this.moveTarget = null;
@@ -193,7 +193,11 @@ export class GuardArts extends BowArts {
     const guard = this.guard;
     if (!guard) return;
     this.guard = null;
-    if (guard.id === 'mirror') this.dropPane();
+    if (guard.id === 'mirror') {
+      this.dropPane();
+      this.pilgrim?.startCooldown('mirror', GUARDS.mirror.cooldown);
+      if (this.mage.action.id === 'parry_ward') this.mage.abortActions();
+    }
     if (guard.id === 'tower') {
       this.towerLight?.end(this.playerPos, this.playerFacing, broken);
       // The cooldown runs from when the shield comes down.
@@ -253,7 +257,13 @@ export class GuardArts extends BowArts {
       }
       if (phase === 'done') this.guard = null;
     } else if (guard.id === 'mirror') {
-      if (!mirrorUp(since)) this.lowerGuard();
+      const action = this.pilgrim ? slotActionFor(this.pilgrim.loadout, 'mirror') : null;
+      if (mirrorDone(since, !guard.keyed || (action !== null && this.held(action)))) {
+        this.lowerGuard();
+        return;
+      }
+      this.vfx.hex.place(this.pane, this.playerPos, this.playerFacing);
+      this.combatTimer = Math.max(this.combatTimer, 2);
     } else {
       // Knocked down: the shield is gone. A flinch from behind only hides the pose.
       if (this.mage.rootLocked || this.flight.active || !this.shieldWorn) {
@@ -284,10 +294,7 @@ export class GuardArts extends BowArts {
         this.parryTurn(source, attacker);
         return;
       }
-      if (guard.id === 'mirror' && mirrorUp(since)) {
-        this.mirrorTurn(guard, source, attacker, shooter);
-        return;
-      }
+      if (guard.id === 'mirror' && this.mirrorTake(guard, since, heavy, source, attacker, shooter)) return;
       if (guard.id === 'tower' && this.towerTake(guard, since, heavy, source, attacker, shooter)) return;
     }
     super.onPlayerHit(amount, heavy, source, attacker);
@@ -351,6 +358,35 @@ export class GuardArts extends BowArts {
     this.shove(dir.x, dir.z, PARRY_STYLE.move, 0.16);
     this.showPlayerStatus(PARRY_STYLE.label);
     this.ui.updateVitals(pilgrim, true);
+  }
+
+  /** #221: the first moment answers, the rest of it holds. True when the pane dealt with it. */
+  private mirrorTake(guard: Guard, since: number, heavy: boolean, source: THREE.Vector3, attacker: Enemy | undefined, shooter: Enemy | null): boolean {
+    const pilgrim = this.pilgrim!;
+    const p = this.playerPos;
+    const yaw = this.playerFacing;
+    const from = shooter?.pos ?? attacker?.pos ?? source;
+    const blow = mirrorBlow(since, fromFront(p.x, p.z, yaw, from.x, from.z), heavy, pilgrim.mana);
+    if (blow === 'return') {
+      this.mirrorTurn(guard, source, attacker, shooter);
+      return true;
+    }
+    if (blow === 'through') return false;
+    const dir = this.toward(from);
+    this.rungAt.set(p.x + dir.x * 0.95, p.y + 1.2, p.z + dir.z * 0.95);
+    if (blow === 'break') {
+      this.lowerGuard();
+      this.showPlayerStatus('GUARD BROKEN');
+      return false;
+    }
+    this.vfx.hex.strike(this.pane, this.rungAt.x, this.rungAt.y, this.rungAt.z, heavy ? 1 : 0.7);
+    this.audio.cue('ward_hit', { at: p });
+    pilgrim.mana = Math.max(0, pilgrim.mana - blow.cost);
+    this.tally.blocked++;
+    this.combatTimer = Math.max(this.combatTimer, 3);
+    this.showPlayerStatus('BLOCKED');
+    this.ui.updateVitals(pilgrim, true);
+    return true;
   }
 
   private mirrorTurn(guard: Guard, source: THREE.Vector3, attacker: Enemy | undefined, shooter: Enemy | null): void {
@@ -497,7 +533,7 @@ export class GuardArts extends BowArts {
 
   protected override speedScale(): number {
     const guard = this.guard;
-    const scale = guard?.id === 'tower' ? GUARDS.tower.speed : guard?.id === 'parry' && guard.missed ? GUARDS.parry.speedOpen : 1;
+    const scale = guard?.id === 'tower' ? GUARDS.tower.speed : guard?.id === 'mirror' ? GUARDS.mirror.walk : guard?.id === 'parry' && guard.missed ? GUARDS.parry.speedOpen : 1;
     return super.speedScale() * scale;
   }
 
@@ -508,13 +544,13 @@ export class GuardArts extends BowArts {
   protected override updateFacing(dt: number): void {
     super.updateFacing(dt);
     const guard = this.guard;
-    if (guard?.id !== 'tower') return;
+    if (guard?.id !== 'tower' && guard?.id !== 'mirror') return;
     // The shield follows the cursor, slowly enough to be got behind.
     const at = this.aimPoint ?? this.uncursored()?.pos;
     if (at && distanceXZ(at, this.playerPos) > 0.6) {
       const want = Math.atan2(at.x - this.playerPos.x, at.z - this.playerPos.z);
       const turn = Math.atan2(Math.sin(want - this.playerFacing), Math.cos(want - this.playerFacing));
-      const most = GUARDS.tower.turn * dt;
+      const most = GUARDS[guard.id].turn * dt;
       this.playerFacing += THREE.MathUtils.clamp(turn, -most, most);
     }
     this.mage.setFacing(this.playerFacing, false);

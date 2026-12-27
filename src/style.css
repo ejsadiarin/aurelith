@@ -2979,6 +2979,14 @@ body.boss-fight .zone-lockup {
   text-shadow: 0 0 8px rgba(231, 207, 157, 0.2), 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 
+/* #219: a skill that still rests was pressed: read at a glance, in the middle of a fight. */
+.damage-number.status.resting {
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  color: #ffb3a1;
+  text-shadow: 0 0 10px rgba(255, 70, 40, 0.45), 0 1px 3px #000, 0 0 2px #000;
+}
+
 .damage-number.shield {
   color: #d5c4ff;
 }

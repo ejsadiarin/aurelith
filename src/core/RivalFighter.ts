@@ -303,7 +303,7 @@ export class RivalFighter extends DuelBody {
       }
     }
     reach = Math.min(REACH[art] ?? reach * 0.92, 24);
-    const hold = isChargeSpell(art) ? CHARGE_MAX[art] * (CHARGED[art] ?? 0.05) : art === 'tower' ? 0.8 : art === 'reed' ? 1.2 : 0.05;
+    const hold = isChargeSpell(art) ? CHARGE_MAX[art] * (CHARGED[art] ?? 0.05) : art === 'tower' || art === 'mirror' ? 0.8 : art === 'reed' ? 1.2 : 0.05;
     return { art, use, reach, near, flight: FLIGHT[art] ?? 0.2, hold };
   }
 

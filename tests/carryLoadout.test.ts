@@ -11,7 +11,7 @@ describe('a bar the player edited, from before the three became Ultimates', () =
     // Hollow Purple's key takes the staff's next skill; Starfall moves off C onto the key the mirror left.
     expect([bar[0], bar[1], bar[3], bar[4]]).toEqual(['nova', 'zoltraak', 'rasengan', 'starfall']);
     expect(bar[2]).toBe('cannon');
-    expect(bar.slice(5)).toEqual([null, 'mirror', 'cloister', 'mend', null]);
+    expect(bar.slice(5)).toEqual([null, 'mirror', null, 'mend', null]);
     expect(bar).not.toContain('purple');
     expect(bar).not.toContain('dawnbringer');
     const held = bar.filter(Boolean);

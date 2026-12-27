@@ -235,7 +235,8 @@ describe('builds (#80)', () => {
     expect([p.family, p.loadout]).toEqual(['bow', defaultLoadout('bow')]);
     expect(p.builds[1]?.items.weapon).toBe('spare-wand');
     expect(p.wield('wand')).toBe(true);
-    expect(p.loadout).toEqual([...DEFAULT_LOADOUT]);
+    // #220: Cloister was on 1: that key is free now.
+    expect(p.loadout).toEqual([...DEFAULT_LOADOUT.slice(0, 7), null, 'mend', 'corona']);
     expect(p.abilityUnlocked('nova')).toBe(true);
   });
 

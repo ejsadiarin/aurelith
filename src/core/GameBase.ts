@@ -1223,6 +1223,18 @@ export class GameBase {
     if (screen) this.ui.spawnCombatText(screen.x, screen.y, text, 'status');
   }
 
+  private toldResting = -1;
+
+  /** #219: a skill that still rests was asked for: its name over the hero's head, at most twice a second. */
+  protected tellResting(spell: SpellId): void {
+    const { pilgrim } = this;
+    if (!pilgrim || this.elapsed - this.toldResting < 0.5) return;
+    this.toldResting = this.elapsed;
+    const left = pilgrim.cooldowns[spell];
+    const at = this.projectWorld(this.playerPos.x, this.playerPos.y + 2.25, this.playerPos.z);
+    if (at) this.ui.spawnCombatText(at.x, at.y, `${SPELLS[spell].name} on cooldown · ${left < 1 ? left.toFixed(1) : Math.ceil(left)} s`, 'status resting');
+  }
+
   protected showEnemyStatus(enemy: Enemy, text: string): void {
     const screen = this.projectWorld(enemy.pos.x, enemy.pos.y + enemy.model.height + 0.6, enemy.pos.z);
     if (screen) this.ui.spawnCombatText(screen.x, screen.y, text, 'status');

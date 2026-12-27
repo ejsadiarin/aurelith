@@ -109,7 +109,7 @@ export interface AccessibilitySettings {
 
 export interface Settings {
   /** 2 (#54): cast mode `click` (key aims, left click casts) became the default. 3 (#57): QERFZXC. 4 (#63): Tidal 1–4, parry RMB. 5 (#64): flight on `. 6 (#69): V attacks, Tab locks on. 7 (#97): Parry is a skill; right click is the camera's. 8 (#103): Tab no longer locks on. */
-  version: 10;
+  version: 11;
   /** Set once the first-launch GPU benchmark has chosen a preset. */
   autoDetected: boolean;
   graphics: GraphicsSettings;
@@ -190,7 +190,7 @@ export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetV
 
 export function defaultSettings(): Settings {
   return {
-    version: 10,
+    version: 11,
     autoDetected: false,
     graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, timeOfDay: 'flow', fpsCap: 0, showFps: false },
     audio: {
@@ -210,7 +210,7 @@ export function defaultSettings(): Settings {
       fov: 55,
       cameraSmoothing: 1,
       cameraRecenter: true,
-      cameraFollowsMark: false,
+      cameraFollowsMark: true,
       clickToMove: true,
       toggleCharge: false,
       parryNotice: '',
@@ -285,7 +285,7 @@ export function sanitizeSettings(raw: unknown): Settings {
   // v10: sound is muted in the settings; M is free unless another key was chosen for it.
   if (version < 10 && parry.bindings.mute === 'KeyM') parry.bindings = { ...parry.bindings, mute: '' };
   return {
-    version: 10,
+    version: 11,
     autoDetected: bool(r.autoDetected, d.autoDetected),
     graphics: {
       preset: oneOf(g.preset, ['low', 'medium', 'high', 'ultra', 'custom'] as const, d.graphics.preset),
@@ -326,7 +326,8 @@ export function sanitizeSettings(raw: unknown): Settings {
       fov: num(c.fov, d.controls.fov, 50, 90),
       cameraSmoothing: num(c.cameraSmoothing, d.controls.cameraSmoothing, 0.5, 2),
       cameraRecenter: bool(c.cameraRecenter, d.controls.cameraRecenter),
-      cameraFollowsMark: bool(c.cameraFollowsMark, d.controls.cameraFollowsMark),
+      // #219: a lock turns the camera now; the switch still turns that off.
+      cameraFollowsMark: version < 11 ? true : bool(c.cameraFollowsMark, d.controls.cameraFollowsMark),
       clickToMove: bool(c.clickToMove, d.controls.clickToMove),
       toggleCharge: bool(c.toggleCharge, d.controls.toggleCharge),
       parryNotice: parry.dropped || (typeof c.parryNotice === 'string' ? c.parryNotice.slice(0, 40) : ''),

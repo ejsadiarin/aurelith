@@ -252,7 +252,8 @@ export class ArcaneArts extends TempestArts {
     const p = this.playerPos;
     const far = Math.hypot(target.x - p.x, target.z - p.z);
     const yaw = far > 0.1 ? Math.atan2(target.x - p.x, target.z - p.z) : this.playerFacing;
-    const length = Math.min(c.range * this.style.reach, Math.max(c.least, far));
+    // #220: always all of it, wherever the cursor is.
+    const length = c.range * this.style.reach;
     const top = target.y;
     this.playerFacing = yaw;
     this.castKind = 'beam';

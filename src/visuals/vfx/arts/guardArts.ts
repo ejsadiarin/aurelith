@@ -44,6 +44,13 @@ export function parryRaise(v: Vfx, p: THREE.Vector3, yaw: number, edge: EdgeElem
   for (let i = 0; i < 4; i++) puff(v.matter, p.x - ux * 0.4, p.y + 0.12, p.z - uz * 0.4, -ux * rnd(1, 3) + rnd(-1.5, 1.5), 0.3, -uz * rnd(1, 3) + rnd(-1.5, 1.5), 0.3, 0.5);
 }
 
+/** #221: a guard raised just in time is seen across the field: two rings running out from where it met, and the air rung. `_n`: the way it faces. */
+function timely(v: Vfx, x: number, y: number, z: number, c: { core: number; mid: number; edge: number }): void {
+  v.kit.spawn('ring', { x, y, z, normal: _n, from: 0.3, to: 3.4, duration: 0.42, erode: 0.4, ...c, intensity: 1.7 });
+  v.kit.spawn('ring', { x: x + _n.x * 0.4, y, z: z + _n.z * 0.4, normal: _n, from: 0.1, to: 1.9, duration: 0.3, erode: 0.3, ...c, intensity: 2 });
+  v.kit.distort(x, y, z, 0.42);
+}
+
 /** Steel meets the blow: a blink of white, the flare and the sparks, dust off both pairs of feet, and what the blade carried bursting off it. */
 export function parryStrike(v: Vfx, p: THREE.Vector3, yaw: number, edge: EdgeElement | null, family: WeaponFamily, foe: { x: number; z: number } | null): void {
   const m = v.matter;
@@ -57,8 +64,8 @@ export function parryStrike(v: Vfx, p: THREE.Vector3, yaw: number, edge: EdgeEle
   const c = EDGE_LIGHT[edge ?? 'steel'];
   v.kit.spawn('disc', { x, y, z, normal: _n, from: 0.2, to: 0.5, duration: 0.07, ...c, intensity: 1.1 });
   parryMeet(m, family, p.x, p.y, p.z, yaw, foe, edge ? c.mid : HEX_WHITE);
-  v.kit.distort(x, y, z, 0.2);
-  m.light(x, y, z, edge ? c.mid : 0xffd9a0, 4, 5, 0.14);
+  timely(v, x, y, z, c);
+  m.light(x, y, z, edge ? c.mid : 0xffd9a0, 12, 9, 0.32);
   const n = Math.round(7 * look.dust);
   for (let i = 0; i < n; i++) {
     const side = i % 2 ? 1 : -1;
@@ -84,8 +91,8 @@ export function mirrorStrike(v: Vfx, panel: number, x: number, y: number, z: num
   v.hex.strike(panel, x, y, z, 1.05);
   _n.set(Math.sin(yaw), 0, Math.cos(yaw));
   v.kit.spawn('ring', { x: x + _n.x * 0.15, y, z: z + _n.z * 0.15, normal: _n, from: 0.15, to: 1.35, duration: 0.34, erode: 0.35, core: 0xffffff, mid: 0xbcd8ff, edge: 0x5a90ff, intensity: 1.5 });
-  v.hex.burst(x, y, z, 20, { tint: HEX_WHITE, speed: 4, dx: _n.x * 0.8, dz: _n.z * 0.8, outlines: 0.3, size: 0.03, life: 0.6 });
-  v.kit.distort(x, y, z, 0.18);
+  timely(v, x, y, z, { core: 0xffffff, mid: 0xbcd8ff, edge: 0x5a90ff });
+  v.hex.burst(x, y, z, 34, { tint: HEX_WHITE, speed: 5.5, dx: _n.x * 0.8, dz: _n.z * 0.8, outlines: 0.3, size: 0.03, life: 0.6 });
   v.matter.light(x, y, z, 0xdcebff, 11, 7, 0.34);
 }
 

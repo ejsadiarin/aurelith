@@ -283,6 +283,11 @@ export class WardArts extends GuardArts implements WardRules {
     return left;
   }
 
+  /** #220: a barrier of this hero's across the way from a to b. */
+  protected barrierAcross(ax: number, az: number, bx: number, bz: number, radius: number): boolean {
+    return this.barriers.some((b) => this.inWay(b.pos, b.yaw, b.id === 'lattice' ? WARDS.lattice.width / 2 : WARDS.cloister.radius, b.id === 'lattice' ? WARDS.lattice.bend : 0, ax, az, bx, bz, radius));
+  }
+
   /** #82: the skill whose blow is landing on this hero (`DuelBody`). */
   protected strikingArt: string | null = null;
   private tornAt = -1;

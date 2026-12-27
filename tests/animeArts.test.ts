@@ -26,7 +26,7 @@ const NEW_ARTS: SpellId[] = ['moonfang', 'hundredfold', 'corona', 'cannon', 'daw
 
 describe('loadout (#25, #57)', () => {
   it('5 skills on Q E R F Z, X free, the guard on C and 3 buffs on 1 2 3 (#215)', () => {
-    expect([...DEFAULT_LOADOUT]).toEqual(['starfall', 'zoltraak', 'beam', 'rasengan', 'chains', null, null, 'cloister', 'mend', 'corona']);
+    expect([...DEFAULT_LOADOUT]).toEqual(['starfall', 'zoltraak', 'beam', 'rasengan', 'chains', null, null, 'mend', 'corona', 'breath']);
     const keys = ART_SLOT_ACTIONS.map((action) => DEFAULT_BINDINGS[action]);
     expect(keys).toEqual(['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3']);
     expect(Object.values(DEFAULT_BINDINGS)).not.toContain('Mouse2');
@@ -37,10 +37,10 @@ describe('loadout (#25, #57)', () => {
   it('every ability has a slot category; skills and buffs are the pools', () => {
     for (const id of Object.keys(SPELLS) as SpellId[]) expect(SLOT_CATEGORY[id], id).toBeDefined();
     expect(LOADOUT_ARTS).toEqual(expect.arrayContaining([...DEFAULT_LOADOUT.filter((art) => art !== null), ...NEW_ARTS.filter((id) => id !== 'dawnbringer')]));
-    expect(LOADOUT_ARTS).toHaveLength(95); // 86 skills (#218: five of the bow) + 8 buffs (Tailwind)
+    expect(LOADOUT_ARTS).toHaveLength(95); // 87 skills (#220: Cloister) + 8 buffs less one
     for (const id of ['cleave', 'purple', 'dawnbringer', 'risingsun'] as const) expect(SLOT_CATEGORY[id]).toBe('ultimate');
     expect(SLOT_CATEGORY.starfall).toBe('skill');
-    expect(SLOT_CATEGORY.cloister).toBe('buff');
+    expect(SLOT_CATEGORY.cloister).toBe('skill');
     expect(SLOT_CATEGORY.corona).toBe('buff');
   });
 
@@ -48,16 +48,16 @@ describe('loadout (#25, #57)', () => {
     expect(sanitizeLoadout(undefined)).toEqual([...DEFAULT_LOADOUT]);
     const repaired = sanitizeLoadout(['moonfang', 'moonfang', 'cloister', 7, 'cannon', 'cleave', 'gravity', 'nova', 'starfall', 'corona', 'breath']);
     // #107: Cleave is an Ultimate now; its key waits for the weapon's own bar (`loadoutFor`).
-    expect(repaired).toEqual(['moonfang', 'starfall', 'zoltraak', 'beam', 'cannon', null, null, 'cloister', 'mend', 'corona']);
+    expect(repaired).toEqual(['moonfang', 'starfall', 'cloister', 'zoltraak', 'cannon', null, null, 'mend', 'breath', 'corona']);
     const held = repaired.filter((art) => art !== null);
     expect(new Set(held).size).toBe(held.length);
   });
 
   it('a #25 six-art loadout migrates onto the new slots', () => {
-    expect(sanitizeLoadout(['zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder'])).toEqual(['starfall', 'zoltraak', 'rasengan', 'thunder', 'nova', null, null, 'cloister', 'mend', 'breath']);
+    expect(sanitizeLoadout(['zoltraak', 'purple', 'rasengan', 'breath', 'cleave', 'thunder'])).toEqual(['starfall', 'zoltraak', 'rasengan', 'thunder', 'nova', null, null, 'mend', 'breath', 'corona']);
     const custom = sanitizeLoadout(['moonfang', 'corona', 'cannon', 'breath', 'chains', 'gravity']);
     expect(custom.slice(0, 7)).toEqual(['starfall', 'moonfang', 'cannon', 'chains', 'gravity', null, null]);
-    expect(custom.slice(7)).toEqual(['cloister', 'breath', 'corona']);
+    expect(custom.slice(7)).toEqual(['mend', 'breath', 'corona']);
   });
 
   it('assigning an entry already slotted swaps; a buff never lands in a skill slot', () => {
@@ -72,7 +72,11 @@ describe('loadout (#25, #57)', () => {
     expect(assignArt(b, 6, 'nova')).toEqual(b);
     expect(assignArt(b, 0, 'mirror')).toEqual(b);
     expect(assignArt(b, 6, 'mirror')[6]).toBe('mirror');
-    expect(slotActionFor(b, 'breath')).toBeNull();
+    expect(slotActionFor(b, 'breath')).toBe('buff3');
+    // #220: Cloister is a skill: never on 1 2 3 again, and a saved one leaves its key free.
+    expect(assignArt(b, 7, 'cloister')).toEqual(b);
+    expect(assignArt(b, 4, 'cloister')[4]).toBe('cloister');
+    expect(sanitizeLoadout([...b.slice(0, 7), 'cloister', 'mend', null]).slice(7)).toEqual([null, 'mend', null]);
     expect(assignArt(b, 2, 'breath')).toEqual(b);
     expect(assignArt(b, 9, 'breath')[9]).toBe('breath');
     expect(slotOfAction('skill3')).toBe(2);

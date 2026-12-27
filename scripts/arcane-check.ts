@@ -82,7 +82,7 @@ try {
   }
   check(back.length === STACKS && back[1] - back[0] > 10 && back[STACKS - 1] - back[0] < 240, `they come back one by one, side by side (frames ${back.join(' ')})`);
 
-  // The Barrage: one at a time, twelve beams one after another, and everyone in their way.
+  // The Barrage: two casts, twelve beams one after another, and everyone in their way.
   await place([[1.7, 10], [-1.7, 9], [2.9, 7.4], [-2.9, 7.4], [9, 8]]);
   await at(0, 6);
   await page.keyboard.press('KeyE');
@@ -91,7 +91,7 @@ try {
   await at(0, 6);
   await shot('barrage-aim');
   const fan = (await d<{ preview: { length: number; radius: number } }>('__a.aim.state()')).preview.radius;
-  check(Math.abs(fan - 12) < 0.6, `the fan ends at the cursor (${fan.toFixed(1)} m)`);
+  check(fan >= 26, `the fan runs its whole length (${fan.toFixed(1)} m)`);
   await click();
   const frames: number[] = [];
   for (let i = 0, last = 0; i < 96; i++) {
@@ -104,8 +104,12 @@ try {
   const total = await hits('zoltrain');
   check(frames.length >= 7 && frames[frames.length - 1] - frames[0] > 30, `the beams strike one after another (${frames.length} times in ${frames[frames.length - 1] - frames[0]} frames)`);
   check(total >= 8 && total <= 20, `everyone in the fan is struck by some of them, by five at most (${total} hits on four)`);
-  const rest = (await d<{ cooldowns: Record<string, number> }>('__a.state()')).cooldowns.zoltrain;
-  check(rest > 1, `then it rests (${rest.toFixed(1)} s left)`);
+  check((await count('zoltrain'))!.left === 1, 'one of two casts is left');
+  await page.keyboard.press('KeyE');
+  await step(2);
+  await click();
+  await step(70);
+  check((await count('zoltrain'))!.resting, 'two casts, then it rests');
   await page.keyboard.press('KeyE');
   await step(20);
   await shot('ring-resting');

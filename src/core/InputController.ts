@@ -782,6 +782,7 @@ export class InputController extends SkillShots {
     if (this.cleave.armed && !this.cleave.drawing) this.cancelCleave();
     // Casting an art ends an attack-move chase but keeps the mark (#31).
     this.stopChase('cast');
+    if (this.pilgrim?.resting(art)) this.tellResting(art);
     // #83: Reed Storm lasts as long as its key is down, in every cast mode.
     // #97: a guard is timing: it goes up on the press.
     if (art === 'reed' || isGuardSkill(art)) {

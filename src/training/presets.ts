@@ -48,22 +48,22 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   },
   {
     id: 'plain', name: 'The Plain Mage', line: 'Zoltraak on the move, behind hexagon shields.', family: 'staff', difficulty: 1,
-    skills: ['zoltraak', 'zoltrain', 'zolrain', 'zolring', 'lattice'], guard: 'mirror', buffs: ['cloister', 'mend'], ultimate: 'zolgrand',
-    combo: 'Every Zoltraak that strikes writes a rune on them, up to five. Zoltraak (Q) for one, Barrage (E) for a crowd, Skyfall (R) for one who hides. At five runes: Convergence (F). It gives a Zoltraak back, so begin again. Full Resonance: the Grand Circle (T).',
+    skills: ['zoltraak', 'zoltrain', 'zolrain', 'zolring', 'cloister'], guard: 'mirror', buffs: ['mend'], ultimate: 'zolgrand',
+    combo: 'Every Zoltraak that strikes writes a rune on them, up to five. Zoltraak (Q) for one, Barrage (E) for a crowd, Skyfall (R) for one who hides. At five runes: Convergence (F). Cloister (Z) when they get close. It gives a Zoltraak back, so begin again. Full Resonance: the Grand Circle (T).',
   },
   {
     id: 'infinite', name: 'Red and Blue', line: 'Draw them in, throw them off, stand behind them.', family: 'runehands', difficulty: 3,
-    skills: ['lodestone', 'recoil', 'elsewhere', 'chains', 'gravity'], guard: 'mirror', buffs: ['cloister', 'mend'], ultimate: 'purple',
+    skills: ['lodestone', 'recoil', 'elsewhere', 'chains', 'gravity'], guard: 'mirror', buffs: ['mend'], ultimate: 'purple',
     combo: 'Lodestone (Q) slows them and draws them in; Q again sends it off with them. Or put the cursor on the stone and cast Elsewhere (R): it is gone, and Q sets it down where you like, everyone in one heap. Chains (F) keep them there, Recoil (E) blows them away, or T: Hollow Purple through all of it.',
   },
   {
     id: 'wildfire', name: 'Burning Season', line: 'Stand still and burn everything. For many enemies.', family: 'staff', difficulty: 1,
-    skills: ['wildfire', 'cyclone', 'starfall', 'cannon', 'updraft'], guard: 'mirror', buffs: ['cloister', 'mend'], ultimate: 'dawnbringer',
+    skills: ['wildfire', 'cyclone', 'starfall', 'cannon', 'updraft'], guard: 'mirror', buffs: ['mend'], ultimate: 'dawnbringer',
     combo: 'Wildfire (Q), then send the Cyclone (E) over it: a firestorm. Starfall (R) relights it; Updraft (Z) carries the flames, and you, up.',
   },
   {
     id: 'winter', name: 'Winter Court', line: 'Soak them, freeze them, burst the ice.', family: 'wand', difficulty: 2,
-    skills: ['rainfall', 'frostbreak', 'icespears', 'nova', 'waterprison'], guard: 'mirror', buffs: ['cloister', 'mend'], ultimate: 'sanctum',
+    skills: ['rainfall', 'frostbreak', 'icespears', 'nova', 'waterprison'], guard: 'mirror', buffs: ['mend'], ultimate: 'sanctum',
     combo: 'Rainfall (Q) soaks them all, Frostbreak (E) freezes them where they stand, and E again bursts the ice with them in it. Ice Spears (R) for one who got away, Frost Nova (F) when they are on you, Water Prison (Z) holds the last one still for the next round.',
   },
   {
@@ -90,42 +90,42 @@ export const OWN_KEYS = 4;
 export const PAIRS: readonly Playstyle[] = [
   {
     id: 'blade-palm', name: 'Blade and Palm', line: 'Pull them together, then go through all of them.', family: 'katana', second: 'runehands', difficulty: 3,
-    skills: ['flashcut', 'thunderstep', 'skyclap', 'silence', 'lodestone'], guard: 'parry', buffs: ['cloister', 'mend', 'corona'], ultimate: 'purple',
+    skills: ['flashcut', 'thunderstep', 'skyclap', 'silence', 'lodestone'], guard: 'parry', buffs: ['mend', 'corona'], ultimate: 'purple',
     combo: 'Lodestone (Z) drags them together, Thunderstep (E) through all of them, Skyclap (R) on the heap. Silence (F) for whoever still carries a charge.',
   },
   {
     id: 'stone-oath', name: 'Stone Oath', line: 'Sword in one hand, the ground in the other.', family: 'longsword', second: 'runehands', difficulty: 2,
-    skills: ['sunder', 'hallow', 'verdict', 'stonebreaker', 'boulder'], guard: 'parry', buffs: ['cloister', 'mend', 'rally'], ultimate: 'sanctum',
+    skills: ['sunder', 'hallow', 'verdict', 'stonebreaker', 'boulder'], guard: 'parry', buffs: ['mend', 'rally'], ultimate: 'sanctum',
     combo: 'Verdict (R) pins one, Boulder (Z) hits them where they stand. Hallowed Ground (E) when the others come, Stonebreaker (F) and Sunder (Q) into them.',
   },
   {
     id: 'winter-dance', name: 'Winter Dance', line: 'Fast blades over a lane of ice.', family: 'twinblades', second: 'runehands', difficulty: 3,
-    skills: ['swallow', 'windshear', 'wake', 'crescendo', 'frostbreak'], guard: 'parry', buffs: ['cloister', 'mend', 'corona'], ultimate: 'dawnbringer',
+    skills: ['swallow', 'windshear', 'wake', 'crescendo', 'frostbreak'], guard: 'parry', buffs: ['mend', 'corona'], ultimate: 'dawnbringer',
     combo: 'Frostbreak (Z) freezes them in a lane, Swallow Chain (Q) dances through while they stand still, and Z again bursts the ice around them. Crescendo (F) at full tempo.',
   },
   {
     id: 'fire-season', name: 'Season of Fire', line: 'An axe on the shoulder, fire in the hand.', family: 'greataxe', second: 'runehands', difficulty: 2,
-    skills: ['sunrend', 'cinderquake', 'dayarc', 'sunfall', 'wildfire'], guard: 'parry', buffs: ['cloister', 'mend', 'noon'], ultimate: 'risingsun',
+    skills: ['sunrend', 'cinderquake', 'dayarc', 'sunfall', 'wildfire'], guard: 'parry', buffs: ['mend', 'noon'], ultimate: 'risingsun',
     combo: 'Wildfire (Z) and Sunrend (Q) set the ground alight, Cinderquake (E) sets off every fire near you. Dayarc (R) for one who keeps away.',
   },
   {
     id: 'storm-caller', name: 'Storm Caller', line: 'The spear wets them, the hand calls the lightning.', family: 'spear', second: 'runehands', difficulty: 2,
-    skills: ['undertow', 'stormlance', 'stormpoints', 'icicle', 'stormcloud'], guard: 'parry', buffs: ['cloister', 'mend', 'corona'], ultimate: 'requiem',
+    skills: ['undertow', 'stormlance', 'stormpoints', 'icicle', 'stormcloud'], guard: 'parry', buffs: ['mend', 'corona'], ultimate: 'requiem',
     combo: 'Storm Cloud (Z) over them, then Undertow (Q) hauls one in and wets the ground under it. Stormlance (E) runs through the whole pool.',
   },
   {
     id: 'silent-archer', name: 'The Silent Archer', line: 'Arrows here, and you are somewhere else.', family: 'bow', second: 'runehands', difficulty: 3,
-    skills: ['longshot', 'fivefold', 'arrowfall', 'homeward', 'elsewhere'], guard: 'parry', buffs: ['cloister', 'mend', 'tailwind'], ultimate: 'horizon',
+    skills: ['longshot', 'fivefold', 'arrowfall', 'homeward', 'elsewhere'], guard: 'parry', buffs: ['mend', 'tailwind'], ultimate: 'horizon',
     combo: 'Arrowfall (R) and Fivefold (E) into them, Elsewhere (Z) to their other side, and Homeward (F) brings every arrow through their backs.',
   },
   {
     id: 'far-near', name: 'Far and Near', line: 'A great mage nobody can corner.', family: 'staff', second: 'runehands', difficulty: 2,
-    skills: ['starfall', 'cannon', 'thunder', 'chains', 'lodestone'], guard: 'mirror', buffs: ['cloister', 'mend'], ultimate: 'purple',
+    skills: ['starfall', 'cannon', 'thunder', 'chains', 'lodestone'], guard: 'mirror', buffs: ['mend'], ultimate: 'purple',
     combo: 'Lodestone (Z) gathers them, Chains (F) keep them there, Starfall (Q) lands on all of them. The Solar Cannon (E) for what is left.',
   },
   {
     id: 'sleight', name: 'Sleight of Hand', line: 'Quick casts, quicker steps.', family: 'wand', second: 'runehands', difficulty: 3,
-    skills: ['zoltraak', 'beam', 'rasengan', 'waterprison', 'elsewhere'], guard: 'mirror', buffs: ['cloister', 'mend'], ultimate: 'purple',
+    skills: ['zoltraak', 'beam', 'rasengan', 'waterprison', 'elsewhere'], guard: 'mirror', buffs: ['mend'], ultimate: 'purple',
     combo: 'Water Prison (F) holds one, Elsewhere (Z) behind them, Rasengan (R) into their back. Zoltraak (Q) all the while.',
   },
   {
@@ -140,12 +140,12 @@ export const PAIRS: readonly Playstyle[] = [
   },
   {
     id: 'hidden-blade', name: 'The Hidden Blade', line: 'A mage you should not walk up to.', family: 'staff', second: 'katana', difficulty: 2,
-    skills: ['starfall', 'wildfire', 'cyclone', 'nova', 'flashcut'], guard: 'mirror', buffs: ['cloister', 'mend'], ultimate: 'dawnbringer',
+    skills: ['starfall', 'wildfire', 'cyclone', 'nova', 'flashcut'], guard: 'mirror', buffs: ['mend'], ultimate: 'dawnbringer',
     combo: 'Wildfire (E), and the Cyclone (R) over it. When they reach you: Frost Nova (F), and Flashcut (Z) through them and out the other side.',
   },
   {
     id: 'dawn-knight', name: 'Dawn Knight', line: 'A knight who learned one great spell.', family: 'longsword', second: 'wand', difficulty: 1,
-    skills: ['sunder', 'hallow', 'verdict', 'stonebreaker', 'starfall'], guard: 'parry', buffs: ['rally', 'mend', 'cloister'], ultimate: 'sanctum',
+    skills: ['sunder', 'hallow', 'verdict', 'stonebreaker', 'starfall'], guard: 'parry', buffs: ['rally', 'mend'], ultimate: 'sanctum',
     combo: 'Verdict (R) holds one, Starfall (Z) lands there. Hallowed Ground (E) keeps you standing while the next star comes.',
   },
 ];

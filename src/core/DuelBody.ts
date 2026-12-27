@@ -62,6 +62,7 @@ export class DuelBody extends InputController {
       get doing() { return self().readDoing(); },
       struck: (blow) => this.struckBy(blow),
       burned: (amount, source) => this.burnedBy(amount, source),
+      shielded: (ax, az, bx, bz, radius) => this.barrierAcross(ax, az, bx, bz, radius),
       moved: (dx, dz) => this.movedBy(dx, dz),
       lifted: (speed) => this.liftedBy(speed),
       held: (seconds) => (this.duel?.phase === 'fight' && !this.steadyFooting() && !this.wasShielded && this.stunHero(Math.min(DUEL.heldMost, seconds)) ? this.mage.stunned : 0),
