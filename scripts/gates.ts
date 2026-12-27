@@ -8,13 +8,14 @@
  *   npm run gates -- --base HEAD~3  diff against another ref
  *   npm run gates -- --dry-run      print the selection and why, run nothing
  *   npm run gates -- --keep-going   run everything selected even after a failure
+ *   npm run gates -- --shots        also makes the contact sheets and clips (docs/shots)
  *   npm run gates -- --jobs 2       parallel slots for timing-free browser checks (default 3)
  *
  * The selection map lives in `scripts/lib/gateMap.ts`. Logs → `.logs/gates/<id>.log`.
  */
 import { spawn, execSync } from 'node:child_process';
 import { createWriteStream, mkdirSync, readFileSync } from 'node:fs';
-import { GATES, selectGates, type Gate } from './lib/gateMap';
+import { GATES, selectGates, type Gate, scriptFile } from './lib/gateMap';
 import { startPreview } from './lib/harness';
 
 const args = process.argv.slice(2);
@@ -61,11 +62,22 @@ interface Result {
   ms: number;
 }
 
+/**
+ * Contact sheets and clips are for people, not for checking: they cost time, and rewrote hundreds of files in
+ * docs/shots at every run. Off here (`--shots` turns them on); a check run by hand still makes them.
+ */
+function noPictures(gate: Gate): Record<string, string> {
+  const file = scriptFile(gate, scripts);
+  if (flag('shots') || !file) return {};
+  const names = [...readFileSync(file, 'utf8').matchAll(/process\.env\.(\w+_SHOTS) [!=]== '0'/g)].map((m) => m[1]);
+  return Object.fromEntries(names.map((name) => [name, '0']));
+}
+
 function run(gate: Gate, env: Record<string, string>): Promise<Result> {
   const t0 = Date.now();
   const log = createWriteStream(`${LOGS}/${gate.id}.log`);
   return new Promise((resolve) => {
-    const child = spawn('npm', ['run', gate.script], { env: { ...process.env, ...env, ...gate.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('npm', ['run', gate.script], { env: { ...noPictures(gate), ...process.env, ...env, ...gate.env }, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.pipe(log, { end: false });
     child.stderr.pipe(log, { end: false });
     child.on('close', (code) => log.end(() => report(code)));

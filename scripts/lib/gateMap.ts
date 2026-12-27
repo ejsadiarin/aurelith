@@ -149,7 +149,7 @@ export const GATES: readonly Gate[] = [
     // Lodestone hung, sent off, taken away and set down again; Recoil's fan; the bar's hovers.
     id: 'defence',
     script: 'defence:check',
-    triggers: ['src/core/WardArts.ts', 'src/core/GuardArts.ts', 'src/core/PathArts.ts', 'src/combat/wards.ts', 'src/combat/guards.ts', 'src/visuals/vfx/StunStars.ts'],
+    triggers: ['src/core/WardArts.ts', 'src/core/GuardArts.ts', 'src/core/PathArts.ts', 'src/combat/wards.ts', 'src/combat/guards.ts', 'src/visuals/anim/Dizzy.ts', 'src/combat/elements/StatusChips.ts'],
     browser: true,
   },
   {
@@ -175,7 +175,7 @@ export const GATES: readonly Gate[] = [
   {
     id: 'ultimate',
     script: 'ultimate:check',
-    triggers: ['src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/combat/resonance.ts', 'src/combat/beamClash.ts', 'src/visuals/MirrorClones.ts', 'src/game/loadout.ts', 'src/game/content.ts', 'src/core/AnimeArts.ts'],
+    triggers: ['src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/combat/resonance.ts', 'src/combat/beamClash.ts', 'src/game/loadout.ts', 'src/game/content.ts', 'src/core/AnimeArts.ts'],
     browser: true,
   },
   {
@@ -214,7 +214,7 @@ export const GATES: readonly Gate[] = [
     // #75: the VRM heroes behind ?rig=vrm, their fallback and their contact sheets.
     id: 'vrm',
     script: 'vrm:check',
-    triggers: ['src/visuals/vrm/', 'src/visuals/Mage.ts', 'src/visuals/hero/', 'src/visuals/MirrorClones.ts', 'src/visuals/Afterimages.ts', 'src/assets/', 'src/combat/abilityAnims.ts', 'src/combat/swings.ts', 'public/assets/models/vrm/', 'public/assets/models/hero/', 'public/assets/models/weapons/'],
+    triggers: ['src/visuals/vrm/', 'src/visuals/Mage.ts', 'src/visuals/hero/', 'src/visuals/Afterimages.ts', 'src/assets/', 'src/combat/abilityAnims.ts', 'src/combat/swings.ts', 'public/assets/models/vrm/', 'public/assets/models/hero/', 'public/assets/models/weapons/'],
     browser: true,
     },
     {

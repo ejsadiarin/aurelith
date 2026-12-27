@@ -58,7 +58,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 - **Skills should interact** with each other, the ground and cover (#77). References are for mechanics only: our own arts, names and look.
 - **No classes: you are what you carry** (epic #79, `docs/COMBAT_DESIGN.md`). Weapon and gear decide the arts, mastery grows by use, timing beats
   spam. Five art slots + dodge + guard + Ultimate; perfect guard; katana, longsword, staff, runehands first; swap builds only out of combat.
-- **Desktop later, with Electron** (#67); the browser build stays first-class. No CDN or absolute asset URLs; browser-only calls stay in
+- **Browser and desktop, both** (owner, 2026-12-27): one code base; the desktop app is this very build in Electron (#67), the browser stays first-class. Both draw on the graphics card through WebGL 2; no WebGPU port for now. No CDN or absolute asset URLs; browser-only calls stay in
   `src/core/KeyboardCapture.ts`.
 - **Multiplayer is a future goal.** There is no server or networking today. Keep new combat rules pure and seeded, with an owner on
   whatever they spawn.
@@ -266,6 +266,9 @@ of steps 1–3, in this order:
 
 Afterwards the local `main`, `origin/main` and the live game are the same: `scripts/deploy-release.sh status` shows all three. Say so, or say what differs.
 
+- **Every agent may release to the homelab without asking** (owner, 2026-12-27: "You don't need my manual verification … Just deploy there"). It holds for finished work whose
+  full checks are green, and for this one command: `scripts/deploy-release.sh` (`--yes`, `--dry-run`, `status`, `rollback`), run from the main checkout. It does not hold for
+  sirius, for anything else on the homelab, or for force-pushes. `.claude/settings.json` allows the command for Claude Code; other agents go by this line. Tell the owner afterwards what is live.
 - Don't release by hand (`git push` plus `scripts/deploy-homelab.sh`): the script is the way. If it stops, fix what it names; never work around it.
 - Never `git push origin HEAD:main` from a worktree, and never deploy what is not on the local `main`.
 - Several worktrees ready at once: merge them one after another, then push and deploy once. Leave out unfinished (`wip`) branches and name them.
@@ -346,6 +349,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
   and edits surviving save + reload (a new journey clears them). `tests/terrainV2.test.ts` covers heights and edits.
   Splat textures: `npm run assets:terrain` (ambientCG sources in `.cache/assets-src/terrain/`). Settings → Graphics →
   Faceted terrain. `__aurelith.terrain.{stats,carve,sample,facets,edits,prepare,heightAt}`.
+- **What a check is for** (owner, 2026-12-27): only what is needed. A gate must be able to fail, checks play and not pictures, and takes its lists from the game's own tables (the smoke test casts every skill in `SPELLS`). The gates make no contact sheets or clips; `npm run gates -- --shots` does, and so does a check run by hand.
 - Start (#217): `npm run boot:check` (production preview, ~20 s): seconds to the title, programs linked by entering the Training Grounds (≤ 12; Windows builds each slowly, so count them), the longest stand-still.
 - Perf (#35): `npm run perf:tour` (GPU route: headless on orion, headed WSLg on absolute; 1440×900, production preview): fps / p50 / p95 / draw calls at the start,
   the three shrines, the ESE pass, the outer lands and the veil; `PERF_CRATERS=200` repeats it after a crater field,

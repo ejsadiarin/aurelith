@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { GATES, selectGates } from '../scripts/lib/gateMap';
 
 const scripts = (JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> }).scripts;
@@ -8,6 +8,10 @@ const ids = (files: string[], all = false): string[] => selectGates(files, scrip
 describe('gate selection (npm run gates)', () => {
   it('every gate names a real npm script', () => {
     for (const g of GATES) expect(scripts[g.script], g.id).toBeTruthy();
+  });
+
+  it('every trigger is a file that exists', () => {
+    for (const g of GATES) for (const t of g.triggers) expect(existsSync(t), `${g.id}: ${t}`).toBe(true);
   });
 
   it('docs-only changes need no browser', () => {

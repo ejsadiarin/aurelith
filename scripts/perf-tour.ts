@@ -81,6 +81,10 @@ async function main(): Promise<void> {
   }
   const worst = Math.min(...samples.map((s) => s.fps));
   console.log(`\nworst ${worst.toFixed(0)} fps · budget ≥ 60 at ${width}×${height}`);
+  if (!(worst >= 60)) {
+    console.log('PERF FAIL');
+    process.exitCode = 1;
+  }
 }
 
 main().catch((error) => {

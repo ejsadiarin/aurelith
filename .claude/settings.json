@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(scripts/deploy-release.sh)",
+      "Bash(scripts/deploy-release.sh --yes)",
+      "Bash(scripts/deploy-release.sh --dry-run)",
+      "Bash(scripts/deploy-release.sh status)",
+      "Bash(scripts/deploy-release.sh rollback)"
+    ]
+  }
+}

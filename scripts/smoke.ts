@@ -8,72 +8,11 @@
 import { launchChromium, captureErrors, closeBrowser, debug, openGame, startPreview, waitForPlaying } from './lib/harness';
 import { wield } from './lib/wield';
 import { weaponAllows } from '../src/game/builds';
+import { SPELLS as CONTENT } from '../src/game/content';
+import type { SpellId } from '../src/game/types';
 
-const SPELLS = [
-  'bolt',
-  'starfall',
-  'nova',
-  'beam',
-  'mend',
-  'step',
-  'zoltraak',
-  'purple',
-  'rasengan',
-  'breath',
-  'cleave',
-  'thunder',
-  'cloister',
-  'moonfang',
-  'hundredfold',
-  'corona',
-  'cannon',
-  'dawnbringer',
-  // #83 blade skills.
-  'flashcut',
-  'stillwater',
-  'petal',
-  'reed',
-  'shieldrush',
-  'oath',
-  'sunder',
-  'rally',
-  // #97 guards.
-  'parry',
-  'mirror',
-  'tower',
-  // #101 the Stone set.
-  'upheaval',
-  'boulder',
-  'faultline',
-  'stonebreaker',
-  // #101 Storm, Gale and Solar magic.
-  'chainbolt',
-  'stormcloud',
-  'cyclone',
-  'updraft',
-  'wildfire',
-  // #83, #101 the other blades'.
-  'undertow',
-  'icicle',
-  'skybolt',
-  'heron',
-  'windshear',
-  'emberbrand',
-  'thunderstep',
-  'crescendo',
-  'sunfall',
-  'eclipsecut',
-  'noon',
-  'winteredge',
-  // #101 Tide.
-  'riptide',
-  'waterprison',
-  'rainfall',
-  // #101 Frost.
-  'icespears',
-  'frostbreak',
-  'glacier',
-] as const;
+/** Every skill there is, from the game's own table: a new one is cast here without anybody thinking of it. The Tidal forms are cast in their stance. */
+const SPELLS = (Object.keys(CONTENT) as SpellId[]).filter((id) => !/^tide\d/.test(id));
 
 async function main(): Promise<void> {
   const preview = await startPreview(Number(process.env.SMOKE_PORT ?? 4199));

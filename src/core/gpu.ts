@@ -12,13 +12,24 @@ export function isSoftware(name: string): boolean {
   return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
 }
 
+/** Where this browser has the switch. The address cannot be a link: browsers do not let a page open their settings. */
+export function whereToTurnItOn(agent: string): { settings: string; name: string } {
+  if (/Edg\//.test(agent)) return { settings: 'edge://settings/system', name: 'Use graphics acceleration when available' };
+  if (/Firefox\//.test(agent)) return { settings: 'about:preferences', name: 'Use hardware acceleration when available' };
+  return { settings: 'chrome://settings/system', name: 'Use graphics acceleration when available' };
+}
+
 export function noteSoftware(): void {
   const note = document.createElement('div');
   note.className = 'gpu-note';
-  note.setAttribute('role', 'status');
-  const text = document.createElement('p');
-  text.textContent =
-    'Your browser is drawing without the graphics card, so the game will be slow. Turn on "Use graphics acceleration when available" in the browser settings under System, then restart the browser.';
+  note.setAttribute('role', 'alert');
+  const text = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = 'Your graphics card is not being used, so the game will run slowly.';
+  const how = document.createElement('p');
+  const { settings, name } = whereToTurnItOn(navigator.userAgent);
+  how.append('Open ', Object.assign(document.createElement('code'), { textContent: settings }), `, turn on “${name}” and restart the browser.`);
+  text.append(title, how);
   const close = document.createElement('button');
   close.type = 'button';
   close.textContent = 'Got it';
