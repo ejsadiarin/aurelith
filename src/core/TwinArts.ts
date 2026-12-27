@@ -358,7 +358,9 @@ export class TwinArts extends SpearArts {
       if (enemy.airHeight > 2.5) continue;
       hits++;
       thunderThrough(this.vfx.matter, this.vfx.kit, enemy.pos.x, enemy.pos.y + enemy.model.height * 0.55, enemy.pos.z, b.yaw);
+      const landed = this.debugHitCount;
       this.cutDown(enemy, t.damage, 'heavy', 'thunderstep');
+      if (this.debugHitCount > landed && enemy.alive) this.enemies.stun(enemy, t.stun);
     }
     for (let u = 0.25; u <= 1; u += 0.25) this.clip(_a.lerpVectors(this.from, p, u).setY(p.y + 0.9), 0.9, 0.5);
     if (this.stepWet) this.showPlayerStatus('THE WATER CARRIES YOU');
