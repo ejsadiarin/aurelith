@@ -1882,6 +1882,17 @@ export class EnemyManager {
     return true;
   }
 
+  /** #214: its feet are held; it can still strike and guard. The heaviest only slow down. False: it did not take. */
+  root(enemy: Enemy, seconds: number): boolean {
+    if (!enemy.alive || enemy.dying) return false;
+    if (enemy.fighter) return enemy.fighter.rooted(seconds);
+    const heavy = enemy.isBoss || enemy.kind === 'golem';
+    enemy.slowFactor = Math.min(enemy.slowTimer > 0 ? enemy.slowFactor : 1, heavy ? 0.6 : 0.03);
+    enemy.slowTimer = Math.max(enemy.slowTimer, seconds);
+    this.events.onStatus?.(enemy, 'ROOTED');
+    return true;
+  }
+
   /** How dizzy it is (0–1) and how long yet: a stun, or its guard broken. */
   private dizzy(enemy: Enemy): number {
     return enemy.isBoss || !enemy.alive ? 0 : Math.max(enemy.stunned, enemy.broken);

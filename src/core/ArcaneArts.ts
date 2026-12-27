@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARCANE, barrageOrder, barragePlace, barrageTurn, besideBeam, shareCircles, skyfallPlace, writeRune, type CirclePlace, type Runes } from '../combat/arcane';
+import { ARCANE, rootOf, barrageOrder, barragePlace, barrageTurn, besideBeam, shareCircles, skyfallPlace, writeRune, type CirclePlace, type Runes } from '../combat/arcane';
 import type { HitWeight } from './events';
 import { CHARGES } from '../game/content';
 import { damp } from '../visuals/characters/ProceduralKit';
@@ -365,6 +365,8 @@ export class ArcaneArts extends TempestArts {
   private readonly written = new Map<Enemy, Runes & { fresh: number }>();
   /** Convergence's circles, going with whoever they were opened round. */
   private closing: { circle: RuneCircle; enemy: Enemy | null; dx: number; dy: number; dz: number; left: number }[] = [];
+  /** #214: whose feet it holds, and how long yet (s): the circle on the ground stays that long. */
+  private readonly rooted = new Map<Enemy, number>();
   /** Harness: circles and full marks of the last Convergence. */
   private lastRing = { enemies: 0, circles: 0, full: 0 };
 
@@ -395,6 +397,14 @@ export class ArcaneArts extends TempestArts {
       }
       marks.ring(enemy.pos.x, enemy.pos.y, enemy.pos.z, enemy.radius, enemy.model.height, runes.count, this.elapsed, runes.fresh, Math.min(1, runes.left / 1.2));
     }
+    for (const [enemy, left] of this.rooted) {
+      if (left <= dt || !enemy.alive) {
+        this.rooted.delete(enemy);
+        continue;
+      }
+      this.rooted.set(enemy, left - dt);
+      marks.ring(enemy.pos.x, enemy.pos.y, enemy.pos.z, enemy.radius, enemy.model.height, ARCANE.runes.most, this.elapsed * 3, 1, Math.min(1, left / 0.25));
+    }
     marks.end();
     for (let i = this.closing.length - 1; i >= 0; i--) {
       const c = this.closing[i];
@@ -415,14 +425,15 @@ export class ArcaneArts extends TempestArts {
     if (who.length === 0) this.converge(null, target.clone(), c.bare, false, 0);
     who.forEach((enemy, i) => {
       if (share[i] === 0) return;
-      const full = (this.written.get(enemy)?.count ?? 0) >= ARCANE.runes.most;
+      const runes = this.written.get(enemy)?.count ?? 0;
+      const full = runes >= ARCANE.runes.most;
       this.written.delete(enemy);
-      this.converge(enemy, enemy.pos.clone(), share[i], full, i);
+      this.converge(enemy, enemy.pos.clone(), share[i], full, i, rootOf(runes));
     });
     this.fireHint('zolring', 'Convergence. One circle for every rune they carry; at five, one more from above.', 4600);
   }
 
-  private converge(enemy: Enemy | null, foot: THREE.Vector3, n: number, full: boolean, order: number): void {
+  private converge(enemy: Enemy | null, foot: THREE.Vector3, n: number, full: boolean, order: number, root = 0): void {
     const c = ARCANE.zolring;
     this.lastRing.enemies += enemy ? 1 : 0;
     this.lastRing.circles += n;
@@ -452,7 +463,15 @@ export class ArcaneArts extends TempestArts {
         place(k, _from);
         feet(_to).y += heart;
         this.thinShot(0.1, 5, enemy ? 0.8 : 1.2);
-        if (enemy?.alive) this.arcaneBlow(enemy, c.damage, 'light');
+        if (enemy?.alive) {
+          const landed = this.debugHitCount;
+          this.arcaneBlow(enemy, c.damage, 'light');
+          // #214: the first one that is not guarded takes hold of the feet.
+          if (root > 0 && this.debugHitCount > landed && enemy.alive) {
+            if (this.enemies.root(enemy, root)) this.rooted.set(enemy, root);
+            root = 0;
+          }
+        }
         else if (!enemy && k === 0) this.world.damageDestruction(_to, 1.4, this.pilgrim.stats.spellPower * 0.8, { heavy: false, color: VIOLET, craterRadius: 1, craterDepth: 0.25, spare: this.footing() });
       });
     }

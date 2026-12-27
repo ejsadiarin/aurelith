@@ -71,6 +71,8 @@ export interface Fighter {
   lifted(speed: number): void;
   /** Seconds it will really hold (0: it did not take). */
   held(seconds: number): number;
+  /** Feet held for so long: no running, jumping or dashing. False: it did not take. */
+  rooted(seconds: number): boolean;
   /** Movement multiplier of what lies on them. */
   slowed(factor: number, onIce: boolean): void;
 }

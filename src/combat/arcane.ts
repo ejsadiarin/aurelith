@@ -10,7 +10,7 @@ export const ARCANE = {
   /** What Zoltraak writes on whoever it strikes: `every` seconds at most one (a charged shot `long`), up to `most`, gone after `life`. */
   runes: { most: 5, life: 8, every: 0.25, long: 2 },
   /** Convergence: a circle per rune round each of them, all firing inward; at `runes.most` one more from above. */
-  zolring: { range: 30, radius: 6, ring: 3.1, opens: 0.03, fires: 0.55, damage: 0.55, last: 1.4, lastAfter: 0.16, height: 9, shots: 16, bare: 3 },
+  zolring: { range: 30, radius: 6, ring: 3.1, opens: 0.03, fires: 0.55, damage: 0.28, last: 0.7, /** #214: whoever it strikes stays where they are, so long for every rune (s), at most `rootMost`. */ root: 0.25, rootMost: 1.2, lastAfter: 0.16, height: 9, shots: 16, bare: 3 },
   /**
    * The Grand Circle, an Ultimate: written over `gather` seconds in front of and
    * above the caster, then one beam as wide as a house wall for `pour` seconds.
@@ -61,6 +61,9 @@ export function besideBeam(px: number, pz: number, ax: number, ay: number, az: n
   out.y = ay + (by - ay) * t;
   return out;
 }
+
+/** Seconds Convergence holds somebody's feet who carried `runes` of them. */
+export const rootOf = (runes: number): number => Math.min(ARCANE.zolring.rootMost, runes * ARCANE.zolring.root);
 
 /** The runes one enemy carries. */
 export interface Runes { count: number; left: number; /** Seconds until another can be written. */ wait: number }

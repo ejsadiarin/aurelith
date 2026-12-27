@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { Enemy } from '../game/Enemies';
 import { DUEL, type Doing, type Fighter, type FighterBlow } from '../game/fighter';
-import type { LoadoutArt } from '../game/loadout';
+import { STEERED } from '../combat/lastStep';
+import { SKILL_ROLE, type LoadoutArt, type SkillArt } from '../game/loadout';
 import { otherSide, type Duel, type DuelSide } from '../game/duel';
 import type { Intent } from '../game/ai/rival';
 import type { SpellId } from '../game/types';
@@ -13,6 +14,9 @@ import { InputController } from './InputController';
 const ARMS_LENGTH = 5;
 /** Falling no faster than this counts as being lifted, not dropped (m/s). */
 const LIFT_LEAST = 1;
+
+/** Skills that take their caster somewhere else. */
+const carriesOff = (art: SpellId): boolean => art in STEERED || SKILL_ROLE[art as SkillArt] === 'movement' || art === 'skyclap' || art === 'sunfall' || art === 'hundredfold' || art === 'step';
 
 const _from = new THREE.Vector3();
 const _to = new THREE.Vector3();
@@ -61,6 +65,7 @@ export class DuelBody extends InputController {
       moved: (dx, dz) => this.movedBy(dx, dz),
       lifted: (speed) => this.liftedBy(speed),
       held: (seconds) => (this.duel?.phase === 'fight' && !this.steadyFooting() && this.stunHero(seconds) ? this.mage.stunned : 0),
+      rooted: (seconds) => this.rootedBy(seconds),
       slowed: (factor, onIce) => {
         this.duelSlow = factor * (onIce ? 0.92 : 1);
       },
@@ -120,7 +125,52 @@ export class DuelBody extends InputController {
     p.z = _to.z;
   }
 
+  // ---- held by the feet (#214) ----------------------------------------------------
+
+  private rootedUntil = -1;
+
+  private rootedBy(seconds: number): boolean {
+    if (!this.pilgrim || this.pilgrim.dead || this.duel?.phase !== 'fight' || this.pilgrim.invuln > 0 || this.steadyFooting()) return false;
+    this.rootedUntil = Math.max(this.rootedUntil, this.elapsed + seconds);
+    this.moveTarget = null;
+    this.stopChase('cast');
+    this.loco.halt();
+    this.showPlayerStatus('ROOTED');
+    return true;
+  }
+
+  protected get rootedNow(): boolean {
+    return this.elapsed < this.rootedUntil;
+  }
+
+  protected override readMoveIntent(): ReturnType<InputController['readMoveIntent']> {
+    const intent = super.readMoveIntent();
+    if (this.rootedNow) intent.magnitude = 0;
+    return intent;
+  }
+
+  protected override performEvade(dirX?: number, dirZ?: number): boolean {
+    return this.rootedNow ? this.stuck() : super.performEvade(dirX, dirZ);
+  }
+
+  protected override jump(): void {
+    if (this.rootedNow) this.stuck();
+    else super.jump();
+  }
+
+  protected override castSpell(spell: Exclude<SpellId, 'bolt'>): void {
+    if (this.rootedNow && carriesOff(spell)) this.stuck();
+    else super.castSpell(spell);
+  }
+
+  private stuck(): false {
+    this.audio.ui();
+    this.showPlayerStatus('ROOTED');
+    return false;
+  }
+
   private liftedBy(speed: number): void {
+    if (this.rootedNow) return;
     if (speed < LIFT_LEAST || this.leap || this.hang !== null || this.flight.active || this.steadyFooting()) return;
     if (!this.airborne) {
       this.airborne = true;
@@ -204,7 +254,7 @@ export class DuelBody extends InputController {
   /** Is that skill there to be pressed: off its cooldown and paid for? */
   protected canPress(art: SpellId): boolean {
     const { pilgrim } = this;
-    return pilgrim !== null && !pilgrim.dead && pilgrim.cooldowns[art] <= 0 && pilgrim.mana >= this.costOf(art) && pilgrim.abilityUnlocked(art) && (art !== 'homeward' || this.arrowsOut() > 0);
+    return pilgrim !== null && !pilgrim.dead && pilgrim.cooldowns[art] <= 0 && pilgrim.mana >= this.costOf(art) && pilgrim.abilityUnlocked(art) && !(this.rootedNow && carriesOff(art)) && (art !== 'homeward' || this.arrowsOut() > 0);
   }
 
   /** The body is given to something that does not let go yet. */
@@ -297,6 +347,7 @@ export class DuelBody extends InputController {
     this.airborne = false;
     this.hurtTimer = this.castTimer = this.heroFreeze = 0;
     this.duelSlow = 1;
+    this.rootedUntil = -1;
     this.mage.stunned = 0;
     pilgrim.respawn();
     pilgrim.invuln = 0;

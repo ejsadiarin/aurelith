@@ -510,10 +510,8 @@ export const REPEATS: Partial<Record<SpellId, { times: number; gap: number; wind
 
 /** Skills kept in stacks: each one spent comes back by itself after the skill's cooldown, side by side. `gap`: seconds between two casts. */
 export const CHARGES: Partial<Record<SpellId, { stacks: number; gap: number }>> = {
-  zoltraak: { stacks: 5, gap: 0.35 },
-  zolrain: { stacks: 3, gap: 0.4 },
-  // One is thrown to its end before the next begins.
-  zoltrain: { stacks: 3, gap: 1.1 },
+  zoltraak: { stacks: 3, gap: 0.35 },
+  zolrain: { stacks: 2, gap: 0.4 },
 };
 
 export const SPELLS: Record<
@@ -584,7 +582,7 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-zoltraak',
     school: 'Arcane',
-    description: 'A piercing arcane laser, straight to the cursor. Five stacks, each coming back by itself. Hold to charge a long-range sniper shot.' + rangeNote('zoltraak'),
+    description: 'A piercing arcane laser, straight to the cursor. Three stacks, each coming back by itself. Hold to charge a long-range sniper shot.' + rangeNote('zoltraak'),
     requiresSkill: 'zoltraak',
   },
   purple: {
@@ -1247,7 +1245,7 @@ export const SPELLS: Record<
     cooldown: 12,
     glyph: 'i-zoltrain',
     school: 'Arcane',
-    description: 'Twelve circles open around you and fire one after another, fanning out to the place you point at, through everyone on the way. Three stacks, each coming back by itself.',
+    description: 'Twelve circles open around you and fire one after another, fanning out to the place you point at, through everyone on the way.',
     requiresSkill: 'zoltraak',
   },
   zolrain: {
@@ -1256,7 +1254,7 @@ export const SPELLS: Record<
     cooldown: 14,
     glyph: 'i-zolrain',
     school: 'Arcane',
-    description: 'Circles open high above the place you mark and five shots come straight down through roof and rock. Three stacks, each coming back by itself.',
+    description: 'Circles open high above the place you mark and five shots come straight down through roof and rock. Two stacks, each coming back by itself.',
     requiresSkill: 'zoltraak',
   },
   zolring: {
@@ -1265,7 +1263,7 @@ export const SPELLS: Record<
     cooldown: 11,
     glyph: 'i-zolring',
     school: 'Arcane',
-    description: 'Every Zoltraak, Barrage and Skyfall that strikes leaves a rune on the enemy, up to five. Convergence opens a circle for each rune around everyone near the mark, and all of them fire inward at once. Five runes call one more beam from above and give back a stack of Zoltraak.' + rangeNote('zolring'),
+    description: 'Every Zoltraak, Barrage and Skyfall that strikes leaves a rune on the enemy, up to five. Convergence opens a circle for each rune around everyone near the mark, and all of them fire inward at once. Whoever it strikes is rooted: 0.25 s for every rune, 1.2 s at most. They can still guard and strike, but not run, jump or dash. Five runes call one more beam from above and give back a stack of Zoltraak.' + rangeNote('zolring'),
     requiresSkill: 'zoltraak',
   },
   zolgrand: {
