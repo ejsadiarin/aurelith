@@ -3,11 +3,12 @@
  * clock-free: callers pass the time, nothing here is random, so a server or a
  * Rival (#82) can run the same rules. Damage is in units of spell power.
  */
+import type { BowSkillId } from './bow';
 import type { FamilySkillId } from './families';
 import { LAST_STEP } from './lastStep';
 import { isPerfectGuard } from './pace';
 
-export type BladeSkillId = 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder' | 'rally' | 'faultline' | 'stonebreaker' | FamilySkillId;
+export type BladeSkillId = 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder' | 'rally' | 'faultline' | 'stonebreaker' | FamilySkillId | BowSkillId;
 
 export const BLADES = {
   flashcut: {

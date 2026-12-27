@@ -5,7 +5,7 @@
  */
 import { ART_REQUIREMENT, FAMILY, WEAPON_INFO, difficultyMark, pairAllows, requirementLabel, weaponAllows, type WeaponFamily } from '../game/builds';
 import { SPELLS } from '../game/content';
-import { LOADOUT_ARTS, SKILL_ROLE, SKILL_SLOTS, SLOT_CATEGORY, ULTIMATES, fitsSlot, isLoadoutArt, isUltimate, roleMix, type LoadoutArt, type UltimateId } from '../game/loadout';
+import { GEAR_SLOT, LOADOUT_ARTS, SKILL_ROLE, SKILL_SLOTS, SLOT_CATEGORY, SLOT_NAME, ULTIMATES, fitsSlot, isGuard, isLent, isLoadoutArt, isUltimate, roleMix, slotKind, type LoadoutArt, type UltimateId } from '../game/loadout';
 import type { Pilgrim } from '../game/Pilgrim';
 import type { SpellId } from '../game/types';
 import { pictured } from './icons';
@@ -123,14 +123,9 @@ export class LoadoutView {
       ${secondRow(pilgrim)}`;
     const { second } = pilgrim;
     const allows = (art: SpellId): boolean => pairAllows(art, family, second);
-    if (!pilgrim.hasSkills) {
-      this.pick = null;
-      this.body.innerHTML = `${held}
-      <p class="lo-shot">The bow has only its shot: no skills, buffs or Ultimate. Take up another weapon for those, or carry one beside it.</p>`;
-      return;
-    }
     if (this.pick && !allows(this.pick)) this.pick = null;
-    const usable = LOADOUT_ARTS.filter(allows);
+    // The guard stays the first weapon's, so the second one's is not offered.
+    const usable = LOADOUT_ARTS.filter((art) => allows(art) && !(isGuard(art) && !weaponAllows(art, family)));
     const others = [...LOADOUT_ARTS, ...ULTIMATES].filter((art) => !allows(art));
     // Ready arts first, then those still asleep or unattuned.
     const cards = [...usable].sort((a, b) => Number(pilgrim.abilityUnlocked(b)) - Number(pilgrim.abilityUnlocked(a)));
@@ -139,7 +134,7 @@ export class LoadoutView {
     const scroll = this.body.scrollTop;
     this.body.innerHTML = `${held}
       <p class="lo-mix" data-loadout-mix>${roleMix(pilgrim.loadout)}</p>
-      <h4 class="lo-label">Your keys <small>${this.pick ? `Now pick a ${SLOT_CATEGORY[this.pick]} key for ${SPELLS[this.pick].name}.` : 'Pick a skill below, then a key. Or drag it there.'}</small></h4>
+      <h4 class="lo-label">Your keys <small>${this.pick ? this.hint(this.pick, pilgrim) : 'Pick a skill below, then a key. Or drag it there.'}</small></h4>
       <div class="lo-slots">${pilgrim.loadout.slice(0, SKILL_SLOTS).map((_, i) => this.slot(pilgrim, i)).join('')}</div>
       <div class="lo-slots lo-second">
         ${pilgrim.loadout.slice(SKILL_SLOTS).map((_, i) => this.slot(pilgrim, i + SKILL_SLOTS)).join('')}
@@ -156,6 +151,13 @@ export class LoadoutView {
     this.body.scrollTop = scroll;
   }
 
+  /** #215: where the picked skill may go; a second lent one takes the place of the first. */
+  private hint(art: LoadoutArt, pilgrim: Pilgrim): string {
+    const kind = isGuard(art) ? 'guard' : SLOT_CATEGORY[art];
+    const there = isLent(art, pilgrim.family) ? pilgrim.loadout.find((other) => other !== art && isLent(other, pilgrim.family)) : null;
+    return `Now pick a ${kind} key for ${SPELLS[art].name}.${there ? ` One key is for the ${FAMILY[pilgrim.second ?? pilgrim.family].name.toLowerCase()}: it replaces ${SPELLS[there].name}.` : ''}`;
+  }
+
   /** #160: the second weapon's mark on what it lends. */
   private lender(pilgrim: Pilgrim, art: SpellId): string {
     const { second } = pilgrim;
@@ -166,7 +168,8 @@ export class LoadoutView {
   private slot(pilgrim: Pilgrim, index: number): string {
     const art = pilgrim.loadout[index];
     const key = this.keys.slot(index);
-    const kind = index < SKILL_SLOTS ? 'Skill' : 'Buff';
+    const kind = SLOT_NAME[slotKind(index)];
+    if (index === GEAR_SLOT) return `<div class="lo-slot is-empty is-later" title="${key}: helmets, armour and boots will bring skills of their own"><b>${key}</b><i></i><span>Armour, later</span></div>`;
     const open = this.pick && fitsSlot(this.pick, index) ? ' is-open' : '';
     if (!art) {
       return `<button type="button" class="lo-slot is-empty${open}" data-loadout-slot="${index}" data-ui title="${kind} key ${key}: empty">
@@ -190,7 +193,7 @@ export class LoadoutView {
     const unlocked = pilgrim.abilityUnlocked(art);
     const slot = pilgrim.loadout.indexOf(art);
     const why = unlocked ? '' : (pilgrim.kindled(art) && pilgrim.needFor(art)) || 'Kindle it in the Stars view';
-    const kind = SLOT_CATEGORY[art] === 'buff' ? 'Buff' : 'Skill';
+    const kind = isGuard(art) ? 'Guard' : SLOT_CATEGORY[art] === 'buff' ? 'Buff' : 'Skill';
     return `<button type="button" class="lo-card${unlocked ? '' : ' is-locked'}${this.pick === art ? ' is-picked' : ''}${slot >= 0 ? ' is-slotted' : ''}" data-loadout-art="${art}" draggable="${unlocked}" data-ui>
         <span class="lo-card-icon">${icon(art)}</span>
         <span class="lo-card-name">${meta.name}</span>

@@ -1,4 +1,5 @@
 import { FAMILIES, airTime } from '../combat/families';
+import { BOW } from '../combat/bow';
 import { GUARDS } from '../combat/guards';
 import { WARDS } from '../combat/wards';
 import { rangeNote } from './aimShapes';
@@ -1276,7 +1277,63 @@ export const SPELLS: Record<
     description: 'Ultimate (full Resonance). One circle, far larger than you, and the whole of the magic through it: a beam that pours for almost two seconds and goes through everything.' + rangeNote('zolgrand'),
     requiresSkill: 'zoltraak',
   },
-
+  // #218: the bow.
+  longshot: {
+    name: 'Longshot',
+    cost: 20,
+    cooldown: 7,
+    glyph: 'i-longshot',
+    school: 'Gale',
+    description: `A full draw, then one arrow through everybody on a ${BOW.longshot.length} m line. The farther it has flown, the harder it hits: twice as hard from ${BOW.longshot.from} m on.`,
+  },
+  fivefold: {
+    name: 'Fivefold',
+    cost: 18,
+    cooldown: 7.5,
+    glyph: 'i-fivefold',
+    school: 'Gale',
+    description: `Five arrows at once in a ${BOW.fivefold.length} m fan; up to three can go into one body. They stay standing where they end, for Homeward.`,
+  },
+  arrowfall: {
+    name: 'Arrowfall',
+    cost: 28,
+    cooldown: 11,
+    glyph: 'i-arrowfall',
+    school: 'Gale',
+    description: `A volley into the sky, up to ${BOW.arrowfall.range} m away. A moment later it comes down over a wide circle, slows whoever is in it, and leaves the ground full of arrows.`,
+  },
+  partingshot: {
+    name: 'Parting Shot',
+    cost: 14,
+    cooldown: 9,
+    glyph: 'i-partingshot',
+    school: 'Gale',
+    description: `Leap ${BOW.partingshot.length} m back from the cursor and put an arrow of wind where you stood: it bursts and throws off whoever came after you.`,
+  },
+  homeward: {
+    name: 'Homeward',
+    cost: 16,
+    cooldown: 9,
+    glyph: 'i-homeward',
+    school: 'Gale',
+    description: `Every arrow of yours still standing, in the ground or in a body, flies back to you through everyone on its way. They stand for ${BOW.stands} s; each one you catch gives back a little Focus.`,
+  },
+  tailwind: {
+    name: 'Tailwind',
+    cost: 18,
+    cooldown: 18,
+    glyph: 'i-tailwind',
+    school: 'Gale',
+    description: `For ${BOW.tailwind.seconds} s every shot looses a second arrow beside the first, and you run ${Math.round((BOW.tailwind.speed - 1) * 100)}% faster.`,
+  },
+  horizon: {
+    name: 'The Loosed Horizon',
+    cost: 0,
+    cooldown: 0,
+    glyph: 'i-horizon',
+    school: 'Ultimate',
+    description: `Ultimate (full Resonance). One great arrow of wind, ${BOW.horizon.length} m across the field. The ground opens under it and whoever it passes is thrown into the sky.`,
+  },
 };
 
 /** #107: Tidal Breathing, the water path's buff: forms cost less, and each one different from the last hits harder. */

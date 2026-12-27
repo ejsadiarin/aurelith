@@ -353,7 +353,28 @@ export class CombatAbilities extends ElementalCombat {
   private looseArrow(from: THREE.Vector3, to: THREE.Vector3, seconds: number, shot: Shot | null): number {
     const dir = _loosed.subVectors(to, from).normalize();
     bowLoose(this.vfx.matter, from.x, from.y, from.z, dir.x, dir.y, dir.z, this.playerPos.y);
-    return this.vfx.arrows.loose(from, to, seconds, shot);
+    const id = this.vfx.arrows.loose(from, to, seconds, shot);
+    this.onLoosed(id, from, to, seconds);
+    return id;
+  }
+
+  /** #218: a basic shot's arrow is on its way. */
+  protected onLoosed(id: number, from: THREE.Vector3, to: THREE.Vector3, seconds: number): void {
+    void id;
+    void from;
+    void to;
+    void seconds;
+  }
+
+  /** #218: the first solid thing between the two, if any: `to` moves there. Null: nothing but air. */
+  protected arrowMeets(from: THREE.Vector3, to: THREE.Vector3): ArrowGround | null {
+    const dir = _rayDir.subVectors(to, from);
+    const length = dir.length();
+    if (length < 0.05) return null;
+    const face = this.world.physics.raycast(from, dir.divideScalar(length), length + 0.15, LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, _rayHit);
+    if (!face) return null;
+    to.copy(face.point);
+    return this.arrowGround(face.collider, to);
   }
 
   /** What an arrow goes into there, for the look of it. */
@@ -1087,7 +1108,7 @@ export class CombatAbilities extends ElementalCombat {
     this.pilgrim.startCooldown(spell, meta.cooldown);
     this.combatTimer = 6;
     this.ui.pulseSpell(spell);
-    this.fireHint('spell', 'Magic answers intention. Q E R F Z X C hold your skills; 1 2 3 your buffs.', 3800);
+    this.fireHint('spell', 'Magic answers intention. Q E R F Z hold your skills, C your guard, 1 2 3 your buffs.', 3800);
   }
 
   protected getAimTarget(spell: Exclude<SpellId, 'bolt'>, maxRange = 22): THREE.Vector3 {

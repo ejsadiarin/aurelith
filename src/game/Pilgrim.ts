@@ -35,7 +35,7 @@ import {
   weaponAllows,
   wielderOf,
   pairAllows,
-  hasArts,
+  canBeSecond,
   type BuildView,
   masteryLevel,
   masteryXpFor,
@@ -74,7 +74,7 @@ import {
   type BagEntry,
   type ConsumableId,
 } from './inventory';
-import { DEFAULT_ULTIMATE, assignArt, defaultLoadout, defaultUltimate, isLoadoutArt, isUltimate, loadoutFor, carryLoadout, sanitizeLoadout, sanitizeUltimate, type LoadoutSlot, type UltimateId } from './loadout';
+import { DEFAULT_ULTIMATE, assignFor, fitsSlot, leftBehind, defaultLoadout, defaultUltimate, isLoadoutArt, isUltimate, loadoutFor, carryLoadout, sanitizeLoadout, sanitizeUltimate, type LoadoutArt, type LoadoutSlot, type UltimateId } from './loadout';
 
 const SAVE_KEY = 'aurelith.save.v1';
 /** Base ground speed before class and gear; gait speeds scale by stats.moveSpeed / this. */
@@ -186,7 +186,7 @@ export class Pilgrim {
 
   cooldowns = Object.fromEntries((Object.keys(SPELLS) as SpellId[]).map((id) => [id, 0])) as Record<SpellId, number>;
 
-  /** #25: the 7 skill and 3 buff slots; a slot may be empty. */
+  /** #215: five skills, X (empty until armour brings skills), the guard and three buffs; a slot may be empty. */
   loadout: LoadoutSlot[] = defaultLoadout('staff');
   /** #26: the equipped Ultimate (X). */
   ultimate: UltimateId = DEFAULT_ULTIMATE;
@@ -234,11 +234,6 @@ export class Pilgrim {
     return wielderOf(art, this.view, this.secondView);
   }
 
-  /** Whether either weapon has skills at all: the bow has only its shot. */
-  get hasSkills(): boolean {
-    return hasArts(this.family) || (this.second !== null && hasArts(this.second));
-  }
-
   /** Is `family` worn, as the first or the second weapon? */
   carries(family: WeaponFamily): boolean {
     return this.family === family || this.second === family;
@@ -251,13 +246,42 @@ export class Pilgrim {
    */
   setSecond(family: WeaponFamily | null): boolean {
     if (family !== null) {
-      if (family === this.family || !this.ownedFamilies().includes(family)) return false;
+      if (family === this.family || !canBeSecond(family) || !this.ownedFamilies().includes(family)) return false;
       if (this.equipped.offhand && !this.unequip('offhand')) return false;
     }
     this.secondChoice = family;
     this.refreshSecond();
+    this.returnLent();
     if (!pairAllows(this.ultimate, this.family, this.second)) this.ultimate = defaultUltimate(this.family);
     return true;
+  }
+
+  /** #215: a key whose skill went with the second weapon takes the next one of the first weapon's own. */
+  private returnLent(): void {
+    this.loadout.forEach((art, i) => {
+      if (art && !pairAllows(art, this.family, this.secondChoice)) this.loadout[i] = defaultLoadout(this.family).find((own) => own && fitsSlot(own, i) && !this.loadout.includes(own)) ?? null;
+    });
+  }
+
+  /**
+   * #215: a saved bar, brought onto the five keys of `family`. What found no key is kept in
+   * `leftOut` until the game has told the player.
+   */
+  private takeBar(raw: unknown): void {
+    this.loadout = loadoutFor(this.family, raw, this.secondChoice);
+    if (this.leftOut.second) this.returnLent();
+    for (const art of leftBehind(raw, this.loadout)) if (!this.leftOut.arts.includes(art)) this.leftOut.arts.push(art);
+  }
+
+  /** Skills (and a second weapon) an older save had that this version has no place for. */
+  readonly leftOut: { arts: LoadoutArt[]; second: WeaponFamily | null } = { arts: [], second: null };
+
+  /** A second weapon out of a save: gone when it is one that is only ever carried first. */
+  private savedSecond(raw: unknown): WeaponFamily | null {
+    if (!isWeaponFamily(raw) || raw === this.family || this.equipped.offhand) return null;
+    if (canBeSecond(raw)) return raw;
+    this.leftOut.second = raw;
+    return null;
   }
 
   /** The best of the chosen family in the backpack that mastery allows; bare hands are always there. */
@@ -378,8 +402,9 @@ export class Pilgrim {
       this.familyLoadouts[before] = [...this.loadout];
       const remembered = this.familyLoadouts[after];
       // #160: taking up the second weapon puts the first one in its place; a shield takes that place.
-      if (this.secondChoice === after) this.secondChoice = before;
-      this.loadout = remembered ? loadoutFor(after, remembered, this.secondChoice) : defaultLoadout(after);
+      if (this.secondChoice === after) this.secondChoice = canBeSecond(before) ? before : null;
+      if (remembered) this.takeBar(remembered);
+      else this.loadout = defaultLoadout(after);
     }
     if (this.equipped.offhand) this.secondChoice = null;
     this.recompute();
@@ -531,7 +556,7 @@ export class Pilgrim {
   /** #25: put an art in an art slot (swaps if it is already slotted). */
   setLoadoutSlot(slot: number, art: SpellId): boolean {
     if (!isLoadoutArt(art) || this.needFor(art) !== null) return false;
-    this.loadout = assignArt(this.loadout, slot, art);
+    this.loadout = assignFor(this.loadout, slot, art, this.family);
     return true;
   }
 
@@ -770,9 +795,9 @@ export class Pilgrim {
       this.bag = bag;
     });
     if (target) {
-      this.secondChoice = this.equipped.offhand || target.second === this.family ? null : (target.second ?? null);
+      this.secondChoice = this.savedSecond(target.second);
       this.refreshSecond();
-      this.loadout = loadoutFor(this.family, target.loadout, this.secondChoice);
+      this.takeBar(target.loadout);
       if (!pairAllows(this.ultimate, this.family, this.second)) this.ultimate = defaultUltimate(this.family);
     }
     return true;
@@ -1149,8 +1174,8 @@ export class Pilgrim {
     this.bag = sanitizeBag(Array.isArray(save.bag) ? save.bag : bagFromLegacy(save.inventory), BAG_CAPACITY + 2);
 
     // #83: only now is the weapon known that this bar belongs to.
-    this.secondChoice = isWeaponFamily(save.second) && save.second !== this.family && !this.equipped.offhand ? save.second : null;
-    this.loadout = loadoutFor(this.family, save.loadout, this.secondChoice);
+    this.secondChoice = this.savedSecond(save.second);
+    this.takeBar(save.loadout);
     this.recompute(true);
     if (!pairAllows(this.ultimate, this.family, this.second)) this.ultimate = defaultUltimate(this.family);
     this.hp = this.stats.maxHp;

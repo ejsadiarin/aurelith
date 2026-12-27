@@ -19,13 +19,13 @@ export const SCHOOL_NAMES: Record<School, string> = {
 };
 
 /** `families`: only these blades (#83); without it any blade will do. */
-export type ArtRequirement = { kind: 'free' } | /** #97: any weapon that casts, whatever the raiment's schools. */ { kind: 'magic' } | { kind: 'blade'; families?: readonly WeaponFamily[] } | { kind: 'spell'; school: School } | /** #104: a blade or magic; the bow has its shot and nothing else. */ { kind: 'armed' };
+export type ArtRequirement = { kind: 'free' } | /** #97: any weapon that casts, whatever the raiment's schools. */ { kind: 'magic' } | { kind: 'blade'; families?: readonly WeaponFamily[] } | { kind: 'spell'; school: School } | /** #218: any weapon that is held: a blade, or the bow's stave. */ { kind: 'steel' };
 
 const free: ArtRequirement = { kind: 'free' };
 const blade: ArtRequirement = { kind: 'blade' };
 const only = (...families: WeaponFamily[]): ArtRequirement => ({ kind: 'blade', families });
+const steel: ArtRequirement = { kind: 'steel' };
 const magic: ArtRequirement = { kind: 'magic' };
-const armed: ArtRequirement = { kind: 'armed' };
 const spell = (school: School): ArtRequirement => ({ kind: 'spell', school });
 
 export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
@@ -59,7 +59,8 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   oath: only('longsword'),
   sunder: only('longsword'),
   rally: only('longsword'),
-  parry: blade,
+  // #218: a bow's stave turns a blow as well as steel does.
+  parry: steel,
   mirror: magic,
   tower: only('longsword'),
   upheaval: spell('stone'),
@@ -88,7 +89,7 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   cloister: spell('light'),
   veil: spell('tide'),
   rime: blade,
-  galewheel: armed,
+  galewheel: free,
   riptide: spell('tide'),
   waterprison: spell('tide'),
   rainfall: spell('tide'),
@@ -130,6 +131,14 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   elsewhere: only('runehands'),
   lodestone: only('runehands'),
   recoil: only('runehands'),
+  // #218.
+  longshot: only('bow'),
+  fivefold: only('bow'),
+  arrowfall: only('bow'),
+  partingshot: only('bow'),
+  homeward: only('bow'),
+  tailwind: only('bow'),
+  horizon: only('bow'),
 };
 
 export interface FamilyProfile {
@@ -274,8 +283,8 @@ export interface BuildView {
 export type Usability = { ok: true } | { ok: false; need: string };
 
 const OK: Usability = { ok: true };
+const NEEDS_STEEL: Usability = { ok: false, need: 'Needs a blade or a bow' };
 const NEEDS_BLADE: Usability = { ok: false, need: 'Needs a blade' };
-const NEEDS_ARMS: Usability = { ok: false, need: 'Needs a blade or magic' };
 const NEEDS_CASTER: Usability = { ok: false, need: 'Needs a staff, wand or bare hands' };
 const NEEDS_SCHOOL = Object.fromEntries(
   SCHOOLS.map((school) => [school, { ok: false, need: `Needs ${SCHOOL_NAMES[school]} attunement` }]),
@@ -299,7 +308,7 @@ const NEEDS_FAMILY = Object.fromEntries(
 function weaponNeed(art: SpellId, family: WeaponFamily): Usability {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return OK;
-  if (need.kind === 'armed') return hasArts(family) ? OK : NEEDS_ARMS;
+  if (need.kind === 'steel') return FAMILY[family].casting ? NEEDS_STEEL : OK;
   if (need.kind === 'blade') {
     if (need.families) return need.families.includes(family) ? OK : NEEDS_FAMILY[art]!;
     return FAMILY[family].blade ? OK : NEEDS_BLADE;
@@ -311,10 +320,9 @@ export function weaponAllows(art: SpellId, family: WeaponFamily): boolean {
   return weaponNeed(art, family).ok;
 }
 
-/** #85: the bow is a second weapon with its shot and nothing else. */
-export function hasArts(family: WeaponFamily): boolean {
-  return FAMILY[family].blade || FAMILY[family].casting;
-}
+/** #215: too big to carry beside another weapon. */
+const FIRST_ONLY: ReadonlySet<WeaponFamily> = new Set(['greataxe', 'spear', 'staff']);
+export const canBeSecond = (family: WeaponFamily): boolean => !FIRST_ONLY.has(family);
 
 /** Results are shared constants: the HUD asks every frame. */
 export function canUse(art: SpellId, build: BuildView): Usability {
@@ -347,7 +355,7 @@ export function requirementLabel(art: SpellId): string {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return 'Any weapon';
   if (need.kind === 'magic') return 'Staff, wand or hands';
-  if (need.kind === 'armed') return 'Blade or magic';
+  if (need.kind === 'steel') return 'Blade or bow';
   if (need.kind === 'spell') return `${SCHOOL_NAMES[need.school]} spell`;
   if (!need.families) return 'Blade';
   const list = familyList(need.families).slice(2);
@@ -379,7 +387,7 @@ export const WEAPON_INFO: Record<WeaponFamily, WeaponInfo> = {
   staff: { icon: 'w-staff', line: 'Stand your ground: wide, far, destructive spells, cast slowly. Best against many.', opens: ['starfall', 'cannon', 'thunder', 'nova'], difficulty: 1 },
   wand: { icon: 'w-wand', line: 'Quick casts on the move, and holds that last. Best one on one.', opens: ['zoltraak', 'beam', 'rasengan', 'chains'], difficulty: 2 },
   runehands: { icon: 'w-runehands', line: 'Pull them in, throw them off, be somewhere else.', opens: ['lodestone', 'recoil', 'elsewhere', 'rasengan'], difficulty: 3 },
-  bow: { icon: 'w-bow', line: 'A second weapon: one clean shot from far off.', opens: [], difficulty: 1 },
+  bow: { icon: 'w-bow', line: 'Wind and distance. Your arrows stay standing; call them home through whoever is between.', opens: ['longshot', 'fivefold', 'arrowfall', 'homeward'], difficulty: 2 },
 };
 
 export const MASTERY_MAX = 20;

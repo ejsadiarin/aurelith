@@ -84,6 +84,8 @@ export interface SwingSpec {
   turned?: boolean;
   /** #83: until then (s) the blade is in its scabbard. */
   sheathed?: number;
+  /** #218: from here (s) until the release an arrow lies on the string. */
+  nock?: number;
   /** Which blade draws a trail; a thrust draws a line along its way. */
   trail?: 'r' | 'l' | 'both' | 'thrust';
   /** The cut in the air, radians: 0 level, π/2 upright (`Vfx.meleeSlash`). */
@@ -725,6 +727,7 @@ const BOW: SwingSpec[] = [
   {
     // The arrow laid on as the bow comes up, drawn through the push of the front arm, held a breath, loosed.
     id: 'bow-draw',
+    nock: 0.03,
     release: 0.22,
     active: 0.06,
     left: 'own',

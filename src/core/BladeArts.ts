@@ -69,6 +69,7 @@ const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>([
   'undertow', 'icicle', 'skybolt', 'heron', 'windshear', 'emberbrand', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'noon', 'winteredge',
   'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance',
   'silence', 'stormpoints', 'swallow', 'wake', 'hallow', 'verdict',
+  'longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward', 'tailwind',
 ]);
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
 
@@ -192,7 +193,7 @@ export class BladeArts extends ArcaneArts {
       return;
     }
     this.blade = { id, phase: id === 'stillwater' || id === 'oath' ? 'hold' : 'tell', t: 0, yaw };
-    if (id !== 'reed') this.mage.perform(id as ActionId);
+    if (id !== 'reed') this.mage.perform(id as ActionId, {}, this.poseAim(id, aim));
     if (id === 'flashcut') {
       this.mage.root.updateMatrixWorld(true);
       flashTell(this.vfx.matter, this.hilt(_a), p.x, p.y, p.z, yaw);
@@ -211,6 +212,13 @@ export class BladeArts extends ArcaneArts {
       this.flurry.start();
       this.mage.perform('reed_a');
     } else this.beginSkill(id, aim);
+  }
+
+  /** What the body is turned up or down to (world); undefined: level. */
+  protected poseAim(id: BladeSkillId, aim: THREE.Vector3): THREE.Vector3 | undefined {
+    void id;
+    void aim;
+    return undefined;
   }
 
   private *steppable(): Generator<StepTarget> {

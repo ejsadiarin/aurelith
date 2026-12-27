@@ -115,7 +115,15 @@ export type SpellId =
   | 'verdict'
   | 'elsewhere'
   | 'lodestone'
-  | 'recoil';
+  | 'recoil'
+  // #218: the bow.
+  | 'longshot'
+  | 'fivefold'
+  | 'arrowfall'
+  | 'partingshot'
+  | 'homeward'
+  | 'tailwind'
+  | 'horizon';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 

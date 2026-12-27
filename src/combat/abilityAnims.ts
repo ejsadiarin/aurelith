@@ -276,6 +276,16 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   tower: bladeSkill('tower', 2.6, { blend: 0.09, rootLock: false }, 'upper'),
   // #104: the blade laid across before the chest, legs free to walk.
   rime: bladeSkill('rime', 1.7, { blend: 0.08, rootLock: false }, 'upper'),
+  // #218: the bow. The parting leap has the legs of a jump until the feet are down.
+  longshot: bladeSkill('longshot', 0.72, { blend: 0.14 }, 'full', 'Idle_Loop'),
+  fivefold: bladeSkill('fivefold', 0.4, { blend: 0.12 }, 'full', 'Idle_Loop'),
+  arrowfall: bladeSkill('arrowfall', 0.5, { blend: 0.14 }, 'full', 'Idle_Loop'),
+  partingshot: bladeSkill('partingshot', 0.46, { blend: 0.07, pre: { clip: 'NinjaJump_Start', from: 0.08, duration: 0.42, rate: 0.9 } }, 'full', 'Idle_Loop'),
+  homeward: bladeSkill('homeward', 0.42, { blend: 0.12, rootLock: false }, 'upper', 'Idle_Loop'),
+  tailwind: bladeSkill('tailwind', 0.42, { blend: 0.12, rootLock: false }, 'upper', 'Idle_Loop'),
+  horizon: bladeSkill('horizon', 1.4, { blend: 0.18 }, 'full', 'Idle_Loop'),
+  bow_parry: bladeSkill('bow_parry', 0.22, { blend: 0.05, rootLock: false }, 'upper', 'Idle_Loop'),
+  bow_parry_open: bladeSkill('bow_parry_open', 0.4, { blend: 0.05, rootLock: false }, 'upper', 'Idle_Loop'),
 };
 
 export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {

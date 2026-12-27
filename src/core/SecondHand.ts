@@ -73,7 +73,7 @@ export class SecondHand extends HandArts {
     this.mage.root.updateMatrixWorld(true);
     this.mage.staffOrb.getWorldPosition(_at);
     this.vfx.streakBurst(_at, FLASH[family], 0.55, 7);
-    this.audio.cue(FAMILY[family].blade ? 'second_steel' : 'second_magic', { at: this.playerPos });
+    this.audio.cue(FAMILY[family].casting ? 'second_magic' : 'second_steel', { at: this.playerPos });
   }
 
   private takeUpWeapon(family: WeaponFamily, seconds = SECOND_DRAW): boolean {

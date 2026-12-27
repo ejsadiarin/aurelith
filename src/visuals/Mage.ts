@@ -126,7 +126,6 @@ const OUTFIT_TEXTURES: Record<OutfitTexture, string> = {
 
 /** Chest over the ground, and the steepest a basic attack points, for `aimPitch`. */
 /** #109: the string hand has the arrow on the string from here (s); the bow stays on its target this long after. */
-const NOCKED = 0.03;
 const BOW_STAYS = 0.3;
 const CHEST_HEIGHT = 1.25;
 const MAX_AIM = 0.6;
@@ -789,8 +788,9 @@ export class Mage {
     } else this.swing = null;
     this.rigInput.swing = this.swing;
     this.rigInput.stance = this.drawing;
-    const drawing = this.family === 'bow' && this.timeline.id === 'basic' && spec !== null;
-    this.bow.nocked = drawing && this.timeline.time > NOCKED && this.timeline.time < spec.windup;
+    const nock = this.family === 'bow' ? spec?.swing?.nock : undefined;
+    const drawing = nock !== undefined && spec !== null;
+    this.bow.nocked = drawing && this.timeline.time > nock && this.timeline.time < spec.windup;
     this.bow.aimed = drawing && this.timeline.time < spec.windup + BOW_STAYS;
     this.rigInput.bow = this.bow;
     if (this.chargeSpell && !this.free) this.rig?.graph.setCharge(CHARGE_LOOPS[this.chargeSpell], this.chargeRatio);

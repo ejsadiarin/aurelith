@@ -10,7 +10,7 @@ import { hasPicture, iconFor, paintIcon, pictured } from './icons';
 import { WorldMap } from './map/WorldMap';
 import { MapPainting } from './map/Painting';
 import type { WorldTree } from './map/woods';
-import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, type WeaponFamily } from '../game/builds';
+import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, type WeaponFamily } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
 import { SkillPicker, type PickSlot } from './SkillPicker';
@@ -611,7 +611,6 @@ export class UI {
     this.journalHeroName.textContent = hero.name;
     const family = this.pilgrim.family;
     const weapon = FAMILY[family].name;
-    document.body.classList.toggle('shot-only', !this.pilgrim.hasSkills);
     this.hudTitle.textContent = weapon;
     byId('hero-card').innerHTML = `<strong></strong><span>${weapon}</span>`;
     // A name of the player's own is text, never markup.
@@ -683,8 +682,7 @@ export class UI {
 
   /** #85: the start screen offers weapons. */
   private buildClassSelect(): void {
-    // A bow cannot be chosen: every journey already carries one.
-    this.classGrid.innerHTML = WEAPON_FAMILIES.filter(hasArts).map((family) => {
+    this.classGrid.innerHTML = WEAPON_FAMILIES.map((family) => {
       const cls = HERO_CLASSES[FAMILY[family].kit];
       const info = WEAPON_INFO[family];
       return `<button class="weapon-card" type="button" data-weapon="${family}" aria-pressed="false" style="--class-accent:${cls.accent};--class-accent-rgb:${cls.accentRgb}">
@@ -2338,7 +2336,7 @@ export class UI {
   private buildSummary(pilgrim: Pilgrim): string {
     const profile = FAMILY[pilgrim.family];
     const schools = pilgrim.sandbox ? 'every school' : pilgrim.attunement.map((school) => SCHOOL_NAMES[school]).join(', ') || 'no school yet: wear an attuned piece';
-    const can = profile.blade ? 'blade arts' : profile.casting ? `spells of ${schools}` : 'its shot only';
+    const can = profile.casting ? `spells of ${schools}` : `${profile.name.toLowerCase()} skills`;
     const focus = pilgrim.focus ? ` · ${SCHOOL_NAMES[pilgrim.focus]} +${FOCUS_BONUS * 100}%` : '';
     const mastery = pilgrim.sandbox ? '' : ` · mastery ${pilgrim.masteryLevel()}`;
     const builds = ([0, 1] as const)
@@ -2479,7 +2477,7 @@ export class UI {
 
     const slotted: Array<[string, SpellId]> = pilgrim.loadout.flatMap((art, i) => (art ? [[this.keyLabels[SLOT_ACTIONS[i]] ?? SLOT_KEYS[i], art]] : []));
     slotted.push([this.keyLabels.ultimate ?? 'T', pilgrim.ultimate]);
-    this.attunementList.innerHTML = !pilgrim.hasSkills ? '<p class="equipped-stats">The bow has only its shot.</p>' : slotted
+    this.attunementList.innerHTML = slotted
       .map(([key, id]) => {
         const meta = SPELLS[id];
         const unlocked = pilgrim.abilityUnlocked(id);

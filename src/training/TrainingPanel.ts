@@ -2,18 +2,18 @@ import { CUE_IDS } from '../audio/cues';
 import { pictured } from '../ui/icons';
 import type { PickSlot } from '../ui/SkillPicker';
 import { weaponIcon } from '../ui/weapons';
-import { BUFF_ARTS, SKILL_ARTS, SKILL_SLOTS, SLOT_ACTIONS } from '../game/loadout';
+import { GEAR_SLOT, LOADOUT_ARTS, SLOT_ACTIONS, SLOT_NAME, fitsSlot, slotKind } from '../game/loadout';
 
 /** #57: slot key chips in the picker (7 skills, 3 buffs). */
 const TP_SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
-import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, hasArts, pairAllows, weaponAllows, type WeaponFamily } from '../game/builds';
+import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, canBeSecond, pairAllows, weaponAllows, type WeaponFamily } from '../game/builds';
 import { OUTFIT_NAMES, OUTFITS, type OutfitId } from '../game/looks';
 import { ATTIRES, DYES, PARTS, partColours, WARDROBE } from '../game/attire';
 import { HEROES } from '../game/heroes';
 import type { Attire, HeroId, SpellId } from '../game/types';
-import { PAIRS, PLAYSTYLES, type Playstyle } from './presets';
+import { PAIRS, PLAYSTYLES, barOf, type Playstyle } from './presets';
 import type { RivalLevel } from '../game/ai/rival';
 import { STRINGS } from '../ui/strings';
 import type { TrainingSnapshot } from './TrainingStats';
@@ -120,8 +120,9 @@ function abilityName(source: string): string {
 
 /** A playstyle or a ready-made pair as a card; its keys and its combo open once it is taken. */
 function styleCard(s: Playstyle): string {
-  const keys = [...s.skills, ...s.buffs, s.ultimate].map((id, i) => {
-    const key = i < s.skills.length ? TP_SLOT_KEYS[i] : i < s.skills.length + s.buffs.length ? TP_SLOT_KEYS[SKILL_SLOTS + i - s.skills.length] : 'T';
+  const keys = [...barOf(s), s.ultimate].flatMap((id, i) => {
+    if (!id) return [];
+    const key = TP_SLOT_KEYS[i] ?? 'T';
     return `<span title="${SPELLS[id].name}"><kbd>${key}</kbd>${pictured(id, SPELLS[id].glyph)}</span>`;
   });
   return `<button type="button" class="tp-style${s.second ? ' is-pair' : ''}" data-style="${s.id}" aria-pressed="false">
@@ -201,7 +202,7 @@ export class TrainingPanel {
           <h4>Second weapon</h4>
           <div class="tp-picks">
             <button type="button" class="tp-pick" data-beside="" aria-pressed="true">${svg('<circle cx="12" cy="12" r="7"/><path d="M7 17L17 7"/>')}<b>None</b></button>
-            ${WEAPON_FAMILIES.map((family) => `<button type="button" class="tp-pick" data-beside="${family}" aria-pressed="false">${weaponIcon(family)}<b>${FAMILY[family].name}</b></button>`).join('')}
+            ${WEAPON_FAMILIES.filter(canBeSecond).map((family) => `<button type="button" class="tp-pick" data-beside="${family}" aria-pressed="false">${weaponIcon(family)}<b>${FAMILY[family].name}</b></button>`).join('')}
           </div>
           <h4>On your keys now <small>click one to swap it</small></h4>
           <ol class="tp-now" data-el="now"></ol>
@@ -285,7 +286,8 @@ export class TrainingPanel {
             <summary>Your keys</summary>
             <div class="tp-loadout">
               ${SLOT_ACTIONS.map((_, slot) => {
-                const pool = slot < SKILL_SLOTS ? SKILL_ARTS : BUFF_ARTS;
+                if (slot === GEAR_SLOT) return '';
+                const pool = LOADOUT_ARTS.filter((art) => fitsSlot(art, slot));
                 return `<label class="tp-loadout-row"><kbd>${TP_SLOT_KEYS[slot]}</kbd><select data-loadout-slot="${slot}"><option value="" disabled>Empty</option>${pool.map((art) => `<option value="${art}">${SPELLS[art].name}</option>`).join('')}</select></label>`;
               }).join('')}
             </div>
@@ -467,7 +469,7 @@ export class TrainingPanel {
 
   /** Reflect the current loadout in the picker, and which playstyle it is, if it is one. */
   setLoadout(loadout: ReadonlyArray<string | null>, ultimate: string | null): void {
-    this.bar = loadout.slice(0, SKILL_SLOTS).join();
+    this.bar = loadout.slice(0, GEAR_SLOT).join();
     this.markStyle();
     this.renderNow(loadout, ultimate);
     this.root.querySelectorAll<HTMLSelectElement>('select[data-loadout-slot]').forEach((select) => {
@@ -479,14 +481,16 @@ export class TrainingPanel {
   /** #176: what each key casts, and which of the two weapons it comes from. */
   private renderNow(loadout: ReadonlyArray<string | null>, ultimate: string | null): void {
     const { held, second } = this;
-    if (!held || (!hasArts(held) && !(second && hasArts(second)))) {
+    if (!held) {
       this.nowEl.innerHTML = '';
       return;
     }
     const row = (art: string | null, slot: PickSlot): string => {
+      // X waits for the skills of armour.
+      if (slot === GEAR_SLOT && !art) return '';
       const key = `<kbd>${slot === 'ultimate' ? 'T' : TP_SLOT_KEYS[slot]}</kbd>`;
       const open = (more: string): string => `<li><button type="button" class="tp-now-key${more}" data-pick="${slot}">${key}`;
-      if (!art) return `${open(' is-empty')}<span>Empty</span></button></li>`;
+      if (!art) return `${open(' is-empty')}<span>${slot === 'ultimate' ? 'Ultimate' : SLOT_NAME[slotKind(slot)]}: empty</span></button></li>`;
       const id = art as SpellId;
       const from = second !== null && !weaponAllows(id, held) ? second : held;
       return `${open(from === second ? ' is-lent' : '')}${pictured(id, SPELLS[id].glyph)}<span>${SPELLS[id].name}</span><i title="${FAMILY[from].name}">${weaponIcon(from)}</i></button></li>`;
@@ -499,7 +503,7 @@ export class TrainingPanel {
   private second: WeaponFamily | null = null;
   private markStyle(): void {
     for (const style of [...PLAYSTYLES, ...PAIRS]) {
-      const mine = style.family === this.held && (style.second ?? null) === this.second && Array.from({ length: SKILL_SLOTS }, (_, i) => style.skills[i] ?? null).join() === this.bar;
+      const mine = style.family === this.held && (style.second ?? null) === this.second && barOf(style).slice(0, GEAR_SLOT).join() === this.bar;
       this.root.querySelector(`[data-style="${style.id}"]`)?.setAttribute('aria-pressed', String(mine));
     }
   }
@@ -539,7 +543,6 @@ export class TrainingPanel {
     });
     this.markStyle();
     for (const [family, button] of this.weaponButtons) button.setAttribute('aria-pressed', String(family === held));
-    this.root.querySelector<HTMLElement>('[data-fold="loadout"]')?.toggleAttribute('hidden', !hasArts(held) && !(second && hasArts(second)));
     this.root.querySelectorAll<HTMLOptionElement>('select[data-loadout-slot] option').forEach((option) => {
       if (!option.value) return;
       const allowed = pairAllows(option.value as SpellId, held, second);

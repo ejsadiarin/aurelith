@@ -166,6 +166,8 @@
   z-index: 3;
   color: #fff;
 }
+/* #215: X waits for the skills of armour; until then it is not on the bar. */
+.spell-slot[data-slot='5'].is-empty { display: none; }
 .spell-slot.is-empty::before {
   background: rgba(200, 192, 172, 0.35);
 }
@@ -248,9 +250,6 @@
   bottom: -5px;
   border-color: var(--sunlit);
   color: #ffe7a6;
-}
-.shot-only .ultimate-slot {
-  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .ultimate-slot.is-full,

@@ -11,7 +11,7 @@ import { slotActionFor } from '../game/loadout';
 import type { SpellId } from '../game/types';
 import { mirrorLand, mirrorRaise, mirrorStrike, parryRaise, parryStrike, TowerLight } from '../visuals/vfx/arts/guardArts';
 import type { EdgeElement } from '../combat/elements/table';
-import { PathArts } from './PathArts';
+import { BowArts } from './BowArts';
 import { keyLabel } from './bindings';
 import { PLAYER_BOUNDS, distanceXZ } from './GameSupport';
 import type { VerbsSnapshot } from './ActionVerbs';
@@ -51,7 +51,7 @@ const PARRY_REACH = 2.2;
 const _a = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 
-export class GuardArts extends PathArts {
+export class GuardArts extends BowArts {
   protected guard: Guard | null = null;
   /** #104: Rune Mirror's pane (−1: none), Tower Guard's light, and what a parry's blade went through. */
   private pane = -1;
@@ -160,7 +160,7 @@ export class GuardArts extends PathArts {
     _dir.set(Math.sin(yaw), 0, Math.cos(yaw));
     if (id === 'parry') {
       this.lastGuardStyle = 'shield';
-      this.mage.perform(PARRY_STYLE.anim);
+      this.mage.perform(this.mage.hand === 'bow' ? 'bow_parry' : PARRY_STYLE.anim);
       this.parryEdge = this.elements.takeUp(p.x, p.z, p.x + _dir.x * PARRY_REACH, p.z + _dir.z * PARRY_REACH);
       parryRaise(this.vfx, p, yaw, this.parryEdge, this.mage.hand, this.mage.rig);
       this.fireHint('parry', 'Parry. Meet the blow as it lands: too early and you stand open.', 4600);
@@ -215,8 +215,25 @@ export class GuardArts extends PathArts {
     this.settings.set('controls.parryNotice', '');
   }
 
+  /** #215: an older bar had more skills than there are keys now: what is not on it any more is named once. */
+  private tellIn = 2.5;
+
+  private tellLeftOut(dt: number): void {
+    const left = this.pilgrim?.leftOut;
+    if (!left || (left.arts.length === 0 && !left.second) || this.mode !== 'playing') return;
+    this.tellIn -= dt;
+    if (this.tellIn > 0) return;
+    this.tellIn = 2.5;
+    const arts = left.arts.map((art) => SPELLS[art].name).join(', ');
+    const second = left.second ? ` ${FAMILY[left.second].name} is too big to carry second now, so it is back in the pack.` : '';
+    this.ui.showTutorial(`Five skill keys now, and your guard on ${this.keyOf('skill7')}.${arts ? ` Without a key: ${arts}. You still know them:` : ''}${second}${arts ? ' ' : ' Change your bar in '}Constellation (K) → Loadout.`, 12000);
+    left.arts.length = 0;
+    left.second = null;
+  }
+
   private updateGuard(dt: number): void {
     this.tellParryMoved(dt);
+    this.tellLeftOut(dt);
     this.updateReturned(dt);
     if (this.pane >= 0) this.vfx.hex.place(this.pane, this.playerPos);
     const guard = this.guard;
@@ -231,7 +248,7 @@ export class GuardArts extends PathArts {
       if (phase !== 'window' && !guard.missed) {
         guard.missed = true;
         this.tally.missed++;
-        this.mage.perform('parry_open');
+        this.mage.perform(this.mage.hand === 'bow' ? 'bow_parry_open' : 'parry_open');
         this.showPlayerStatus('OPEN');
       }
       if (phase === 'done') this.guard = null;
@@ -520,7 +537,7 @@ export class GuardArts extends PathArts {
     if (!this.committed) super.jump();
   }
 
-  protected override beginCharge(spell: Parameters<PathArts['beginCharge']>[0]): void {
+  protected override beginCharge(spell: Parameters<BowArts['beginCharge']>[0]): void {
     if (this.guard?.id === 'parry') return;
     this.lowerGuard();
     super.beginCharge(spell);

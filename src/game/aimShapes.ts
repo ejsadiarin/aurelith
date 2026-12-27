@@ -6,6 +6,7 @@
  * Geometry mirrors the casts in `CombatAbilities` / `TidalStance`; half-widths
  * are the `width` arguments of the hit queries.
  */
+import { BOW } from '../combat/bow';
 import { BLADES } from '../combat/blades';
 import { HANDS } from '../combat/hands';
 import { FAMILIES } from '../combat/families';
@@ -88,6 +89,8 @@ export const SKILL_RANGE = {
   icespears: { short: 30, charged: 30 },
   glacier: { short: 18, charged: 18 },
   zolring: { short: ARCANE.zolring.range, charged: ARCANE.zolring.range },
+  longshot: { short: BOW.longshot.length, charged: BOW.longshot.length },
+  horizon: { short: BOW.horizon.length, charged: BOW.horizon.length },
 } as const satisfies Partial<Record<SpellId, { short: number; charged: number }>>;
 
 /** The range sentence appended to an art's description. */
@@ -265,6 +268,14 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   elsewhere: { shape: { kind: 'circle', radius: 1, range: HANDS.elsewhere.range }, color: 0x7fbcff },
   lodestone: { shape: { kind: 'circle', radius: HANDS.lodestone.radius, range: HANDS.lodestone.range }, color: 0x5aa6ff },
   recoil: { shape: { kind: 'fan', length: HANDS.recoil.length, half: HANDS.recoil.half }, color: 0xff7a66 },
+  // #218: the bow.
+  longshot: { shape: { kind: 'line', length: BOW.longshot.length, halfWidth: BOW.longshot.halfWidth, fixed: true }, color: 0xc9f0e6 },
+  fivefold: { shape: { kind: 'fan', length: BOW.fivefold.length, half: BOW.fivefold.half }, color: 0xc9f0e6 },
+  arrowfall: { shape: { kind: 'circle', radius: BOW.arrowfall.radius, range: BOW.arrowfall.range }, color: 0xc9f0e6 },
+  partingshot: { shape: { kind: 'self', radius: BOW.partingshot.radius }, color: 0xc9f0e6 },
+  homeward: { shape: { kind: 'self', radius: 2.2 }, color: 0xc9f0e6 },
+  tailwind: { shape: { kind: 'self', radius: 2.2 }, color: 0xc9f0e6 },
+  horizon: { shape: { kind: 'line', length: BOW.horizon.length, halfWidth: BOW.horizon.halfWidth, fixed: true }, color: 0xc9f0e6 },
 };
 
 export function isAimSpell(spell: SpellId): spell is AimSpell {

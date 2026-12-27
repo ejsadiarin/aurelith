@@ -1,5 +1,5 @@
-import { BUFF_SLOTS, SKILL_SLOTS, type UltimateId } from '../game/loadout';
-import { PAIRS, PLAYSTYLES, pairStyle, type Playstyle } from '../training/presets';
+import { type UltimateId } from '../game/loadout';
+import { PAIRS, PLAYSTYLES, barOf, pairStyle, type Playstyle } from '../training/presets';
 import { DuelMode } from './DuelMode';
 import { TrainingDirector, type TrainingToggle } from '../training/TrainingDirector';
 import { isDummyType } from '../game/Dummy';
@@ -209,7 +209,7 @@ export class TrainingMode extends DuelMode {
     return this.takeStyle(first, second === first ? null : second, pairStyle(first, second === first ? null : second));
   }
 
-  private takeStyle(first: WeaponFamily, second: WeaponFamily | null, style: Pick<Playstyle, 'skills' | 'buffs' | 'ultimate'> & { combo?: string }): boolean {
+  private takeStyle(first: WeaponFamily, second: WeaponFamily | null, style: Pick<Playstyle, 'skills' | 'guard' | 'buffs' | 'ultimate'> & { combo?: string }): boolean {
     this.stopDuel();
     const pilgrim = this.pilgrim;
     // The second weapon first goes down, so that a longsword can take its shield back.
@@ -217,7 +217,7 @@ export class TrainingMode extends DuelMode {
     if (second && !this.carrySecond(second)) return false;
     this.cancelCharge();
     this.cancelAim();
-    pilgrim.setBar([...Array.from({ length: SKILL_SLOTS }, (_, i) => style.skills[i] ?? null), ...Array.from({ length: BUFF_SLOTS }, (_, i) => style.buffs[i] ?? null)]);
+    pilgrim.setBar(barOf(style));
     this.setUltimateChoice(style.ultimate);
     this.ui.setLoadout(pilgrim.loadout);
     this.ui.renderLoadout();

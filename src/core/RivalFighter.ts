@@ -15,7 +15,7 @@ import { SKILL_ROLE, SLOT_CATEGORY, type LoadoutArt } from '../game/loadout';
 import { Pilgrim } from '../game/Pilgrim';
 import { RIVAL_SKILL, RivalMind, type Intent, type RivalArt, type RivalLevel, type RivalUse, type RivalView } from '../game/ai/rival';
 import type { HeroId } from '../game/types';
-import type { Playstyle } from '../training/presets';
+import { barOf, type Playstyle } from '../training/presets';
 import type { UI } from '../ui/UI';
 import { Mage } from '../visuals/Mage';
 import type { SpellVfx } from '../visuals/Vfx';
@@ -44,6 +44,7 @@ export const NOT_FOR_RIVALS: Readonly<Partial<Record<string, string>>> = {
   dawnbringer: 'no Ultimates in duels yet (#81); it darkens the whole sky',
   risingsun: 'no Ultimates in duels yet (#81)',
   zolgrand: 'no Ultimates in duels yet (#81)',
+  horizon: 'no Ultimates in duels yet (#81)',
 };
 
 /** What the rival shares with the player's game. */
@@ -264,9 +265,8 @@ export class RivalFighter extends DuelBody {
     pilgrim.recompute(true);
     if (style.second) pilgrim.setSecond(style.second);
     else pilgrim.wield(style.family);
-    this.left = [...style.skills, ...style.buffs, style.ultimate].filter((art) => NOT_FOR_RIVALS[art] !== undefined).map((art) => SPELLS[art].name);
-    const fits = (art: LoadoutArt | undefined): LoadoutArt | null => (art && !NOT_FOR_RIVALS[art] ? art : null);
-    pilgrim.setBar([...Array.from({ length: 7 }, (_, i) => fits(style.skills[i])), ...Array.from({ length: 3 }, (_, i) => fits(style.buffs[i]))]);
+    this.left = [...style.skills, style.guard, ...style.buffs, style.ultimate].filter((art) => NOT_FOR_RIVALS[art] !== undefined).map((art) => SPELLS[art].name);
+    pilgrim.setBar(barOf(style).map((art) => (art && !NOT_FOR_RIVALS[art] ? art : null)));
     this.pilgrim = pilgrim;
     this.styleName = style.name;
     this.mage.setHero(hero);

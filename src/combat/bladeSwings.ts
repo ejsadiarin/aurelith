@@ -2,6 +2,7 @@
  * Choreography of the blade skills (#83), in the terms of `swings.ts`: where the
  * weapon is, how the torso turns with it, where the feet stand. Pure data.
  */
+import { BOW_SWINGS } from './bowSwings';
 import type { SwingKey, SwingSpec, V3 } from './swings';
 
 /** The left hand closed round the scabbard's mouth at the hip. */
@@ -1057,6 +1058,6 @@ export const TWIN_SWINGS = {
   },
 } satisfies Record<string, SwingSpec>;
 
-export const BLADE_SWINGS = { ...BASE, ...FIRE_AND_STORM };
+export const BLADE_SWINGS = { ...BASE, ...FIRE_AND_STORM, ...BOW_SWINGS };
 
 export type BladeSwingId = keyof typeof BLADE_SWINGS;

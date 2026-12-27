@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { BoltFlight } from '../Vfx';
+import { BOW } from '../../combat/bow';
 import type { Matter } from './matter/Matter';
 import { arrowBroken, arrowHit, arrowWake, type ArrowGround } from './arts/arrowArts';
 
@@ -9,14 +10,15 @@ import { arrowBroken, arrowHit, arrowWake, type ArrowGround } from './arts/arrow
  * go with a body that walks off, drop when it falls or the wall behind them is
  * gone, and fade after a few seconds. One instanced draw, one pool.
  */
-const POOL = 36;
+const POOL = 72;
 /** Metres, point to nock. */
 export const ARROW_LENGTH = 0.86;
 /** Drawn a little over life size in flight, to be seen from the game's camera. */
 const DRAWN = 1.35;
 /** How deep the point goes in. */
 const BITE = 0.2;
-const STAND = 5;
+/** As long as they can be called home (#218). */
+const STAND = BOW.stands;
 const FADE = 0.45;
 const GRAVITY = 22;
 
@@ -205,6 +207,50 @@ export class Arrows {
     this.strike(a, what, body);
   }
 
+  /** #218: a flying one goes into something before the end of its way. */
+  stick(id: number, at: THREE.Vector3, what: ArrowGround, body: ArrowBody | null = null): void {
+    const a = this.find(id);
+    if (!a || a.phase !== 'fly') return;
+    a.to.copy(at);
+    this.land(id, what, body);
+  }
+
+  /** #218: does it stand (or lie) somewhere? `out` is where. */
+  whereIs(id: number, out: THREE.Vector3): 'stands' | 'moves' | 'gone' {
+    const a = this.find(id);
+    if (!a) return 'gone';
+    if (a.phase !== 'stuck' && a.phase !== 'lie') return 'moves';
+    out.copy(a.p);
+    return 'stands';
+  }
+
+  /** #218: out of whatever it stood in, and straight to `to`, point first. */
+  recall(id: number, to: THREE.Vector3, seconds: number, shot: BoltFlight | null): boolean {
+    const a = this.find(id);
+    if (!a || (a.phase !== 'stuck' && a.phase !== 'lie')) return false;
+    a.phase = 'fly';
+    a.t = 0;
+    a.seconds = Math.max(1e-3, seconds);
+    a.from.copy(a.p);
+    a.to.copy(to);
+    a.arch = 0;
+    a.shot = shot;
+    a.body = null;
+    a.shake = 0;
+    a.dir.subVectors(to, a.p).normalize();
+    a.last.copy(a.p);
+    return true;
+  }
+
+  /** #218: in the hand again, or out of sight. */
+  take(id: number): void {
+    const a = this.find(id);
+    if (!a) return;
+    a.phase = 'idle';
+    a.body = null;
+    a.shot = null;
+  }
+
   private strike(a: Arrow, what: ArrowGround, body: ArrowBody | null = null): void {
     this.struck++;
     arrowHit(this.matter, a.p, a.dir, what);
@@ -265,7 +311,7 @@ export class Arrows {
       } else if (a.phase === 'fall') this.fall(a, dt);
       else if (a.phase === 'lie') {
         a.t += dt;
-        left = Math.min(1, (STAND * 0.7 - a.t) / FADE);
+        left = Math.min(1, (STAND - a.t) / FADE);
       }
       if (left <= 0) {
         a.phase = 'idle';

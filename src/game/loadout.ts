@@ -5,7 +5,7 @@
  * Constellation's Loadout tab or the Training Grounds picker and saved with the
  * journey (save v9; a six-art v6–v8 loadout migrates). Pure data, unit-tested.
  */
-import { ART_REQUIREMENT, FAMILY, hasArts, pairAllows, weaponAllows, type WeaponFamily } from './builds';
+import { ART_REQUIREMENT, FAMILY, pairAllows, weaponAllows, type WeaponFamily } from './builds';
 import type { SpellId } from './types';
 
 /** Ability categories: skills on Q–C, buffs on 1–3, the dash step, the Ultimate. */
@@ -120,6 +120,14 @@ export const SLOT_CATEGORY = {
   lodestone: 'skill',
   recoil: 'skill',
   frostbreak: 'skill',
+  // #218.
+  longshot: 'skill',
+  fivefold: 'skill',
+  arrowfall: 'skill',
+  partingshot: 'skill',
+  homeward: 'skill',
+  tailwind: 'buff',
+  horizon: 'ultimate',
 } as const satisfies Record<SpellId, SlotCategory>;
 
 /** #97: what a skill is for. Nothing is forced: the loadout screen only shows the mix. */
@@ -224,6 +232,14 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   elsewhere: 'movement',
   lodestone: 'attack',
   recoil: 'attack',
+  // #218.
+  longshot: 'attack',
+  fivefold: 'attack',
+  arrowfall: 'attack',
+  partingshot: 'movement',
+  homeward: 'attack',
+  tailwind: 'support',
+  horizon: 'attack',
 };
 
 /** "5 attack, 1 defence, 1 movement"; with no defence at all, "…, 0 defence: glass cannon". */
@@ -299,6 +315,9 @@ export function slotKind(slot: number): 'skill' | 'gear' | 'guard' | 'buff' {
   return slot < OPEN_SKILLS ? 'skill' : slot === GEAR_SLOT ? 'gear' : slot === GUARD_SLOT ? 'guard' : 'buff';
 }
 
+/** #215: how a key of the bar is called. */
+export const SLOT_NAME = { skill: 'Skill', gear: 'Armour', guard: 'Guard', buff: 'Buff' } as const;
+
 /** Can `art` sit in `slot`? */
 export function fitsSlot(art: LoadoutArt, slot: number): boolean {
   const kind = slotKind(slot);
@@ -323,9 +342,9 @@ export function onFiveKeys(raw: readonly unknown[]): { bar: unknown[]; left: Ski
   return { bar, left: [...homeless, ...guards.filter((art) => art !== guard)] };
 }
 
-/** #215: whether `art` is only there because of the second weapon. A first weapon without skills (the bow) lends all keys. */
+/** #215: whether `art` is only there because of the second weapon. */
 export function isLent(art: LoadoutSlot, first: WeaponFamily): boolean {
-  return art !== null && hasArts(first) && SLOT_CATEGORY[art] === 'skill' && !weaponAllows(art, first);
+  return art !== null && SLOT_CATEGORY[art] === 'skill' && !weaponAllows(art, first);
 }
 
 /** Slot index of a binding action, or −1 when it is not a slot action. */
@@ -417,12 +436,12 @@ const FAMILY_LOADOUT: Record<WeaponFamily, readonly LoadoutSlot[]> = {
   staff: bar(['starfall', 'zoltraak', 'cannon', 'rasengan', 'thunder'], 'mirror', ['cloister', 'mend']),
   wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'nova'], 'mirror', ['cloister', 'mend']),
   runehands: bar(['lodestone', 'recoil', 'elsewhere', 'chains', 'gravity'], 'mirror', ['cloister', 'mend']),
-  bow: bar([], null, []),
+  bow: bar(['longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward'], 'parry', ['tailwind']),
 };
 
 /** #107: the Ultimate each weapon starts with. */
 const FAMILY_ULTIMATE: Record<WeaponFamily, UltimateId> = {
-  katana: 'cleave', longsword: 'requiem', twinblades: 'requiem', greataxe: 'risingsun', spear: 'requiem', staff: 'purple', wand: 'sanctum', runehands: 'dawnbringer', bow: 'sanctum',
+  katana: 'cleave', longsword: 'requiem', twinblades: 'requiem', greataxe: 'risingsun', spear: 'requiem', staff: 'purple', wand: 'sanctum', runehands: 'dawnbringer', bow: 'horizon',
 };
 
 /**
@@ -430,6 +449,8 @@ const FAMILY_ULTIMATE: Record<WeaponFamily, UltimateId> = {
  * guards were skills (#97), before the Stone set and the other blades' skills (#101), and those of seven skills (#215). A bar still exactly one of these takes today's.
  */
 const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly (string | null)[]>>> = {
+  // #218: it had its shot and nothing else.
+  bow: [was([], [])],
   katana: [was(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'silence', 'parry', 'petal'], ['corona']), was(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'hundredfold', 'parry', 'petal'], ['corona']), was(['flashcut', 'stillwater', 'petal', 'reed', 'parry', 'cleave', 'hundredfold'], ['breath', 'corona']), 
     was(['hundredfold', 'moonfang', 'cleave'], ['breath', 'corona']),
     was(['flashcut', 'stillwater', 'petal', 'reed', 'moonfang', 'cleave', 'hundredfold'], ['breath', 'corona']),
@@ -457,13 +478,16 @@ export function loadoutFor(family: WeaponFamily, raw: unknown, second: WeaponFam
     bar.length === LOADOUT_SIZE && former.every((art, i) => (renamed(bar[i]) ?? null) === art || (LEFT_THE_BAR.has(art) && bar[i] === null));
   if (Array.isArray(raw) && FORMER_LOADOUT[family]?.some((former) => same(former, raw))) return defaultLoadout(family);
   const loadout = sanitizeLoadout(raw);
-  if (FAMILY[family].blade) {
+  // Spells may sleep on a blade's bar until a caster lends them again; the bow's was filled for another weapon altogether (#218).
+  if (!FAMILY[family].casting) {
     loadout.forEach((art, i) => {
-      if (art && ART_REQUIREMENT[art].kind === 'blade' && !pairAllows(art, family, second)) loadout[i] = null;
+      if (art && (family === 'bow' || ART_REQUIREMENT[art].kind === 'blade') && !pairAllows(art, family, second)) loadout[i] = null;
     });
+    if (family === 'bow' && loadout.every((art) => art === null)) return defaultLoadout(family);
   }
   if (!Array.isArray(raw)) return loadout;
   // #215: one key for the second weapon. The first of its skills stays, the others make way for the first weapon's own.
+  if (loadout[GUARD_SLOT] && !weaponAllows(loadout[GUARD_SLOT], family)) loadout[GUARD_SLOT] = FAMILY_LOADOUT[family][GUARD_SLOT];
   const lent = loadout.slice(0, OPEN_SKILLS).filter((art) => isLent(art, family));
   for (const art of lent.slice(1)) {
     const at = loadout.indexOf(art);
@@ -491,6 +515,8 @@ export function leftBehind(raw: unknown, now: readonly LoadoutSlot[]): LoadoutAr
  * first one, which leaves the bar.
  */
 export function assignFor(loadout: readonly LoadoutSlot[], slot: number, art: LoadoutArt, first: WeaponFamily): LoadoutSlot[] {
+  // The guard is always the first weapon's own.
+  if (slot === GUARD_SLOT && !weaponAllows(art, first)) return [...loadout];
   const next = assignArt(loadout, slot, art);
   if (next[slot] === art && isLent(art, first)) for (let i = 0; i < OPEN_SKILLS; i++) if (i !== slot && isLent(next[i], first)) next[i] = null;
   return next;

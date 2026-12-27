@@ -293,6 +293,7 @@
 }
 .lo-slot span:not(.picture) { font: 600 12.5px/1.2 var(--sans); }
 .lo-slot.is-empty { background: rgba(243, 234, 214, 0.05); color: var(--text-dim); }
+.lo-slot.is-later { opacity: 0.55; cursor: default; }
 .lo-slot.is-open { box-shadow: none; background: rgba(134, 232, 216, 0.4); }
 .lo-ultimate.is-on { background: linear-gradient(180deg, rgba(233, 203, 130, 0.5), rgba(233, 203, 130, 0.16)); }
 .lo-ultimate.is-on b { border-color: var(--sunlit); color: #ffe7a6; }

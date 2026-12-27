@@ -69,6 +69,13 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   // Frost.
   icespears: attack('frost', 1, 2, 0.9),
   frostbreak: attack('frost', 1, 4, 1),
+  // #218: arrows that carry the wind; the plain ones are only that.
+  longshot: attack('gale', 1, 4, 0),
+  fivefold: attack('gale', 0.35, 1.2, 0),
+  arrowfall: attack('gale', 0.35, 1, 0.5),
+  partingshot: attack('gale', 1, 3.5, 1),
+  homeward: attack('gale', 0.35, 0.9, 0),
+  horizon: attack('gale', 1, 16, 1),
   glacier: attack('frost', 1, 5, 1),
   // Unaligned force
   cleave: attack('aether', 0, 5),

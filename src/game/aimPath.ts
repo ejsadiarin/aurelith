@@ -14,9 +14,10 @@
  * It ends at the aim point (`point` arts), at the first solid thing, or at the
  * art's range measured along it.
  */
+import { BOW } from '../combat/bow';
 import { PURPLE_RADIUS, SKILL_RANGE, beamPoint, rasenganPoint, type AimSpell, type PathPoint } from './aimShapes';
 
-export type TravelSpell = 'zoltraak' | 'zolgrand' | 'beam' | 'purple' | 'rasengan' | 'moonfang' | 'cannon' | 'gravity' | 'dawnbringer' | 'boulder' | 'icespears';
+export type TravelSpell = 'zoltraak' | 'zolgrand' | 'beam' | 'purple' | 'rasengan' | 'moonfang' | 'cannon' | 'gravity' | 'dawnbringer' | 'boulder' | 'icespears' | 'longshot' | 'horizon';
 
 export function isTravelSpell(spell: AimSpell): spell is TravelSpell {
   return spell in TRAVEL;
@@ -54,6 +55,9 @@ export const TRAVEL: Record<TravelSpell, TravelProfile> = {
   boulder: { shape: 'lob', end: 'point', stop: 'solid', lift: 0 },
   // #101: five in a row down one line.
   icespears: { shape: 'straight', end: 'point', stop: 'solid', lift: 0 },
+  // #218: an arrow flies straight; the great one follows the land and goes through whatever is on it.
+  longshot: { shape: 'straight', end: 'through', stop: 'solid', lift: 1.2, ruled: true },
+  horizon: { shape: 'straight', end: 'through', stop: 'ground', lift: 2 },
 };
 
 /** The charged Zoltraak flies on and cuts clean through. */
@@ -92,6 +96,10 @@ export function pathHalfWidth(spell: TravelSpell, charged: boolean, ratio: numbe
       return 0.45;
     case 'boulder':
       return 0.75;
+    case 'longshot':
+      return BOW.longshot.halfWidth;
+    case 'horizon':
+      return BOW.horizon.halfWidth;
   }
 }
 
