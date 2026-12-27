@@ -114,7 +114,7 @@ try {
     if (w > 0 && w <= 0.2) break;
     await step(1);
   }
-  await page.keyboard.press('KeyF');
+  await page.keyboard.press('KeyC');
   let held = 0;
   let most = 0;
   for (let i = 0; i < 120; i++) {

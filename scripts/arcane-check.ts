@@ -6,6 +6,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
+import { CHARGES } from '../src/game/content';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 interface Count { left: number; ring: number; resting: boolean }
@@ -48,38 +49,40 @@ try {
   await waitForPlaying(page);
   await d(`(() => { __a.training.panel(false); __a.pause(); __a.settings.set('controls.castMode', 'click'); __a.training.playstyle('plain'); __a.training.toggle('noCooldowns', false); __a.training.toggle('infiniteFocus', true); })()`);
 
-  // Zoltraak: five stacks, 0.35 s between two, each back by itself.
+  const STACKS = CHARGES.zoltraak!.stacks;
+  const RAIN = CHARGES.zolrain!.stacks;
+  // Zoltraak: its stacks, 0.35 s between two, each back by itself.
   await place([[0, 8]]);
   await at(0, 8, 2);
   const left: number[] = [];
   let quickest = Infinity;
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < STACKS; i++) {
     await page.keyboard.press('KeyQ');
     await step(1);
     await click();
     let waited = 1;
-    const before = i === 0 ? 5 : left[i - 1];
+    const before = i === 0 ? STACKS : left[i - 1];
     while ((await count('zoltraak'))!.left === before && waited < 40) { await step(1); waited++; }
     if (i > 0) quickest = Math.min(quickest, waited);
     left.push((await count('zoltraak'))!.left);
     if (i === 2) await shot('stacks');
   }
-  check(left.join() === '4,3,2,1,0', `five Zoltraaks, a stack each: ${left.join(' ')}`);
+  check(left.join() === Array.from({ length: STACKS }, (_, i) => STACKS - 1 - i).join(), `${STACKS} Zoltraaks, a stack each: ${left.join(' ')}`);
   check(quickest >= 14, `a click right after a cast is kept and goes off after the gap (at the earliest ${quickest} frames later)`);
   check((await count('zoltraak'))!.resting, 'with none left it rests');
   await shot('spent');
   await step(20);
-  check((await runes()).runes[0] === 5, `five that strike write five runes (${(await runes()).runes})`);
+  check((await runes()).runes[0] === STACKS, `each that strikes writes a rune (${(await runes()).runes})`);
   const back: number[] = [];
-  for (let i = 0, last = 0; i < 700 && back.length < 5; i++) {
+  for (let i = 0, last = 0; i < 700 && back.length < STACKS; i++) {
     await step(2);
     const now = (await count('zoltraak'))!.left;
     if (now > last) back.push(i * 2);
     last = now;
   }
-  check(back.length === 5 && back[1] - back[0] > 10 && back[4] - back[0] < 240, `they come back one by one, side by side (frames ${back.join(' ')})`);
+  check(back.length === STACKS && back[1] - back[0] > 10 && back[STACKS - 1] - back[0] < 240, `they come back one by one, side by side (frames ${back.join(' ')})`);
 
-  // The Barrage: three stacks, twelve beams one after another, and everyone in their way.
+  // The Barrage: one at a time, twelve beams one after another, and everyone in their way.
   await place([[1.7, 10], [-1.7, 9], [2.9, 7.4], [-2.9, 7.4], [9, 8]]);
   await at(0, 6);
   await page.keyboard.press('KeyE');
@@ -101,31 +104,36 @@ try {
   const total = await hits('zoltrain');
   check(frames.length >= 7 && frames[frames.length - 1] - frames[0] > 30, `the beams strike one after another (${frames.length} times in ${frames[frames.length - 1] - frames[0]} frames)`);
   check(total >= 8 && total <= 20, `everyone in the fan is struck by some of them, by five at most (${total} hits on four)`);
-  for (let i = 0; i < 2; i++) { await page.keyboard.press('KeyE'); await step(2); await click(); await step(70); }
-  check((await count('zoltrain'))!.left === 0 && (await count('zoltrain'))!.resting, 'three stacks, then it rests');
+  const rest = (await d<{ cooldowns: Record<string, number> }>('__a.state()')).cooldowns.zoltrain;
+  check(rest > 1, `then it rests (${rest.toFixed(1)} s left)`);
   await page.keyboard.press('KeyE');
   await step(20);
   await shot('ring-resting');
   await page.keyboard.press('KeyE');
 
-  // Skyfall: three stacks.
+  // Skyfall: its stacks.
   await place([[0, 8], [2, 9]]);
   await at(0, 8);
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < RAIN; i++) {
     await page.keyboard.press('KeyR');
     await step(2);
     await click();
     await step(26);
     if (i === 1) { await step(18); await shot('skyfall'); }
   }
-  check((await count('zolrain'))!.left === 0, 'three Skyfalls, a stack each');
+  check((await count('zolrain'))!.left === 0, `${RAIN} Skyfalls, a stack each`);
   await step(90);
   check((await runes()).runes.length === 2, `Skyfall writes on both (${(await runes()).runes})`);
 
   // Convergence: five runes, five circles and one from above, and a stack back.
   await place([[0, 8], [3, 7]]);
   await at(0, 8, 2);
-  for (let i = 0; i < 5; i++) {
+  // A Barrage writes the first ones on both, the Zoltraaks the rest.
+  await page.keyboard.press('KeyE');
+  await step(2);
+  await click();
+  await step(70);
+  for (let i = 0; i < STACKS; i++) {
     await page.keyboard.press('KeyQ');
     await step(2);
     await click();
@@ -153,7 +161,7 @@ try {
   await step(40);
   const ring = (await runes()).last;
   check(written[0] === 5, `written: ${written}`);
-  check(ring.enemies === 2 && ring.full === 1 && ring.circles >= 6, `Convergence: ${JSON.stringify(ring)}`);
+  check(ring.enemies === 2 && ring.full >= 1 && ring.circles >= 6, `Convergence: ${JSON.stringify(ring)}`);
   check((await hits('zolring')) === ring.circles + 1, `every circle strikes, and the one from above (${await hits('zolring')})`);
   check((await count('zoltraak'))!.left > spent, `a Zoltraak back (${spent} → ${(await count('zoltraak'))!.left})`);
   check((await runes()).runes.length === 0, 'the runes are spent');

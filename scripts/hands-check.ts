@@ -141,10 +141,22 @@ try {
   check((await stone()) === null && near.length >= 3 && near.every(([, v]) => v < 3), `set down, it pulls everyone together and bursts: ${near.map(([a, b]) => `${a.toFixed(1)}→${b.toFixed(1)}`).join(' ')}`);
   check((await cool('lodestone')) > 5, 'then it rests');
 
-  // The same with the runehands as second weapon, and with Elsewhere's second cast.
+  // Lent to a katana: the stone hangs just the same.
   await d(`__a.training.pair('katana', 'runehands')`);
   await place(ring);
   const keyOf = (id: string): Promise<string> => page.evaluate((q) => `Key${document.querySelector(`.spell-slot[data-spell="${q}"] .slot-key`)?.textContent}`, id);
+  const lentKey = await keyOf('lodestone');
+  await at(0, 8);
+  await page.keyboard.press(lentKey);
+  await step(30);
+  await click();
+  await step(40);
+  const hung = await stone();
+  check(hung !== null && hung !== 'away' && hung.phase === 'hang', `lent to a katana (${lentKey}) it hangs as well`);
+
+  // Taken away with Elsewhere's second cast, the cursor gone on.
+  await d(`__a.training.playstyle('infinite')`);
+  await place(ring);
   const [stoneKey, goKey] = [await keyOf('lodestone'), await keyOf('elsewhere')];
   await page.keyboard.press(goKey);
   await step(30);
@@ -162,7 +174,7 @@ try {
   await page.keyboard.press(goKey);
   await page.mouse.move(200, 500);
   await step(30);
-  check((await stone()) === 'away', `lent to a katana (${stoneKey}, ${goKey}), as the second of Elsewhere's two casts, and with the cursor gone on: still the ball`);
+  check((await stone()) === 'away', `${stoneKey}, ${goKey}: as the second of Elsewhere's two casts, and with the cursor gone on: still the ball`);
   await d(`__a.training.playstyle('infinite')`);
 
   // Recoil: far and wide.
