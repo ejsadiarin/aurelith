@@ -12,6 +12,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
 import { holding } from './lib/wield';
+import { RIVALS } from './lib/rivalPilots';
 import { SPELLS } from '../src/game/content';
 import type { SpellId } from '../src/game/types';
 
@@ -172,6 +173,17 @@ function moving(): Scene[] {
   ];
 }
 
+/** #82: a duel from each side with the HUD and the game's own camera, down to the summary; the player's side is played by the weaving script. */
+function duel(): Scene[] {
+  const rules = "for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns']) __a.training.toggle(rule, false); __a.training.panel(false)";
+  const bout = (title: string, mine: string, theirs: string, seed: number): Scene => ({
+    title: '', note: title, at: [0, 13, Math.PI], follow: true, seconds: 46,
+    setup: `${rules}; __a.training.playstyle('${mine}'); __a.rival.pilot((${RIVALS.weave})(${seed}))`,
+    beats: [[0.2, `__a.rival.start('${theirs}', 'middle')`], [4, "document.querySelector('.sr-cap').innerHTML = ''"]],
+  });
+  return [bout('You: katana. The rival: staff.', 'thunder', 'plain', 1), bout('You: staff. The rival: katana.', 'plain', 'thunder', 2)];
+}
+
 /** #213: every weapon on the run: from the side out, about, and on past the camera. `REEL_HERO` picks who. */
 function run(): Scene[] {
   const hold = (key: string, from: number, to: number): [number, string][] => [[from, `down:${key}`], [to, `up:${key}`]];
@@ -245,7 +257,7 @@ function swaps(): Scene[] {
   ];
 }
 
-const all = { run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+const all = { duel, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -262,7 +274,7 @@ const errors = captureErrors(page);
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
 await openGame(page, url, `play=1&${['world', 'court', 'swim'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
 await waitForPlaying(page, { timeout: 60_000 });
-await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${reel === 'court' ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;bottom:60px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
+await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${reel === 'court' || reel === 'duel' ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;bottom:60px;text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 await page.mouse.click(640, 400);
 // Capped: without vsync the game runs ahead of the graphics card until its queue is full, and the picture stands still for seconds.
 await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', 'quick'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
