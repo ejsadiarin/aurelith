@@ -20,4 +20,4 @@ export interface ParryStyle {
   label: string;
 }
 
-export const PARRY_STYLE: ParryStyle = { anim: 'parry', cue: 'parry:shield', spark: 0xffc27a, move: 0.55, shake: 0.22, label: 'PARRY' };
+export const PARRY_STYLE: ParryStyle = { anim: 'shield_parry', cue: 'parry:shield', spark: 0xffc27a, move: 0.55, shake: 0.22, label: 'PARRY' };

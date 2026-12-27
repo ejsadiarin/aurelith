@@ -1,6 +1,6 @@
 /** Click a key, take another skill for it (#176): one popup for the bar and the Training Grounds' key list. */
 import './skillPicker.css';
-import { FAMILY, pairAllows, type WeaponFamily } from '../game/builds';
+import { besideName, pairAllows, weaponAllows, type Beside } from '../game/builds';
 import { SPELLS } from '../game/content';
 import { GUARD_SLOT, LOADOUT_ARTS, SLOT_NAME, ULTIMATES, fitsSlot, isLent, slotKind, type LoadoutArt } from '../game/loadout';
 import type { Pilgrim } from '../game/Pilgrim';
@@ -65,28 +65,28 @@ export class SkillPicker {
 
   private render(pilgrim: Pilgrim, slot: PickSlot): void {
     const pool: readonly SpellId[] = slot === 'ultimate' ? ULTIMATES : LOADOUT_ARTS.filter((art) => fitsSlot(art, slot));
-    const known = pool.filter((art) => pairAllows(art, pilgrim.family, slot === GUARD_SLOT ? null : pilgrim.second));
+    const known = pool.filter((art) => pairAllows(art, pilgrim.family, slot === GUARD_SLOT && pilgrim.beside !== 'shield' ? null : pilgrim.beside));
     const ready = known.filter((art) => pilgrim.abilityUnlocked(art));
     const now = slot === 'ultimate' ? pilgrim.ultimate : pilgrim.loadout[slot];
-    const groups = ([pilgrim.family, pilgrim.second] as Array<WeaponFamily | null>)
+    const groups = ([pilgrim.family, pilgrim.beside] as Array<Beside | null>)
       .filter((family) => family !== null)
-      .map((family) => ({ family, arts: ready.filter((art) => pilgrim.wielder(art) === family) }))
+      .map((family) => ({ family, arts: ready.filter((art) => (pilgrim.beside === 'shield' && !weaponAllows(art, pilgrim.family) ? 'shield' : pilgrim.wielder(art)) === family) }))
       .filter(({ arts }) => arts.length > 0);
-    const row = (art: SpellId, family: WeaponFamily): string => {
+    const row = (art: SpellId, family: Beside): string => {
       const at = pilgrim.loadout.indexOf(art as LoadoutArt);
       const elsewhere = at >= 0 && at !== slot;
       return `<button type="button" class="sp-art" data-art="${art}" data-ui aria-pressed="${art === now}" title="${SPELLS[art].description}${elsewhere ? ' The two keys change places.' : ''}">
-          ${pictured(art, SPELLS[art].glyph)}<b>${SPELLS[art].name}</b>${elsewhere ? `<kbd>${this.hooks.keyOf(at)}</kbd>` : ''}<i title="${FAMILY[family].name}">${weaponIcon(family)}</i></button>`;
+          ${pictured(art, SPELLS[art].glyph)}<b>${SPELLS[art].name}</b>${elsewhere ? `<kbd>${this.hooks.keyOf(at)}</kbd>` : ''}<i title="${besideName(family)}">${weaponIcon(family)}</i></button>`;
     };
     const what = slot === 'ultimate' ? 'Ultimate' : SLOT_NAME[slotKind(slot)];
-    // #215: one key for the second weapon.
+    // #215: one key for the second weapon, two for a shield.
     const lent = typeof slot === 'number' ? pilgrim.loadout.find((art, i) => i !== slot && isLent(art, pilgrim.family)) : null;
     const asleep = known.length - ready.length;
     this.root.setAttribute('aria-label', `${what} for key ${this.hooks.keyOf(slot)}`);
     this.root.innerHTML = `
-      <header><kbd>${this.hooks.keyOf(slot)}</kbd><b>${what}</b><small>${now ? SPELLS[now].name : 'Empty'}</small>${groups.length > 1 ? `<span>${groups.map(({ family }) => `<button type="button" data-jump="${family}" data-ui title="${FAMILY[family].name}">${weaponIcon(family)}</button>`).join('')}</span>` : ''}</header>
+      <header><kbd>${this.hooks.keyOf(slot)}</kbd><b>${what}</b><small>${now ? SPELLS[now].name : 'Empty'}</small>${groups.length > 1 ? `<span>${groups.map(({ family }) => `<button type="button" data-jump="${family}" data-ui title="${besideName(family)}">${weaponIcon(family)}</button>`).join('')}</span>` : ''}</header>
       <div class="sp-list">
-        ${groups.map(({ family, arts }) => `<h5 data-group="${family}">${weaponIcon(family)}${FAMILY[family].name}${family === pilgrim.second && slotKind(Number(slot)) === 'skill' ? `<small>one key${lent ? `, now ${SPELLS[lent].name}` : ''}</small>` : ''}</h5><div class="sp-arts">${arts.map((art) => row(art, family)).join('')}</div>`).join('') || '<p>These weapons have none for this key.</p>'}
+        ${groups.map(({ family, arts }) => `<h5 data-group="${family}">${weaponIcon(family)}${besideName(family)}${family === pilgrim.beside && slotKind(Number(slot)) === 'skill' ? `<small>${family === 'shield' ? 'two keys' : 'one key'}${lent ? `, now ${SPELLS[lent].name}` : ''}</small>` : ''}</h5><div class="sp-arts">${arts.map((art) => row(art, family)).join('')}</div>`).join('') || '<p>These weapons have none for this key.</p>'}
         ${asleep ? `<p>${asleep} more to kindle in the Constellation.</p>` : ''}
       </div>`;
   }

@@ -55,7 +55,8 @@ describe('the Stone set (#101): what it needs', () => {
     const old: (string | null)[] = ['cleave', 'moonfang', 'parry', null, null, null, null, 'corona', null, null];
     expect(loadoutFor('greataxe', old)).toEqual(defaultLoadout('greataxe'));
     const mine: LoadoutSlot[] = ['moonfang', 'faultline', null, null, null, null, 'parry', 'corona', null, null];
-    expect(loadoutFor('greataxe', mine)).toEqual(mine);
+    // #221: the parry went with the shield.
+    expect(loadoutFor('greataxe', mine)).toEqual(mine.map((art) => (art === 'parry' ? 'unbowed' : art)));
   });
 
   it('the blow comes when the pose says so', () => {

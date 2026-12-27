@@ -7,7 +7,7 @@ import { INTRO_DURATION } from './GameSupport';
 import * as THREE from 'three';
 import { AssetShowcase } from '../training/AssetShowcase';
 import { ARENA } from '../world/TrainingArena';
-import type { WeaponFamily } from '../game/builds';
+import type { WeaponFamily, Beside } from '../game/builds';
 import type { World } from '../world/World';
 import { attireFor, firstDyes } from '../game/attire';
 import { lookName, type OwnHero } from '../game/looks';
@@ -139,7 +139,7 @@ export class TrainingMode extends DuelMode {
         this.takePair(first, second);
       },
       currentWeapon: () => this.pilgrim?.family ?? 'staff',
-      currentSecond: () => this.pilgrim?.second ?? null,
+      currentSecond: () => this.pilgrim?.beside ?? null,
       currentLoadout: () => this.pilgrim?.loadout ?? [],
       currentUltimate: () => this.pilgrim?.ultimate ?? null,
       look: () => ({ hero: this.pilgrim?.heroId ?? 'seraphine', attire: this.pilgrim?.attire ?? 'traveller', dye: this.pilgrim?.dyes[this.pilgrim.attire] ?? 'mage' }),
@@ -205,16 +205,17 @@ export class TrainingMode extends DuelMode {
   }
 
   /** #176: any two weapons, their keys filled. */
-  protected takePair(first: WeaponFamily, second: WeaponFamily | null): boolean {
+  protected takePair(first: WeaponFamily, second: Beside | null): boolean {
     return this.takeStyle(first, second === first ? null : second, pairStyle(first, second === first ? null : second));
   }
 
-  private takeStyle(first: WeaponFamily, second: WeaponFamily | null, style: Pick<Playstyle, 'skills' | 'guard' | 'buffs' | 'ultimate'> & { combo?: string }): boolean {
+  private takeStyle(first: WeaponFamily, second: Beside | null, style: Pick<Playstyle, 'skills' | 'guard' | 'buffs' | 'ultimate'> & { combo?: string }): boolean {
     this.stopDuel();
     const pilgrim = this.pilgrim;
     // The second weapon first goes down, so that a longsword can take its shield back.
     if (!pilgrim || (pilgrim.second && !this.carrySecond(null)) || !this.wieldWeapon(first)) return false;
-    if (second && !this.carrySecond(second)) return false;
+    // #221: a longsword comes with its shield; without one is a choice, too.
+    if (second !== pilgrim.beside && !this.carrySecond(second)) return false;
     this.cancelCharge();
     this.cancelAim();
     pilgrim.setBar(barOf(style));
@@ -264,7 +265,7 @@ export class TrainingMode extends DuelMode {
     /** #24: 'cottage' | 'tower' | 'trees' 13–16 m ahead of the hero. */
     prefab: (kind: string) => number;
     /** #176: two weapons with their keys filled. */
-    pair: (first: WeaponFamily, second: WeaponFamily | null) => boolean;
+    pair: (first: WeaponFamily, second: Beside | null) => boolean;
     /** #112: take a playstyle or a ready-made pair (`src/training/presets.ts`). */
     playstyle: (id: string) => boolean;
   } {

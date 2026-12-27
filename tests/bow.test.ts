@@ -57,7 +57,8 @@ describe('five skill keys (#215)', () => {
     const { bar, left } = onFiveKeys(['flashcut', 'parry', 'petal', null, 'reed', 'moonfang', 'silence', 'corona', null, null]);
     expect(bar.slice(0, 7)).toEqual(['flashcut', 'moonfang', 'petal', 'silence', 'reed', null, 'parry']);
     expect(left).toEqual([]);
-    expect(onFiveKeys(['shieldrush', 'oath', 'sunder', 'hallow', 'verdict', 'parry', 'tower']).left).toEqual(['tower']);
+    // #221: Oath's Answer is a guard now, and Tower Guard a skill: it takes the key that came free.
+    expect(onFiveKeys(['shieldrush', 'oath', 'sunder', 'hallow', 'verdict', 'parry', 'tower'])).toEqual({ bar: ['shieldrush', 'tower', 'sunder', 'hallow', 'verdict', null, 'oath'], left: ['parry'] });
     const five = defaultLoadout('bow');
     expect(onFiveKeys(five).bar).toEqual(five);
   });
@@ -66,8 +67,8 @@ describe('five skill keys (#215)', () => {
     const p = new Pilgrim(null, 'katana', 'seraphine', true);
     const seven = ['moonfang', 'stillwater', 'petal', 'reed', 'flashcut', 'parry', 'hundredfold', 'breath', 'corona', null] as const;
     const back = new Pilgrim({ ...p.toSave(), loadout: [...seven], second: 'greataxe' } as SaveData);
-    expect(back.loadout).toEqual(['moonfang', 'stillwater', 'petal', 'reed', 'flashcut', null, 'parry', 'breath', 'corona', null]);
-    expect([back.leftOut.arts, back.leftOut.second, back.second]).toEqual([['hundredfold'], 'greataxe', null]);
+    expect(back.loadout).toEqual(['moonfang', 'stillwater', 'petal', 'reed', 'flashcut', null, 'ebb', 'breath', 'corona', null]);
+    expect([back.leftOut.arts, back.leftOut.second, back.second]).toEqual([['parry', 'hundredfold'], 'greataxe', null]);
     // Once is enough.
     expect(new Pilgrim(back.toSave()).leftOut).toEqual({ arts: [], second: null });
   });

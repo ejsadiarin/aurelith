@@ -8,7 +8,7 @@ import { sanitizeDyes } from '../game/attire';
 import { keepOwn, type Look, type OutfitId, type OwnHero, sanitizeOwn } from '../game/looks';
 import { picturesOf } from '../ui/HeroStage';
 import type { ShotPath } from '../game/aimPath';
-import type { WeaponFamily } from '../game/builds';
+import type { WeaponFamily, Beside } from '../game/builds';
 import { CAMERA } from './cameraRig';
 import { defaultLoadout, slotActionFor, type UltimateId } from '../game/loadout';
 import type { ChargeSpell } from '../game/aimShapes';
@@ -1371,7 +1371,7 @@ export class GameBase {
   protected unequipItem(slot: 'weapon' | 'offhand'): void {}
   protected wieldWeapon(family: WeaponFamily): boolean { void family; return false; }
   protected swapBuild(): void {}
-  protected carrySecond(family: WeaponFamily | null): boolean { void family; return false; }
+  protected carrySecond(family: Beside | null): boolean { void family; return false; }
   protected dropComing(): void {}
   /** #95: whether the weapon should be out; each layer adds what it knows. */
   protected weaponWanted(): boolean {

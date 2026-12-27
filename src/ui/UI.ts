@@ -10,7 +10,7 @@ import { hasPicture, iconFor, paintIcon, pictured } from './icons';
 import { WorldMap } from './map/WorldMap';
 import { MapPainting } from './map/Painting';
 import type { WorldTree } from './map/woods';
-import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, type WeaponFamily } from '../game/builds';
+import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, type WeaponFamily, type Beside } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
 import { SkillPicker, type PickSlot } from './SkillPicker';
@@ -128,7 +128,7 @@ export interface UICallbacks {
   /** #85: take a weapon family in hand (Loadout tab, backpack). */
   onWield: (family: WeaponFamily) => void;
   /** #160: the weapon carried beside it. */
-  onSecond: (family: WeaponFamily | null) => void;
+  onSecond: (family: Beside | null) => void;
   /** #80: take the weapon or off-hand off, swap builds, wear an armoury piece (sandbox). */
   onUnequip: (slot: 'weapon' | 'offhand') => void;
   onSwapBuild: () => void;
@@ -2401,7 +2401,7 @@ export class UI {
       }
       const second = target.closest<HTMLElement>('[data-second]');
       if (second) {
-        this.callbacks.onSecond((second.dataset.second || null) as WeaponFamily | null);
+        this.callbacks.onSecond((second.dataset.second || null) as Beside | null);
         return;
       }
       const piece = target.closest<HTMLElement>('[data-armoury]');

@@ -1,11 +1,11 @@
 /**
  * Loadout (#25, #57, #215). Every hero carries **5 skills** on Q E R F Z, the
- * weapon's **guard** on C and **3 buffs** on 1 2 3 (X waits for the skills that
- * armour will bring). At most one of the five belongs to the second weapon; each slot holding one entry of its pool, chosen in the
+ * weapon's (or the shield's, #221) **guard** on C and **3 buffs** on 1 2 3 (X waits for the skills that
+ * armour will bring). At most one of the five belongs to the second weapon, two to a shield; each slot holding one entry of its pool, chosen in the
  * Constellation's Loadout tab or the Training Grounds picker and saved with the
  * journey (save v9; a six-art v6–v8 loadout migrates). Pure data, unit-tested.
  */
-import { ART_REQUIREMENT, FAMILY, pairAllows, weaponAllows, type WeaponFamily } from './builds';
+import { ART_REQUIREMENT, FAMILY, pairAllows, weaponAllows, type Beside, type WeaponFamily } from './builds';
 import type { SpellId } from './types';
 
 /** Ability categories: skills on Q–C, buffs on 1–3, the dash step, the Ultimate. */
@@ -131,6 +131,11 @@ export const SLOT_CATEGORY = {
   // #216.
   skyward: 'skill',
   ebb: 'skill',
+  // #221.
+  sunwheel: 'skill',
+  toll: 'skill',
+  breakwater: 'skill',
+  featherstep: 'skill',
 } as const satisfies Record<SpellId, SlotCategory>;
 
 /** #97: what a skill is for. Nothing is forced: the loadout screen only shows the mix. */
@@ -245,6 +250,10 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   horizon: 'attack',
   skyward: 'movement',
   ebb: 'defence',
+  sunwheel: 'attack',
+  toll: 'attack',
+  breakwater: 'defence',
+  featherstep: 'defence',
 };
 
 /** "5 attack, 1 defence, 1 movement"; with no defence at all, "…, 0 defence: glass cannon". */
@@ -312,7 +321,8 @@ export const OPEN_SKILLS = 5;
 export const GEAR_SLOT = 5;
 /** C: the weapon's guard. */
 export const GUARD_SLOT = 6;
-export const GUARD_ARTS: readonly SkillArt[] = ['parry', 'mirror', 'tower', 'ebb'];
+/** #221: every weapon has its own; the shield brings Parry. */
+export const GUARD_ARTS: readonly SkillArt[] = ['parry', 'mirror', 'ebb', 'oath', 'unbowed', 'breakwater', 'featherstep'];
 export const isGuard = (art: unknown): boolean => (GUARD_ARTS as readonly unknown[]).includes(art);
 
 /** Which kind of slot this index is. */
@@ -338,8 +348,8 @@ export function onFiveKeys(raw: readonly unknown[]): { bar: unknown[]; left: Ski
   const bar = [...raw];
   const guards = raw.slice(0, SKILL_SLOTS).filter(isGuard) as SkillArt[];
   const homeless = raw.slice(OPEN_SKILLS, SKILL_SLOTS).filter((art): art is SkillArt => isLoadoutArt(art) && SLOT_CATEGORY[art] === 'skill' && !isGuard(art));
-  // Tower Guard is the shield's; a parry works with everything, so it wins the key.
-  const guard = guards.find((art) => art !== 'tower') ?? guards[0] ?? null;
+  // One that stands on C already stays there.
+  const guard = guards.find((art) => art === raw[GUARD_SLOT]) ?? guards[0] ?? null;
   for (let i = 0; i < OPEN_SKILLS; i++) if (isGuard(bar[i])) bar[i] = null;
   for (let i = 0; i < OPEN_SKILLS && homeless.length; i++) if (bar[i] === null) bar[i] = homeless.shift();
   bar[GEAR_SLOT] = null;
@@ -347,7 +357,13 @@ export function onFiveKeys(raw: readonly unknown[]): { bar: unknown[]; left: Ski
   return { bar, left: [...homeless, ...guards.filter((art) => art !== guard)] };
 }
 
-/** #215: whether `art` is only there because of the second weapon. */
+/** How many of the five keys what is carried beside the first weapon may fill. */
+export const lentKeys = (second: Beside | null): number => (second === 'shield' ? 2 : 1);
+
+/** #221: can `art` be the guard on C? A second weapon's never is, the shield's is. */
+export const guardAllows = (art: SpellId, first: WeaponFamily, second: Beside | null): boolean => pairAllows(art, first, second === 'shield' ? second : null);
+
+/** #215: whether `art` is only there because of the second weapon, or the shield. */
 export function isLent(art: LoadoutSlot, first: WeaponFamily): boolean {
   return art !== null && SLOT_CATEGORY[art] === 'skill' && !weaponAllows(art, first);
 }
@@ -435,14 +451,19 @@ export function bar(skills: readonly SkillArt[], guard: SkillArt | null, buffs: 
 
 const FAMILY_LOADOUT: Record<WeaponFamily, readonly LoadoutSlot[]> = {
   katana: bar(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'silence'], 'ebb', ['corona']),
-  longsword: bar(['shieldrush', 'oath', 'sunder', 'hallow', 'verdict'], 'parry', ['rally', 'emberbrand', 'corona']),
+  longsword: bar(['sunder', 'hallow', 'verdict', 'stonebreaker', 'moonfang'], 'oath', ['rally', 'emberbrand', 'corona']),
   twinblades: bar(['swallow', 'windshear', 'wake', 'thunderstep', 'crescendo'], 'ebb', ['corona', 'emberbrand']),
-  greataxe: bar(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'unbowed'], 'parry', ['noon', 'corona']),
-  spear: bar(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints'], 'parry', ['corona']),
+  greataxe: bar(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'dayarc'], 'unbowed', ['noon', 'corona']),
+  spear: bar(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints'], 'breakwater', ['corona']),
   staff: bar(['starfall', 'zoltraak', 'cannon', 'rasengan', 'thunder'], 'mirror', ['mend']),
   wand: bar(['zoltraak', 'beam', 'rasengan', 'chains', 'nova'], 'mirror', ['mend']),
   runehands: bar(['lodestone', 'recoil', 'elsewhere', 'chains', 'gravity'], 'mirror', ['mend']),
-  bow: bar(['longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward'], 'parry', ['tailwind']),
+  bow: bar(['longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward'], 'featherstep', ['tailwind']),
+};
+
+/** #221: with a shield on the arm. Another weapon keeps its own keys and takes only the guard. */
+const SHIELD_LOADOUT: Partial<Record<WeaponFamily, readonly LoadoutSlot[]>> = {
+  longsword: bar(['shieldrush', 'toll', 'sunder', 'hallow', 'verdict'], 'parry', ['rally', 'emberbrand', 'corona']),
 };
 
 /** #107: the Ultimate each weapon starts with. */
@@ -456,19 +477,20 @@ const FAMILY_ULTIMATE: Record<WeaponFamily, UltimateId> = {
  */
 const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly (string | null)[]>>> = {
   // #218: it had its shot and nothing else.
-  bow: [was([], [])],
+  bow: [was([], []), was(['longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward', null, 'parry'], ['tailwind'])],
   // #222: the parry goes to the shield; a katana and two swords step back.
   katana: [was(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'silence', null, 'parry'], ['corona']), was(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'silence', 'parry', 'petal'], ['corona']), was(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'hundredfold', 'parry', 'petal'], ['corona']), was(['flashcut', 'stillwater', 'petal', 'reed', 'parry', 'cleave', 'hundredfold'], ['breath', 'corona']), 
     was(['hundredfold', 'moonfang', 'cleave'], ['breath', 'corona']),
     was(['flashcut', 'stillwater', 'petal', 'reed', 'moonfang', 'cleave', 'hundredfold'], ['breath', 'corona']),
   ],
-  longsword: [was(['shieldrush', 'oath', 'sunder', 'hallow', 'verdict', 'parry', 'tower'], ['rally', 'emberbrand', 'corona']), was(['shieldrush', 'oath', 'sunder', 'stonebreaker', 'moonfang', 'parry', 'tower'], ['rally', 'emberbrand', 'corona']), was(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang', 'parry', 'tower'], ['rally', 'breath', 'corona']), 
+  // #221: the shield is a second weapon now.
+  longsword: [was(['shieldrush', 'oath', 'sunder', 'hallow', 'verdict', null, 'parry'], ['rally', 'emberbrand', 'corona']), was(['shieldrush', 'oath', 'sunder', 'hallow', 'verdict', null, 'tower'], ['rally', 'emberbrand', 'corona']), was(['shieldrush', 'oath', 'sunder', 'hallow', 'verdict', 'parry', 'tower'], ['rally', 'emberbrand', 'corona']), was(['shieldrush', 'oath', 'sunder', 'stonebreaker', 'moonfang', 'parry', 'tower'], ['rally', 'emberbrand', 'corona']), was(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang', 'parry', 'tower'], ['rally', 'breath', 'corona']), 
     was(['cleave', 'moonfang', 'hundredfold'], ['breath', 'corona']),
     was(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang'], ['rally', 'breath', 'corona']),
   ],
   twinblades: [was(['swallow', 'windshear', 'wake', 'thunderstep', 'crescendo', null, 'parry'], ['corona', 'emberbrand']), was(['swallow', 'windshear', 'wake', 'hundredfold', 'thunderstep', 'parry', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'moonfang', 'windshear', 'parry', 'galewheel', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'cleave', 'moonfang', 'parry', 'windshear', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'cleave', 'moonfang'], ['corona']), was(['hundredfold', 'cleave', 'moonfang', 'parry'], ['corona'])],
-  greataxe: [was(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'dayarc', 'parry', 'unbowed'], ['noon', 'corona']), was(['faultline', 'cleave', 'moonfang', 'parry', 'sunfall', 'eclipsecut'], ['corona', 'noon']), was(['cleave', 'moonfang'], ['corona']), was(['cleave', 'moonfang', 'parry'], ['corona']), was(['faultline', 'cleave', 'moonfang', 'parry'], ['corona'])],
-  spear: [was(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints', 'parry', 'heron'], ['corona']), was(['undertow', 'icicle', 'skybolt', 'stormlance', 'heron', 'parry', 'tide7'], ['corona']), was(['moonfang', 'cleave', 'parry', 'undertow', 'icicle', 'skybolt', 'heron'], ['breath', 'corona']), was(['moonfang', 'cleave'], ['breath', 'corona']), was(['moonfang', 'cleave', 'parry'], ['breath', 'corona'])],
+  greataxe: [was(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'unbowed', null, 'parry'], ['noon', 'corona']), was(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'dayarc', 'parry', 'unbowed'], ['noon', 'corona']), was(['faultline', 'cleave', 'moonfang', 'parry', 'sunfall', 'eclipsecut'], ['corona', 'noon']), was(['cleave', 'moonfang'], ['corona']), was(['cleave', 'moonfang', 'parry'], ['corona']), was(['faultline', 'cleave', 'moonfang', 'parry'], ['corona'])],
+  spear: [was(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints', null, 'parry'], ['corona']), was(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints', 'parry', 'heron'], ['corona']), was(['undertow', 'icicle', 'skybolt', 'stormlance', 'heron', 'parry', 'tide7'], ['corona']), was(['moonfang', 'cleave', 'parry', 'undertow', 'icicle', 'skybolt', 'heron'], ['breath', 'corona']), was(['moonfang', 'cleave'], ['breath', 'corona']), was(['moonfang', 'cleave', 'parry'], ['breath', 'corona'])],
   staff: [was(['starfall', 'zoltraak', 'cannon', 'rasengan', 'mirror', 'thunder', 'nova'], ['cloister', 'mend']), was(['starfall', 'zoltraak', 'purple', 'rasengan', 'mirror', 'thunder', 'nova'], ['cloister', 'mend']), was(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['cloister', 'mend'])],
   wand: [was(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'mirror'], ['cloister', 'mend']), was(['zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'zolring'], ['cloister', 'mend'])],
   runehands: [was(['lodestone', 'recoil', 'elsewhere', 'chains', 'rasengan', 'mirror', 'gravity'], ['cloister', 'mend']), was(['lodestone', 'recoil', 'elsewhere', 'chains', 'rasengan', 'mirror', 'cloister'], ['cloister', 'mend']), was(['rasengan', 'nova', 'gravity', 'bastion', 'mirror', 'thunder', 'chains'], ['cloister', 'mend']), was(['rasengan', 'nova', 'gravity', 'bastion', 'zolring', 'thunder', 'chains'], ['cloister', 'mend'])],
@@ -479,37 +501,49 @@ const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly (strin
  * default takes the new one; otherwise only blade arts this blade no longer
  * knows leave it, and their keys stay empty. What the second weapon knows stays (#160).
  */
-export function loadoutFor(family: WeaponFamily, raw: unknown, second: WeaponFamily | null = null): LoadoutSlot[] {
+export function loadoutFor(family: WeaponFamily, raw: unknown, second: Beside | null = null): LoadoutSlot[] {
   // A bar that an older save already brought through `sanitizeLoadout` has lost its retired arts.
   const same = (former: readonly (string | null)[], bar: readonly unknown[]): boolean =>
     bar.length === LOADOUT_SIZE && former.every((art, i) => (renamed(bar[i]) ?? null) === art || (LEFT_THE_BAR.has(art) && bar[i] === null));
-  if (Array.isArray(raw) && FORMER_LOADOUT[family]?.some((former) => same(former, raw))) return defaultLoadout(family);
+  if (Array.isArray(raw) && FORMER_LOADOUT[family]?.some((former) => same(former, raw))) return defaultLoadout(family, second);
   const loadout = sanitizeLoadout(raw);
+  const guarded = loadout[GUARD_SLOT];
   // Spells may sleep on a blade's bar until a caster lends them again; the bow's was filled for another weapon altogether (#218).
   if (!FAMILY[family].casting) {
     loadout.forEach((art, i) => {
-      if (art && (family === 'bow' || ART_REQUIREMENT[art].kind === 'blade') && !pairAllows(art, family, second)) loadout[i] = null;
+      const { kind } = art ? ART_REQUIREMENT[art] : { kind: 'free' };
+      // A shield may still be on its way to the arm: one hand is free for it (`Pilgrim.wield`).
+      if (kind === 'shield' && second === null && FAMILY[family].hands === 1) return;
+      if (art && (family === 'bow' || kind === 'blade' || kind === 'shield') && !pairAllows(art, family, second)) loadout[i] = null;
     });
-    if (family === 'bow' && loadout.every((art) => art === null)) return defaultLoadout(family);
+    if (family === 'bow' && loadout.every((art) => art === null)) return defaultLoadout(family, second);
   }
   if (!Array.isArray(raw)) return loadout;
-  // #215: one key for the second weapon. The first of its skills stays, the others make way for the first weapon's own.
-  if (loadout[GUARD_SLOT] && !weaponAllows(loadout[GUARD_SLOT], family)) loadout[GUARD_SLOT] = FAMILY_LOADOUT[family][GUARD_SLOT];
+  const own = defaultLoadout(family, second);
+  const waits = second === null && FAMILY[family].hands === 1 && guarded === 'parry';
+  // #221: the parry went with the shield: every other weapon has a guard of its own now.
+  if (guarded && !waits && !guardAllows(guarded, family, second)) loadout[GUARD_SLOT] = own[GUARD_SLOT];
+  // #215: one key for the second weapon (two for a shield). The first of its skills stay, the others make way for the first weapon's own.
   const lent = loadout.slice(0, OPEN_SKILLS).filter((art) => isLent(art, family));
-  for (const art of lent.slice(1)) {
+  // Shield skills on their way to the arm count as the shield's already.
+  const shielded = lent.some((art) => art !== null && ART_REQUIREMENT[art].kind === 'shield');
+  for (const art of lent.slice(lentKeys(shielded ? 'shield' : second))) {
     const at = loadout.indexOf(art);
-    loadout[at] = FAMILY_LOADOUT[family].find((spare) => spare && fitsSlot(spare, at) && !loadout.includes(spare)) ?? null;
+    loadout[at] = own.find((spare) => spare && fitsSlot(spare, at) && !loadout.includes(spare)) ?? null;
   }
-  // #107: a key whose art became an Ultimate takes the next skill of this weapon's own bar.
+  // #107: a key whose art became an Ultimate (#221: or a guard) takes the next skill of this weapon's own bar.
   raw.forEach((art, i) => {
-    if (i >= LOADOUT_SIZE || !LEFT_THE_BAR.has(art) || loadout[i]) return;
-    loadout[i] = FAMILY_LOADOUT[family].find((spare) => spare && fitsSlot(spare, i) && !loadout.includes(spare)) ?? null;
+    if (i >= LOADOUT_SIZE || !(LEFT_THE_BAR.has(art) || (i < OPEN_SKILLS && isGuard(art))) || loadout[i]) return;
+    loadout[i] = own.find((spare) => spare && fitsSlot(spare, i) && !loadout.includes(spare)) ?? null;
   });
   return loadout;
 }
 
-export function defaultLoadout(family: WeaponFamily): LoadoutSlot[] {
-  return [...FAMILY_LOADOUT[family]];
+export function defaultLoadout(family: WeaponFamily, second: Beside | null = null): LoadoutSlot[] {
+  const own = [...FAMILY_LOADOUT[family]];
+  if (second !== 'shield') return own;
+  own[GUARD_SLOT] = 'parry';
+  return [...(SHIELD_LOADOUT[family] ?? own)];
 }
 
 /** #215: what a saved bar held that `now` does not: said to the player once, when it happens. */
@@ -518,15 +552,23 @@ export function leftBehind(raw: unknown, now: readonly LoadoutSlot[]): LoadoutAr
 }
 
 /**
- * #215: `assignArt` under the rule of one key for the second weapon: a second skill of it takes the key of the
- * first one, which leaves the bar.
+ * #215: `assignArt` under the rule of one key for the second weapon (#221: two for a shield): one skill of it
+ * too many, and the first one leaves the bar.
  */
-export function assignFor(loadout: readonly LoadoutSlot[], slot: number, art: LoadoutArt, first: WeaponFamily): LoadoutSlot[] {
-  // The guard is always the first weapon's own.
-  if (slot === GUARD_SLOT && !weaponAllows(art, first)) return [...loadout];
+export function assignFor(loadout: readonly LoadoutSlot[], slot: number, art: LoadoutArt, first: WeaponFamily, second: Beside | null = null): LoadoutSlot[] {
+  // The guard is the first weapon's own, or the shield's.
+  if (slot === GUARD_SLOT && !guardAllows(art, first, second)) return [...loadout];
   const next = assignArt(loadout, slot, art);
-  if (next[slot] === art && isLent(art, first)) for (let i = 0; i < OPEN_SKILLS; i++) if (i !== slot && isLent(next[i], first)) next[i] = null;
+  const most = leavesFor(next, slot, art, first, second);
+  if (next[slot] === art && most) next[next.indexOf(most)] = null;
   return next;
+}
+
+/** The skill that makes way when the lent `art` goes onto key `slot`; null: there is room. */
+export function leavesFor(loadout: readonly LoadoutSlot[], slot: number, art: LoadoutArt, first: WeaponFamily, second: Beside | null): LoadoutArt | null {
+  if (slot >= OPEN_SKILLS || !isLent(art, first)) return null;
+  const others = loadout.slice(0, OPEN_SKILLS).filter((other, i) => i !== slot && other !== art && isLent(other, first));
+  return others.length >= lentKeys(second) ? others[0] : null;
 }
 
 /** Put `art` in `slot` (if it fits that kind of slot); if it already sits elsewhere the two swap. */

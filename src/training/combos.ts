@@ -50,7 +50,11 @@ export const COMBOS: Readonly<Record<string, readonly Combo[]>> = {
   ],
   oath: [
     { name: 'Judgement', keys: ['shieldrush', 'verdict', 'sunder'], why: 'The rush carries them, the sword pins them for Sunder.', out: 'Evade sideways as the shield comes; it does not turn.' },
-    { name: 'On this ground', keys: ['hallow', 'basic', 'verdict', 'sunder'], why: 'Whoever stays on hallowed ground is pinned on it.', out: 'Walk off the light; it does not follow you.' },
+    { name: 'The bell', keys: ['toll', 'verdict', 'sunder'], why: 'The ring stuns them, the sword keeps them there, and Sunder has all the time it needs.', out: 'Toll is slow: leave the ring when the shield goes up, or jump.' },
+  ],
+  thrownsun: [
+    { name: 'There and back', keys: ['sunwheel', 'basic', 'verdict', 'sunder'], why: 'It strikes twice, and carries them to you on its way home.', out: 'Go in while the shield is away: there is no parry then.' },
+    { name: 'Broken open', keys: ['sunwheel', 'verdict', 'stonebreaker'], why: 'Struck, pinned, and in reach of both hands.', out: 'Step aside of its line both times; it bends the same way.' },
   ],
   thousand: [
     { name: 'Full tempo', keys: ['swallow', 'swallow', 'swallow', 'crescendo'], why: 'Every dash that lands opens the next, and all of it feeds the last.', out: 'One evade ends the chain: a miss takes the next dash and the tempo.' },

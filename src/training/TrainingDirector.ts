@@ -1,4 +1,4 @@
-import type { WeaponFamily } from '../game/builds';
+import type { WeaponFamily, Beside } from '../game/builds';
 import type * as THREE from 'three';
 import type { CombatEventBus } from '../core/events';
 import type { EnemyManager } from '../game/Enemies';
@@ -48,9 +48,9 @@ export interface TrainingHost {
   /** #112: weapon, bar and Ultimate of a playstyle. */
   playstyle(id: string): boolean;
   /** #176: two weapons, their keys filled. */
-  pair(first: WeaponFamily, second: WeaponFamily | null): void;
+  pair(first: WeaponFamily, second: Beside | null): void;
   currentWeapon(): WeaponFamily;
-  currentSecond(): WeaponFamily | null;
+  currentSecond(): Beside | null;
   /** #25: the art loadout (keys 5–0). */
   currentLoadout(): ReadonlyArray<string | null>;
   currentUltimate(): string | null;

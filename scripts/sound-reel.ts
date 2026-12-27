@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air|combos|thunderstep|lock|ebb [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air|combos|thunderstep|lock|ebb|shield [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -261,6 +261,32 @@ function lock(): Scene[] {
   ];
 }
 
+/** #221: the shield as a second weapon, and the guards of spear, bow, longsword and greataxe. */
+function shield(): Scene[] {
+  const at: Scene['at'] = [0, 30, Math.PI];
+  const cam: Scene['cam'] = [6.4, -2.4, 2.7, 3];
+  const still = (style: string, ...foes: [number, number][]): string => `__a.training.reset(); __a.training.toggle('freezeDummies', true); __a.training.playstyle('${style}'); ${foes.map(([x, z]) => `__a.training.spawn('sentinel', ${x}, ${z})`).join('; ')}; __a.stance.force('ready', true)`;
+  const striker = (style: string, z = 27.6): string => `__a.training.reset(); __a.training.playstyle('${style}'); __a.training.toggle('freezeDummies', false); window.__foe = __a.training.spawn('striker', 0, ${z})[0]`;
+  const cast = (t: number, id: string, z = 20): [number, string] => [t, `__a.cast('${id}', { target: { x: 0, z: ${z} }, charge: 1 })`];
+  const guard = (id: string, before: number): [number, string] => [0, `guard:${before}:__a.cast('${id}', { target: { x: 0, z: 27 } })`];
+  const duel = (mine: string, theirs: string): string => `__a.training.panel(false); __a.rival.pilot(null); __a.rival.stop(); __a.training.playstyle('${mine}'); await __a.rival.start('${theirs}', 'middle'); __a.rival.force({ idle: true, drill: 'stand' })`;
+  const inDuel = { at: [0, 13, Math.PI] as Scene['at'], follow: true, until: "__a.rival.state().phase === 'fight'" };
+  const shot = (t: number, art: string): [number, string] => [t, `__a.rival.force({ press: '${art}', hold: 0.05 })`];
+  const at_ = (t: number, art: string): [number, string] => [t, `__a.cast('${art}', { target: __a.rival.state().rival, charge: 1 })`];
+  return [
+    { title: 'Sunwheel', note: 'out through them, and back through them', at, setup: still('thrownsun', [0, 26], [0.5, 23], [-0.4, 20]), beats: [cast(0.4, 'sunwheel', 16)], seconds: 2.6, cam: [8, -5, 3.2, 6] },
+    { title: 'Toll', note: 'everyone near is stunned', at, setup: still('oath', [0, 27.4], [2.8, 28], [-2.8, 28]), beats: [cast(0.4, 'toll', 27)], seconds: 2.8, cam: [5.2, 4.2, 3, 0.6] },
+    { title: 'Parry', note: 'held; met just in time, whoever struck is stunned', at, setup: striker('oath'), beats: [guard('parry', 0.14)], seconds: 2.4, cam: [4.4, 2, 2.1, 1.8] },
+    { title: 'Tower Guard', note: 'let go, and it throws them off', at, setup: striker('thrownsun'), beats: [guard('tower', 0.5), [1.3, "__a.cast('tower')"]], seconds: 2.8, cam: [5.4, 0, 2.3, 1.8] },
+    { title: 'Breakwater', note: 'the spear: turned, and washed back', at, setup: striker('rainspear'), beats: [guard('breakwater', 0.14)], seconds: 2.4, cam: [6, -1, 2.4, 2] },
+    { title: 'Featherstep', note: 'the bow: one hop back, one arrow left behind', at, setup: striker('skyhunter'), beats: [guard('featherstep', 0.14)], seconds: 2.4, cam: [7, -1, 2.4, 0] },
+    { ...inDuel, title: 'Shield Rush, Toll, Verdict, Sunder', note: 'The Oathkeeper', setup: duel('oath', 'plain'), beats: [at_(0.3, 'shieldrush'), at_(1.35, 'toll'), at_(2.35, 'verdict'), at_(3.3, 'sunder')], seconds: 5.2 },
+    { ...inDuel, title: 'Parry, held (C)', note: 'it stops shots from the front', setup: duel('oath', 'plain'), beats: [[0.1, 'down:KeyC'], shot(0.35, 'zoltraak'), [1.7, 'up:KeyC']], seconds: 2.4 },
+    { ...inDuel, title: 'Sunwheel against arrows', note: 'knocked out of the air', setup: duel('thrownsun', 'skyhunter'), beats: [shot(0.3, 'fivefold'), at_(0.42, 'sunwheel')], seconds: 2.6 },
+    { title: 'A wand and a shield', note: 'Parry, then Toll', at, setup: `__a.training.reset(); __a.training.toggle('freezeDummies', true); __a.training.pair('wand', 'shield'); __a.loadout.set(3, 'toll'); __a.training.spawn('sentinel', 0, 27.6)`, beats: [cast(0.3, 'parry', 27), cast(2.2, 'toll', 27)], seconds: 4, cam: [4.6, -2.6, 2.3, 1.2] },
+  ];
+}
+
 /** #214: where Thunderstep ends, from near and from far, and what can follow; `REEL_NOTE` says which version this is. */
 function thunderstep(): Scene[] {
   const at: Scene['at'] = [0, 30, Math.PI];
@@ -287,7 +313,7 @@ function run(): Scene[] {
 
 /** Guards, each put up as a Striker's blow comes down. */
 function guards(): Scene[] {
-  const list: [SpellId, string, number][] = [['parry', 'katana', 0.13], ['parry', 'longsword', 0.13], ['parry', 'greataxe', 0.13], ['tower', 'longsword', 0.3], ['oath', 'longsword', 0.3], ['stillwater', 'katana', 0.3], ['rime', 'spear', 0.3], ['mirror', 'staff', 0.3], ['lattice', 'staff', 0.4], ['cloister', 'staff', 0.4], ['veil', 'staff', 0.5]];
+  const list: [SpellId, string, number][] = [['ebb', 'katana', 0.13], ['parry', 'longsword', 0.13], ['unbowed', 'greataxe', 0.3], ['breakwater', 'spear', 0.13], ['tower', 'longsword', 0.3], ['oath', 'longsword', 0.3], ['stillwater', 'katana', 0.3], ['rime', 'spear', 0.3], ['mirror', 'staff', 0.3], ['lattice', 'staff', 0.4], ['cloister', 'staff', 0.4], ['veil', 'staff', 0.5]];
   return list.map(([id, hand, before]): Scene => ({
     title: SPELLS[id].name,
     note: `${NAMES[hand]}, against a heavy blow`,
@@ -361,12 +387,12 @@ function bow(): Scene[] {
     one('partingshot', 'away from whoever came too close', `${foes()}; __a.training.toggle('freezeDummies', false); __a.training.spawn('striker', 0, 28)`, [[0.4, cast('partingshot', 28)]], 2.4, [8, -3, 2.8, -4]),
     one('homeward', 'every standing arrow comes back, through whoever is between', `__a.training.toggle('freezeDummies', true); ${foes([0, 23], [2, 24.5], [-2, 24.5])}`, [[0.3, cast('arrowfall', 14)], [2.7, cast('fivefold', 14)], [4.2, cast('homeward', 20)]], 6.2, [7, 6, 4.4, 9]),
     one('tailwind', 'light feet, and two arrows for one', foes([0, 20]), [[0.3, "__a.cast('tailwind')"], [1.3, 'V'], [2.2, 'V'], [3.1, 'V']], 4, [4, 4, 2.4, 5]),
-    { title: SPELLS.parry.name, note: 'the stave turns a blow', at, setup: `${foes()}; __a.training.toggle('freezeDummies', false); window.__foe = __a.training.spawn('striker', 0, 27.6)[0]`, beats: [[0, "guard:0.13:__a.cast('parry', { target: { x: 0, z: 27 } })"]], seconds: 2.2, cam: [4.4, 2, 2.1, 1.8] },
+    { title: SPELLS.featherstep.name, note: 'a hop back, and one arrow', at, setup: `${foes()}; __a.training.toggle('freezeDummies', false); window.__foe = __a.training.spawn('striker', 0, 27.6)[0]`, beats: [[0, "guard:0.13:__a.cast('featherstep', { target: { x: 0, z: 27 } })"]], seconds: 2.2, cam: [4.4, 2, 2.1, 1.8] },
     one('horizon', 'the Ultimate', `__a.training.toggle('freezeDummies', true); ${foes([0, 20], [1.6, 14], [-1.4, 10])}`, [[0.3, "__a.ultimate.set('horizon'); __a.ultimate.fill(); __a.aim.cursor(0, 10)"], [0.4, '__a.ultimate.cast()']], 4.6, [6, 7, 3.6, 9]),
   ];
 }
 
-const all = { bow, duel, parry, air, combos, thunderstep, lock, ebb: lock, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+const all = { bow, duel, parry, air, combos, thunderstep, lock, ebb: lock, shield, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -383,11 +409,11 @@ const errors = captureErrors(page);
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
 await openGame(page, url, `play=1&${['world', 'court', 'swim'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
 await waitForPlaying(page, { timeout: 60_000 });
-await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${['court', 'duel', 'parry', 'combos', 'lock', 'ebb'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${['combos', 'lock', 'ebb'].includes(reel) ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
+await page.addStyleTag({ content: `#aurelith-perf,.training-panel${reel === 'shield' ? ',#tutorial' : ''}{display:none!important}${['court', 'duel', 'parry', 'combos', 'lock', 'ebb', 'shield'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${['combos', 'lock', 'ebb', 'shield'].includes(reel) ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 await page.mouse.click(640, 400);
 // A scripted player presses for the default casting (click); everything else casts at once.
 // Capped: without vsync the game runs ahead of the graphics card until its queue is full, and the picture stands still for seconds.
-await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', '${['duel', 'parry', 'combos', 'lock', 'ebb'].includes(reel) ? 'click' : 'quick'}'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
+await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', '${['duel', 'parry', 'combos', 'lock', 'ebb', 'shield'].includes(reel) ? 'click' : 'quick'}'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
 await page.waitForTimeout(3500);
 // Whether a still picture is the game's fault or the recorder's: every frame the game took too long over.
 await page.evaluate(`(() => { window.__gaps = []; let last = performance.now(); const f = () => { const n = performance.now(); if (n - last > 120) window.__gaps.push([(last - window.__t0) / 1000, (n - last) / 1000]); last = n; requestAnimationFrame(f); }; f(); })()`);

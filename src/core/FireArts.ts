@@ -115,14 +115,14 @@ export class FireArts extends EdgeArts {
   }
 
   /** A blow of something that is no longer in the hero's hands. */
-  private burn(enemy: Enemy, power: number, weight: HitWeight, source: BladeSkillId): void {
+  protected burn(enemy: Enemy, power: number, weight: HitWeight, source: BladeSkillId): void {
     if (!enemy.alive || !this.pilgrim) return;
     const rolled = this.rollDamage(this.pilgrim.stats.spellPower * power);
     this.applyHit(enemy, rolled.damage, rolled.crit, source, weight);
     if (this.lastBlade?.id === source) this.lastBlade.hits++;
   }
 
-  private awayFrom(enemy: Enemy, at: { x: number; z: number }, yaw: number): THREE.Vector3 {
+  protected awayFrom(enemy: Enemy, at: { x: number; z: number }, yaw: number): THREE.Vector3 {
     _dir.set(enemy.pos.x - at.x, 0, enemy.pos.z - at.z);
     if (_dir.lengthSq() < 0.01) _dir.set(Math.sin(yaw), 0, Math.cos(yaw));
     return _dir.normalize();

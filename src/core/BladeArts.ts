@@ -71,7 +71,7 @@ const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>([
   'undertow', 'icicle', 'skybolt', 'heron', 'windshear', 'emberbrand', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'noon', 'winteredge',
   'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance',
   'ebb', 'skyward', 'silence', 'stormpoints', 'swallow', 'wake', 'hallow', 'verdict',
-  'longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward', 'tailwind',
+  'longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward', 'tailwind', 'featherstep', 'sunwheel', 'toll', 'breakwater',
 ]);
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
 
@@ -273,8 +273,8 @@ export class BladeArts extends ArcaneArts {
       if (yaw !== aimed) aim.set(p.x + Math.sin(yaw) * far, aim.y, p.z + Math.cos(yaw) * far);
     }
     // #222: back from where the hero looks, whatever the cursor points at.
-    if (id === 'ebb') yaw = this.playerFacing;
-    else {
+    if (id === 'ebb' || id === 'featherstep') yaw = this.playerFacing;
+    if (id !== 'ebb') {
       this.ebbPower = this.elapsed <= this.ebbUntil ? BLADES.ebb.harder : 1;
       if (this.ebbPower > 1) this.showPlayerStatus('FLOW');
       this.ebbUntil = -Infinity;
@@ -807,7 +807,7 @@ export class BladeArts extends ArcaneArts {
   // ---- Shield Rush ----------------------------------------------------------------------------
 
   protected get shieldWorn(): boolean {
-    return this.pilgrim?.equipped.offhand?.weight !== undefined;
+    return this.pilgrim?.shieldWorn ?? false;
   }
 
   private updateRush(b: Running, dt: number): void {

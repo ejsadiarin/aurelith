@@ -2,7 +2,9 @@
  * Choreography of the blade skills (#83), in the terms of `swings.ts`: where the
  * weapon is, how the torso turns with it, where the feet stand. Pure data.
  */
+import { BOW } from './bow';
 import { BOW_SWINGS } from './bowSwings';
+import { SHIELD } from './shield';
 import type { SwingKey, SwingSpec, V3 } from './swings';
 
 /** The left hand closed round the scabbard's mouth at the hip. */
@@ -183,17 +185,18 @@ const BASE = {
       { t: 0.95, r: [-0.3, -0.12, 0.12], d: [-0.3, 0.4, 0.85], l: [0.12, -0.06, 0.32], yaw: -8, lean: 5, drop: 0.05, fl: [0, 0.08], fr: [0, 0] },
     ],
   },
-  // #97: a parry that met nothing: carried wide, the chest bare.
-  parry_open: {
-    id: 'parry_open',
-    release: 0.36,
-    active: 0.02,
+  // #221: the shield punched up and out to meet it, the weight on the front foot; then held there.
+  shield_parry: {
+    id: 'shield_parry',
+    release: 0.06,
+    active: 1.5,
     left: 'own',
     keys: [
-      { t: 0, r: [-0.3, 0.2, 0.3], d: [-0.6, 0.8, 0.2], l: [0.24, -0.1, 0.24], ld: FACE_D, lf: FACE_F, yaw: -10, lean: -4, drop: 0.02, aim: 0 },
-      { t: 0.12, r: [-0.56, -0.02, 0.1], d: [-0.95, 0.05, 0.2], l: [0.42, -0.08, 0.02], yaw: -30, lean: -12, drop: 0.06 },
-      { t: 0.34, r: [-0.52, -0.16, 0.12], d: [-0.85, -0.4, 0.3], l: [0.38, -0.18, 0.06], yaw: -24, lean: 14, drop: 0.12 },
-      { t: 0.58, r: [-0.34, -0.2, 0.2], d: [-0.55, 0.15, 0.8], l: [0.24, -0.3, 0.08], yaw: -8, lean: 4, drop: 0.03 },
+      { t: 0, r: [-0.3, -0.16, 0.14], d: [-0.3, 0.4, 0.85], l: [0.16, -0.08, 0.26], ld: FACE_D, lf: FACE_F, yaw: -4, lean: 2, drop: 0.04, aim: 0 },
+      { t: 0.06, r: [-0.4, -0.08, -0.12], d: [-0.35, 0.6, -0.7], l: [-0.1, 0.16, 0.46], yaw: -36, lean: 12, drop: 0.14 },
+      { t: 0.18, r: [-0.4, -0.08, -0.12], d: [-0.35, 0.6, -0.7], l: [-0.12, 0.12, 0.4], yaw: -33, lean: 13, drop: 0.16 },
+      { t: 1.56, r: [-0.4, -0.08, -0.12], d: [-0.35, 0.6, -0.7], l: [-0.12, 0.12, 0.4], yaw: -33, lean: 13, drop: 0.16 },
+      { t: 1.76, r: [-0.3, -0.16, 0.14], d: [-0.3, 0.4, 0.85], l: [0.12, -0.06, 0.32], yaw: -8, lean: 4, drop: 0.04 },
     ],
   },
   // #97: behind the shield: it covers chin to hip, the blade cocked back beside it.
@@ -909,6 +912,93 @@ const FIRE_AND_STORM = {
   skyclap: { ...BASE.petal, id: 'skyclap', release: 0.74, keys: later(BASE.petal.keys, 0.42, 0.08) },
   // #216: out of the air: the blade is up already and only comes down.
   skyclap_air: { ...BASE.petal, id: 'skyclap_air', release: 0.37, keys: hurry(BASE.petal.keys, 0.56) },
+  // #221: the shield drawn back across to the sword side, then the whole back opened and the arm flung out level.
+  sunwheel: {
+    id: 'sunwheel',
+    release: SHIELD.sunwheel.tell,
+    active: 0.1,
+    left: 'own',
+    body: [
+      { t: 0, hip: -10, chest: -16, lean: 6, drop: 0.08, fl: [0.03, 0.14], fr: [-0.04, -0.12] },
+      { t: 0.14, hip: -40, chest: -70, lean: 16, drop: 0.24, z: -0.08, fl: [0.03, 0.2], fr: [-0.05, -0.3] },
+      { t: 0.24, hip: 14, chest: 20, lean: 18, drop: 0.24, z: 0.14, fl: [0.04, 0.54], fr: [-0.05, -0.34] },
+      { t: 0.32, hip: 34, chest: 56, lean: 14, side: 4, drop: 0.24, z: 0.18 },
+      { t: 0.46, hip: 34, chest: 56, lean: 13, drop: 0.23, z: 0.18 },
+      { t: 0.74, hip: 2, chest: 4, lean: 5, side: 0, drop: 0.05, z: 0.04, fl: [0.03, 0.14], fr: [-0.03, -0.06] },
+    ],
+    keys: [
+      { t: 0, r: [-0.3, -0.18, 0.1], d: [-0.4, 0.3, 0.86], l: [0.12, -0.04, 0.32], ld: FACE_D, lf: FACE_F, aim: 0 },
+      { t: 0.14, r: [-0.36, -0.16, -0.08], d: [-0.5, 0.2, -0.8], l: [-0.24, 0.0, 0.2], ld: [-0.96, 0.05, 0.2], lf: [0.1, -0.35, 0.93] },
+      { t: 0.24, r: [-0.36, -0.2, -0.14], d: [-0.5, 0.0, -0.86], l: [0.14, 0.08, 0.58], ld: [0.1, 0.05, 0.99], lf: [-0.99, -0.1, 0.1] },
+      { t: 0.32, r: [-0.34, -0.2, -0.16], d: [-0.5, 0.0, -0.86], l: [0.5, 0.14, 0.22], ld: [0.9, 0.1, 0.4], lf: [-0.4, -0.1, 0.9] },
+      { t: 0.46, r: [-0.34, -0.2, -0.14], d: [-0.5, 0.0, -0.86], l: [0.52, 0.12, 0.08], ld: [0.97, 0.1, 0.2], lf: [-0.2, -0.1, 0.97] },
+      { t: 0.74, r: [-0.3, -0.18, 0.12], d: [-0.35, 0.3, 0.88], l: [0.24, -0.16, 0.26], ld: [-0.2, 0.8, 0.5], lf: [-0.9, -0.2, 0.2] },
+    ],
+  },
+  // The bare arm out to where it comes in, and the weight of it taken in the shoulder.
+  sunwheel_catch: {
+    id: 'sunwheel_catch',
+    release: 0.02,
+    active: 0.06,
+    left: 'own',
+    keys: [
+      { t: 0, r: [-0.3, -0.18, 0.12], d: [-0.35, 0.3, 0.88], l: [0.16, 0.1, 0.5], ld: FACE_D, lf: FACE_F, yaw: -14, lean: 2, drop: 0.05, aim: 0 },
+      { t: 0.08, r: [-0.32, -0.18, 0.06], d: [-0.4, 0.3, 0.84], l: [0.08, 0.0, 0.24], yaw: 10, lean: -8, drop: 0.1 },
+      { t: 0.34, r: [-0.3, -0.18, 0.12], d: [-0.35, 0.3, 0.88], l: [0.12, -0.06, 0.32], yaw: -6, lean: 4, drop: 0.04 },
+    ],
+  },
+  // Up on the toes with the shield over the head; all of it comes down onto the rim, one knee nearly on the ground.
+  toll: {
+    id: 'toll',
+    release: SHIELD.toll.tell,
+    active: 0.08,
+    left: 'own',
+    body: [
+      { t: 0, hip: -8, chest: -12, lean: 6, drop: 0.08, fl: [0.03, 0.12], fr: [-0.04, -0.1] },
+      { t: 0.12, hip: -20, chest: -28, lean: 22, drop: 0.24, z: -0.04, fl: [0.03, 0.12], fr: [-0.05, -0.24] },
+      { t: 0.32, hip: -10, chest: -16, lean: -18, drop: -0.02, z: 0.04, fl: [0.04, 0.36, 0.14], fr: [-0.05, -0.12], pr: [0, 24] },
+      { t: 0.4, hip: -8, chest: -12, lean: -20, drop: -0.02, z: 0.08, fl: [0.04, 0.44, 0.12] },
+      { t: 0.46, hip: 8, chest: 12, lean: 46, drop: 0.46, z: 0.2, fl: [0.06, 0.58], fr: [-0.06, -0.4], pr: [0, 44] },
+      { t: 0.72, hip: 8, chest: 12, lean: 44, drop: 0.45, z: 0.2 },
+      { t: 1.06, hip: -4, chest: -6, lean: 6, drop: 0.06, z: 0.04, fl: [0.03, 0.14], fr: [-0.03, -0.08], pr: [0, 0] },
+    ],
+    keys: [
+      { t: 0, r: [-0.3, -0.18, 0.1], d: [-0.4, 0.3, 0.86], l: [0.12, -0.04, 0.32], ld: FACE_D, lf: FACE_F, aim: 0 },
+      { t: 0.12, r: [-0.34, -0.2, 0.0], d: [-0.4, 0.1, 0.9], l: [0.1, -0.24, 0.3], ld: [-0.4, 0.4, 0.82], lf: [-0.9, -0.2, -0.36] },
+      { t: 0.32, r: [-0.44, 0.06, -0.06], d: [-0.7, 0.5, -0.5], l: [0.06, 0.56, 0.16], ld: [-0.5, 0.86, -0.1], lf: [-0.84, -0.5, 0.1] },
+      { t: 0.4, r: [-0.46, 0.08, -0.08], d: [-0.7, 0.5, -0.5], l: [0.05, 0.58, 0.12], ld: [-0.5, 0.84, -0.2], lf: [-0.84, -0.5, 0.05] },
+      { t: 0.46, r: [-0.46, -0.06, -0.14], d: [-0.8, 0.1, -0.6], l: [0.06, -0.3, 0.44], ld: [-0.3, -0.75, 0.58], lf: [-0.94, 0.28, -0.1] },
+      { t: 0.72, r: [-0.46, -0.06, -0.14], d: [-0.8, 0.1, -0.6], l: [0.06, -0.31, 0.43], ld: [-0.3, -0.75, 0.58], lf: [-0.94, 0.28, -0.1] },
+      { t: 1.06, r: [-0.3, -0.18, 0.12], d: [-0.35, 0.3, 0.88], l: [0.12, -0.06, 0.32], ld: FACE_D, lf: FACE_F },
+    ],
+  },
+  // The shaft turned end over end before the chest, both hands on its middle, the feet wide.
+  breakwater: {
+    id: 'breakwater',
+    release: 0.04,
+    active: 0.42,
+    left: 'haft',
+    body: [
+      { t: 0, hip: -10, chest: -14, lean: 8, drop: 0.12, fl: [0.05, 0.2], fr: [-0.06, -0.18] },
+      { t: 0.1, hip: 8, chest: 16, lean: 14, drop: 0.24, z: 0.06, fl: [0.07, 0.36], fr: [-0.08, -0.26] },
+      { t: 0.28, hip: -8, chest: -14, lean: 13, drop: 0.24, z: 0.06 },
+      { t: 0.46, hip: 6, chest: 10, lean: 12, drop: 0.22, z: 0.05 },
+      { t: 0.74, hip: -10, chest: -14, lean: 5, drop: 0.05, z: 0, fl: [0.02, 0.14], fr: [-0.04, -0.1] },
+    ],
+    keys: [
+      { t: 0, r: [-0.12, 0.02, 0.4], d: [0.3, 0.6, 0.74], along: 0.1, aim: 0 },
+      { t: 0.06, r: [-0.08, 0.08, 0.5], d: [0.98, 0.1, 0.16], along: 0.02 },
+      { t: 0.13, r: [-0.06, 0.02, 0.52], d: [0.1, -0.98, 0.16], along: 0.02 },
+      { t: 0.2, r: [-0.08, 0.04, 0.52], d: [-0.98, -0.1, 0.16], along: 0.02 },
+      { t: 0.27, r: [-0.1, 0.1, 0.52], d: [-0.1, 0.98, 0.16], along: 0.02 },
+      { t: 0.34, r: [-0.08, 0.08, 0.52], d: [0.98, 0.1, 0.16], along: 0.02 },
+      { t: 0.41, r: [-0.06, 0.02, 0.52], d: [0.1, -0.98, 0.16], along: 0.02 },
+      { t: 0.5, r: [-0.12, 0.0, 0.46], d: [-0.4, -0.3, 0.86], along: 0.1 },
+      { t: 0.74, r: [-0.24, -0.28, 0.08], d: [0.34, 0.24, 0.9], along: 0.4 },
+    ],
+  },
+  // #221: a smaller hop than the parting leap, the bow already up.
+  featherstep: { ...BOW_SWINGS.partingshot, id: 'featherstep', release: BOW.featherstep.looses, keys: hurry(BOW_SWINGS.partingshot.keys, 0.8), body: hurry(BOW_SWINGS.partingshot.body, 0.8) },
   // #222: off the front foot and straight back, low, the blade left between the two; it ends coiled for the next one.
   ebb: {
     id: 'ebb',

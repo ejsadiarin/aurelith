@@ -32,7 +32,7 @@ import { Pilgrim } from '../game/Pilgrim';
 import { BAG_CAPACITY, CONSUMABLES, type ConsumableId } from '../game/inventory';
 import { GroundLoot, pileName } from '../visuals/GroundLoot';
 import { keyLabel } from './bindings';
-import { castPlain, FAMILY, canSwapBuild, type WeaponFamily } from '../game/builds';
+import { castPlain, FAMILY, canSwapBuild, type WeaponFamily, type Beside } from '../game/builds';
 import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
 import type { ClassId, HeroId, Item, SaveData, SavedBagEntry, ShrineId, SkillId, SpellId } from '../game/types';
 import { UI, type QuestState } from '../ui/UI';
@@ -1281,7 +1281,7 @@ export class EncounterDirector extends TidalStance {
     this.cancelCleave();
     if (this.tidalTimer > 0 && !pilgrim.abilityUnlocked('breath')) this.exitTidal();
     this.dropComing();
-    this.mage.setWeapon(pilgrim.family, pilgrim.equipped.offhand?.weight !== undefined, pilgrim.second);
+    this.mage.setWeapon(pilgrim.family, pilgrim.shieldWorn, pilgrim.second);
     this.ui.setUltimate(pilgrim.ultimate);
     this.ui.refreshBuild();
     this.training?.syncBuild();
@@ -1347,7 +1347,7 @@ export class EncounterDirector extends TidalStance {
   }
 
   /** #160: carry `family` beside the weapon in hand (null: nothing). */
-  protected override carrySecond(family: WeaponFamily | null): boolean {
+  protected override carrySecond(family: Beside | null): boolean {
     const pilgrim = this.pilgrim;
     if (!pilgrim || this.gearLocked()) return false;
     if (!pilgrim.setSecond(family)) {

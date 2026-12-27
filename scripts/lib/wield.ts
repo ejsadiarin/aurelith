@@ -10,7 +10,8 @@ import type { SpellId } from '../../src/game/types';
 
 /** A katana for blade arts, a staff for spells; the longsword for its own (#83). */
 const fittingFamily = (id: SpellId): WeaponFamily =>
-  ART_REQUIREMENT[id].kind !== 'blade' && weaponAllows(id, 'staff') ? 'staff' : weaponAllows(id, 'katana') ? 'katana' : WEAPON_FAMILIES.find((family) => weaponAllows(id, family))!;
+  // #221: a longsword comes with its shield.
+  ART_REQUIREMENT[id].kind === 'shield' ? 'longsword' : ART_REQUIREMENT[id].kind !== 'blade' && weaponAllows(id, 'staff') ? 'staff' : weaponAllows(id, 'katana') ? 'katana' : WEAPON_FAMILIES.find((family) => weaponAllows(id, family))!;
 
 export async function wield(page: Page, art: string): Promise<void> {
   const id = (art.startsWith('tidal') ? `tide${Number(art.slice(5)) + 1}` : art) as SpellId;

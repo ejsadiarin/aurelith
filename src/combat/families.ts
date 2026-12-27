@@ -11,8 +11,8 @@ export type FamilySkillId = 'undertow' | 'icicle' | 'skybolt' | 'heron' | 'winds
   | 'sunrend' | 'cinderquake' | 'dayarc' | 'unbowed' | 'galedraw' | 'skyclap' | 'stormlance'
   // #113: Silence for the katana, Thousand Points for the spear, two for the twin longswords, two for the longsword.
   | 'silence' | 'stormpoints' | 'swallow' | 'wake' | 'hallow' | 'verdict'
-  // #216: up on the wind, for the katana.
-  | 'skyward';
+  // #216: up on the wind, for the katana. #221: the spear's guard.
+  | 'skyward' | 'breakwater';
 
 /** Seconds somebody thrown up at `launch` m/s is off the ground (`Enemies`: 20 m/s²). */
 export const airTime = (launch: number): number => (2 * launch) / 20;
@@ -191,6 +191,8 @@ export const FAMILIES = {
   },
   /** The axe itself, thrown: seconds out and back, and how wide it swings off the straight line (m). */
   dayarc: { tell: 0.36, out: 0.46, back: 0.5, least: 6, range: 15, bow: 1.7, halfWidth: 1.4, damage: 1.45 },
+  /** #221: the spear whirled before the body: blows in the first `window` s are turned, and everyone near is washed back. */
+  breakwater: { window: 0.45, pushes: 0.12, radius: 4.4, push: 4.2, damage: 0.5, /** Whoever struck into it reels (s). */ stagger: 0.9 },
   unbowed: {
     hold: 1.2,
     /** Share of a blow that gets through. */

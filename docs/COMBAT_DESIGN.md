@@ -235,8 +235,8 @@ To add one (rain on fire, a cyclone, a storm cloud …):
    a *counter-hit*: +25 % and a longer stagger.
 6. **The triangle.** Quick hits beat startup · guard beats quick hits · guard-breaks beat guard · a dodge beats the heavy blow.
 7. **Dodge:** 0.25 s of invulnerability, two charges, 4 s each. Panic-rolling leaves you empty.
-8. **Perfect guard:** raise it within 0.15 s of the blow: no damage, attacker staggers (Tower Guard, Stillwater, Oath's Answer; Parry's whole
-   window is 0.18 s).
+8. **Perfect guard:** raise it within 0.15 s of the blow: no damage, attacker staggers (Tower Guard, Stillwater, Oath's Answer; Parry's
+   window is 0.3 s).
 9. **No stun-locks.** Repeated stuns shorten (100 %, 50 %, immune). One *Break* every 45 s frees you.
 
 ### From the air (#216)
@@ -274,4 +274,9 @@ The same rules carry over to player-versus-player later.
 - **Ebbstep** (katana, twin longswords; C): 5 m straight back, untouchable for 0.26 s, 4 s rest; the next skill begun within 1.2 s hits 1.2 times as hard. In place of Parry.
 - **Rune Mirror** (casters; C): held up to 3 s; the first 0.35 s return a shot or stun whoever strikes, after that it blocks the front for Focus.
 - **Stillwater** (katana): 0.9 s; shots coming within 5 m are cut out of the air and it stands on; whoever strikes or dashes in is met by a 12 m draw that throws them back.
-- **Parry** goes to the shield, which becomes a weapon of its own (agreed, not built): beside a one-handed weapon, with Parry held, Tower Guard, Shield Rush, a thrown shield that comes back, a slam that stuns. C and X then belong to armour.
+- **The shield is a second weapon** (owner, 2026-12-28): beside a one-handed weapon, in the second weapon's place. It lends **two** of the five skills (any other second weapon one) and its guard.
+  **Parry** (C, held up to 1.5 s): a blow in the first 0.3 s is turned and its owner stunned 1 s; after that it blocks the front for Focus. **Tower Guard** is a skill now; coming down it throws off
+  whoever stands before it. **Shield Rush** as before. **Sunwheel**: thrown up to 14 m, hits out and back, knocks shots out of the air; until it is back no shield skill and no parry (the counter).
+  **Toll**: 0.46 s of swing, then everyone within 4.8 m is stunned 1.1 s (the counter: leave the ring, or jump). Numbers: `combat/shield.ts`, `combat/guards.ts`.
+- **Every weapon has a guard of its own on C**: longsword Oath's Answer, greataxe Unbowed (both were skills), spear **Breakwater** (0.45 s of turned blows, a ring of water that pushes 4.2 m),
+  bow **Featherstep** (4.6 m back, untouchable, one arrow that stays standing). Nobody parries without a shield.

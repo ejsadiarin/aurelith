@@ -129,7 +129,8 @@ export class BowArts extends PathArts {
   protected override beginSkill(id: BladeSkillId, aim: THREE.Vector3): void {
     super.beginSkill(id, aim);
     if (id === 'arrowfall') this.spot.copy(aim).setY(this.world.heightAt(aim.x, aim.z));
-    else if (id === 'partingshot') this.partingLeap();
+    else if (id === 'partingshot') this.partingLeap(BOW.partingshot, 0.25);
+    else if (id === 'featherstep') this.partingLeap(BOW.featherstep, BOW.featherstep.untouched);
   }
 
   protected override updateSkill(b: Running, dt: number): void {
@@ -138,6 +139,7 @@ export class BowArts extends PathArts {
       case 'fivefold': this.updateFivefold(b); break;
       case 'arrowfall': this.updateArrowfall(b); break;
       case 'partingshot': this.updateParting(b); break;
+      case 'featherstep': this.updateFeather(b); break;
       case 'homeward': this.updateHomeward(b); break;
       case 'tailwind': this.updateTailwind(b); break;
       default: super.updateSkill(b, dt);
@@ -201,6 +203,7 @@ export class BowArts extends PathArts {
       case 'longshot': return longshotDamage(s.gone);
       case 'fivefold': return BOW.fivefold.damage;
       case 'homeward': return BOW.homeward.damage;
+      case 'featherstep': return BOW.featherstep.damage;
       default: return 0;
     }
   }
@@ -377,8 +380,7 @@ export class BowArts extends PathArts {
 
   // ---- Parting Shot ---------------------------------------------------------------------------------------
 
-  private partingLeap(): void {
-    const s = BOW.partingshot;
+  private partingLeap(s: { length: number; seconds: number; height: number }, untouched: number): void {
     const b = this.blade;
     const p = this.playerPos;
     if (!b || !this.pilgrim) return;
@@ -390,7 +392,7 @@ export class BowArts extends PathArts {
     const x = p.x - Math.sin(b.yaw) * s.length;
     const z = p.z - Math.cos(b.yaw) * s.length;
     this.leap = { t: 0, dur: s.seconds, height: s.height, from: p.y, to: this.world.groundAt(x, z, p.y + 0.6) };
-    this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.25);
+    this.pilgrim.invuln = Math.max(this.pilgrim.invuln, untouched);
     this.vfx.matter.dustRing(p.x, p.y, p.z, 0.7, 0x9c8560, 8, 0.9);
     this.audio.cue('partingshot_leap', { at: p });
   }
@@ -413,6 +415,35 @@ export class BowArts extends PathArts {
         this.vfx.arrows.land(id, 'earth');
         this.partingOff(at, yaw);
       });
+      this.phase('move');
+      return;
+    }
+    if (this.airborne) return;
+    this.dash = null;
+    if (this.lastBlade) this.lastBlade.travelled = distanceXZ(this.from, p);
+    this.endBlade();
+  }
+
+  // ---- Featherstep (#221) ----------------------------------------------------------------
+
+  private updateFeather(b: Running): void {
+    const s = BOW.featherstep;
+    const p = this.playerPos;
+    if (b.phase === 'tell') {
+      if (b.t < s.looses) return;
+      const from = this.string(new THREE.Vector3());
+      const at = this.hoveredEnemy?.alive ? this.hoveredEnemy : this.uncursored();
+      const to = new THREE.Vector3();
+      if (at && distanceXZ(at.pos, p) <= s.reach) to.copy(at.pos).setY(at.pos.y + at.model.height * 0.55);
+      else {
+        to.set(from.x + Math.sin(b.yaw) * s.reach, 0, from.z + Math.cos(b.yaw) * s.reach);
+        to.y = this.world.heightAt(to.x, to.z) + 0.05;
+      }
+      _dir.subVectors(to, from).normalize();
+      bowLoose(this.vfx.matter, from.x, from.y, from.z, _dir.x, _dir.y, _dir.z, this.world.heightAt(p.x, p.z));
+      this.blow(s.damage);
+      this.sendShaft('featherstep', from, to, Math.max(0.04, from.distanceTo(to) / s.speed), 0.4, false, new Map());
+      this.audio.cue('fivefold_loose', { at: p, gain: 0.6 });
       this.phase('move');
       return;
     }

@@ -126,7 +126,12 @@ export type SpellId =
   | 'horizon'
   // #216.
   | 'skyward'
-  | 'ebb';
+  | 'ebb'
+  // #221: the shield's own, and the guards of spear and bow.
+  | 'sunwheel'
+  | 'toll'
+  | 'breakwater'
+  | 'featherstep';
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 

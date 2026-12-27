@@ -19,12 +19,12 @@ export const SCHOOL_NAMES: Record<School, string> = {
 };
 
 /** `families`: only these blades (#83); without it any blade will do. */
-export type ArtRequirement = { kind: 'free' } | /** #97: any weapon that casts, whatever the raiment's schools. */ { kind: 'magic' } | { kind: 'blade'; families?: readonly WeaponFamily[] } | { kind: 'spell'; school: School } | /** #218: any weapon that is held: a blade, or the bow's stave. */ { kind: 'steel' } | /** #104: a blade or magic: the swing does not suit a bow. */ { kind: 'armed' };
+export type ArtRequirement = { kind: 'free' } | /** #97: any weapon that casts, whatever the raiment's schools. */ { kind: 'magic' } | { kind: 'blade'; families?: readonly WeaponFamily[] } | { kind: 'spell'; school: School } | /** #221: a shield on the arm. */ { kind: 'shield' } | /** #104: a blade or magic: the swing does not suit a bow. */ { kind: 'armed' };
 
 const free: ArtRequirement = { kind: 'free' };
 const blade: ArtRequirement = { kind: 'blade' };
 const only = (...families: WeaponFamily[]): ArtRequirement => ({ kind: 'blade', families });
-const steel: ArtRequirement = { kind: 'steel' };
+const shield: ArtRequirement = { kind: 'shield' };
 const armed: ArtRequirement = { kind: 'armed' };
 const magic: ArtRequirement = { kind: 'magic' };
 const spell = (school: School): ArtRequirement => ({ kind: 'spell', school });
@@ -56,14 +56,18 @@ export const ART_REQUIREMENT: Record<SpellId, ArtRequirement> = {
   stillwater: only('katana'),
   petal: only('katana'),
   reed: only('katana'),
-  shieldrush: only('longsword'),
+  shieldrush: shield,
   oath: only('longsword'),
   sunder: only('longsword'),
   rally: only('longsword'),
-  // #218: a bow's stave turns a blow as well as steel does.
-  parry: steel,
+  // #221: the shield's, beside any one-handed weapon.
+  parry: shield,
   mirror: magic,
-  tower: only('longsword'),
+  tower: shield,
+  sunwheel: shield,
+  toll: shield,
+  breakwater: only('spear'),
+  featherstep: only('bow'),
   upheaval: spell('stone'),
   boulder: spell('stone'),
   faultline: only('greataxe'),
@@ -282,12 +286,18 @@ export function focusMultiplier(source: string, focus: School | null): number {
 export interface BuildView {
   family: WeaponFamily;
   attunement: readonly School[];
+  /** #221: a shield on the arm. */
+  shieldWorn?: boolean;
 }
+
+/** #221: what is carried beside the first weapon: another one, or a shield. */
+export type Beside = WeaponFamily | 'shield';
+export const besideName = (what: Beside): string => (what === 'shield' ? 'Shield' : FAMILY[what].name);
 
 export type Usability = { ok: true } | { ok: false; need: string };
 
 const OK: Usability = { ok: true };
-const NEEDS_STEEL: Usability = { ok: false, need: 'Needs a blade or a bow' };
+const NEEDS_SHIELD: Usability = { ok: false, need: 'Needs a shield' };
 const NEEDS_ARMS: Usability = { ok: false, need: 'Needs a blade or magic' };
 const NEEDS_BLADE: Usability = { ok: false, need: 'Needs a blade' };
 const NEEDS_CASTER: Usability = { ok: false, need: 'Needs a staff, wand or bare hands' };
@@ -314,7 +324,7 @@ function weaponNeed(art: SpellId, family: WeaponFamily): Usability {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return OK;
   if (need.kind === 'armed') return family === 'bow' ? NEEDS_ARMS : OK;
-  if (need.kind === 'steel') return FAMILY[family].casting ? NEEDS_STEEL : OK;
+  if (need.kind === 'shield') return NEEDS_SHIELD;
   if (need.kind === 'blade') {
     if (need.families) return need.families.includes(family) ? OK : NEEDS_FAMILY[art]!;
     return FAMILY[family].blade ? OK : NEEDS_BLADE;
@@ -332,6 +342,7 @@ export const canBeSecond = (family: WeaponFamily): boolean => !FIRST_ONLY.has(fa
 
 /** Results are shared constants: the HUD asks every frame. */
 export function canUse(art: SpellId, build: BuildView): Usability {
+  if (build.shieldWorn && ART_REQUIREMENT[art].kind === 'shield') return OK;
   const held = weaponNeed(art, build.family);
   const need = ART_REQUIREMENT[art];
   if (!held.ok || need.kind !== 'spell') return held;
@@ -348,9 +359,9 @@ export function wielderOf(art: SpellId, first: BuildView, second: BuildView | nu
   return second && canUse(art, second).ok ? second.family : null;
 }
 
-/** #160: whether either weapon knows `art`, schools aside. */
-export function pairAllows(art: SpellId, first: WeaponFamily, second: WeaponFamily | null): boolean {
-  return weaponAllows(art, first) || (second !== null && weaponAllows(art, second));
+/** #160: whether either weapon (or the shield, #221) knows `art`, schools aside. */
+export function pairAllows(art: SpellId, first: WeaponFamily, second: Beside | null): boolean {
+  return weaponAllows(art, first) || (second === 'shield' ? ART_REQUIREMENT[art].kind === 'shield' : second !== null && weaponAllows(art, second));
 }
 
 /** #160: seconds it takes to bring the second weapon out: the price of variety. */
@@ -361,7 +372,7 @@ export function requirementLabel(art: SpellId): string {
   const need = ART_REQUIREMENT[art];
   if (need.kind === 'free') return 'Any weapon';
   if (need.kind === 'magic') return 'Staff, wand or hands';
-  if (need.kind === 'steel') return 'Blade or bow';
+  if (need.kind === 'shield') return 'Shield';
   if (need.kind === 'armed') return 'Blade or magic';
   if (need.kind === 'spell') return `${SCHOOL_NAMES[need.school]} spell`;
   if (!need.families) return 'Blade';
@@ -387,7 +398,7 @@ export interface WeaponInfo {
 
 export const WEAPON_INFO: Record<WeaponFamily, WeaponInfo> = {
   katana: { icon: 'w-katana', line: 'Wind and lightning, or the water path. Draw, cut, gone.', opens: ['flashcut', 'thunderstep', 'skyclap', 'tide1'], difficulty: 3 },
-  longsword: { icon: 'w-longsword', line: 'Sword and shield: hold them, heal, give their blows back.', opens: ['hallow', 'verdict', 'oath', 'shieldrush'], difficulty: 1 },
+  longsword: { icon: 'w-longsword', line: 'Sword and shield: hold them, heal, give their blows back.', opens: ['hallow', 'verdict', 'oath', 'sunder'], difficulty: 1 },
   twinblades: { icon: 'w-twinblades', line: 'Dash after dash, cuts left hanging behind you.', opens: ['swallow', 'wake', 'windshear', 'crescendo'], difficulty: 3 },
   greataxe: { icon: 'w-greataxe', line: 'Fire. Slow, huge swings that hit hardest.', opens: ['sunrend', 'cinderquake', 'sunfall', 'noon'], difficulty: 2 },
   spear: { icon: 'w-spear', line: 'Water, ice and lightning at the longest reach.', opens: ['skybolt', 'stormpoints', 'stormlance', 'icicle'], difficulty: 2 },

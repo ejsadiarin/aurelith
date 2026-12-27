@@ -5,10 +5,11 @@
  */
 import type { BowSkillId } from './bow';
 import type { FamilySkillId } from './families';
+import type { ShieldSkillId } from './shield';
 import { LAST_STEP } from './lastStep';
 import { isPerfectGuard } from './pace';
 
-export type BladeSkillId = 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder' | 'rally' | 'faultline' | 'stonebreaker' | 'ebb' | FamilySkillId | BowSkillId;
+export type BladeSkillId = 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder' | 'rally' | 'faultline' | 'stonebreaker' | 'ebb' | FamilySkillId | BowSkillId | ShieldSkillId;
 
 export const BLADES = {
   flashcut: {

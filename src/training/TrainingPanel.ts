@@ -9,7 +9,7 @@ import { GEAR_SLOT, LOADOUT_ARTS, SLOT_ACTIONS, SLOT_NAME, fitsSlot, slotKind } 
 const TP_SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
-import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, canBeSecond, pairAllows, weaponAllows, type WeaponFamily } from '../game/builds';
+import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, besideName, difficultyMark, canBeSecond, pairAllows, weaponAllows, type Beside, type WeaponFamily } from '../game/builds';
 import { OUTFIT_NAMES, OUTFITS, type OutfitId } from '../game/looks';
 import { ATTIRES, DYES, PARTS, partColours, WARDROBE } from '../game/attire';
 import { HEROES } from '../game/heroes';
@@ -69,7 +69,7 @@ export interface TrainingPanelCallbacks {
   /** #112. */
   playstyle: (id: string) => void;
   /** #176: these two weapons, with keys to match. */
-  pair: (first: WeaponFamily, second: WeaponFamily | null) => void;
+  pair: (first: WeaponFamily, second: Beside | null) => void;
   /** The Outfits tab: what changes of the look. */
   wear: (change: Partial<Look>) => void;
   beOwn: () => void;
@@ -133,7 +133,7 @@ function styleCard(s: Playstyle): string {
   }).join('');
   return `<button type="button" class="tp-style${s.second ? ' is-pair' : ''}" data-style="${s.id}" aria-pressed="false">
               <span class="tp-style-icon">${weaponIcon(s.family)}${s.second ? weaponIcon(s.second) : ''}</span>
-              <span class="tp-style-text"><b>${s.name}</b><em>${FAMILY[s.family].name}${s.second ? ` + ${FAMILY[s.second].name.toLowerCase()}` : ''}</em><small>${s.line}</small></span>
+              <span class="tp-style-text"><b>${s.name}</b><em>${FAMILY[s.family].name}${s.second ? ` + ${besideName(s.second).toLowerCase()}` : ''}</em><small>${s.line}</small></span>
               ${difficultyMark(s.difficulty)}
               <span class="tp-style-more">
                 <span class="tp-keys">${keys.join('')}</span>
@@ -208,7 +208,7 @@ export class TrainingPanel {
           <h4>Second weapon</h4>
           <div class="tp-picks">
             <button type="button" class="tp-pick" data-beside="" aria-pressed="true">${svg('<circle cx="12" cy="12" r="7"/><path d="M7 17L17 7"/>')}<b>None</b></button>
-            ${WEAPON_FAMILIES.filter(canBeSecond).map((family) => `<button type="button" class="tp-pick" data-beside="${family}" aria-pressed="false">${weaponIcon(family)}<b>${FAMILY[family].name}</b></button>`).join('')}
+            ${(['shield', ...WEAPON_FAMILIES.filter(canBeSecond)] as const).map((family) => `<button type="button" class="tp-pick" data-beside="${family}" aria-pressed="false">${weaponIcon(family)}<b>${besideName(family)}</b></button>`).join('')}
           </div>
           <h4>On your keys now <small>click one to swap it</small></h4>
           <ol class="tp-now" data-el="now"></ol>
@@ -376,8 +376,8 @@ export class TrainingPanel {
     else if (cue) this.callbacks.audition(cue);
     else if (target.dataset.pick) this.callbacks.pickSkill(target.dataset.pick === 'ultimate' ? 'ultimate' : Number(target.dataset.pick), target);
     else if (weapon) this.callbacks.wield(weapon);
-    else if (target.dataset.first) this.callbacks.pair(target.dataset.first as WeaponFamily, this.second);
-    else if (target.dataset.beside !== undefined) this.callbacks.pair(this.held ?? 'staff', (target.dataset.beside || null) as WeaponFamily | null);
+    else if (target.dataset.first) this.callbacks.pair(target.dataset.first as WeaponFamily, this.second === 'shield' && FAMILY[target.dataset.first as WeaponFamily].hands !== 1 ? null : this.second);
+    else if (target.dataset.beside !== undefined) this.callbacks.pair(this.held ?? 'staff', (target.dataset.beside || null) as Beside | null);
     else if (target.dataset.own !== undefined) this.callbacks.beOwn();
     else if (target.dataset.create !== undefined) this.callbacks.createOwn();
     else if (target.dataset.outfit !== undefined) this.callbacks.wearOutfit((target.dataset.outfit || null) as OutfitId | null);
@@ -499,14 +499,14 @@ export class TrainingPanel {
       if (!art) return `${open(' is-empty')}<span>${slot === 'ultimate' ? 'Ultimate' : SLOT_NAME[slotKind(slot)]}: empty</span></button></li>`;
       const id = art as SpellId;
       const from = second !== null && !weaponAllows(id, held) ? second : held;
-      return `${open(from === second ? ' is-lent' : '')}${pictured(id, SPELLS[id].glyph)}<span>${SPELLS[id].name}</span><i title="${FAMILY[from].name}">${weaponIcon(from)}</i></button></li>`;
+      return `${open(from === second ? ' is-lent' : '')}${pictured(id, SPELLS[id].glyph)}<span>${SPELLS[id].name}</span><i title="${besideName(from)}">${weaponIcon(from)}</i></button></li>`;
     };
     this.nowEl.innerHTML = [...loadout.map(row), row(ultimate, 'ultimate')].join('');
   }
 
   private bar = '';
   private held: WeaponFamily | null = null;
-  private second: WeaponFamily | null = null;
+  private second: Beside | null = null;
   private markStyle(): void {
     for (const style of [...PLAYSTYLES, ...PAIRS]) {
       const mine = style.family === this.held && (style.second ?? null) === this.second && barOf(style).slice(0, GEAR_SLOT).join() === this.bar;
@@ -538,14 +538,14 @@ export class TrainingPanel {
   }
 
   /** #85: mark the held weapon and offer only what it can do. */
-  setWeapon(held: WeaponFamily, second: WeaponFamily | null = null): void {
+  setWeapon(held: WeaponFamily, second: Beside | null = null): void {
     this.held = held;
     this.second = second;
     this.root.querySelectorAll<HTMLButtonElement>('.tp-pick').forEach((pick) => {
       const { first, beside } = pick.dataset;
       pick.setAttribute('aria-pressed', String(first !== undefined ? first === held : beside === (second ?? '')));
-      // One weapon cannot stand beside itself.
-      if (beside) pick.disabled = beside === held;
+      // One weapon cannot stand beside itself, and a shield wants a free hand.
+      if (beside) pick.disabled = beside === held || (beside === 'shield' && FAMILY[held].hands !== 1);
     });
     this.markStyle();
     for (const [family, button] of this.weaponButtons) button.setAttribute('aria-pressed', String(family === held));

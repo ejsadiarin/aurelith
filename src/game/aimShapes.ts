@@ -6,6 +6,7 @@
  * Geometry mirrors the casts in `CombatAbilities` / `TidalStance`; half-widths
  * are the `width` arguments of the hit queries.
  */
+import { SHIELD } from '../combat/shield';
 import { BOW } from '../combat/bow';
 import { BLADES } from '../combat/blades';
 import { HANDS } from '../combat/hands';
@@ -275,6 +276,10 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   partingshot: { shape: { kind: 'self', radius: BOW.partingshot.radius }, color: 0xc9f0e6 },
   homeward: { shape: { kind: 'self', radius: 2.2 }, color: 0xc9f0e6 },
   tailwind: { shape: { kind: 'self', radius: 2.2 }, color: 0xc9f0e6 },
+  sunwheel: { shape: { kind: 'arrow', min: SHIELD.sunwheel.least, max: SHIELD.sunwheel.range, halfWidth: SHIELD.sunwheel.halfWidth }, color: 0xf0d9a8 },
+  toll: { shape: { kind: 'self', radius: SHIELD.toll.radius }, color: 0xf0d9a8 },
+  breakwater: { shape: { kind: 'self', radius: FAMILIES.breakwater.radius }, color: 0x9fdcff },
+  featherstep: { shape: { kind: 'self', radius: 1.2 }, color: 0xc9f0e6 },
   ebb: { shape: { kind: 'self', radius: 1.2 }, color: 0xc9f0e6 },
   skyward: { shape: { kind: 'self', radius: 1.6 }, color: 0xc9f0e6 },
   horizon: { shape: { kind: 'line', length: BOW.horizon.length, halfWidth: BOW.horizon.halfWidth, fixed: true }, color: 0xc9f0e6 },

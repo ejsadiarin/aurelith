@@ -143,36 +143,4 @@ export const BOW_SWINGS = {
       { t: 0.82, ...EASE_R, ...EASE_L },
     ],
   },
-  // #97 for a stave: struck across the way of the blow with both arms behind it.
-  bow_parry: {
-    id: 'bow_parry', release: 0.04, active: 0.18, left: 'own', hands: { r: 'open', l: 'fist' },
-    body: [
-      { t: 0, hip: -14, chest: -22, lean: 2, drop: 0.06 },
-      { t: 0.05, hip: 4, chest: 14, lean: 6, drop: 0.13, fl: [0.04, 0.2], fr: [-0.05, -0.16] },
-      { t: 0.22, hip: 6, chest: 18, lean: 7, drop: 0.14 },
-      { t: 0.42, hip: -8, chest: -12, lean: 2, drop: 0.04, fl: [0.02, 0.06], fr: [-0.02, -0.04] },
-    ],
-    keys: [
-      { t: 0, r: [-0.16, -0.06, 0.3], d: [0.6, 0.7, 0.2], rf: [0.2, 0.4, 0.9], l: [0.26, 0.02, 0.38], ld: [0.2, 0.96, 0.1], lf: PALM, aim: 0 },
-      { t: 0.05, r: [-0.16, 0.2, 0.4], d: [0.7, 0.6, 0.3], rf: [0.3, 0.7, 0.6], l: [0.06, 0.1, 0.56], ld: [-0.62, 0.78, 0.06] },
-      { t: 0.22, r: [-0.17, 0.2, 0.41], d: [0.7, 0.6, 0.3], rf: [0.3, 0.7, 0.6], l: [0.04, 0.11, 0.57], ld: [-0.66, 0.75, 0.06] },
-      { t: 0.42, ...EASE_R, ...EASE_L },
-    ],
-  },
-  // It met nothing: the bow carried wide, the chest bare.
-  bow_parry_open: {
-    id: 'bow_parry_open', release: 0.06, active: 0.3, left: 'own', hands: { r: 'open', l: 'fist' },
-    body: [
-      { t: 0, hip: 6, chest: 18, lean: 6, drop: 0.12 },
-      { t: 0.12, hip: 16, chest: 44, lean: -4, side: -4, drop: 0.08, fr: [-0.05, -0.18] },
-      { t: 0.38, hip: 16, chest: 42, lean: -4, side: -4, drop: 0.08 },
-      { t: 0.66, hip: -6, chest: -8, lean: 2, side: 0, drop: 0.03, fr: [-0.02, -0.02] },
-    ],
-    keys: [
-      { t: 0, r: [-0.18, 0.16, 0.38], d: [0.7, 0.6, 0.3], rf: [0.3, 0.6, 0.7], l: [0.08, 0.08, 0.55], ld: [-0.62, 0.78, 0.06], lf: PALM, aim: 0 },
-      { t: 0.12, r: [-0.42, 0.0, 0.16], d: [0.2, 0.8, 0.5], rf: [-0.6, 0, 0.8], l: [0.48, 0.02, 0.14], ld: [0.3, 0.9, -0.3] },
-      { t: 0.38, r: [-0.42, -0.04, 0.14], d: [0.2, 0.8, 0.5], rf: [-0.6, 0, 0.8], l: [0.48, -0.04, 0.14], ld: [0.3, 0.9, -0.25] },
-      { t: 0.66, ...EASE_R, ...EASE_L },
-    ],
-  },
 } satisfies Record<string, SwingSpec>;

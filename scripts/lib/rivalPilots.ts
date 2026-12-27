@@ -28,7 +28,7 @@ export const RIVALS = {
     };
   }`,
   weave: `(seed) => {
-    const GUARDS = new Set(['parry', 'mirror', 'tower', 'oath', 'stillwater']);
+    const GUARDS = new Set(['parry', 'mirror', 'tower', 'oath', 'stillwater', 'ebb', 'unbowed', 'breakwater', 'featherstep']);
     const KEEP = new Set([...GUARDS, 'cloister', 'mend', 'veil', 'lattice', 'corona', 'rally', 'emberbrand', 'breath', 'noon', 'hallow', 'elsewhere', 'recoil', 'unbowed']);
     const BUFFS = new Set(['cloister', 'corona', 'rally', 'emberbrand', 'breath', 'noon']);
     const seen = [];

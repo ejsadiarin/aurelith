@@ -12,7 +12,7 @@ import { Pilgrim } from '../src/game/Pilgrim';
 import type { SpellId } from '../src/game/types';
 
 const KATANA = ['flashcut', 'stillwater', 'petal', 'reed'] as const;
-const LONGSWORD = ['shieldrush', 'oath', 'sunder', 'rally'] as const;
+const LONGSWORD = ['oath', 'sunder', 'rally'] as const;
 const ALL = [...KATANA, ...LONGSWORD];
 const families = (art: SpellId): WeaponFamily[] => WEAPON_FAMILIES.filter((f) => weaponAllows(art, f));
 
@@ -48,7 +48,8 @@ describe('blade skills (#83): who may use them', () => {
 
   it('open the bars, are appended to the pools and have everything a skill needs', () => {
     expect(defaultLoadout('katana').slice(0, 4)).toEqual(['flashcut', 'thunderstep', 'galedraw', 'skyclap']);
-    expect(defaultLoadout('longsword').slice(0, 3)).toEqual(['shieldrush', 'oath', 'sunder']);
+    expect(defaultLoadout('longsword').slice(0, 3)).toEqual(['sunder', 'hallow', 'verdict']);
+    expect(defaultLoadout('longsword', 'shield').slice(0, 3)).toEqual(['shieldrush', 'toll', 'sunder']);
     expect(defaultLoadout('longsword')[7]).toBe('rally');
     expect(SKILL_ARTS.slice(SKILL_ARTS.indexOf('bastion'), SKILL_ARTS.indexOf('stonebreaker') + 1)).toEqual(['bastion', ...KATANA, 'shieldrush', 'oath', 'sunder', 'parry', 'mirror', 'tower', 'upheaval', 'boulder', 'faultline', 'stonebreaker']);
     expect(BUFF_ARTS).toContain('rally');

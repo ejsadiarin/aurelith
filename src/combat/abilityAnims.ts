@@ -33,7 +33,6 @@ export type ActionId =
   | 'dash_low'
   | 'dash_guard'
   | 'vault'
-  | 'parry'
   | 'parry_ward'
   | 'ebb'
   | 'dive'
@@ -259,6 +258,12 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   skyclap: bladeSkill('skyclap', 0.92, { blend: 0.1, pre: { clip: 'NinjaJump_Start', from: 0.08, duration: 0.72, rate: 0.67 } }),
   // #216: struck from the air there is no leap in it. Skyward leaves the hands free as soon as it lifts.
   skyclap_air: bladeSkill('skyclap_air', 0.52, { blend: 0.08 }),
+  // #221. The shield is thrown on the run; the slam roots.
+  sunwheel: bladeSkill('sunwheel', 0.44, { blend: 0.09 }),
+  sunwheel_catch: bladeSkill('sunwheel_catch', 0.08, { blend: 0.05, rootLock: false, smear: false }, 'upper'),
+  toll: bladeSkill('toll', 0.8, { blend: 0.12 }),
+  breakwater: bladeSkill('breakwater', 0.48, { blend: 0.05 }),
+  featherstep: bladeSkill('featherstep', 0.36, { blend: 0.05, pre: { clip: 'NinjaJump_Start', from: 0.08, duration: 0.34, rate: 1 } }, 'full', 'Idle_Loop'),
   ebb: bladeSkill('ebb', 0.22, { blend: 0.05 }),
   skyward: bladeSkill('skyward', 0.2, { blend: 0.06, rootLock: false, pre: { clip: 'NinjaJump_Start', from: 0.08, duration: 0.5, rate: 0.8 } }),
   stormlance: bladeSkill('stormlance', 0.36, { blend: 0.1 }),
@@ -276,8 +281,8 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   winteredge: bladeSkill('winteredge', 0.66, { blend: 0.1 }),
   noon: bladeSkill('noon', 0.7, { blend: 0.14, rootLock: false }),
   rally: bladeSkill('rally', 0.6, { blend: 0.12, rootLock: false }),
-  // #97: the guard dropped wide after a parry that met nothing; the shield held up, legs free to walk.
-  parry_open: bladeSkill('parry_open', 0.4, { blend: 0.05, rootLock: false }),
+  // #97, #221: the shield held up, legs free to walk; let go, both end (`lowerGuard`).
+  shield_parry: bladeSkill('shield_parry', 1.56, { blend: 0.05, rootLock: false }, 'upper'),
   tower: bladeSkill('tower', 2.6, { blend: 0.09, rootLock: false }, 'upper'),
   // #104: the blade laid across before the chest, legs free to walk.
   rime: bladeSkill('rime', 1.7, { blend: 0.08, rootLock: false }, 'upper'),
@@ -289,8 +294,6 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   homeward: bladeSkill('homeward', 0.42, { blend: 0.12, rootLock: false }, 'upper', 'Idle_Loop'),
   tailwind: bladeSkill('tailwind', 0.42, { blend: 0.12, rootLock: false }, 'upper', 'Idle_Loop'),
   horizon: bladeSkill('horizon', 1.4, { blend: 0.18 }, 'full', 'Idle_Loop'),
-  bow_parry: bladeSkill('bow_parry', 0.22, { blend: 0.05, rootLock: false }, 'upper', 'Idle_Loop'),
-  bow_parry_open: bladeSkill('bow_parry_open', 0.4, { blend: 0.05, rootLock: false }, 'upper', 'Idle_Loop'),
 };
 
 export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
@@ -329,8 +332,6 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   dash_low: full('Sword_Dash', 0.2, 0.02, 0.14, 0.14, { blend: 0.05, keys: [[0, 0.2], [0.06, 0.34], [0.16, 0.4], [0.3, 0.46]], tail: { seconds: 0.25, to: 0.52 } }),
   dash_guard: full('Shield_Dash', 0, 0.02, 0.14, 0.14, { blend: 0.05, keys: [[0, 0.02], [0.08, 0.15], [0.18, 0.3], [0.3, 0.42]], tail: { seconds: 0.25, to: 0.55 } }),
   vault: full('NinjaJump_Start', 0.05, 0.02, 0.3, 0.12, { blend: 0.07, keys: [[0, 0.06], [0.08, 0.17], [0.18, 0.32], [0.44, 0.55]], flip: { from: 0.03, to: 0.4, hop: 0.4 } }),
-  // Parry: the guard snapped up.
-  parry: upper('Sword_Block', 0.12, 0.04, 0.18, 0.2, { blend: 0.06, keys: [[0, 0.1], [0.05, 0.2], [0.22, 0.5], [0.42, 0.84]] }),
   // #97: Rune Mirror: an open palm thrown up, held for the pane's half second.
   // #221: as long as the pane can be held; let go, it ends (`lowerGuard`).
   parry_ward: upper('Spell_Simple_Enter', 0.1, 0.04, 3.1, 0.18, { blend: 0.06, keys: [[0, 0.25], [0.05, 0.46], [0.6, 0.5], [3.3, 0.53]] }),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ART_REQUIREMENT, FAMILY, WEAPON_FAMILIES, attunementOf, canSwapBuild, canUse, focusMultiplier, focusOf, SCHOOLS,
-  masteryLevel, masteryXpFor, weaponAllows, WEAPON_INFO,
+  masteryLevel, masteryXpFor, pairAllows, weaponAllows, WEAPON_INFO,
 } from '../src/game/builds';
 import { BOW_SKILLS } from '../src/combat/bow';
 import { HERO_CLASSES } from '../src/game/classes';
@@ -54,9 +54,9 @@ describe('builds (#80)', () => {
     expect(canUse('nova', { family: 'staff', attunement: ['solar'] })).toEqual({ ok: false, need: 'Needs Frost attunement' });
     expect(canUse('nova', { family: 'runehands', attunement: ['frost'] })).toEqual({ ok: true });
     expect(canUse('nova', { family: 'longsword', attunement: ['frost'] }).ok).toBe(false);
-    // #218: the bow has its own skills and the parry, no other blade's and no spell.
+    // #218: the bow has its own skills, no other blade's and no spell.
     for (const art of Object.keys(ART_REQUIREMENT) as SpellId[]) {
-      expect(canUse(art, { family: 'bow', attunement: [...SCHOOLS] }).ok, art).toBe(['bolt', 'step', 'parry', ...BOW_SKILLS, 'horizon'].includes(art));
+      expect(canUse(art, { family: 'bow', attunement: [...SCHOOLS] }).ok, art).toBe(['bolt', 'step', ...BOW_SKILLS, 'horizon'].includes(art));
     }
     for (const family of WEAPON_FAMILIES) expect(canUse('step', { family, attunement: [] }).ok).toBe(true);
   });
@@ -182,13 +182,13 @@ describe('builds (#80)', () => {
     for (const family of WEAPON_FAMILIES) {
       for (const p of [new Pilgrim(null, family), new Pilgrim(null, family, 'seraphine', true)]) {
         expect(p.family).toBe(family);
-        expect(p.loadout).toEqual(defaultLoadout(family));
+        expect(p.loadout).toEqual(defaultLoadout(family, p.beside));
         expect(p.loadout).toHaveLength(LOADOUT_SIZE);
         const held = p.loadout.filter((art) => art !== null);
         // #215: five skills, the guard, a buff at least.
         expect(held.length, family).toBeGreaterThanOrEqual(7);
         expect([p.loadout.slice(0, 5).every(Boolean), p.loadout[5], Boolean(p.loadout[6])], family).toEqual([true, null, true]);
-        held.forEach((art) => expect(weaponAllows(art, family), `${family} ${art}`).toBe(true));
+        held.forEach((art) => expect(pairAllows(art, family, p.beside), `${family} ${art}`).toBe(true));
         p.loadout.forEach((art, i) => art && expect(fitsSlot(art, i)).toBe(true));
         expect(weaponAllows(p.ultimate, family), `${family} ultimate`).toBe(true);
         for (const art of WEAPON_INFO[family].opens) expect(weaponAllows(art, family), `${family} offers ${art}`).toBe(true);

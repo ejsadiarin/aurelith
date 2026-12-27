@@ -7,17 +7,24 @@
 export type GuardSkillId = 'parry' | 'mirror' | 'tower';
 
 export const GUARDS = {
+  /** #221: the shield's. The first moment turns a blow, after that it holds the front. */
   parry: {
     cost: 8,
+    /** Runs from when the shield comes down. */
     cooldown: 1.5,
-    /** A blow landing this soon after the blade goes up is turned (s). */
     window: 0.3,
-    /** Mistimed: this long without a guard, an evade or an attack (s). */
-    open: 0.12,
-    /** Timed: shares of the Focus cost and of the cooldown that come back. */
+    /** Held at most, and at least (s). */
+    max: 1.5,
+    least: 0.3,
+    /** After the window: Focus each blow from the front costs. */
+    blow: 5,
+    heavy: 11,
+    walk: 0.55,
+    turn: 6,
+    /** Timed: how long whoever struck is stunned (s), and the shares of the Focus cost and the cooldown that come back. */
+    stun: 1,
     focusBack: 0.5,
     cooldownBack: 0.75,
-    speedOpen: 0.3,
   },
   mirror: {
     cost: 10,
@@ -56,8 +63,10 @@ export const GUARDS = {
     /** A heavy blow drives the hero back (m). */
     push: 1.1,
     /** Share of walking speed, and how fast the shield turns (rad/s). */
-    speed: 0.35,
+    walk: 0.35,
     turn: 4,
+    /** #221: as it comes down it throws off whoever stands before it: how far (m), more for each blow held, and at most. */
+    throws: { reach: 3.4, push: 1.4, perBlow: 0.7, most: 4.2 },
   },
 } as const;
 
@@ -65,27 +74,21 @@ export function isGuardSkill(id: string): id is GuardSkillId {
   return id === 'parry' || id === 'mirror' || id === 'tower';
 }
 
-export type ParryPhase = 'window' | 'open' | 'done';
+export type HeldBlow = 'timed' | 'through' | 'break' | { cost: number };
+type Held = 'parry' | 'mirror';
 
-/** Where a parry raised `since` seconds ago stands, if nothing landed. */
-export function parryPhase(since: number): ParryPhase {
-  if (since <= GUARDS.parry.window + 1e-6) return 'window';
-  return since <= GUARDS.parry.window + GUARDS.parry.open + 1e-6 ? 'open' : 'done';
-}
-
-export type MirrorBlow = 'return' | 'through' | 'break' | { cost: number };
-
-/** #221: a blow or a shot meets the pane raised `since` seconds ago. */
-export function mirrorBlow(since: number, front: boolean, heavy: boolean, focus: number): MirrorBlow {
-  if (since >= 0 && since <= GUARDS.mirror.window + 1e-6) return 'return';
+/** #221: a blow or a shot meets the pane or the shield raised `since` seconds ago. */
+export function heldBlow(id: Held, since: number, front: boolean, heavy: boolean, focus: number): HeldBlow {
+  const g = GUARDS[id];
+  if (since >= 0 && since <= g.window + 1e-6) return 'timed';
   if (!front) return 'through';
-  const cost = heavy ? GUARDS.mirror.heavy : GUARDS.mirror.blow;
+  const cost = heavy ? g.heavy : g.blow;
   return focus >= cost ? { cost } : 'break';
 }
 
-/** Is a held pane over? `held`: its key is still down. */
-export function mirrorDone(since: number, held: boolean): boolean {
-  return since >= GUARDS.mirror.max || (!held && since >= GUARDS.mirror.least);
+/** Is it over? `held`: its key is still down. */
+export function heldDone(id: Held, since: number, held: boolean): boolean {
+  return since >= GUARDS[id].max || (!held && since >= GUARDS[id].least);
 }
 
 /** What a timed parry gives back, from its Focus cost and the cooldown left. */
@@ -110,6 +113,12 @@ export function towerBlow(since: number, front: boolean, heavy: boolean, focus: 
   if (since >= 0 && since <= perfect + 1e-6) return { kind: 'perfect' };
   const cost = heavy ? GUARDS.tower.heavy : blow;
   return focus >= cost ? { kind: 'block', cost, push: heavy ? push : 0 } : { kind: 'break' };
+}
+
+/** #221: how far the shield throws them as it comes down after `blows`. */
+export function towerThrow(blows: number): number {
+  const { push, perBlow, most } = GUARDS.tower.throws;
+  return Math.min(most, push + perBlow * blows);
 }
 
 /** Is a held tower guard over? `held`: its key is still down. */

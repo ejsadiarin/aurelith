@@ -36,6 +36,7 @@ import {
   wielderOf,
   pairAllows,
   canBeSecond,
+  type Beside,
   type BuildView,
   masteryLevel,
   masteryXpFor,
@@ -74,7 +75,7 @@ import {
   type BagEntry,
   type ConsumableId,
 } from './inventory';
-import { DEFAULT_ULTIMATE, assignFor, fitsSlot, leftBehind, defaultLoadout, defaultUltimate, isLoadoutArt, isUltimate, loadoutFor, carryLoadout, sanitizeLoadout, sanitizeUltimate, type LoadoutArt, type LoadoutSlot, type UltimateId } from './loadout';
+import { DEFAULT_ULTIMATE, GUARD_SLOT, assignFor, fitsSlot, leftBehind, defaultLoadout, defaultUltimate, isLoadoutArt, isUltimate, loadoutFor, carryLoadout, sanitizeLoadout, sanitizeUltimate, type LoadoutArt, type LoadoutSlot, type UltimateId } from './loadout';
 
 const SAVE_KEY = 'aurelith.save.v1';
 /** Base ground speed before class and gear; gait speeds scale by stats.moveSpeed / this. */
@@ -203,7 +204,7 @@ export class Pilgrim {
       this.restore(save);
     } else {
       this.equipped = starterEquipment(isWeaponFamily(start) || isClassId(start) ? start : 'mage');
-      this.loadout = defaultLoadout(this.family);
+      this.loadout = defaultLoadout(this.family, this.beside);
       this.ultimate = defaultUltimate(this.family);
       this.heroId = isHeroId(heroId) ? heroId : 'seraphine';
       if (sandbox) {
@@ -234,17 +235,34 @@ export class Pilgrim {
     return wielderOf(art, this.view, this.secondView);
   }
 
+  /** #221: a shield on the arm: it takes the second weapon's place. */
+  get shieldWorn(): boolean {
+    return this.equipped.offhand?.weight !== undefined;
+  }
+
+  /** What is there beside the first weapon: another one, or a shield. */
+  get beside(): Beside | null {
+    return this.shieldWorn ? 'shield' : this.second;
+  }
+
+  /** The same as it was chosen, whether or not that weapon is to hand. */
+  private get chosen(): Beside | null {
+    return this.shieldWorn ? 'shield' : this.secondChoice;
+  }
+
   /** Is `family` worn, as the first or the second weapon? */
   carries(family: WeaponFamily): boolean {
     return this.family === family || this.second === family;
   }
 
   /**
-   * #160: carry `family` as the second weapon (null: none). It takes the place a
+   * #160: carry `family` as the second weapon (null: none, #221: or a shield). It takes the place a
    * shield or focus has. False when it is not there, is the first one already,
    * or the backpack has no room for what the off hand held.
    */
-  setSecond(family: WeaponFamily | null): boolean {
+  setSecond(family: Beside | null): boolean {
+    if (family === 'shield') return this.takeShield();
+    if (family === null && this.shieldWorn && !this.unequip('offhand')) return false;
     if (family !== null) {
       if (family === this.family || !canBeSecond(family) || !this.ownedFamilies().includes(family)) return false;
       if (this.equipped.offhand && !this.unequip('offhand')) return false;
@@ -256,10 +274,30 @@ export class Pilgrim {
     return true;
   }
 
+  /** #221: the best shield to hand goes onto the arm. */
+  private takeShield(): boolean {
+    if (this.shieldWorn) return true;
+    if (this.sandbox) return this.wearArmoury('offhand:shield');
+    const shield = this.shields()[0];
+    return shield !== undefined && this.equipFromBag(shield.id) !== null;
+  }
+
+  /** The shields in the backpack, the best first. */
+  private shields(): Item[] {
+    return this.bag
+      .flatMap((entry) => (entry.kind === 'gear' && entry.item.slot === 'offhand' && entry.item.weight ? [entry.item] : []))
+      .sort((a, b) => itemScore(b) - itemScore(a));
+  }
+
+  /** Could a shield be carried beside the weapon in hand? */
+  get canTakeShield(): boolean {
+    return this.equipped.weapon?.hands === 1 && (this.shieldWorn || this.sandbox || this.shields().length > 0);
+  }
+
   /** #215: a key whose skill went with the second weapon takes the next one of the first weapon's own. */
   private returnLent(): void {
     this.loadout.forEach((art, i) => {
-      if (art && !pairAllows(art, this.family, this.secondChoice)) this.loadout[i] = defaultLoadout(this.family).find((own) => own && fitsSlot(own, i) && !this.loadout.includes(own)) ?? null;
+      if (art && !pairAllows(art, this.family, this.chosen)) this.loadout[i] = defaultLoadout(this.family, this.chosen).find((own) => own && fitsSlot(own, i) && !this.loadout.includes(own)) ?? null;
     });
   }
 
@@ -268,7 +306,7 @@ export class Pilgrim {
    * `leftOut` until the game has told the player.
    */
   private takeBar(raw: unknown): void {
-    this.loadout = loadoutFor(this.family, raw, this.secondChoice);
+    this.loadout = loadoutFor(this.family, raw, this.chosen);
     if (this.leftOut.second) this.returnLent();
     for (const art of leftBehind(raw, this.loadout)) if (!this.leftOut.arts.includes(art)) this.leftOut.arts.push(art);
   }
@@ -396,6 +434,7 @@ export class Pilgrim {
   /** Change what is worn: keeps each family's last loadout and re-derives the stats. */
   private changeGear(change: () => void): void {
     const before = this.family;
+    const { shieldWorn } = this;
     change();
     const after = this.family;
     if (after !== before) {
@@ -404,11 +443,19 @@ export class Pilgrim {
       // #160: taking up the second weapon puts the first one in its place; a shield takes that place.
       if (this.secondChoice === after) this.secondChoice = canBeSecond(before) ? before : null;
       if (remembered) this.takeBar(remembered);
-      else this.loadout = defaultLoadout(after);
-    }
+      else this.loadout = defaultLoadout(after, this.chosen);
+    } else if (this.shieldWorn && !shieldWorn) this.shieldBar();
+    else if (!this.shieldWorn && shieldWorn) this.returnLent();
     if (this.equipped.offhand) this.secondChoice = null;
     this.recompute();
     if (after !== before && !pairAllows(this.ultimate, after, this.second)) this.ultimate = defaultUltimate(after);
+  }
+
+  /** #221: the shield comes onto the arm: a bar nobody has touched becomes its own; any other keeps its skills and takes the parry. */
+  private shieldBar(): void {
+    const own = defaultLoadout(this.family);
+    if (own.every((art, i) => this.loadout[i] === art)) this.loadout = defaultLoadout(this.family, 'shield');
+    else if (this.loadout[GUARD_SLOT] === null || this.loadout[GUARD_SLOT] === own[GUARD_SLOT]) this.loadout[GUARD_SLOT] = 'parry';
   }
 
   /** Sandbox and the Training Grounds lock nothing (owner's rule). */
@@ -425,12 +472,13 @@ export class Pilgrim {
   }
 
   /** #85: the sandbox attunes every school; the held weapon still decides. */
-  private readonly sandboxView: { family: WeaponFamily; attunement: readonly School[] } = { family: 'staff', attunement: SCHOOLS };
+  private readonly sandboxView: { family: WeaponFamily; attunement: readonly School[]; shieldWorn: boolean } = { family: 'staff', attunement: SCHOOLS, shieldWorn: false };
 
   /** The first weapon and what it is attuned to. */
   private get view(): BuildView {
     if (!this.sandbox) return this;
     this.sandboxView.family = this.family;
+    this.sandboxView.shieldWorn = this.shieldWorn;
     return this.sandboxView;
   }
 
@@ -475,11 +523,8 @@ export class Pilgrim {
       }
     }
     if (family === 'longsword' && !this.equipped.offhand && this.secondChoice === null) {
-      if (this.sandbox) this.wearArmoury('offhand:shield');
-      else {
-        const shield = this.bag.find((entry) => entry.kind === 'gear' && entry.item.slot === 'offhand' && entry.item.weight);
-        if (shield) this.equipFromBag(shield.uid);
-      }
+      // Its skills wait on the bar until it is there; without one they go.
+      if (!this.takeShield()) this.returnLent();
     }
     return true;
   }
@@ -556,7 +601,7 @@ export class Pilgrim {
   /** #25: put an art in an art slot (swaps if it is already slotted). */
   setLoadoutSlot(slot: number, art: SpellId): boolean {
     if (!isLoadoutArt(art) || this.needFor(art) !== null) return false;
-    this.loadout = assignFor(this.loadout, slot, art, this.family);
+    this.loadout = assignFor(this.loadout, slot, art, this.family, this.beside);
     return true;
   }
 

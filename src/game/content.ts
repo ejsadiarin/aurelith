@@ -1,3 +1,4 @@
+import { SHIELD } from '../combat/shield';
 import { AIR, SKYWARD } from '../combat/air';
 import { FAMILIES, airTime } from '../combat/families';
 import { BOW } from '../combat/bow';
@@ -764,12 +765,12 @@ export const SPELLS: Record<
     cost: 24,
     cooldown: 8,
     glyph: 'i-shieldrush',
-    school: 'Longsword',
-    description: 'Charge 7 m behind your shield. It stops shots, breaks a guard and carries the first target along; ram it into a wall to stagger it longer. Without a shield it blocks nothing. Land it and it is ready again after 1.2 s, three times in a row at most.',
+    school: 'Shield',
+    description: 'Charge 7 m behind your shield. It stops shots, breaks a guard and carries the first target along; ram it into a wall to stagger it longer. Land it and it is ready again after 1.2 s, three times in a row at most.',
   },
   oath: {
     name: 'Oath’s Answer',
-    cost: 20,
+    cost: 12,
     cooldown: 4,
     glyph: 'i-oath',
     school: 'Longsword',
@@ -798,7 +799,7 @@ export const SPELLS: Record<
     cooldown: GUARDS.parry.cooldown,
     glyph: 'i-parry',
     school: 'Guard',
-    description: 'Snap the weapon up for 0.3 s. A blow that meets it staggers whoever struck and gives back half the Focus and most of the cooldown. A shot you turn readies Thunderstep, if you carry it. It is ready again soon either way.',
+    description: 'Throw your shield up and hold the key, up to 1.5 s. Meet a blow in the first 0.3 s and whoever struck is stunned, and you get back half the Focus and most of the cooldown. After that it stops what comes from the front, for some Focus each time. Your back is open.',
   },
   mirror: {
     name: 'Rune Mirror',
@@ -813,8 +814,8 @@ export const SPELLS: Record<
     cost: GUARDS.tower.cost,
     cooldown: GUARDS.tower.cooldown,
     glyph: 'i-tower',
-    school: 'Guard',
-    description: 'Hold the key, up to 2.5 s, behind your shield: everything from the front is stopped while you walk slowly. Each blow costs Focus and a heavy one drives you back; meet one as the shield goes up and it staggers. Your back is open. Needs a shield.',
+    school: 'Shield',
+    description: 'Hold the key, up to 2.5 s, behind your shield: everything from the front is stopped while you walk slowly. Each blow costs Focus and a heavy one drives you back; meet one as the shield goes up and it staggers. As it comes down it throws off whoever stands before it, the farther the more it took. Your back is open.',
   },
   // #101: the Stone set.
   upheaval: {
@@ -1131,8 +1132,8 @@ export const SPELLS: Record<
   },
   unbowed: {
     name: 'Unbowed',
-    cost: 16,
-    cooldown: 10,
+    cost: 12,
+    cooldown: 5,
     glyph: 'i-unbowed',
     school: 'Solar',
     description: 'Stand and take it for 1.2 s: blows do a third and cannot move you. Each one feeds High Noon, and all of it goes back out as a burst of heat.',
@@ -1326,6 +1327,39 @@ export const SPELLS: Record<
     glyph: 'i-ebb',
     school: 'Gale',
     description: 'A quick dash of 5 m straight back, your eyes still on them. Nothing touches you on the way. The next skill you begin within 1.2 s hits a fifth harder: step out of their combo and into your own.',
+  },
+  // #221.
+  sunwheel: {
+    name: 'Sunwheel',
+    cost: 18,
+    cooldown: 7,
+    glyph: 'i-sunwheel',
+    school: 'Shield',
+    description: `Throw your shield flat, up to ${SHIELD.sunwheel.range} m. It goes through everyone on its way, knocks shots out of the air, and comes back through them. Until you have it again your arm is bare: no parry, no other shield skill.`,
+  },
+  toll: {
+    name: 'Toll',
+    cost: 26,
+    cooldown: 11,
+    glyph: 'i-toll',
+    school: 'Shield',
+    description: `Lift the shield over your head and drive its rim into the ground. It rings like a bell: everyone within ${SHIELD.toll.radius} m is stunned for ${SHIELD.toll.stun} s. Slow, and seen coming.`,
+  },
+  breakwater: {
+    name: 'Breakwater',
+    cost: 10,
+    cooldown: 4,
+    glyph: 'i-breakwater',
+    school: 'Tide',
+    description: `Whirl the spear before you. For ${FAMILIES.breakwater.window} s it turns every blow and shot, and a ring of water washes everyone near you ${FAMILIES.breakwater.push} m back, to where your point reaches and they do not.`,
+  },
+  featherstep: {
+    name: 'Featherstep',
+    cost: 8,
+    cooldown: 4,
+    glyph: 'i-featherstep',
+    school: 'Gale',
+    description: `A light hop, ${BOW.featherstep.length} m straight back. Nothing touches you on the way, and you loose one arrow at them as you go. It stays standing for Homeward.`,
   },
   skyward: {
     name: 'Skyward',

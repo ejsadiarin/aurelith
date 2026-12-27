@@ -1,24 +1,26 @@
 import { StunGuard } from '../combat/pace';
 import * as THREE from 'three';
-import { GUARDS, isGuardSkill, mirrorBlow, mirrorDone, parryPhase, parryRefund, towerBlow, towerDone, type GuardSkillId } from '../combat/guards';
+import { GUARDS, heldBlow, heldDone, isGuardSkill, parryRefund, towerBlow, towerDone, towerThrow, type GuardSkillId } from '../combat/guards';
 import { fromFront } from '../combat/blades';
 import { PARRY_STYLE } from '../combat/parryStyles';
 import type { Shot } from '../combat/elements/clash';
 import { FAMILY } from '../game/builds';
 import { SPELLS } from '../game/content';
 import type { Enemy } from '../game/Enemies';
-import { slotActionFor } from '../game/loadout';
+import { GUARD_SLOT, slotActionFor } from '../game/loadout';
 import type { SpellId } from '../game/types';
+import { shieldBlock } from '../visuals/vfx/arts/bladeArts';
 import { mirrorLand, mirrorRaise, mirrorStrike, parryRaise, parryStrike, TowerLight } from '../visuals/vfx/arts/guardArts';
+import { towerThrown } from '../visuals/vfx/arts/shieldArts';
 import type { EdgeElement } from '../combat/elements/table';
-import { BowArts } from './BowArts';
+import { ShieldArts } from './ShieldArts';
 import { keyLabel } from './bindings';
 import { PLAYER_BOUNDS, distanceXZ } from './GameSupport';
 import type { VerbsSnapshot } from './ActionVerbs';
 
 /**
- * Guard skills (#97): Parry for any blade, Rune Mirror for any caster, Tower
- * Guard for a longsword with a shield. Cost and cooldown go through the shared
+ * Guard skills (#97): Parry and Tower Guard with a shield (#221), Rune Mirror
+ * for any caster. Cost and cooldown go through the shared
  * cast path; this layer holds the one guard that is up and meets the blow.
  * Numbers and rules: `combat/guards`.
  */
@@ -27,11 +29,11 @@ export interface Guard {
   id: GuardSkillId;
   /** When it went up (hero time). */
   at: number;
-  /** Parry: the window closed on nothing. */
-  missed: boolean;
+  /** Blows held so far. */
+  blows: number;
   /** It has answered something (counted once for the gauge). */
   answered: boolean;
-  /** Tower Guard: raised with its key down, so letting go lowers it. */
+  /** Raised with its key down, so letting go lowers it. */
   keyed: boolean;
 }
 
@@ -51,7 +53,7 @@ const PARRY_REACH = 2.2;
 const _a = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 
-export class GuardArts extends BowArts {
+export class GuardArts extends ShieldArts {
   protected guard: Guard | null = null;
   /** #104: Rune Mirror's pane (−1: none), Tower Guard's light, and what a parry's blade went through. */
   private pane = -1;
@@ -61,7 +63,7 @@ export class GuardArts extends BowArts {
   private lastGuardStyle: string | null = null;
   /** Where the pane was last rungAt (y = 0: not yet). */
   private readonly rungAt = new THREE.Vector3();
-  private readonly tally = { parried: 0, missed: 0, turned: 0, returned: 0, blocked: 0, perfect: 0, broken: 0, through: 0 };
+  private readonly tally = { parried: 0, turned: 0, returned: 0, blocked: 0, perfect: 0, broken: 0, through: 0 };
 
   // ---- stunned ---------------------------------------------------------------
 
@@ -96,11 +98,6 @@ export class GuardArts extends BowArts {
     const guard = this.guard;
     if (!isGuardSkill(spell)) {
       if (guard) {
-        // A parry is committed to; a pane or a shield can be put away.
-        if (guard.id === 'parry') {
-          this.audio.ui();
-          return;
-        }
         this.lowerGuard();
       }
       super.castSpell(spell);
@@ -108,7 +105,7 @@ export class GuardArts extends BowArts {
     }
     if (guard) {
       // A shield raised from the hotbar comes down on a second press.
-      if (spell !== 'parry' && guard.id === spell && !guard.keyed) this.lowerGuard();
+      if (guard.id === spell && !guard.keyed) this.lowerGuard();
       else this.audio.ui();
       return;
     }
@@ -118,14 +115,15 @@ export class GuardArts extends BowArts {
       super.castSpell(spell);
       return;
     }
-    if (spell === 'tower') {
+    if (spell !== 'mirror') {
+      if (this.shieldAway(spell)) return;
       if (!this.shieldWorn) {
         this.audio.ui();
         this.showPlayerStatus('NEEDS A SHIELD');
-        this.ui.showTutorial(`${SPELLS.tower.name} needs a shield in your off hand. Put one on in the backpack (B).`, 4600);
+        this.ui.showTutorial(`${SPELLS[spell].name} needs a shield. Carry one as your second weapon: backpack (B).`, 4600);
         return;
       }
-      if (this.flight.active || this.airborne) {
+      if (spell === 'tower' && (this.flight.active || this.airborne)) {
         this.audio.ui();
         this.showPlayerStatus('NEEDS FOOTING');
         return;
@@ -153,17 +151,17 @@ export class GuardArts extends BowArts {
     const p = this.playerPos;
     const yaw = this.playerFacing;
     const action = this.pilgrim ? slotActionFor(this.pilgrim.loadout, id) : null;
-    this.guard = { id, at: this.elapsed, missed: false, answered: false, keyed: id !== 'parry' && action !== null && this.held(action) };
+    this.guard = { id, at: this.elapsed, blows: 0, answered: false, keyed: action !== null && this.held(action) };
     this.stopChase('cast');
     this.moveTarget = null;
     this.combatTimer = Math.max(this.combatTimer, 3);
     _dir.set(Math.sin(yaw), 0, Math.cos(yaw));
     if (id === 'parry') {
       this.lastGuardStyle = 'shield';
-      this.mage.perform(this.mage.hand === 'bow' ? 'bow_parry' : PARRY_STYLE.anim);
+      this.mage.perform(PARRY_STYLE.anim);
       this.parryEdge = this.elements.takeUp(p.x, p.z, p.x + _dir.x * PARRY_REACH, p.z + _dir.z * PARRY_REACH);
       parryRaise(this.vfx, p, yaw, this.parryEdge, this.mage.hand, this.mage.rig);
-      this.fireHint('parry', 'Parry. Meet the blow as it lands: too early and you stand open.', 4600);
+      this.fireHint('parry', 'Parry. Hold the key. Meet the blow as it lands and they are stunned.', 4600);
     } else if (id === 'mirror') {
       this.lastGuardStyle = 'mirror';
       this.mage.perform('parry_ward');
@@ -198,11 +196,29 @@ export class GuardArts extends BowArts {
       this.pilgrim?.startCooldown('mirror', GUARDS.mirror.cooldown);
       if (this.mage.action.id === 'parry_ward') this.mage.abortActions();
     }
+    if (guard.id === 'parry') {
+      this.pilgrim?.startCooldown('parry', GUARDS.parry.cooldown);
+      if (this.mage.action.id === PARRY_STYLE.anim) this.mage.abortActions();
+    }
     if (guard.id === 'tower') {
+      if (!broken && this.pilgrim && !this.pilgrim.dead && this.mode === 'playing' && !this.mage.rootLocked) this.throwOff(guard.blows);
       this.towerLight?.end(this.playerPos, this.playerFacing, broken);
       // The cooldown runs from when the shield comes down.
       this.pilgrim?.startCooldown('tower', GUARDS.tower.cooldown);
       if (this.mage.action.id === 'tower') this.mage.abortActions();
+    }
+  }
+
+  /** #221: Tower Guard comes down: whoever stands before it is thrown off, the farther the more it took. */
+  private throwOff(blows: number): void {
+    const p = this.playerPos;
+    const yaw = this.playerFacing;
+    const far = towerThrow(blows);
+    towerThrown(this.vfx, p.x, p.y, p.z, yaw, far / GUARDS.tower.throws.most);
+    this.audio.cue('tower_throw', { at: p, gain: 0.7 + 0.1 * Math.min(4, blows) });
+    for (const enemy of this.enemies.enemiesInRadius(p, GUARDS.tower.throws.reach)) {
+      if (!fromFront(p.x, p.z, yaw, enemy.pos.x, enemy.pos.z)) continue;
+      this.enemies.react(enemy, _dir.set(Math.sin(yaw), 0, Math.cos(yaw)), far, 0, 0.35);
     }
   }
 
@@ -215,7 +231,7 @@ export class GuardArts extends BowArts {
     if (this.noticeIn > 0) return;
     const key = this.settings.get().controls.parryNotice;
     if (!key) return;
-    this.ui.showTutorial(`Parry is a skill now, so your parry key (${keyLabel(key)}) is free. Put Parry or ${SPELLS.mirror.name} on your bar: Constellation (K) → Loadout.`, 9000);
+    this.ui.showTutorial(`Parry is a skill now, so your parry key (${keyLabel(key)}) is free. Every weapon has a guard of its own: it is on ${this.keyOf('skill7')}.`, 9000);
     this.settings.set('controls.parryNotice', '');
   }
 
@@ -247,22 +263,16 @@ export class GuardArts extends BowArts {
       return;
     }
     const since = this.elapsed - guard.at;
-    if (guard.id === 'parry') {
-      const phase = parryPhase(since);
-      if (phase !== 'window' && !guard.missed) {
-        guard.missed = true;
-        this.tally.missed++;
-        this.mage.perform(this.mage.hand === 'bow' ? 'bow_parry_open' : 'parry_open');
-        this.showPlayerStatus('OPEN');
-      }
-      if (phase === 'done') this.guard = null;
-    } else if (guard.id === 'mirror') {
-      const action = this.pilgrim ? slotActionFor(this.pilgrim.loadout, 'mirror') : null;
-      if (mirrorDone(since, !guard.keyed || (action !== null && this.held(action)))) {
+    if (guard.id !== 'tower') {
+      const { id } = guard;
+      const action = slotActionFor(this.pilgrim.loadout, id);
+      if ((id === 'parry' && (this.mage.rootLocked || !this.shieldWorn)) || heldDone(id, since, guard.keyed && action !== null && this.held(action))) {
         this.lowerGuard();
         return;
       }
-      this.vfx.hex.place(this.pane, this.playerPos, this.playerFacing);
+      if (id === 'mirror') this.vfx.hex.place(this.pane, this.playerPos, this.playerFacing);
+      // A flinch from behind only hides the pose.
+      else if (this.mage.action.id !== PARRY_STYLE.anim) this.mage.perform(PARRY_STYLE.anim);
       this.combatTimer = Math.max(this.combatTimer, 2);
     } else {
       // Knocked down: the shield is gone. A flinch from behind only hides the pose.
@@ -290,11 +300,7 @@ export class GuardArts extends BowArts {
       const since = this.elapsed - guard.at;
       // A shot's archer; the blow itself came from where it rungAt.
       const shooter = this.enemies.shooter;
-      if (guard.id === 'parry' && !guard.missed && parryPhase(since) === 'window') {
-        this.parryTurn(source, attacker);
-        return;
-      }
-      if (guard.id === 'mirror' && this.mirrorTake(guard, since, heavy, source, attacker, shooter)) return;
+      if (guard.id !== 'tower' && this.heldTake(guard, since, heavy, source, attacker, shooter)) return;
       if (guard.id === 'tower' && this.towerTake(guard, since, heavy, source, attacker, shooter)) return;
     }
     super.onPlayerHit(amount, heavy, source, attacker);
@@ -333,7 +339,8 @@ export class GuardArts extends BowArts {
 
   private parryTurn(source: THREE.Vector3, attacker?: Enemy): void {
     const pilgrim = this.pilgrim!;
-    this.guard = null;
+    // It has done its work: both hands are free for the answer.
+    this.lowerGuard();
     this.parryCount++;
     this.tally.parried++;
     const back = parryRefund(SPELLS.parry.cost, pilgrim.cooldowns.parry);
@@ -342,8 +349,7 @@ export class GuardArts extends BowArts {
     pilgrim.invuln = Math.max(pilgrim.invuln, 0.3);
     const dir = this.toward(attacker?.pos ?? source);
     this.breakAttacker(attacker, dir);
-    // #216: a shot has nobody to stagger: it opens the way to whoever sent it.
-    if (!attacker?.alive && pilgrim.ready('thunderstep')) this.ui.pulseSpell('thunderstep');
+    if (attacker?.alive) this.enemies.stun(attacker, GUARDS.parry.stun);
     if (attacker?.alive && this.parryEdge) {
       // #104: what the blade went through takes hold of whoever rungAt it.
       this.elements.edge = this.parryEdge;
@@ -353,22 +359,24 @@ export class GuardArts extends BowArts {
     this.playerFacing = Math.atan2(dir.x, dir.z);
     this.mage.setFacing(this.playerFacing, true);
     parryStrike(this.vfx, this.playerPos, this.playerFacing, this.parryEdge, this.mage.hand, attacker?.alive ? attacker.pos : null);
-    this.audio.parry(this.mage.hand === 'bow' ? 'parry:stave' : PARRY_STYLE.cue);
+    this.audio.parry(PARRY_STYLE.cue);
     this.shake(PARRY_STYLE.shake, 0.32);
     this.shove(dir.x, dir.z, PARRY_STYLE.move, 0.16);
     this.showPlayerStatus(PARRY_STYLE.label);
     this.ui.updateVitals(pilgrim, true);
   }
 
-  /** #221: the first moment answers, the rest of it holds. True when the pane dealt with it. */
-  private mirrorTake(guard: Guard, since: number, heavy: boolean, source: THREE.Vector3, attacker: Enemy | undefined, shooter: Enemy | null): boolean {
+  /** #221: the first moment answers, the rest of it holds. True when the pane or the shield dealt with it. */
+  private heldTake(guard: Guard, since: number, heavy: boolean, source: THREE.Vector3, attacker: Enemy | undefined, shooter: Enemy | null): boolean {
     const pilgrim = this.pilgrim!;
     const p = this.playerPos;
     const yaw = this.playerFacing;
     const from = shooter?.pos ?? attacker?.pos ?? source;
-    const blow = mirrorBlow(since, fromFront(p.x, p.z, yaw, from.x, from.z), heavy, pilgrim.mana);
-    if (blow === 'return') {
-      this.mirrorTurn(guard, source, attacker, shooter);
+    const id = guard.id as 'parry' | 'mirror';
+    const blow = heldBlow(id, since, fromFront(p.x, p.z, yaw, from.x, from.z), heavy, pilgrim.mana);
+    if (blow === 'timed') {
+      if (id === 'parry') this.parryTurn(source, attacker);
+      else this.mirrorTurn(guard, source, attacker, shooter);
       return true;
     }
     if (blow === 'through') return false;
@@ -379,8 +387,15 @@ export class GuardArts extends BowArts {
       this.showPlayerStatus('GUARD BROKEN');
       return false;
     }
-    this.vfx.hex.strike(this.pane, this.rungAt.x, this.rungAt.y, this.rungAt.z, heavy ? 1 : 0.7);
-    this.audio.cue('ward_hit', { at: p });
+    if (id === 'parry') {
+      shieldBlock(this.vfx.matter, this.rungAt.x, this.rungAt.y, this.rungAt.z, yaw);
+      this.audio.cue('tower_block', { at: p, gain: heavy ? 1.1 : 0.8 });
+      this.shake(heavy ? 0.24 : 0.1, heavy ? 0.3 : 0.16);
+    } else {
+      this.vfx.hex.strike(this.pane, this.rungAt.x, this.rungAt.y, this.rungAt.z, heavy ? 1 : 0.7);
+      this.audio.cue('ward_hit', { at: p });
+    }
+    guard.blows++;
     pilgrim.mana = Math.max(0, pilgrim.mana - blow.cost);
     this.tally.blocked++;
     this.combatTimer = Math.max(this.combatTimer, 3);
@@ -487,6 +502,7 @@ export class GuardArts extends BowArts {
       return false;
     }
     const perfect = blow.kind === 'perfect';
+    guard.blows++;
     this.towerLight?.strike(p, yaw, heavy, perfect);
     this.audio.cue('tower_block', { at: p, gain: heavy || perfect ? 1.2 : 0.85 });
     if (perfect) {
@@ -533,7 +549,7 @@ export class GuardArts extends BowArts {
 
   protected override speedScale(): number {
     const guard = this.guard;
-    const scale = guard?.id === 'tower' ? GUARDS.tower.speed : guard?.id === 'mirror' ? GUARDS.mirror.walk : guard?.id === 'parry' && guard.missed ? GUARDS.parry.speedOpen : 1;
+    const scale = guard ? GUARDS[guard.id].walk : 1;
     return super.speedScale() * scale;
   }
 
@@ -544,7 +560,7 @@ export class GuardArts extends BowArts {
   protected override updateFacing(dt: number): void {
     super.updateFacing(dt);
     const guard = this.guard;
-    if (guard?.id !== 'tower' && guard?.id !== 'mirror') return;
+    if (!guard) return;
     // The shield follows the cursor, slowly enough to be got behind.
     const at = this.aimPoint ?? this.uncursored()?.pos;
     if (at && distanceXZ(at, this.playerPos) > 0.6) {
@@ -565,7 +581,6 @@ export class GuardArts extends BowArts {
   }
 
   protected override performEvade(dirX?: number, dirZ?: number): boolean {
-    if (this.guard?.id === 'parry') return false;
     const gone = super.performEvade(dirX, dirZ);
     if (gone) this.lowerGuard();
     return gone;
@@ -575,14 +590,12 @@ export class GuardArts extends BowArts {
     if (!this.committed) super.jump();
   }
 
-  protected override beginCharge(spell: Parameters<BowArts['beginCharge']>[0]): void {
-    if (this.guard?.id === 'parry') return;
+  protected override beginCharge(spell: Parameters<ShieldArts['beginCharge']>[0]): void {
     this.lowerGuard();
     super.beginCharge(spell);
   }
 
   protected override beginCleave(): void {
-    if (this.guard?.id === 'parry') return;
     this.lowerGuard();
     super.beginCleave();
   }
@@ -594,12 +607,13 @@ export class GuardArts extends BowArts {
 
   /** `__aurelith.verbs.parry()`: the guard this weapon has. */
   protected override performParry(): void {
-    if (this.pilgrim) this.castSpell(FAMILY[this.pilgrim.family].casting ? 'mirror' : 'parry');
+    const guard = this.pilgrim?.loadout[GUARD_SLOT];
+    if (guard) this.castSpell(guard);
   }
 
   protected override verbsSnapshot(): VerbsSnapshot {
     const guard = this.guard;
-    const window = guard?.id === 'parry' && !guard.missed ? Math.max(0, GUARDS.parry.window - (this.elapsed - guard.at)) : 0;
+    const window = guard?.id === 'parry' ? Math.max(0, GUARDS.parry.window - (this.elapsed - guard.at)) : 0;
     return { ...super.verbsSnapshot(), parry: { window, cooldown: this.pilgrim?.cooldowns.parry ?? 0, parries: this.parryCount, style: this.lastGuardStyle } };
   }
 
@@ -609,7 +623,7 @@ export class GuardArts extends BowArts {
     stunHero: (seconds?: number) => boolean;
     /** Stun an enemy as Rune Mirror does. */
     stun: (id: number, seconds?: number) => boolean;
-    state: () => { up: { id: string; since: number; missed: boolean } | null; tally: GuardArts['tally']; returning: number; open: boolean };
+    state: () => { up: { id: string; since: number; blows: number } | null; tally: GuardArts['tally']; returning: number };
   } {
     return {
       stunHero: (seconds = GUARDS.mirror.stun) => this.stunHero(seconds),
@@ -618,10 +632,9 @@ export class GuardArts extends BowArts {
         return enemy ? this.enemies.stun(enemy, seconds) : false;
       },
       state: () => ({
-        up: this.guard ? { id: this.guard.id, since: this.elapsed - this.guard.at, missed: this.guard.missed } : null,
+        up: this.guard ? { id: this.guard.id, since: this.elapsed - this.guard.at, blows: this.guard.blows } : null,
         tally: { ...this.tally },
         returning: this.returned.filter((r) => r.live).length,
-        open: this.guard?.id === 'parry' && this.guard.missed,
       }),
     };
   }

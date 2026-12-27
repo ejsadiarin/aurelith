@@ -3,8 +3,8 @@
  * fills every key and the Ultimate. Inspired by fighters from elsewhere, in our
  * own names. `combo` is one way to play it, shown when it is chosen.
  */
-import { pairAllows, weaponAllows, type Difficulty, type WeaponFamily } from '../game/builds';
-import { BUFF_ARTS, BUFF_SLOTS, GUARD_SLOT, OPEN_SKILLS, SKILL_ARTS, bar, defaultLoadout, isGuard, type BuffArt, type LoadoutSlot, type SkillArt, type UltimateId } from '../game/loadout';
+import { pairAllows, weaponAllows, type Beside, type Difficulty, type WeaponFamily } from '../game/builds';
+import { BUFF_ARTS, BUFF_SLOTS, GUARD_SLOT, OPEN_SKILLS, SKILL_ARTS, bar, defaultLoadout, isGuard, lentKeys, type BuffArt, type LoadoutSlot, type SkillArt, type UltimateId } from '../game/loadout';
 
 export interface Playstyle {
   id: string;
@@ -14,8 +14,8 @@ export interface Playstyle {
   combo: string;
   difficulty: Difficulty;
   family: WeaponFamily;
-  /** #160, #176: carried beside it. */
-  second?: WeaponFamily;
+  /** #160, #176, #221: carried beside it. */
+  second?: Beside;
   /** Q E R F Z. */
   skills: readonly SkillArt[];
   /** C. */
@@ -28,8 +28,8 @@ export interface Playstyle {
 export const PLAYSTYLES: readonly Playstyle[] = [
   {
     id: 'noon', name: 'Pride of Noon', line: 'Heavy fire. Light the ground, then set it all off.', family: 'greataxe', difficulty: 2,
-    skills: ['sunrend', 'faultline', 'cinderquake', 'sunfall', 'unbowed'], guard: 'parry', buffs: ['noon', 'corona'], ultimate: 'risingsun',
-    combo: 'High Noon (1), then Sunrend (Q) and the fault (E) to set the ground alight; Cinderquake (R) sets off every fire near you. Unbowed (Z) when they answer.',
+    skills: ['sunrend', 'faultline', 'cinderquake', 'sunfall', 'dayarc'], guard: 'unbowed', buffs: ['noon', 'corona'], ultimate: 'risingsun',
+    combo: 'High Noon (1), then Sunrend (Q) and the fault (E) to set the ground alight; Cinderquake (R) sets off every fire near you. Day’s Arc (Z) for one who runs. Unbowed (C) when they answer.',
   },
   {
     id: 'thunder', name: 'Thunder, Then Silence', line: 'Lightning and wind. In, through, up, down, and silence.', family: 'katana', difficulty: 3,
@@ -43,7 +43,7 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   },
   {
     id: 'rainspear', name: 'Rain and Lightning', line: 'Water, ice and lightning from the longest reach.', family: 'spear', difficulty: 2,
-    skills: ['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints'], guard: 'parry', buffs: ['corona'], ultimate: 'requiem',
+    skills: ['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints'], guard: 'breakwater', buffs: ['corona'], ultimate: 'requiem',
     combo: 'Undertow (Q) hauls one in and wets the ground, Icicle (E) freezes it; Skybolt (R) into the ice bursts it into water, and Stormlance (F) runs through the whole pool. Thousand Points (Z) finishes them: keep the cursor on them.',
   },
   {
@@ -67,9 +67,14 @@ export const PLAYSTYLES: readonly Playstyle[] = [
     combo: 'Rainfall (Q) soaks them all, Frostbreak (E) freezes them where they stand, and E again bursts the ice with them in it. Ice Spears (R) for one who got away, Frost Nova (F) when they are on you, Water Prison (Z) holds the last one still for the next round.',
   },
   {
-    id: 'oath', name: 'The Oathkeeper', line: 'Hold, heal, give it back. A wall that hits.', family: 'longsword', difficulty: 1,
-    skills: ['shieldrush', 'oath', 'sunder', 'hallow', 'verdict'], guard: 'tower', buffs: ['rally', 'emberbrand', 'corona'], ultimate: 'requiem',
-    combo: 'Tower Guard (C) and Oath’s Answer (E) store their blows and give them back; Hallowed Ground (F) holds them with you while you heal; Verdict (Z) pins the one that matters, Sunder (R) on top.',
+    id: 'oath', name: 'The Oathkeeper', line: 'Behind the shield, through them, and the sword after it.', family: 'longsword', second: 'shield', difficulty: 1,
+    skills: ['shieldrush', 'toll', 'sunder', 'hallow', 'verdict'], guard: 'parry', buffs: ['rally', 'emberbrand', 'corona'], ultimate: 'requiem',
+    combo: 'Shield Rush (Q) into them, Toll (E) stuns everyone round you. Verdict (Z) pins the one that matters, Sunder (R) on top. Hold Parry (C): met just in time, whoever struck is stunned too. Hallowed Ground (F) keeps you standing.',
+  },
+  {
+    id: 'thrownsun', name: 'The Thrown Sun', line: 'The shield goes out, and comes back through them.', family: 'longsword', second: 'shield', difficulty: 2,
+    skills: ['sunwheel', 'tower', 'sunder', 'stonebreaker', 'verdict'], guard: 'parry', buffs: ['rally', 'emberbrand', 'corona'], ultimate: 'requiem',
+    combo: 'Sunwheel (Q) hits them going and coming, and knocks shots out of the air. Stand so that it comes back through them. Until it does, you have no shield. Tower Guard (E) takes what they have; let go and it throws them off. Verdict (Z), then Sunder (R).',
   },
   {
     id: 'thousand', name: 'Ten Thousand Cuts', line: 'Dash after dash, cuts left hanging behind you.', family: 'twinblades', difficulty: 3,
@@ -78,8 +83,8 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   },
   {
     id: 'skyhunter', name: 'The Open Sky', line: 'Fill the field with arrows, then call them all home.', family: 'bow', difficulty: 2,
-    skills: ['longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward'], guard: 'parry', buffs: ['tailwind'], ultimate: 'horizon',
-    combo: 'Tailwind (1), then plant arrows behind them: Arrowfall (R) on the place where they stand, Fivefold (E) through them. Now move until they are between you and your arrows, and Homeward (Z) brings all of it back through them. Parting Shot (F) when they reach you, Longshot (Q) when they run.',
+    skills: ['longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward'], guard: 'featherstep', buffs: ['tailwind'], ultimate: 'horizon',
+    combo: 'Tailwind (1), then plant arrows behind them: Arrowfall (R) on the place where they stand, Fivefold (E) through them. Now move until they are between you and your arrows, and Homeward (Z) brings all of it back through them. Featherstep (C) or Parting Shot (F) when they reach you, Longshot (Q) when they run.',
   },
 ];
 
@@ -95,7 +100,7 @@ export const PAIRS: readonly Playstyle[] = [
   },
   {
     id: 'stone-oath', name: 'Stone Oath', line: 'Sword in one hand, the ground in the other.', family: 'longsword', second: 'runehands', difficulty: 2,
-    skills: ['sunder', 'hallow', 'verdict', 'stonebreaker', 'boulder'], guard: 'parry', buffs: ['mend', 'rally'], ultimate: 'sanctum',
+    skills: ['sunder', 'hallow', 'verdict', 'stonebreaker', 'boulder'], guard: 'oath', buffs: ['mend', 'rally'], ultimate: 'sanctum',
     combo: 'Verdict (R) pins one, Boulder (Z) hits them where they stand. Hallowed Ground (E) when the others come, Stonebreaker (F) and Sunder (Q) into them.',
   },
   {
@@ -105,17 +110,17 @@ export const PAIRS: readonly Playstyle[] = [
   },
   {
     id: 'fire-season', name: 'Season of Fire', line: 'An axe on the shoulder, fire in the hand.', family: 'greataxe', second: 'runehands', difficulty: 2,
-    skills: ['sunrend', 'cinderquake', 'dayarc', 'sunfall', 'wildfire'], guard: 'parry', buffs: ['mend', 'noon'], ultimate: 'risingsun',
+    skills: ['sunrend', 'cinderquake', 'dayarc', 'sunfall', 'wildfire'], guard: 'unbowed', buffs: ['mend', 'noon'], ultimate: 'risingsun',
     combo: 'Wildfire (Z) and Sunrend (Q) set the ground alight, Cinderquake (E) sets off every fire near you. Dayarc (R) for one who keeps away.',
   },
   {
     id: 'storm-caller', name: 'Storm Caller', line: 'The spear wets them, the hand calls the lightning.', family: 'spear', second: 'runehands', difficulty: 2,
-    skills: ['undertow', 'stormlance', 'stormpoints', 'icicle', 'stormcloud'], guard: 'parry', buffs: ['mend', 'corona'], ultimate: 'requiem',
+    skills: ['undertow', 'stormlance', 'stormpoints', 'icicle', 'stormcloud'], guard: 'breakwater', buffs: ['mend', 'corona'], ultimate: 'requiem',
     combo: 'Storm Cloud (Z) over them, then Undertow (Q) hauls one in and wets the ground under it. Stormlance (E) runs through the whole pool.',
   },
   {
     id: 'silent-archer', name: 'The Silent Archer', line: 'Arrows here, and you are somewhere else.', family: 'bow', second: 'runehands', difficulty: 3,
-    skills: ['longshot', 'fivefold', 'arrowfall', 'homeward', 'elsewhere'], guard: 'parry', buffs: ['mend', 'tailwind'], ultimate: 'horizon',
+    skills: ['longshot', 'fivefold', 'arrowfall', 'homeward', 'elsewhere'], guard: 'featherstep', buffs: ['mend', 'tailwind'], ultimate: 'horizon',
     combo: 'Arrowfall (R) and Fivefold (E) into them, Elsewhere (Z) to their other side, and Homeward (F) brings every arrow through their backs.',
   },
   {
@@ -145,15 +150,12 @@ export const PAIRS: readonly Playstyle[] = [
   },
   {
     id: 'dawn-knight', name: 'Dawn Knight', line: 'A knight who learned one great spell.', family: 'longsword', second: 'wand', difficulty: 1,
-    skills: ['sunder', 'hallow', 'verdict', 'stonebreaker', 'starfall'], guard: 'parry', buffs: ['rally', 'mend'], ultimate: 'sanctum',
+    skills: ['sunder', 'hallow', 'verdict', 'stonebreaker', 'starfall'], guard: 'oath', buffs: ['rally', 'mend'], ultimate: 'sanctum',
     combo: 'Verdict (R) holds one, Starfall (Z) lands there. Hallowed Ground (E) keeps you standing while the next star comes.',
   },
 ];
 
-/** Skills that are the shield's as much as the sword's. */
-const SHIELD_ARTS: ReadonlySet<SkillArt> = new Set<SkillArt>(['tower', 'shieldrush', 'oath']);
-
-const styleOf = (family: WeaponFamily): Playstyle | undefined => PLAYSTYLES.find((s) => s.family === family);
+const styleOf = (family: WeaponFamily, second?: Beside): Playstyle | undefined => PLAYSTYLES.find((s) => s.family === family && s.second === second);
 
 type Kit = Pick<Playstyle, 'skills' | 'guard' | 'buffs' | 'ultimate'>;
 
@@ -161,24 +163,23 @@ type Kit = Pick<Playstyle, 'skills' | 'guard' | 'buffs' | 'ultimate'>;
 export const barOf = (style: Kit): LoadoutSlot[] => bar(style.skills, style.guard, style.buffs);
 
 /** Keys, buffs and Ultimate for any two weapons (#176, #215): the ready-made pair, or one put together from what each does best. */
-export function pairStyle(first: WeaponFamily, second: WeaponFamily | null): Kit & { combo?: string } {
-  const made = second ? PAIRS.find((p) => p.family === first && p.second === second) : styleOf(first);
+export function pairStyle(first: WeaponFamily, second: Beside | null): Kit & { combo?: string } {
+  const made = PAIRS.find((p) => p.family === first && p.second === second) ?? styleOf(first, second ?? undefined);
   if (made) return made;
-  const mine = styleOf(first);
-  const other = second ? styleOf(second) : undefined;
+  // A longsword's own style has a shield; without one its other skills fill the keys.
+  const mine = styleOf(first) ?? styleOf(first, 'shield');
+  const other = second && second !== 'shield' ? styleOf(second) : undefined;
   const skills: SkillArt[] = [];
-  // The shield is down while a second weapon is carried.
-  const ready = (art: SkillArt): boolean => !isGuard(art) && (second === null || !SHIELD_ARTS.has(art));
   const take = (pool: readonly SkillArt[], upTo: number, fits: (art: SkillArt) => boolean): void => {
-    for (const art of pool) if (skills.length < upTo && !skills.includes(art) && ready(art) && fits(art)) skills.push(art);
+    for (const art of pool) if (skills.length < upTo && !skills.includes(art) && !isGuard(art) && fits(art)) skills.push(art);
   };
   const own = [...(mine?.skills ?? []), ...SKILL_ARTS];
   const knows = (art: SkillArt): boolean => weaponAllows(art, first);
-  take(own, OWN_KEYS, knows);
-  if (second) take([...(other?.skills ?? []), ...SKILL_ARTS], OPEN_SKILLS, (art) => weaponAllows(art, second) && !knows(art));
+  take(own, OPEN_SKILLS - (second ? lentKeys(second) : 1), knows);
+  if (second) take([...(other?.skills ?? []), ...SKILL_ARTS], OPEN_SKILLS, (art) => !knows(art) && pairAllows(art, first, second));
   // Two casting weapons know the same spells.
   take(own, OPEN_SKILLS, knows);
   const buffs = [...new Set([...(mine?.buffs ?? []), ...(other?.buffs ?? []), ...BUFF_ARTS])].filter((art) => pairAllows(art, first, second)).slice(0, BUFF_SLOTS);
-  const guard = second === null && mine ? mine.guard : (defaultLoadout(first)[GUARD_SLOT] as SkillArt);
+  const guard = (defaultLoadout(first, second)[GUARD_SLOT] as SkillArt);
   return { skills, guard, buffs, ultimate: mine?.ultimate ?? other?.ultimate ?? 'purple' };
 }

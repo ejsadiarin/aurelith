@@ -128,6 +128,11 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   silence: attack('storm', 1, 5, 1),
   skyward: attack('gale', 0, 0),
   ebb: attack('gale', 0, 0),
+  // #221.
+  sunwheel: attack('aether', 0, 4),
+  toll: attack('aether', 0, 5),
+  breakwater: attack('tide', 1, 3, 1),
+  featherstep: attack('gale', 0.35, 1, 0),
   stormpoints: attack('storm', 0.22, 0.6, 0),
   swallow: attack('aether', 0, 2),
   wake: attack('aether', 0, 2),

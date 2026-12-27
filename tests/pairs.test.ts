@@ -1,6 +1,6 @@
 /** #176: ready-made pairs of weapons in the Training Grounds, and any other two put together. */
 import { describe, expect, it } from 'vitest';
-import { WEAPON_FAMILIES, canBeSecond, weaponAllows } from '../src/game/builds';
+import { WEAPON_FAMILIES, canBeSecond, pairAllows, weaponAllows } from '../src/game/builds';
 import { GUARD_SLOT, OPEN_SKILLS, isLent } from '../src/game/loadout';
 import { Pilgrim } from '../src/game/Pilgrim';
 import { OWN_KEYS, PAIRS, PLAYSTYLES, barOf, pairStyle } from '../src/training/presets';
@@ -15,10 +15,10 @@ describe('pairs of weapons in the Training Grounds (#176)', () => {
 
   it('puts the first weapon on Q E R F and the second one on Z (#215)', () => {
     for (const p of PAIRS) {
-      expect(canBeSecond(p.second!), p.id).toBe(true);
+      expect(p.second !== 'shield' && canBeSecond(p.second!), p.id).toBe(true);
       expect(p.skills).toHaveLength(OPEN_SKILLS);
       expect(weaponAllows(p.guard, p.family), p.id).toBe(true);
-      p.skills.forEach((art, i) => expect(weaponAllows(art, i < OWN_KEYS ? p.family : p.second!), `${p.id} ${art}`).toBe(true));
+      p.skills.forEach((art, i) => expect(i < OWN_KEYS ? weaponAllows(art, p.family) : pairAllows(art, p.family, p.second!), `${p.id} ${art}`).toBe(true));
     }
   });
 

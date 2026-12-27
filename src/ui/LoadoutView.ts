@@ -3,9 +3,9 @@
  * keys, then the skills this weapon can use; the rest folded away under
  * "Needs another weapon". Pick a skill and a key, or drag it there.
  */
-import { ART_REQUIREMENT, FAMILY, WEAPON_INFO, difficultyMark, pairAllows, requirementLabel, weaponAllows, type WeaponFamily } from '../game/builds';
+import { ART_REQUIREMENT, FAMILY, WEAPON_INFO, difficultyMark, pairAllows, requirementLabel, weaponAllows, besideName, type Beside, type WeaponFamily } from '../game/builds';
 import { SPELLS } from '../game/content';
-import { GEAR_SLOT, LOADOUT_ARTS, SKILL_ROLE, SKILL_SLOTS, SLOT_CATEGORY, SLOT_NAME, ULTIMATES, fitsSlot, isGuard, isLent, isLoadoutArt, isUltimate, roleMix, slotKind, type LoadoutArt, type UltimateId } from '../game/loadout';
+import { GEAR_SLOT, LOADOUT_ARTS, SKILL_ROLE, SKILL_SLOTS, SLOT_CATEGORY, SLOT_NAME, ULTIMATES, fitsSlot, guardAllows, isGuard, leavesFor, isLoadoutArt, isUltimate, roleMix, slotKind, type LoadoutArt, type UltimateId } from '../game/loadout';
 import type { Pilgrim } from '../game/Pilgrim';
 import type { SpellId } from '../game/types';
 import { pictured } from './icons';
@@ -15,7 +15,7 @@ export interface LoadoutViewCallbacks {
   onLoadout: (slot: number, art: SpellId) => void;
   onUltimate: (id: UltimateId) => void;
   onWield: (family: WeaponFamily) => void;
-  onSecond: (family: WeaponFamily | null) => void;
+  onSecond: (family: Beside | null) => void;
 }
 
 export interface LoadoutKeys {
@@ -76,7 +76,7 @@ export class LoadoutView {
     const second = target.closest<HTMLElement>('[data-second]');
     if (second) {
       this.pick = null;
-      this.callbacks.onSecond((second.dataset.second || null) as WeaponFamily | null);
+      this.callbacks.onSecond((second.dataset.second || null) as Beside | null);
       return;
     }
     const art = target.closest<HTMLElement>('[data-loadout-art]');
@@ -121,11 +121,11 @@ export class LoadoutView {
       ${weaponRow(pilgrim)}
       <h4 class="lo-label">Second weapon <small>${SECOND_NOTE}</small></h4>
       ${secondRow(pilgrim)}`;
-    const { second } = pilgrim;
+    const second = pilgrim.beside;
     const allows = (art: SpellId): boolean => pairAllows(art, family, second);
     if (this.pick && !allows(this.pick)) this.pick = null;
-    // The guard stays the first weapon's, so the second one's is not offered.
-    const usable = LOADOUT_ARTS.filter((art) => allows(art) && !(isGuard(art) && !weaponAllows(art, family)));
+    // The guard stays the first weapon's (or the shield's), so the second one's is not offered.
+    const usable = LOADOUT_ARTS.filter((art) => allows(art) && !(isGuard(art) && !guardAllows(art, family, second)));
     const others = [...LOADOUT_ARTS, ...ULTIMATES].filter((art) => !allows(art));
     // Ready arts first, then those still asleep or unattuned.
     const cards = [...usable].sort((a, b) => Number(pilgrim.abilityUnlocked(b)) - Number(pilgrim.abilityUnlocked(a)));
@@ -140,7 +140,7 @@ export class LoadoutView {
         ${pilgrim.loadout.slice(SKILL_SLOTS).map((_, i) => this.slot(pilgrim, i + SKILL_SLOTS)).join('')}
         ${ULTIMATES.filter(allows).map((id) => this.ultimate(pilgrim, id)).join('')}
       </div>
-      <h4 class="lo-label">${FAMILY[family].name}${second ? ` and ${FAMILY[second].name}` : ''} skills <small>${usable.length} to choose from</small></h4>
+      <h4 class="lo-label">${FAMILY[family].name}${second ? ` and ${besideName(second)}` : ''} skills <small>${usable.length} to choose from</small></h4>
       <div class="lo-cards">${cards.map((art) => this.card(pilgrim, art)).join('')}</div>
       <details class="lo-other"${this.otherOpen ? ' open' : ''}>
         <summary data-ui>Needs another weapon <small>${others.length}</small></summary>
@@ -151,18 +151,18 @@ export class LoadoutView {
     this.body.scrollTop = scroll;
   }
 
-  /** #215: where the picked skill may go; a second lent one takes the place of the first. */
+  /** #215: where the picked skill may go; one lent skill too many takes the place of the first. */
   private hint(art: LoadoutArt, pilgrim: Pilgrim): string {
     const kind = isGuard(art) ? 'guard' : SLOT_CATEGORY[art];
-    const there = isLent(art, pilgrim.family) ? pilgrim.loadout.find((other) => other !== art && isLent(other, pilgrim.family)) : null;
-    return `Now pick a ${kind} key for ${SPELLS[art].name}.${there ? ` One key is for the ${FAMILY[pilgrim.second ?? pilgrim.family].name.toLowerCase()}: it replaces ${SPELLS[there].name}.` : ''}`;
+    const there = isGuard(art) ? null : leavesFor(pilgrim.loadout, -1, art, pilgrim.family, pilgrim.beside);
+    return `Now pick a ${kind} key for ${SPELLS[art].name}.${there ? ` ${pilgrim.beside === 'shield' ? 'Two keys are' : 'One key is'} for the ${besideName(pilgrim.beside ?? pilgrim.family).toLowerCase()}: it replaces ${SPELLS[there].name}.` : ''}`;
   }
 
   /** #160: the second weapon's mark on what it lends. */
   private lender(pilgrim: Pilgrim, art: SpellId): string {
-    const { second } = pilgrim;
-    if (!second || weaponAllows(art, pilgrim.family) || !weaponAllows(art, second)) return '';
-    return `<i class="lo-lender" title="From the ${FAMILY[second].name.toLowerCase()}">${weaponIcon(second)}</i>`;
+    const second = pilgrim.beside;
+    if (!second || weaponAllows(art, pilgrim.family) || !pairAllows(art, pilgrim.family, second)) return '';
+    return `<i class="lo-lender" title="From the ${besideName(second).toLowerCase()}">${weaponIcon(second)}</i>`;
   }
 
   private slot(pilgrim: Pilgrim, index: number): string {

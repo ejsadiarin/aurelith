@@ -11,7 +11,7 @@ import { AIM_SHAPES, CHARGE_MAX, isAimSpell, isChargeSpell, type ChargeSpell } f
 import { FAMILY } from '../game/builds';
 import { SPELLS } from '../game/content';
 import { isGuardSkill } from '../combat/guards';
-import { SKILL_ROLE, SLOT_CATEGORY, type LoadoutArt } from '../game/loadout';
+import { SKILL_ROLE, SLOT_CATEGORY, type LoadoutArt, isGuard } from '../game/loadout';
 import { Pilgrim } from '../game/Pilgrim';
 import { RIVAL_SKILL, RivalMind, type Intent, type RivalArt, type RivalLevel, type RivalUse, type RivalView } from '../game/ai/rival';
 import type { HeroId } from '../game/types';
@@ -80,7 +80,7 @@ const CHARGED: Partial<Record<ChargeSpell, number>> = { cannon: 0.42, rasengan: 
 const ESCAPES: ReadonlySet<string> = new Set(['elsewhere', 'recoil', 'partingshot', 'step']);
 const HEALS: ReadonlySet<string> = new Set(['mend']);
 /** Zones and holds whose shape says nothing about where they are good. */
-const REACH: Partial<Record<LoadoutArt, number>> = { hundredfold: 12, cinderquake: 6, unbowed: 4, reed: 4, tower: 0, hallow: 4.5, crescendo: 4, nova: 5.4, recoil: 5.5, silence: 5, /** Up first, then down on them. */ skyward: 11, stormpoints: 5.5, zolring: 22, /** Straight home through whoever is between: far enough for some to stand behind them. */ homeward: 14 };
+const REACH: Partial<Record<LoadoutArt, number>> = { hundredfold: 12, cinderquake: 6, unbowed: 4, reed: 4, tower: 0, hallow: 4.5, crescendo: 4, nova: 5.4, recoil: 5.5, silence: 5, /** Up first, then down on them. */ skyward: 11, toll: 3.8, stormpoints: 5.5, zolring: 22, /** Straight home through whoever is between: far enough for some to stand behind them. */ homeward: 14 };
 
 type AnyCanvas = Pick<HTMLCanvasElement, 'classList' | 'getBoundingClientRect'>;
 
@@ -273,7 +273,7 @@ export class RivalFighter extends DuelBody {
     this.pilgrim = pilgrim;
     this.styleName = style.name;
     this.mage.setHero(hero);
-    this.mage.setWeapon(pilgrim.family, pilgrim.equipped.offhand?.weight !== undefined, pilgrim.second);
+    this.mage.setWeapon(pilgrim.family, pilgrim.shieldWorn, pilgrim.second);
     this.kit = pilgrim.loadout.flatMap((art) => (art ? [this.know(art)] : []));
     const reach = FAMILY[pilgrim.family].basicRange;
     this.mind = new RivalMind(RIVAL_SKILL[level], this.kit, reach > 7 ? Math.min(10, reach * 0.75) : reach * 0.66, this.host.random);
@@ -285,7 +285,7 @@ export class RivalFighter extends DuelBody {
   private know(art: LoadoutArt): RivalArt {
     const role = SKILL_ROLE[art];
     let use: RivalUse = role === 'movement' ? 'close' : 'strike';
-    if (isGuardSkill(art) || art === 'stillwater' || art === 'oath' || art === 'ebb') use = 'guard';
+    if (isGuard(art) || isGuardSkill(art) || art === 'stillwater') use = 'guard';
     else if (HEALS.has(art)) use = 'heal';
     else if (SLOT_CATEGORY[art] === 'buff') use = 'buff';
     else if (role === 'defence') use = 'ward';
@@ -303,7 +303,7 @@ export class RivalFighter extends DuelBody {
       }
     }
     reach = Math.min(REACH[art] ?? reach * 0.92, 24);
-    const hold = isChargeSpell(art) ? CHARGE_MAX[art] * (CHARGED[art] ?? 0.05) : art === 'tower' || art === 'mirror' ? 0.8 : art === 'reed' ? 1.2 : 0.05;
+    const hold = isChargeSpell(art) ? CHARGE_MAX[art] * (CHARGED[art] ?? 0.05) : art === 'tower' || art === 'mirror' ? 0.8 : art === 'parry' ? 0.6 : art === 'reed' ? 1.2 : 0.05;
     return { art, use, reach, near, flight: FLIGHT[art] ?? 0.2, hold };
   }
 
