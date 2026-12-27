@@ -4,6 +4,8 @@ import { groundMatter, type Matter } from '../audio/matter';
 import { gustUniforms } from './anime/gust';
 import type { StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
+import { landSampler, type Obstacles } from './scatter/sampler';
+import { scatterAhead } from './scatter/scatterAhead';
 import { FOG_COLOR, PAL } from './palette';
 import {
   CROWN_POS,
@@ -150,10 +152,14 @@ export class World {
   private scatterField: ScatterField | null = null;
   private readonly scatterGroup = new THREE.Group();
   private scatterRulesMs = 0;
+  /** Where everything stands, worked out beside the boot (null: here, then). */
+  private readonly placing: Promise<Placement[] | null>;
   private scatterSource = 'none';
   /** Broken placements loaded before the field grew. */
   private pendingBroken: number[] | null = null;
   private readonly veil: Veil;
+  /** The valley's point lights: always in the scene, dark in the Grounds. */
+  private readonly lamps: THREE.PointLight[];
   /** Blade grass v2 around the hero (#20). */
   readonly grass: BladeGrass;
   private readonly sky: Sky;
@@ -341,6 +347,11 @@ export class World {
       this.fires.group,
     ];
 
+    // #217: every shader is built for the number of lights in sight, so they hang beside the
+    // valley's groups, not in them: hidden with it, entering the Grounds would build every shader anew.
+    this.lamps = [...this.shrines.lights, this.arch.light];
+    for (const lamp of this.lamps) this.group.attach(lamp);
+
     this.buildStaticColliders();
 
     /* Locations ----------------------------------------------------- */
@@ -356,6 +367,8 @@ export class World {
       tree: new THREE.Vector3(TREE_POS.x, ground(TREE_POS.x, TREE_POS.z), TREE_POS.z),
       waterfall: new THREE.Vector3(WATERFALL_POS.x, ground(WATERFALL_POS.x, WATERFALL_POS.z), WATERFALL_POS.z),
     };
+
+    this.placing = scatterAhead(WORLD_SEED, this.scatterObstacles());
 
     // Prime all deterministic animation before the first render.
     this.update(0, 0, this.locations.start);
@@ -503,10 +516,10 @@ export class World {
    */
   async growScatter(base: string): Promise<void> {
     if (this.scatterField) return;
-    void this.sky.loadPictures(base);
+    void this.sky.loadPictures();
     const kit = await NatureKit.load(base);
     const t0 = performance.now();
-    const placements = scatter(WORLD_SEED, this.scatterSampler());
+    const placements = (await this.placing) ?? scatter(WORLD_SEED, landSampler(this.terrainField, this.scatterObstacles()));
     if (this.destruction.heals && kit.source === 'flora') this.growAuthored(placements);
     this.scatterRulesMs = performance.now() - t0;
     const field = new ScatterField(this.destruction.scatterHost(), kit, placements, this.flora.windUniforms);
@@ -823,26 +836,8 @@ export class World {
     return d * court;
   }
 
-  private scatterSampler(): ScatterSampler {
-    const t = this.terrainField;
-    const solids = this.crags.footprints();
-    const bases = this.flora.treeBases;
-    const props = this.destruction.propFootprints();
-    return {
-      height: (x, z) => t.baseHeightAt(x, z),
-      water: (x, z, margin) => t.waterMask(x, z, margin),
-      path: (x, z) => t.pathEdge(x, z),
-      blocked: (x, z, r) => {
-        if (onPier(x, z, r + 3)) return true;
-        for (const s of RESERVED_SITES) if (Math.hypot(x - s.x, z - s.z) < s.r + r) return true;
-        for (const s of solids) if (Math.hypot(x - s.x, z - s.z) < s.radius * 1.15 + r) return true;
-        for (const b of bases) if (Math.hypot(x - b.x, z - b.z) < b.r + r + 1.5) return true;
-        for (const p of props) if (Math.hypot(x - p.x, z - p.z) < p.r + r + 2.5) return true;
-        return t.isProtected(x, z, r);
-      },
-      region: (x, z) => regionAt(x, z).id,
-      island: (x, z) => islandness(x, z, LAKE),
-    };
+  private scatterObstacles(): Obstacles {
+    return { sites: RESERVED_SITES.map(({ x, z, r }) => ({ x, z, r })), solids: this.crags.footprints(), bases: this.flora.treeBases, props: this.destruction.propFootprints(), held: this.terrainField.held };
   }
 
   /** Scatter numbers for the debug API and the world checks (#20). */
@@ -921,6 +916,8 @@ export class World {
     sample: (x: number, z: number, radius: number, count?: number) => Array<{ x: number; z: number; error: number }>;
     facets: (value?: number) => number;
     edits: () => TerrainEdit[];
+    /** Height tiles that exist (`scripts/boot-tiles.ts`). */
+    tiles: () => number[];
     prepare: (force?: boolean) => void;
     heightAt: (x: number, z: number) => number;
   } {
@@ -947,6 +944,7 @@ export class World {
         return material.facets;
       },
       edits: () => this.activeTerrain.edits.slice(),
+      tiles: () => this.activeTerrain.store.keys,
       prepare: (force = true) => this.prepareTerrain(force),
       heightAt: (x, z) => this.activeTerrain.heightAt(x, z),
     };
@@ -1109,21 +1107,29 @@ export class World {
   }
 
   /**
-   * Swap the playable space. The Training Grounds are built lazily on first
-   * entry so the valley boot cost is unchanged; the valley stays in memory
-   * (hidden) so returning to the title is instant.
+   * The Training Grounds, out of sight. The boot builds them while it waits for the driver's shaders (#217), so
+   * that entering stands nothing still.
+   */
+  buildArena(): void {
+    if (this.arena) return;
+    const arena = new TrainingArena();
+    this.arena = arena;
+    if (this.debugPhysics) this.group.add(arena.physics.debugObject());
+    arena.setQuality(this.qualityScale);
+    arena.setDebrisBudget(this.debrisBudget);
+    arena.terrain.facets = this.terrainFacets ? TERRAIN_FACETS : 0;
+    arena.group.visible = false;
+    this.group.add(arena.group);
+  }
+
+  /**
+   * Swap the playable space. The valley stays in memory (hidden) so returning
+   * to the title is instant.
    */
   setZone(zone: WorldZone): void {
     applyZoneBounds(zone);
     if (zone === this.zoneId) return;
-    if (zone === 'training' && !this.arena) {
-      this.arena = new TrainingArena();
-      if (this.debugPhysics) this.group.add(this.arena.physics.debugObject());
-      this.arena.setQuality(this.qualityScale);
-      this.arena.setDebrisBudget(this.debrisBudget);
-      this.arena.terrain.facets = this.terrainFacets ? TERRAIN_FACETS : 0;
-      this.group.add(this.arena.group);
-    }
+    if (zone === 'training') this.buildArena();
     this.zoneId = zone;
     const valley = zone === 'valley';
     for (const object of this.valleyGroups) object.visible = valley;
@@ -1132,6 +1138,8 @@ export class World {
     // It switches its own group with the density: a graphics change in the Grounds must not bring the valley's grass up there.
     this.grass.show(valley);
     if (this.arena) this.arena.group.visible = !valley;
+    // Dark, not gone (the shrines and the Arch light them again in their own update).
+    if (!valley) for (const lamp of this.lamps) lamp.intensity = 0;
     if (this.debugPhysics) this.togglePhysicsDebug(true);
   }
 
@@ -1256,6 +1264,11 @@ export class World {
   /** The camera that drives terrain LOD (#18). */
   setViewCamera(camera: THREE.Camera): void {
     this.viewCamera = camera;
+  }
+
+  /** Before a hero is set down at (x, z) from far away. */
+  arriveAt(x: number, z: number): void {
+    this.physics.arrive(x, z);
   }
 
   /**

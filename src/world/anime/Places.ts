@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type * as Rapier from '@dimforge/rapier3d-compat';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mulberry32 } from '../noise';
-import { LAYER, type Physics } from '../../physics/Physics';
+import { LAYER, type MeshShape, type Physics } from '../../physics/Physics';
 import { withRockGrain } from '../rockGrain';
 import { CloudTowers, RingBreath } from './Wonders';
 import { GLOW_BROOK, ISLE_POOL, LAKE, MERE, TREE_POS } from '../Terrain';
@@ -63,6 +63,7 @@ const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3();
+const _ball = new THREE.Sphere();
 
 /** Every named mesh of the pack, its node transform baked in. */
 export function unpack(gltf: GLTF): Map<string, Piece> {
@@ -207,7 +208,7 @@ export class Places {
     group.scale.setScalar(scale);
     group.updateMatrixWorld(true);
     this.group.add(group);
-    if (solid) this.collide(name, group.matrixWorld);
+    if (solid) this.collide(name, group.matrixWorld.clone());
     return group;
   }
 
@@ -215,7 +216,8 @@ export class Places {
     const o = this.stand(name, mooring.x, 0, mooring.z, mooring.yaw, 1, false);
     if (!o) return;
     o.rotation.order = 'YZX';
-    const collider = this.collide(name, new THREE.Matrix4());
+    const hullShape = this.shapeOf(name, new THREE.Matrix4());
+    const collider = this.host.physics.addTrimesh(hullShape.v, hullShape.index, LAYER.STATIC);
     const pose: Pose = { x: mooring.x, y: 0, z: mooring.z, yaw: mooring.yaw, pitch: 0, roll: 0 };
     const i = this.moored.length;
     hullUniforms.uHullSize.value[i].set(hull.halfLength, hull.halfBeam, hull.gunwale, 0);
@@ -261,12 +263,19 @@ export class Places {
     return -Infinity;
   }
 
-  private collide(name: string, matrix: THREE.Matrix4): Rapier.Collider | null {
+  private collide(name: string, matrix: THREE.Matrix4): void {
+    const g = this.pieces.get(name)!.geometry;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    const ball = _ball.copy(g.boundingSphere!).applyMatrix4(matrix);
+    this.host.physics.addTrimeshLater({ x: ball.center.x, z: ball.center.z, r: ball.radius }, () => this.shapeOf(name, matrix));
+  }
+
+  private shapeOf(name: string, matrix: THREE.Matrix4): MeshShape {
     const g = this.pieces.get(name)!.geometry;
     const src = g.getAttribute('position').array as Float32Array;
     const v = new Float32Array(src.length);
     for (let i = 0; i < v.length; i += 3) _v.fromArray(src, i).applyMatrix4(matrix).toArray(v, i);
-    return this.host.physics.addTrimesh(v, g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: v.length / 3 }, (_, i) => i), LAYER.STATIC);
+    return { v, index: g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: v.length / 3 }, (_, i) => i) };
   }
 
   /** Many small copies in one draw: x, y, z, yaw, scale. */

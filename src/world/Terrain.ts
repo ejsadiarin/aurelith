@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { rand } from '../core/rng';
 import { clamp, distToSegment, fbm2, hash3, lerp, noise2, ridged2, smoothstep } from './noise';
 import { Scars, shownDepth, type ScarBrush } from './terrain/Scars';
-import { FINE, HeightStore, TILE, TILE_METERS } from './terrain/HeightStore';
+import { FINE, HeightStore, TILE, TILE_METERS, readyTiles } from './terrain/HeightStore';
 import { TerrainChunks, type ChunkStats } from './terrain/TerrainChunks';
 import { MaskWindow } from './terrain/MaskWindow';
 import { TerrainMaterial } from './terrain/TerrainMaterial';
@@ -1222,6 +1222,8 @@ export class Terrain {
   private readonly editLog: TerrainEdit[] = [];
   /** Protected discs bucketed by 16 m cell (static scenery can be hundreds). */
   private readonly protectedCells = new Map<number, Array<[number, number, number, number]>>();
+  /** The same discs in a row. */
+  readonly held: Array<[number, number, number, number]> = [];
   private readonly reshapeListeners: ReshapeListener[] = [];
   private readonly damage: WorldField;
   private render: { material: TerrainMaterial; chunks: TerrainChunks; mask: WorldField; paint: WorldField; window: MaskWindow | null } | null = null;
@@ -1237,7 +1239,7 @@ export class Terrain {
     this.paths = new PathNetwork(layout.paths, layout.rawHeight);
     this.stream = new StreamNetwork(layout.stream);
     this.water = layout.water;
-    this.store = new HeightStore(layout.size, (x, z) => this.computeHeight(x, z));
+    this.store = new HeightStore(layout.size, (x, z) => this.computeHeight(x, z), layout.id === 'valley' ? readyTiles : null);
     this.tilesPerSide = Math.round(layout.size / TILE_METERS);
     // Lasting damage is for the valley and the arena; the open world heals (Scars.ts).
     const hurt = Math.min(this.half, 384);
@@ -1544,6 +1546,7 @@ export class Terrain {
    */
   protect(x: number, z: number, inner: number, outer: number): void {
     const disc: [number, number, number, number] = [x, z, inner, outer];
+    this.held.push(disc);
     const c0 = Math.floor((x - outer) / PROTECT_CELL);
     const c1 = Math.floor((x + outer) / PROTECT_CELL);
     const r0 = Math.floor((z - outer) / PROTECT_CELL);

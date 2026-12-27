@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cloudPicture } from '../cloudPicture';
 import { mulberry32 } from '../noise';
 import { MOOD_GLSL } from './light';
 import { LAMPS, MOOD, mood, type MoodId } from './moods';
@@ -193,7 +194,7 @@ export class ChimneySmoke {
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(seed), 4));
     g.instanceCount = at.length * PUFFS;
     const uniforms: Record<string, THREE.IUniform> = { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS }, uClouds: { value: null } };
-    new THREE.TextureLoader().load(`${import.meta.env.BASE_URL ?? '/'}assets/world/clouds.webp`, (t) => (uniforms.uClouds.value = t));
+    void cloudPicture().then((t) => (uniforms.uClouds.value = t));
     this.mesh = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({

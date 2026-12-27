@@ -304,6 +304,8 @@ interface Prop {
   /** World-space collision hulls (#5); empty for trees (trunk cylinder instead). */
   solids: Float32Array[];
   colliders: Rapier.Collider[];
+  /** Takes back those not made yet. */
+  waiting?: () => void;
   /** A queued slice owns it (#21). */
   reserved: boolean;
   /** Its slice-field source index (#21/#22). */
@@ -1559,8 +1561,8 @@ export class Destruction {
       return;
     }
     if (prop.shell) {
-      const collider = this.physics.addTrimesh(prop.shell.points, prop.shell.index, LAYER.PROP);
-      if (collider) prop.colliders.push(collider);
+      const { points, index } = prop.shell;
+      prop.waiting = this.physics.addTrimeshLater({ x: prop.x, z: prop.z, r: prop.radius * 1.5 }, () => ({ v: points, index }), LAYER.PROP, (collider) => prop.colliders.push(collider));
       return;
     }
     for (const points of prop.solids) {
@@ -1570,6 +1572,8 @@ export class Destruction {
   }
 
   private removeColliders(prop: Prop): void {
+    prop.waiting?.();
+    prop.waiting = undefined;
     for (const collider of prop.colliders) this.physics.removeCollider(collider);
     prop.colliders.length = 0;
   }

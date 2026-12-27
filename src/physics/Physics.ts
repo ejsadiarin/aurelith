@@ -136,6 +136,78 @@ function trimBookkeeping(world: Rapier.World): void {
   world.mapNewSoftBodies = skip;
 }
 
+/** Triangles in one waiting piece of far scenery. */
+const PIECE = 900;
+
+export interface MeshShape {
+  v: Float32Array;
+  index: Uint32Array;
+}
+
+interface Waiting {
+  x: number;
+  z: number;
+  r: number;
+  make: () => void;
+}
+
+/** The mesh cut in halves, across its longest side, until each piece is small. Together they are the same surface. */
+export function piecesOf(v: Float32Array, index: Uint32Array): Array<MeshShape & { x: number; z: number; r: number }> {
+  const out: Array<MeshShape & { x: number; z: number; r: number }> = [];
+  const slot = new Int32Array(v.length / 3).fill(-1);
+  const cut = (tris: Uint32Array): void => {
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < tris.length; i++) for (let c = 0; c < 3; c++) {
+      const at = v[tris[i] * 3 + c];
+      if (at < min[c]) min[c] = at;
+      if (at > max[c]) max[c] = at;
+    }
+    if (tris.length > PIECE * 3) {
+      const axis = [0, 1, 2].reduce((a, c) => (max[c] - min[c] > max[a] - min[a] ? c : a), 0);
+      const middle = ((min[axis] + max[axis]) / 2) * 3;
+      const [low, high] = [new Uint32Array(tris.length), new Uint32Array(tris.length)];
+      let [l, h] = [0, 0];
+      for (let i = 0; i < tris.length; i += 3) {
+        const [a, b, c] = [tris[i], tris[i + 1], tris[i + 2]];
+        if (v[a * 3 + axis] + v[b * 3 + axis] + v[c * 3 + axis] < middle) {
+          low[l++] = a;
+          low[l++] = b;
+          low[l++] = c;
+        } else {
+          high[h++] = a;
+          high[h++] = b;
+          high[h++] = c;
+        }
+      }
+      // All in one place: it cannot be cut further.
+      if (l > 0 && h > 0) {
+        cut(low.subarray(0, l));
+        cut(high.subarray(0, h));
+        return;
+      }
+    }
+    const used: number[] = [];
+    const small = new Uint32Array(tris.length);
+    for (let i = 0; i < tris.length; i++) {
+      const at = tris[i];
+      if (slot[at] < 0) {
+        slot[at] = used.length;
+        used.push(at);
+      }
+      small[i] = slot[at];
+    }
+    const points = new Float32Array(used.length * 3);
+    used.forEach((at, k) => {
+      points.set(v.subarray(at * 3, at * 3 + 3), k * 3);
+      slot[at] = -1;
+    });
+    out.push({ v: points, index: small, x: (min[0] + max[0]) / 2, z: (min[2] + max[2]) / 2, r: Math.hypot(max[0] - min[0], max[2] - min[2]) / 2 });
+  };
+  cut(index);
+  return out;
+}
+
 export class Physics {
   readonly world: Rapier.World;
   /** Scales the fixed step for hitstop/slow-mo when the caller passes unscaled time. */
@@ -212,6 +284,7 @@ export class Physics {
     this.focusX = x;
     this.focusZ = z;
     if (!this.terrain) return;
+    if (this.later.size > 0) this.raiseWaiting(x, z, TERRAIN_STREAM_RADIUS * 1.4, true);
     const dx = x - this.streamedX;
     const dz = z - this.streamedZ;
     if (dx * dx + dz * dz < 64) return;
@@ -234,6 +307,7 @@ export class Physics {
 
   /** Make sure terrain colliders cover a disc (debris spawns, tests). */
   ensureTerrain(x: number, z: number, radius: number): void {
+    if (this.later.size > 0) this.raiseWaiting(x, z, radius, false);
     const source = this.terrain;
     if (!source) return;
     const size = source.tileMeters;
@@ -344,6 +418,76 @@ export class Physics {
     if (!desc) return null;
     desc.setFriction(friction).setCollisionGroups(groups(layer, ALL));
     return this.world.createCollider(desc);
+  }
+
+  private readonly later = new Set<Waiting>();
+
+  /**
+   * A static triangle mesh that may wait (#217): whoever comes near finds it there, the rest are added a piece
+   * a step. `shape` is only asked for then, and cut into pieces of at most `PIECE` triangles, so that none of
+   * them holds up a frame. `made` hears of every collider; the answer takes back whatever still waits.
+   */
+  addTrimeshLater(at: { x: number; z: number; r: number }, shape: () => MeshShape, layer: number = LAYER.STATIC, made?: (collider: Rapier.Collider) => void): () => void {
+    const mine = new Set<Waiting>();
+    const wait = (x: number, z: number, r: number, make: () => void): void => {
+      const one: Waiting = {
+        x,
+        z,
+        r,
+        make: () => {
+          mine.delete(one);
+          make();
+        },
+      };
+      mine.add(one);
+      this.later.add(one);
+    };
+    wait(at.x, at.z, at.r, () => {
+      const { v, index } = shape();
+      for (const piece of piecesOf(v, index)) {
+        wait(piece.x, piece.z, piece.r, () => {
+          const collider = this.addTrimesh(piece.v, piece.index, layer);
+          if (collider) made?.(collider);
+        });
+      }
+    });
+    return () => {
+      for (const one of mine) this.later.delete(one);
+      mine.clear();
+    };
+  }
+
+  /** Somebody is set down at (x, z) before the next step: what stands there answers rays at once. */
+  arrive(x: number, z: number): void {
+    if (this.later.size === 0) return;
+    const had = this.world.colliders.len();
+    this.raiseWaiting(x, z, TERRAIN_STREAM_RADIUS, false);
+    if (this.world.colliders.len() === had) return;
+    // Rays see colliders only after a step: one in which no time passes.
+    const { timestep } = this.world;
+    this.world.timestep = 1e-6;
+    this.world.step();
+    this.world.timestep = timestep;
+  }
+
+  get waiting(): number {
+    return this.later.size;
+  }
+
+  /** Those within reach of (x, z) now, and one of the others. */
+  private raiseWaiting(x: number, z: number, radius: number, one: boolean): void {
+    // A set visits what is added while it is gone through: a shape within reach is cut and its pieces follow at once.
+    for (const w of this.later) {
+      if (Math.hypot(w.x - x, w.z - z) - w.r > radius) continue;
+      this.later.delete(w);
+      w.make();
+    }
+    if (!one) return;
+    for (const w of this.later) {
+      this.later.delete(w);
+      w.make();
+      break;
+    }
   }
 
   /** A static upright cylinder standing on (x, y, z). */

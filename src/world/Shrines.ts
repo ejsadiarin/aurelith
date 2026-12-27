@@ -100,6 +100,10 @@ export class Shrines {
   readonly group = new THREE.Group();
   private readonly terrain: Terrain;
   private readonly states: Record<ShrineId, ShrineState> = {} as Record<ShrineId, ShrineState>;
+
+  get lights(): THREE.PointLight[] {
+    return SHRINE_ORDER.map((id) => this.states[id].light);
+  }
   /** Solid parts become static collision hulls (#5). */
   private readonly stone = new MeshBuilder({ solids: 0.3 });
   private readonly gold = new MeshBuilder();
@@ -971,6 +975,8 @@ export class Shrines {
       state.ringMesh.rotation.z = Math.cos(elapsed * 0.17 + state.phase) * 0.2;
       state.crystalMaterial.emissiveIntensity = 0.04 + glow * 0.92;
       state.runeMaterial.emissiveIntensity = 0.04 + glow * 0.68;
+      // `World` holds the lights (their number must never change), so they are told where their crystal is.
+      state.light.position.y = state.crystalGroup.position.y;
       state.light.intensity = glow * 10;
       state.light.distance = 14 + glow * 7;
       const haloMat = state.halo.material as THREE.SpriteMaterial;

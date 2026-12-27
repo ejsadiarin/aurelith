@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cloudPicture } from './cloudPicture';
 import { hash1, mulberry32, TAU } from './noise';
 import { MOOD_GLSL } from './anime/light';
 import { LAMPS, MOOD, mood } from './anime/moods';
@@ -210,20 +211,11 @@ export class Sky {
   }
 
   /** Where the pictures are served from; without them the sky is simply clear. */
-  loadPictures(base: string): Promise<void> {
-    return new Promise((resolve) => {
-      new THREE.TextureLoader().load(
-        `${base}assets/world/clouds.webp`,
-        (t) => {
-          t.colorSpace = THREE.NoColorSpace;
-          t.anisotropy = 4;
-          this.cloudUniforms.uClouds.value = t;
-          this.clouds.visible = true;
-          resolve();
-        },
-        undefined,
-        () => resolve(),
-      );
+  loadPictures(): Promise<void> {
+    return cloudPicture().then((t) => {
+      if (!t) return;
+      this.cloudUniforms.uClouds.value = t;
+      this.clouds.visible = true;
     });
   }
 

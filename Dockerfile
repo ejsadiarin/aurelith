@@ -14,6 +14,8 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --no-audit --no-fund --maxsockets=4 --fetch-timeout=600000 --fetch-retries=5
 COPY . .
 RUN NODE_OPTIONS= npm run build
+# A .gz beside every file that gains by it; nginx sends it as it is (gzip_static).
+RUN find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.json' -o -name '*.svg' -o -name '*.wasm' -o -name '*.glb' -o -name '*.vrm' -o -name '*.bin' \) -size +1k -exec gzip -k -9 {} +
 
 FROM nginx:1.29-alpine
 LABEL org.aurelith.app="1"

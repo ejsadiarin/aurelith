@@ -273,6 +273,42 @@ export class PostFx {
   }
 
   /**
+   * Hand every pass's shader to the driver at once (#217). Drawn one after another they were built one after
+   * another, each frame waiting for the next: most of a second here, several on Windows. Some also draw to the
+   * screen when they come last, which is a program of its own.
+   */
+  compile(): Promise<unknown> {
+    const scene = new THREE.Scene();
+    const screen = new THREE.Scene();
+    // A program is also known by whether its shape has positions: the passes' triangle does.
+    const shape = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(9), 3)).setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2));
+    const seen = new Set<unknown>();
+    const last = new Set<unknown>([this.mainPass, this.shockPass, this.smaaPass, this.impactPass]);
+    const gather = (thing: unknown, deep: number, ends: boolean): void => {
+      if (typeof thing !== 'object' || thing === null || seen.has(thing)) return;
+      seen.add(thing);
+      if (thing instanceof THREE.ShaderMaterial) {
+        scene.add(new THREE.Mesh(shape, thing));
+        if (ends) screen.add(new THREE.Mesh(shape, thing));
+        return;
+      }
+      // Passes hold passes, effects and small full-screen scenes; never walk into the world, its textures or the renderer.
+      if (deep === 0 || thing === this.scene || thing === this.camera || thing === this.renderer || thing instanceof THREE.Texture || thing instanceof THREE.WebGLRenderTarget || ArrayBuffer.isView(thing)) return;
+      for (const part of thing instanceof Map || thing instanceof Set ? thing.values() : Object.values(thing)) gather(part, deep - 1, ends);
+    };
+    for (const pass of this.composer.passes) gather(pass, 5, last.has(pass));
+    const before = this.renderer.getRenderTarget();
+    try {
+      this.renderer.setRenderTarget(this.composer.inputBuffer);
+      const inside = this.renderer.compileAsync(scene, this.camera);
+      this.renderer.setRenderTarget(null);
+      return Promise.all([inside, this.renderer.compileAsync(screen, this.camera)]);
+    } finally {
+      this.renderer.setRenderTarget(before);
+    }
+  }
+
+  /**
    * Compile the impact pass and the pass variants it switches (SMAA stops
    * being the screen pass) before play: otherwise the first impact frame
    * stalls on four program links (#19).

@@ -687,6 +687,7 @@ export class EncounterDirector extends TidalStance {
 
   /** Set the hero down somewhere else in the valley, facing north. */
   protected standAt(x: number, z: number): void {
+    this.world.arriveAt(x, z);
     this.playerPos.set(x, this.world.groundAt(x, z, this.world.heightAt(x, z) + 3, 6), z);
     this.playerFacing = Math.PI;
     this.mage.root.position.copy(this.playerPos);

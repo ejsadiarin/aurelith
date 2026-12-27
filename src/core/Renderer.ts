@@ -18,6 +18,8 @@ export function createRenderer(container: HTMLElement): THREE.WebGLRenderer {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.info.autoReset = false;
+  // Asking for the error logs waits for the driver, program by program (0.6 s of the boot): only where somebody reads them.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV || new URLSearchParams(window.location.search).get('debug') === '1';
   renderer.domElement.id = 'game-canvas';
   renderer.domElement.tabIndex = 0;
   renderer.domElement.setAttribute(

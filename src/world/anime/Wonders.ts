@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cloudPicture } from '../cloudPicture';
 import { mulberry32 } from '../noise';
 import { MOOD_GLSL } from './light';
 import { CLOUD_SEA, LAMPS, MOOD, mood } from './moods';
@@ -145,7 +146,7 @@ export class CloudTowers {
     g.setAttribute('aKind', this.kind);
     g.instanceCount = n;
     const u: Record<string, THREE.IUniform> = { ...uniforms(), uClouds: { value: null }, uShow: this.show };
-    new THREE.TextureLoader().load(`${import.meta.env.BASE_URL ?? '/'}assets/world/clouds.webp`, (t) => (u.uClouds.value = t));
+    void cloudPicture().then((t) => (u.uClouds.value = t));
     this.mesh = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({

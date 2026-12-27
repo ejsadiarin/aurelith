@@ -58,6 +58,9 @@ export class Arch {
   private readonly halo: THREE.Sprite;
   private readonly glowSpriteMaterial: THREE.SpriteMaterial;
   private readonly crownLight: THREE.PointLight;
+  get light(): THREE.PointLight {
+    return this.crownLight;
+  }
   private readonly crownBeamSprite: THREE.Sprite;
   private readonly crownBeamMaterial: THREE.SpriteMaterial;
   private crownGlow = 0;

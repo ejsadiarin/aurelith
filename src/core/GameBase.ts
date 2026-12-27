@@ -20,6 +20,7 @@ import { onTouch } from '../visuals/vfx/touch';
 import { hollowKit, prepareHollowKit } from '../visuals/hollow/HollowKit';
 import type { AnimeKitData } from '../visuals/hollow/AnimeKit';
 import { vrmRigRequested } from '../visuals/vrm/flag';
+import { gpuName } from './gpu';
 import { EMBERWICK } from '../world/village/Emberwick';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { preparePropKit } from '../world/props/PropKit';
@@ -649,24 +650,33 @@ export class GameBase {
     return worn;
   }
 
+  /** The boot is still building: no frame is drawn (#217). */
+  protected warming = true;
+
   /**
    * Compile every shader the scene can use before play (#4): hidden pools
    * (VFX, outfits, debris) are made visible for the compile so the first cast
    * of each art doesn't stall on a program link.
    */
   async warmUp(): Promise<void> {
+    const sheets = this.vfx.matter.load(import.meta.env.BASE_URL ?? '/');
+    this.startCompile();
+    const post = this.postFx.compile();
     await this.attachHero();
     this.warmArts();
+    this.startCompile();
     // #20: the landscape grows before the compile so its material is warm.
     await this.world.growScatter(import.meta.env.BASE_URL ?? '/');
     this.world.raisePlaces(...(await Promise.all([this.assets.load<GLTF>('world-places'), this.assets.load<GLTF>('world-village'), this.assets.load<GLTF>('world-cove')])));
     this.world.raiseCourt(await this.assets.load<GLTF>('world-court'));
+    this.world.buildArena();
+    this.startCompile();
     // #137: the maps are painted from the trees that now stand, in idle moments.
     this.ui.setMapTrees(this.world.mapTrees());
     this.world.raiseSmallLife();
     const bodies = await Promise.all(KINDS.map(async (kind) => [kind, await this.assets.load<GLTF>(`creature-${kind}`)] as const));
     this.world.raiseCreatures(new Map(bodies.filter((b): b is [CreatureKind, GLTF] => b[1] !== null)));
-    await this.vfx.matter.load(import.meta.env.BASE_URL ?? '/');
+    await sheets;
     // Rehearse every VFX once far below the world so lazily-made materials
     // exist for the compile; they expire unseen.
     this.vfx.rehearse(_vecA.set(0, -400, 0));
@@ -678,6 +688,7 @@ export class GameBase {
       this.warmBodies = bodies;
       this.disposers.push(() => bodies.dispose());
     }
+    this.update(1 / 60);
     const hidden: THREE.Object3D[] = [];
     this.scene.traverse((object) => {
       if (!object.visible) {
@@ -686,14 +697,16 @@ export class GameBase {
       }
     });
     try {
-      await this.compileScene();
+      await Promise.all([post, this.compileScene()]);
       // The hero's faded variant (blink, invulnerability, death) too.
       this.mage.setTransparent(0.6);
       await this.compileScene();
       this.touchPrograms();
       // The title went on while we waited and hid what is far off again (the animals): their shadows' programs link in this frame.
       for (const object of hidden) object.visible = true;
+      const linked = this.renderer.info.programs?.length ?? 0;
       this.postFx.warmUp();
+      if (this.options.debugHud) console.info(`AURELITH: ${linked} programs ahead, ${(this.renderer.info.programs?.length ?? 0) - linked} in the first frame`);
       // three reads UNPACK_ROW_LENGTH / SKIP_* back with blocking getParameter
       // calls on its first partial texture upload (the terrain damage field on
       // the first carve: a 14 ms GPU sync, #60) unless it set them itself.
@@ -708,8 +721,23 @@ export class GameBase {
       this.lastAlpha = 1;
       for (const object of hidden) object.visible = false;
       this.vfx.endRehearsal();
+      this.warming = false;
+      this.timer.update();
     }
     this.debugNeedsRender = true;
+  }
+
+  /**
+   * Hand the driver what there is to build so far, and go on (#217): it works beside us, on Windows for longer
+   * than all the rest of the boot takes. `compileScene` waits for it in the end.
+   */
+  private startCompile(): void {
+    const previous = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.postFx.composer.inputBuffer);
+    this.renderer.compile(this.scene, this.camera);
+    this.renderer.compile(waterScene, this.camera);
+    this.renderer.compile(this.postFx.matter.matter, this.camera);
+    this.renderer.setRenderTarget(previous);
   }
 
   /**
@@ -722,7 +750,7 @@ export class GameBase {
    * bound target synchronously, so it is restored at once.
    *
    * Every program key also holds the visible light counts (the valley's shrine
-   * and Arch point lights, none in the Training Grounds) and the shadow state.
+   * and Arch point lights, dark but present in the Training Grounds) and the shadow state.
    * Pooled effects that are first drawn after a change would link their
    * programs mid-play: the first Cleave on the Training slab linked the two
    * passes of the double-sided ring material in its impact frame.
@@ -734,7 +762,7 @@ export class GameBase {
     this.warmBodies?.show(true);
     try {
       // Water, falls and what else is drawn over the frame live in a scene of their own.
-      return Promise.all([this.renderer.compileAsync(this.scene, this.camera), this.renderer.compileAsync(waterScene, this.camera)]);
+      return Promise.all([this.renderer.compileAsync(this.scene, this.camera), this.renderer.compileAsync(waterScene, this.camera), this.renderer.compileAsync(this.postFx.matter.matter, this.camera)]);
     } finally {
       this.warmBodies?.show(false);
       this.renderer.setRenderTarget(previous);
@@ -754,12 +782,12 @@ export class GameBase {
   }
 
   private lightSignature(): number {
-    return (this.world.zone === 'training' ? 1 : 0) | (this.renderer.shadowMap.enabled ? 2 : 0);
+    return this.renderer.shadowMap.enabled ? 2 : 0;
   }
 
   /**
-   * Re-compile when the light set changes (entering or leaving the Training
-   * Grounds, shadows toggled), so hidden pools and the hero's faded variant are
+   * Re-compile when the light set changes (shadows toggled; the zones share one
+   * set of lights, see `World.lamps`), so hidden pools and the hero's faded variant are
    * ready before their first draw. Programs link in parallel on the driver;
    * their first use is paid once they are ready.
    */
@@ -785,6 +813,11 @@ export class GameBase {
     this.mage.setGroundSampler((x, z) => this.world.groundAt(x, z, this.playerPos.y) - this.world.scarDepth(x, z));
     this.mageLod = new DetailLod(this.mage.root, 0.09);
     pruneShadowCasters(this.mage.root, 60);
+  }
+
+  /** What draws the game, by its driver's name. */
+  gpu(): string {
+    return gpuName(this.renderer.getContext());
   }
 
   ready(): void {
@@ -932,7 +965,8 @@ export class GameBase {
     this.frameSamples = 0;
     this.frameAccumulator = 0;
     if (this.qualityCooldown > 0) return;
-    if (average > 0.027 && this.qualityScale > 0.73) {
+    // Under 50 fps the picture gets a little coarser rather than the game slower (#217; it was 37).
+    if (average > 0.02 && this.qualityScale > 0.73) {
       this.qualityScale = Math.max(0.72, this.qualityScale - 0.12);
       this.qualityCooldown = 3.5;
       this.applyQualityScale();

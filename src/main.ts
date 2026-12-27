@@ -19,7 +19,11 @@ import { loadIcons } from './ui/icons';
 import { Game, type GameOptions, type QualityPreset } from './core/Game';
 import { setSeed } from './core/rng';
 import type { ClassId, HeroId } from './game/types';
+import { gpuName, isSoftware, noteSoftware } from './core/gpu';
 import { initPhysics } from './physics/Physics';
+import { prefetchBoot, prefetchCode } from './assets/prefetch';
+import { heightsAhead } from './world/terrain/heightsAhead';
+import { vrmRigRequested } from './visuals/vrm/flag';
 
 loadIcons(import.meta.env.BASE_URL ?? '/');
 
@@ -100,9 +104,13 @@ async function boot(): Promise<void> {
   try {
     const flags = parseFlags();
     setBootProgress(0.04, 'Waking the old laws');
+    prefetchBoot();
+    if (vrmRigRequested()) prefetchCode();
+    const heights = heightsAhead();
     // Rapier's WASM (#5) must be ready before the world builds its colliders.
     await initPhysics();
     setBootProgress(0.08, 'Raising the valley');
+    await heights;
     // Let the progress bar paint before the synchronous world build.
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const game = new Game(root, flags.options);
@@ -127,6 +135,10 @@ async function boot(): Promise<void> {
 
     requestAnimationFrame(() => {
       game.ready();
+      const gpu = game.gpu();
+      console.info(`AURELITH: drawing on ${gpu}`);
+      // Checks run without a card on purpose.
+      if (isSoftware(gpu) && !flags.debug && !navigator.webdriver) noteSoftware();
       install?.(game);
       if (flags.play) {
         game.startRun({

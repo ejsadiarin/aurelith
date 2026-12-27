@@ -167,6 +167,8 @@ export class Game extends SettingsLayer {
   protected animate(): void {
     if (this.destroyed) return;
     requestAnimationFrame(this.animate);
+    // Behind the boot screen nobody sees a frame, and drawing one waits for shaders the driver is still building (#217).
+    if (this.warming) return;
     if (this.fpsCap > 0 && !this.debugPaused) {
       // Settings → frame-rate cap (#9): skip display frames until due.
       const now = performance.now();
@@ -688,6 +690,7 @@ export class Game extends SettingsLayer {
 
   debugTeleport(x: number, z: number, y?: number): void {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    this.world.arriveAt(x, z);
     const ground = y !== undefined && Number.isFinite(y) ? this.world.groundAt(x, z, y, 200) : this.world.heightAt(x, z);
     this.playerPos.set(x, ground, z);
     this.mage.root.position.copy(this.playerPos);

@@ -121,9 +121,10 @@ function detail(shader: Shader): void {
 
 /** Fur: each layer keeps only the strands that reach it, combed back and sagging. */
 function strands(shader: Shader): void {
-  shader.vertexShader = `attribute vec3 aGroom;\nattribute float aShell;\nuniform float uFur;\nvarying vec3 vRest;\nvarying vec2 vTuft;\n${shader.vertexShader}`.replace(
+  shader.vertexShader = `attribute vec3 aGroom;\nuniform float uFur;\nvarying vec3 vRest;\nvarying vec2 vTuft;\n${shader.vertexShader}`.replace(
     'vec3 transformed = (stance * vec4(position, 1.0)).xyz;',
-    `vec3 lay = vec3(0.0, -0.32, -1.0);
+    `float aShell = float(gl_InstanceID % ${SHELLS} + 1) / ${SHELLS}.0;
+    vec3 lay = vec3(0.0, -0.32, -1.0);
     lay = normalize(lay - normal * dot(lay, normal) + vec3(0.0, 0.0, -1e-4));
     float tall = uFur * aGroom.x;
     vec3 grown = position + (normal * aShell * (1.0 - 0.3 * aShell) + lay * aShell * aShell * 0.75) * tall;
@@ -143,7 +144,15 @@ function strands(shader: Shader): void {
   );
 }
 
-/** The furry part of a body, once per layer. */
+/** The same numbers, moved on once every `SHELLS` copies: all layers of one animal stand as it does. */
+function perAnimal(from: THREE.InstancedBufferAttribute): THREE.InstancedBufferAttribute {
+  return new THREE.InstancedBufferAttribute(from.array, from.itemSize, from.normalized, SHELLS).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+}
+
+/**
+ * The furry part of a body. The card draws it once per layer: copy k of the draw is layer k mod `SHELLS` of
+ * animal k / `SHELLS`. (Kept once per layer, the coats alone held 230 MB, #217.)
+ */
 function shells(body: THREE.BufferGeometry): THREE.BufferGeometry {
   const groom = body.getAttribute('aGroom');
   const index = body.index!.array;
@@ -166,21 +175,18 @@ function shells(body: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   for (const name of ['position', 'normal', 'color', 'aGroom', 'aBone', 'aWeight']) {
     const a = body.getAttribute(name);
-    const data = new Float32Array(kept.length * SHELLS * a.itemSize);
-    for (let l = 0; l < SHELLS; l++) kept.forEach((v, i) => {
-      for (let c = 0; c < a.itemSize; c++) data[(l * kept.length + i) * a.itemSize + c] = a.getComponent(v, c);
+    const data = new Float32Array(kept.length * a.itemSize);
+    kept.forEach((v, i) => {
+      for (let c = 0; c < a.itemSize; c++) data[i * a.itemSize + c] = a.getComponent(v, c);
     });
     g.setAttribute(name, new THREE.BufferAttribute(data, a.itemSize));
   }
-  const layer = new Float32Array(kept.length * SHELLS);
-  for (let l = 0; l < SHELLS; l++) layer.fill((l + 1) / SHELLS, l * kept.length, (l + 1) * kept.length);
-  g.setAttribute('aShell', new THREE.BufferAttribute(layer, 1));
-  const all = new Uint32Array(tris.length * SHELLS);
-  for (let l = 0; l < SHELLS; l++) for (let i = 0; i < tris.length; i++) all[l * tris.length + i] = tris[i] + l * kept.length;
-  g.setIndex(new THREE.BufferAttribute(all, 1));
-  for (const name of ['aPose', 'aPoseB']) g.setAttribute(name, body.getAttribute(name));
+  g.setIndex(new THREE.BufferAttribute(new Uint32Array(tris), 1));
+  for (const name of ['aPose', 'aPoseB']) g.setAttribute(name, perAnimal(body.getAttribute(name) as THREE.InstancedBufferAttribute));
   return g;
 }
+
+const BAKED = new WeakMap<GLTF, { texture: THREE.DataTexture; clips: Map<string, Baked> }>();
 
 export class Herd {
   readonly mesh: THREE.InstancedMesh;
@@ -208,11 +214,19 @@ export class Herd {
     const { bones, boneInverses } = source.skeleton;
     const k = Math.max(0, bones.findIndex((b) => b.name === 'head'));
     this.packed = new THREE.Matrix4().multiplyMatrices(bones[k].matrixWorld, boneInverses[k]).invert();
-    const { data, width, height } = this.bake(gltf, source, carry);
     this.boneNames = source.skeleton.bones.map((b) => b.name);
-    this.texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType);
-    this.texture.minFilter = this.texture.magFilter = THREE.NearestFilter;
-    this.texture.needsUpdate = true;
+    // Two groups of one kind move alike (`carry` goes by kind too): their clips are baked once.
+    let moves = BAKED.get(gltf);
+    if (!moves) {
+      const { data, width, height } = this.bake(gltf, source, carry);
+      const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType);
+      texture.minFilter = texture.magFilter = THREE.NearestFilter;
+      texture.needsUpdate = true;
+      moves = { texture, clips: new Map(this.clips) };
+      BAKED.set(gltf, moves);
+    }
+    for (const [name, clip] of moves.clips) this.clips.set(name, clip);
+    this.texture = moves.texture;
 
     const count = scales.length;
     const geometry = this.body(source, paint);
@@ -248,11 +262,12 @@ export class Herd {
         shader.uniforms.uFur = { value: paint.fur };
         strands(shader);
       };
-      fur.customProgramCacheKey = () => 'aurelith-creature-fur-2';
+      fur.customProgramCacheKey = () => 'aurelith-creature-fur-3';
       const grown = shells(geometry);
-      this.coat = new THREE.InstancedMesh(grown, fur, count);
-      // The same animals: poses and places are shared, not copied.
-      this.coat.instanceMatrix = this.mesh.instanceMatrix;
+      this.coat = new THREE.InstancedMesh(grown, fur, 0);
+      // The same animals: the numbers of poses and places are shared, not copied.
+      this.coat.instanceMatrix = perAnimal(this.mesh.instanceMatrix);
+      this.coat.count = count * SHELLS;
       this.coat.name = `creature-${name}-fur`;
       this.coat.receiveShadow = true;
       this.coat.frustumCulled = false;
@@ -271,7 +286,7 @@ export class Herd {
   /** Draw only the first `n`. */
   show(n: number): void {
     this.mesh.count = n;
-    if (this.coat) this.coat.count = n;
+    if (this.coat) this.coat.count = n * SHELLS;
     this.mesh.visible = n > 0;
   }
 
@@ -306,7 +321,7 @@ export class Herd {
           _m.multiplyMatrices(bones[b].matrixWorld, boneInverses[b]);
           const e = _m.elements;
           const o = ((baked.from + f) * bones.length + b) * TEXELS * 4;
-          for (let r = 0; r < 3; r++) data.set([e[r], e[4 + r], e[8 + r], e[12 + r]], o + r * 4);
+          for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) data[o + r * 4 + c] = e[c * 4 + r];
         }
       }
     }
@@ -412,6 +427,10 @@ export class Herd {
 
   commit(): void {
     this.pose.needsUpdate = this.poseB.needsUpdate = this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.coat?.visible) {
+      for (const name of ['aPose', 'aPoseB']) this.coat.geometry.getAttribute(name).needsUpdate = true;
+      this.coat.instanceMatrix.needsUpdate = true;
+    }
   }
 
   dispose(): void {

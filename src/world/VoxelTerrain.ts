@@ -477,6 +477,8 @@ export class VoxelTerrain {
 
   /** Back to the pristine formations. */
   reset(): void {
+    // Nothing was cut since it was built: it stands as it stood.
+    if (this.ops.length === 0 && !this.glowBox) return;
     this.ops.length = 0;
     this.glowBox = null;
     for (const state of this.volumes) {

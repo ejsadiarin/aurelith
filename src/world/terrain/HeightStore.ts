@@ -21,6 +21,14 @@ export const TILE_METERS = TILE * FINE;
 
 export type HeightFn = (x: number, z: number) => number;
 
+/** Tiles of the valley worked out ahead by other threads (`heightsAhead`), taken as the valley asks for them. */
+export const readyTiles = new Map<number, Float32Array>();
+
+/** Samples between two points of the coarse grid (8 m): what far ground is drawn from. */
+export const COARSE = 16;
+/** The valley's untouched surface on that grid, row by row (`heightsAhead`); null until it is there. */
+export const coarseGround: { rows: Array<Float32Array | null> } = { rows: [] };
+
 export class HeightStore {
   /** World size and half size in metres. */
   readonly size: number;
@@ -38,6 +46,7 @@ export class HeightStore {
   constructor(
     size: number,
     private readonly compute: HeightFn,
+    private readonly ready: Map<number, Float32Array> | null = null,
   ) {
     this.size = size;
     this.half = size / 2;
@@ -45,6 +54,11 @@ export class HeightStore {
     this.tilesPerSide = (this.cells >> TILE_SHIFT) + 1;
     this.tiles = new Array(this.tilesPerSide * this.tilesPerSide).fill(null);
     this.base = new Array(this.tilesPerSide * this.tilesPerSide).fill(null);
+  }
+
+  /** Which tiles exist (`scripts/boot-tiles.ts`). */
+  get keys(): number[] {
+    return this.tiles.flatMap((tile, key) => (tile ? [key] : []));
   }
 
   /** World x of fine column i. */
@@ -61,6 +75,13 @@ export class HeightStore {
     const key = tj * this.tilesPerSide + ti;
     const existing = this.tiles[key];
     if (existing) return existing;
+    const ahead = this.ready?.get(key);
+    if (ahead) {
+      this.ready!.delete(key);
+      this.tiles[key] = ahead;
+      this.generated++;
+      return ahead;
+    }
     const data = new Float32Array(TILE * TILE);
     const x0 = -this.half + ti * TILE * FINE;
     const z0 = -this.half + tj * TILE * FINE;
@@ -92,6 +113,10 @@ export class HeightStore {
     else if (j > this.cells) j = this.cells;
     const tile = this.tiles[(j >> TILE_SHIFT) * this.tilesPerSide + (i >> TILE_SHIFT)];
     if (tile) return tile[((j & TILE_MASK) << TILE_SHIFT) + (i & TILE_MASK)];
+    if (this.ready && i % COARSE === 0 && j % COARSE === 0) {
+      const row = coarseGround.rows[j / COARSE];
+      if (row) return row[i / COARSE];
+    }
     return this.compute(this.xOf(i), this.xOf(j));
   }
 
