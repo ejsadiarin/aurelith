@@ -66,31 +66,35 @@ export const RIVALS = {
     };
   }`,
   /**
-   * For the film: waits for the blow, turns it at the right moment and answers while the other one is open
-   * (`list`: the answers in their order). It reads the wind-up without delay; nobody plays like this every time.
+   * For the film: a rival who stands by is told to throw one skill after the other (`list`: [its skill, how far off,
+   * the answers]); each is parried as it lands and answered while it lasts.
    */
   parry: `(list) => {
-    let t = 0, raised = -9, open = 0, side = 1, n = 0;
+    // Seconds from the wind-up until the blade has to be up.
+    const AT = { flashcut: 0.37, thunderstep: 0.2, silence: 0.16, zoltraak: 0.02, zoltrain: 0.3, skyclap: 0.66, basic: 0.1 };
+    let t = 0, n = 0, wait = 1.2, thrown = -1, serial = -1, answers = [], open = -1;
     return (v) => {
       t += 1 / 60;
+      const a = window.__aurelith, [art, want, reply] = list[n % list.length];
       const dx = v.foe.x - v.x, dz = v.foe.z - v.z, far = Math.hypot(dx, dz) || 1;
-      const { phase, id, left } = v.foe.doing;
-      side = Math.floor(t / 1.3) % 2 ? 1 : -1;
-      const inward = far > 2.3 ? 1 : far < 1.7 ? -0.6 : 0;
-      const want = { aimX: v.foe.x, aimZ: v.foe.z, moveX: (dx / far) * inward - (dz / far) * side * 0.35, moveZ: (dz / far) * inward + (dx / far) * side * 0.35, walk: far < 5 };
-      const reel = phase === 'reel';
-      if (reel) open = t + 0.25;
-      if (v.busy) return want;
-      if (t < open) {
-        const art = list.map((_, i) => list[(n + i) % list.length]).find((a) => v.ready.includes(a));
-        if (art) { n = list.indexOf(art) + 1; return { ...want, press: art, hold: 0.05 }; }
-        return v.basicReady ? { ...want, basic: true } : want;
+      const go = far > want + 0.4 ? 1 : far < want - 0.4 ? -1 : 0;
+      const out = { aimX: v.foe.x, aimZ: v.foe.z, moveX: (dx / far) * go, moveZ: (dz / far) * go, walk: true };
+      const stay = { ...out, moveX: 0, moveZ: 0 };
+      if (open > 0 && t < open) {
+        if (v.busy) return stay;
+        const next = answers.find((x) => v.ready.includes(x));
+        if (next) { answers = answers.filter((x) => x !== next); return { ...stay, press: next, hold: 0.05 }; }
+        return far < v.basicReach && v.basicReady ? { ...stay, basic: true } : { ...stay, moveX: far > 2 ? dx / far : 0, moveZ: far > 2 ? dz / far : 0, walk: false };
       }
-      const flying = far > 5 ? Math.min(0.2, far / 60) : 0;
-      if (phase === 'windup' && left + flying <= 0.1 && v.ready.includes('parry') && t - raised > 0.4) { raised = t; return { ...want, press: 'parry', hold: 0.05 }; }
-      if (far > 7 && t - raised < 0.7 && t - raised > 0.1 && v.ready.includes('thunderstep')) return { ...want, press: 'thunderstep', hold: 0.05 };
-      if (v.basicReady && far < 2.6 && !v.ready.includes('parry')) return { ...want, basic: true };
-      return want;
+      if (thrown < 0) {
+        wait -= go === 0 ? 1 / 60 : 0;
+        if (wait <= 0) { a.rival.force({ press: art }); thrown = t; serial = v.foe.doing.serial; }
+        return go === 0 ? stay : out;
+      }
+      if (v.foe.doing.serial !== serial && !answers.length && open < thrown) { serial = v.foe.doing.serial; answers = [...reply]; open = 0; thrown = t; }
+      if (answers.length && open === 0 && t - thrown >= AT[art]) { open = t + 1.9; n++; wait = 1.6; thrown = -1; return { ...stay, press: 'parry', hold: 0.05 }; }
+      if (t - thrown > 2) { thrown = -1; wait = 0.5; answers = []; open = -1; }
+      return stay;
     };
   }`,
 } as const;

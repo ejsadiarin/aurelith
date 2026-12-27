@@ -187,12 +187,15 @@ function duel(): Scene[] {
 /** #216: what a parry is good for: against another katana, then against a mage. */
 function parry(): Scene[] {
   const rules = "for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns']) __a.training.toggle(rule, false); __a.training.panel(false)";
-  const bout = (note: string, theirs: string, seed: number, seconds: number, answers: string[]): Scene => ({
-    title: '', note, at: [0, 13, Math.PI], follow: true, seconds,
-    setup: `${rules}; __a.setSeed(${seed}); __a.training.playstyle('thunder'); __a.rival.pilot((${RIVALS.parry})(${JSON.stringify(answers)}))`,
-    beats: [[0.2, `__a.rival.start('${theirs}', 'middle')`], [5, "document.querySelector('.sr-cap').innerHTML = ''"]],
+  const bout = (note: string, theirs: string, list: [string, number, string[]][]): Scene => ({
+    title: '', note, at: [0, 13, Math.PI], follow: true, seconds: 21,
+    setup: `${rules}; __a.training.toggle('infiniteFocus', true); __a.training.playstyle('thunder'); __a.rival.pilot((${RIVALS.parry})(${JSON.stringify(list)}))`,
+    beats: [[0.2, `(async () => { await __a.rival.start('${theirs}', 'middle'); __a.rival.force({ idle: true, drill: 'stand' }); })()`]],
   });
-  return [bout('Katana against katana: parry (C), then punish', 'thunder', 3, 32, ['silence', 'skyclap']), bout('Against the mage: parry the shot, step in', 'plain', 5, 30, ['silence', 'skyclap'])];
+  return [
+    bout('Katana against katana: a blow turned (C) leaves them open for 1.1 s', 'thunder', [['flashcut', 6, ['silence']], ['thunderstep', 5, ['skyclap']], ['flashcut', 7, ['thunderstep', 'silence']]]),
+    bout('Against the mage: a shot turned (C) readies Thunderstep', 'plain', [['zoltraak', 7, ['thunderstep', 'silence']], ['zoltraak', 7, ['thunderstep', 'skyclap']]]),
+  ];
 }
 
 /** #216: up on the wind and down on somebody, each strike by itself, then in a row. */
