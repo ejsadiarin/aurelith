@@ -741,7 +741,7 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-stillwater',
     school: 'Katana',
-    description: 'Stand still with the blade sheathed for 0.6 s. The first blow or bolt to reach you does no damage, and one cut answers it and staggers whoever struck.',
+    description: 'The blade goes home and the water lies still, 5 m round you, for 0.9 s. A shot that comes into it is cut out of the air. Whoever strikes or dashes in is met first: one level draw, 12 m, that throws them back. Met just as you settle, it cuts deeper.',
   },
   petal: {
     name: 'Falling Petal',
@@ -1318,6 +1318,14 @@ export const SPELLS: Record<
     glyph: 'i-homeward',
     school: 'Gale',
     description: `Every arrow of yours still standing, in the ground or in a body, flies back to you through everyone on its way. They stand for ${BOW.stands} s; each one you catch gives back a little Focus.`,
+  },
+  ebb: {
+    name: 'Ebbstep',
+    cost: 8,
+    cooldown: 4,
+    glyph: 'i-ebb',
+    school: 'Gale',
+    description: 'A quick dash of 5 m straight back, your eyes still on them. Nothing touches you on the way. The next skill you begin within 1.2 s hits a fifth harder: step out of their combo and into your own.',
   },
   skyward: {
     name: 'Skyward',

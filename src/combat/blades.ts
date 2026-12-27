@@ -8,7 +8,7 @@ import type { FamilySkillId } from './families';
 import { LAST_STEP } from './lastStep';
 import { isPerfectGuard } from './pace';
 
-export type BladeSkillId = 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder' | 'rally' | 'faultline' | 'stonebreaker' | FamilySkillId | BowSkillId;
+export type BladeSkillId = 'flashcut' | 'stillwater' | 'petal' | 'reed' | 'shieldrush' | 'oath' | 'sunder' | 'rally' | 'faultline' | 'stonebreaker' | 'ebb' | FamilySkillId | BowSkillId;
 
 export const BLADES = {
   flashcut: {
@@ -24,7 +24,7 @@ export const BLADES = {
     damage: 2.9,
   },
   /** The answer finds its target broken (`BROKEN_DAMAGE`), so it does more than this says. */
-  stillwater: { window: 0.6, reach: 9, halfWidth: 1.4, step: 2.6, damage: 1.6 },
+  stillwater: { window: 0.9, reach: 12, halfWidth: 2.2, step: 2.6, damage: 1.6, /** #222: how far round the hero the water lies (m): shots are cut out of the air in it, and whoever dashes in, faster than `rushing` (m/s), is met. */ zone: 5, rushing: 13, /** How far the answer throws them back. */ push: 5 },
   petal: { crouch: 0.16, air: 0.5, height: 2.5, range: 9, radius: 2.4, /** How near the aim a target is picked. */ pick: LAST_STEP.beside, past: 1.5, damage: 2.5 },
   reed: {
     windup: 0.12,
@@ -43,6 +43,8 @@ export const BLADES = {
   shieldrush: { brace: 0.16, length: 7, dash: 0.44, halfWidth: 1, damage: 2.4, slamDamage: 1, slamStagger: 1.6, /** Lighter than this and it is carried. */ carry: 0.3 },
   oath: { window: 0.8, range: 4.8, halfAngle: 0.95, base: 1, most: 3.7, /** Share of the hero's health that fills it. */ full: 0.24 },
   sunder: { windup: 0.42, length: 15, halfWidth: 2.3, speed: 40, damage: 3.7 },
+  /** #222: Ebbstep: straight back, untouchable; the next skill begun within `flow` s hits harder. */
+  ebb: { tell: 0.03, length: 5, dash: 0.2, untouched: 0.26, flow: 1.2, harder: 1.2 },
   rally: { seconds: 8, perBlow: 0.02, cap: 0.12 },
 } as const;
 

@@ -68,13 +68,13 @@ describe('roles (#97)', () => {
 });
 
 describe('default bars (#97)', () => {
-  const guardOf = (bar: LoadoutSlot[]): LoadoutSlot[] => bar.filter((a) => a && isGuardSkill(a));
+  const guardOf = (bar: LoadoutSlot[]): LoadoutSlot[] => bar.filter((a) => a && (isGuardSkill(a) || a === 'ebb'));
 
-  it('blades and the bow carry Parry on C, casters Rune Mirror (#215)', () => {
+  it('katana and twin longswords step back on C, the others parry, casters hold the mirror (#215, #222)', () => {
     for (const family of WEAPON_FAMILIES) {
       const bar = defaultLoadout(family);
       expect(bar).toHaveLength(SKILL_SLOTS + BUFF_SLOTS);
-      const guard = FAMILY[family].casting ? 'mirror' : 'parry';
+      const guard = FAMILY[family].casting ? 'mirror' : family === 'katana' || family === 'twinblades' ? 'ebb' : 'parry';
       expect(guardOf(bar), family).toEqual([guard]);
       expect(bar[GUARD_SLOT]).toBe(guard);
       for (const art of bar) if (art) expect(weaponAllows(art, family), `${family} ${art}`).toBe(true);

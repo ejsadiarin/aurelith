@@ -60,7 +60,7 @@ export class StormArts extends FireArts {
 
   private smite(enemy: Enemy, power: number, weight: HitWeight, source: BladeSkillId): void {
     if (!enemy.alive || !this.pilgrim) return;
-    const rolled = this.rollDamage(this.pilgrim.stats.spellPower * power);
+    const rolled = this.rollDamage(this.pilgrim.stats.spellPower * power * this.ebbPower);
     this.applyHit(enemy, rolled.damage, rolled.crit, source, weight);
     if (this.lastBlade?.id === source) this.lastBlade.hits++;
   }

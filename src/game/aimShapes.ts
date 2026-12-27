@@ -187,7 +187,7 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   bastion: { shape: { kind: 'wall', width: 12.6, min: 3.4, range: SKILL_RANGE.bastion.short, halfWidth: 0.55 }, color: 0xe0b77a },
   // #83: blade skills (reach and widths from `BLADES`).
   flashcut: { shape: { kind: 'arrow', min: BLADES.flashcut.length, max: BLADES.flashcut.length, halfWidth: BLADES.flashcut.halfWidth }, color: 0xe8edf2 },
-  stillwater: { shape: { kind: 'self', radius: 2.2 }, color: 0xc9dbe4 },
+  stillwater: { shape: { kind: 'self', radius: BLADES.stillwater.zone }, color: 0xc9dbe4 },
   petal: { shape: { kind: 'circle', radius: BLADES.petal.radius, range: BLADES.petal.range }, color: 0xf6c3d2 },
   shieldrush: { shape: { kind: 'arrow', min: BLADES.shieldrush.length, max: BLADES.shieldrush.length, halfWidth: BLADES.shieldrush.halfWidth }, color: 0xf0d9a8 },
   oath: { shape: { kind: 'self', radius: 2.2 }, color: 0xf0d9a8 },
@@ -275,6 +275,7 @@ export const AIM_SHAPES: Record<AimSpell, AimEntry> = {
   partingshot: { shape: { kind: 'self', radius: BOW.partingshot.radius }, color: 0xc9f0e6 },
   homeward: { shape: { kind: 'self', radius: 2.2 }, color: 0xc9f0e6 },
   tailwind: { shape: { kind: 'self', radius: 2.2 }, color: 0xc9f0e6 },
+  ebb: { shape: { kind: 'self', radius: 1.2 }, color: 0xc9f0e6 },
   skyward: { shape: { kind: 'self', radius: 1.6 }, color: 0xc9f0e6 },
   horizon: { shape: { kind: 'line', length: BOW.horizon.length, halfWidth: BOW.horizon.halfWidth, fixed: true }, color: 0xc9f0e6 },
 };

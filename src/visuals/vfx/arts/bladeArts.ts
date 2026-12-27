@@ -164,8 +164,11 @@ export function flashOpen(m: Matter, kit: VfxKit, x: number, y: number, z: numbe
 
 /* ---- Stillwater ------------------------------------------------------------- */
 
+const STILL_UP = new THREE.Vector3(0, 1, 0);
+
 /** The stance: the air goes quiet. A thin skin of mist slides out along the ground and stops; a few leaves hang. */
-export function stillwaterCalm(m: Matter, x: number, y: number, z: number): void {
+export function stillwaterCalm(m: Matter, x: number, y: number, z: number, kit?: VfxKit, zone = 0): void {
+  if (kit) for (let i = 0; i < 2; i++) kit.spawn('ring', { x, y: y + 0.08 + i * 0.02, z, normal: STILL_UP, from: 0.6, to: zone * (1 - i * 0.3), duration: 0.85, erode: 0.25, core: 0xffffff, mid: 0xc4dce8, edge: 0x7fa6bd, intensity: 0.9 });
   for (let i = 0; i < 14; i++) {
     const a = (i / 14) * TAU + rnd(-0.1, 0.1);
     m.volumes.spawn({ sheet: 'puff', x: x + Math.cos(a) * 0.7, y: y + 0.12, z: z + Math.sin(a) * 0.7, vx: Math.cos(a) * 5.5, vz: Math.sin(a) * 5.5, vy: 0, drag: 5, size: 0.8, grow: 1.7, life: 0.95, fadeIn: 0.15, fadeOut: 0.6, opacity: 0.17, snap: 1.2, from: 0.45, smoke: 0xb4c2c6, heat: 0 });

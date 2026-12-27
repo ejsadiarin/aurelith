@@ -219,6 +219,8 @@ export const CUE_TRIM: Readonly<Record<string, readonly [release: number, impact
   homeward_catch: [0.4, 0],
   skyward: [-2.7, 0],
   skyward_strike: [-1.3, 0],
+  ebb: [-1.3, 0],
+  still_cut: [-1.3, 0],
   tailwind: [6, 0],
   tailwind_rise: [-0.9, 0],
   horizon: [-1.7, 3.6],

@@ -285,7 +285,7 @@ export class RivalFighter extends DuelBody {
   private know(art: LoadoutArt): RivalArt {
     const role = SKILL_ROLE[art];
     let use: RivalUse = role === 'movement' ? 'close' : 'strike';
-    if (isGuardSkill(art) || art === 'stillwater' || art === 'oath') use = 'guard';
+    if (isGuardSkill(art) || art === 'stillwater' || art === 'oath' || art === 'ebb') use = 'guard';
     else if (HEALS.has(art)) use = 'heal';
     else if (SLOT_CATEGORY[art] === 'buff') use = 'buff';
     else if (role === 'defence') use = 'ward';

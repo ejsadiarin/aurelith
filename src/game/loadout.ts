@@ -130,6 +130,7 @@ export const SLOT_CATEGORY = {
   horizon: 'ultimate',
   // #216.
   skyward: 'skill',
+  ebb: 'skill',
 } as const satisfies Record<SpellId, SlotCategory>;
 
 /** #97: what a skill is for. Nothing is forced: the loadout screen only shows the mix. */
@@ -243,6 +244,7 @@ export const SKILL_ROLE: Record<SpellId, SkillRole> = {
   tailwind: 'support',
   horizon: 'attack',
   skyward: 'movement',
+  ebb: 'defence',
 };
 
 /** "5 attack, 1 defence, 1 movement"; with no defence at all, "…, 0 defence: glass cannon". */
@@ -310,7 +312,7 @@ export const OPEN_SKILLS = 5;
 export const GEAR_SLOT = 5;
 /** C: the weapon's guard. */
 export const GUARD_SLOT = 6;
-export const GUARD_ARTS: readonly SkillArt[] = ['parry', 'mirror', 'tower'];
+export const GUARD_ARTS: readonly SkillArt[] = ['parry', 'mirror', 'tower', 'ebb'];
 export const isGuard = (art: unknown): boolean => (GUARD_ARTS as readonly unknown[]).includes(art);
 
 /** Which kind of slot this index is. */
@@ -414,7 +416,7 @@ export function carryLoadout(raw: unknown): LoadoutSlot[] {
 }
 
 /** A bar of an earlier version, its retired arts included. */
-function was(skills: string[], buffs: string[]): readonly (string | null)[] {
+function was(skills: (string | null)[], buffs: string[]): readonly (string | null)[] {
   return [
     ...Array.from({ length: SKILL_SLOTS }, (_, i) => skills[i] ?? null),
     ...Array.from({ length: BUFF_SLOTS }, (_, i) => buffs[i] ?? null),
@@ -432,9 +434,9 @@ export function bar(skills: readonly SkillArt[], guard: SkillArt | null, buffs: 
 }
 
 const FAMILY_LOADOUT: Record<WeaponFamily, readonly LoadoutSlot[]> = {
-  katana: bar(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'silence'], 'parry', ['corona']),
+  katana: bar(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'silence'], 'ebb', ['corona']),
   longsword: bar(['shieldrush', 'oath', 'sunder', 'hallow', 'verdict'], 'parry', ['rally', 'emberbrand', 'corona']),
-  twinblades: bar(['swallow', 'windshear', 'wake', 'thunderstep', 'crescendo'], 'parry', ['corona', 'emberbrand']),
+  twinblades: bar(['swallow', 'windshear', 'wake', 'thunderstep', 'crescendo'], 'ebb', ['corona', 'emberbrand']),
   greataxe: bar(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'unbowed'], 'parry', ['noon', 'corona']),
   spear: bar(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints'], 'parry', ['corona']),
   staff: bar(['starfall', 'zoltraak', 'cannon', 'rasengan', 'thunder'], 'mirror', ['mend']),
@@ -455,7 +457,8 @@ const FAMILY_ULTIMATE: Record<WeaponFamily, UltimateId> = {
 const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly (string | null)[]>>> = {
   // #218: it had its shot and nothing else.
   bow: [was([], [])],
-  katana: [was(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'silence', 'parry', 'petal'], ['corona']), was(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'hundredfold', 'parry', 'petal'], ['corona']), was(['flashcut', 'stillwater', 'petal', 'reed', 'parry', 'cleave', 'hundredfold'], ['breath', 'corona']), 
+  // #222: the parry goes to the shield; a katana and two swords step back.
+  katana: [was(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'silence', null, 'parry'], ['corona']), was(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'silence', 'parry', 'petal'], ['corona']), was(['flashcut', 'thunderstep', 'galedraw', 'skyclap', 'hundredfold', 'parry', 'petal'], ['corona']), was(['flashcut', 'stillwater', 'petal', 'reed', 'parry', 'cleave', 'hundredfold'], ['breath', 'corona']), 
     was(['hundredfold', 'moonfang', 'cleave'], ['breath', 'corona']),
     was(['flashcut', 'stillwater', 'petal', 'reed', 'moonfang', 'cleave', 'hundredfold'], ['breath', 'corona']),
   ],
@@ -463,7 +466,7 @@ const FORMER_LOADOUT: Partial<Record<WeaponFamily, ReadonlyArray<readonly (strin
     was(['cleave', 'moonfang', 'hundredfold'], ['breath', 'corona']),
     was(['shieldrush', 'oath', 'sunder', 'cleave', 'moonfang'], ['rally', 'breath', 'corona']),
   ],
-  twinblades: [was(['swallow', 'windshear', 'wake', 'hundredfold', 'thunderstep', 'parry', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'moonfang', 'windshear', 'parry', 'galewheel', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'cleave', 'moonfang', 'parry', 'windshear', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'cleave', 'moonfang'], ['corona']), was(['hundredfold', 'cleave', 'moonfang', 'parry'], ['corona'])],
+  twinblades: [was(['swallow', 'windshear', 'wake', 'thunderstep', 'crescendo', null, 'parry'], ['corona', 'emberbrand']), was(['swallow', 'windshear', 'wake', 'hundredfold', 'thunderstep', 'parry', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'moonfang', 'windshear', 'parry', 'galewheel', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'cleave', 'moonfang', 'parry', 'windshear', 'thunderstep', 'crescendo'], ['corona', 'emberbrand']), was(['hundredfold', 'cleave', 'moonfang'], ['corona']), was(['hundredfold', 'cleave', 'moonfang', 'parry'], ['corona'])],
   greataxe: [was(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'dayarc', 'parry', 'unbowed'], ['noon', 'corona']), was(['faultline', 'cleave', 'moonfang', 'parry', 'sunfall', 'eclipsecut'], ['corona', 'noon']), was(['cleave', 'moonfang'], ['corona']), was(['cleave', 'moonfang', 'parry'], ['corona']), was(['faultline', 'cleave', 'moonfang', 'parry'], ['corona'])],
   spear: [was(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints', 'parry', 'heron'], ['corona']), was(['undertow', 'icicle', 'skybolt', 'stormlance', 'heron', 'parry', 'tide7'], ['corona']), was(['moonfang', 'cleave', 'parry', 'undertow', 'icicle', 'skybolt', 'heron'], ['breath', 'corona']), was(['moonfang', 'cleave'], ['breath', 'corona']), was(['moonfang', 'cleave', 'parry'], ['breath', 'corona'])],
   staff: [was(['starfall', 'zoltraak', 'cannon', 'rasengan', 'mirror', 'thunder', 'nova'], ['cloister', 'mend']), was(['starfall', 'zoltraak', 'purple', 'rasengan', 'mirror', 'thunder', 'nova'], ['cloister', 'mend']), was(['starfall', 'zoltraak', 'purple', 'rasengan', 'beam', 'thunder', 'nova'], ['cloister', 'mend'])],

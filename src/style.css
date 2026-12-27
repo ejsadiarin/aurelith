@@ -2979,25 +2979,20 @@ body.boss-fight .zone-lockup {
   text-shadow: 0 0 8px rgba(231, 207, 157, 0.2), 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 
-/* #219: a skill that still rests was pressed: read at a glance, in the middle of a fight. */
+/* #219: a skill that still rests was pressed: small, beside the head, never over the one being fought. */
 .damage-number.status.resting {
-  z-index: 3;
-  padding: 5px 14px 6px;
-  border: 1px solid rgba(255, 128, 100, 0.65);
-  border-radius: 4px;
-  background: rgba(26, 9, 7, 0.86);
-  font-size: 17px;
+  font-size: 13px;
+  font-weight: 600;
   letter-spacing: 0.02em;
-  white-space: nowrap;
-  color: #ffd2c6;
-  text-shadow: none;
-  animation: resting-told 1.2s ease-out both;
+  color: #ffd9cf;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.7);
+  animation: resting-told 0.9s ease-out both;
 }
 
 @keyframes resting-told {
-  0% { opacity: 0; transform: translate(-50%, -80%) scale(0.92); }
-  8%, 80% { opacity: 1; transform: translate(-50%, -100%) scale(1); }
-  100% { opacity: 0; transform: translate(-50%, -110%) scale(1); }
+  0% { opacity: 0; transform: translate(0, -50%); }
+  12%, 70% { opacity: 0.88; transform: translate(0, -50%); }
+  100% { opacity: 0; transform: translate(0, -50%); }
 }
 
 .damage-number.shield {

@@ -249,6 +249,11 @@ export class ClashField {
     if (i >= 0) this.shots.splice(i, 1);
   }
 
+  /** #222: self-driven shots of another team than `team` within `r` of (x, z): those `by` answers for are gone. */
+  cut(team: Shot['team'], x: number, z: number, r: number, by: (shot: Shot) => boolean): void {
+    for (const shot of this.shots) if (!shot.dead && shot.driven && shot.team !== team && Math.hypot(shot.x - x, shot.z - z) <= r + shot.radius && by(shot)) shot.dead = true;
+  }
+
   /** Move a followed shot; walls on the way act at once. False when it was stopped. */
   moveTo(shot: Shot, x: number, y: number, z: number): boolean {
     if (shot.dead) return false;

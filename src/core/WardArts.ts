@@ -377,6 +377,7 @@ export class WardArts extends GuardArts implements WardRules {
   // ---- what the element rules ask (`WardRules`) ---------------------------------------------
 
   shot(shot: Shot, to: { x: number; y: number; z: number }): boolean {
+    if (this.stillCuts(to)) return false;
     for (const b of [...this.barriers]) {
       const met = this.crossing(b, shot, to);
       if (!met) continue;

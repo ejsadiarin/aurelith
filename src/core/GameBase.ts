@@ -1231,8 +1231,8 @@ export class GameBase {
     if (!pilgrim || this.elapsed - this.toldResting < 0.5) return;
     this.toldResting = this.elapsed;
     const left = pilgrim.cooldowns[spell];
-    const at = this.projectWorld(this.playerPos.x, this.playerPos.y + 2.25, this.playerPos.z);
-    if (at) this.ui.spawnCombatText(at.x, at.y, `${SPELLS[spell].name} on cooldown · ${left < 1 ? left.toFixed(1) : Math.ceil(left)} s`, 'status resting');
+    const at = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.6, this.playerPos.z);
+    if (at) this.ui.spawnCombatText(at.x + 34, at.y, `${SPELLS[spell].name} on cooldown · ${left < 1 ? left.toFixed(1) : Math.ceil(left)} s`, 'status resting');
   }
 
   protected showEnemyStatus(enemy: Enemy, text: string): void {

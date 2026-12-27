@@ -268,3 +268,10 @@ The same rules carry over to player-versus-player later.
   - **Ultimates:** Sanctum (magic), Requiem (blades)
 - New art is needed first for Dark, Light attacks, the greataxe, spear and runes. All with our own names and look; other works are inspiration for
   feel only.
+
+## Guards since 2026-12-27 (#221, #222)
+
+- **Ebbstep** (katana, twin longswords; C): 5 m straight back, untouchable for 0.26 s, 4 s rest; the next skill begun within 1.2 s hits 1.2 times as hard. In place of Parry.
+- **Rune Mirror** (casters; C): held up to 3 s; the first 0.35 s return a shot or stun whoever strikes, after that it blocks the front for Focus.
+- **Stillwater** (katana): 0.9 s; shots coming within 5 m are cut out of the air and it stands on; whoever strikes or dashes in is met by a 12 m draw that throws them back.
+- **Parry** goes to the shield, which becomes a weapon of its own (agreed, not built): beside a one-handed weapon, with Parry held, Tower Guard, Shield Rush, a thrown shield that comes back, a slam that stuns. C and X then belong to armour.

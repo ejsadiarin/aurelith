@@ -61,15 +61,15 @@ const BASE = {
   // Still water: upright, the blade home, only the thumb on the guard moves.
   stillwater: {
     id: 'stillwater',
-    release: 0.6,
+    release: 0.9,
     active: 0.02,
     left: 'own',
-    sheathed: 0.63,
+    sheathed: 0.93,
     keys: [
       { t: 0, r: [0.08, -0.28, 0.27], d: SHEATHED, l: [0.2, -0.31, 0.13], ld: HILT, lf: SHEATH, yaw: 14, lean: 4, drop: 0.04, aim: 0 },
       { t: 0.1, r: [0.09, -0.3, 0.25], d: SHEATHED, yaw: 34, lean: 11, drop: 0.1, fr: [0.03, 0.3], fl: [0.05, -0.24] },
-      { t: 0.6, r: [0.1, -0.3, 0.24], d: SHEATHED, yaw: 37, lean: 12, drop: 0.11, fr: [0.03, 0.3], fl: [0.05, -0.24] },
-      { t: 0.86, r: [-0.03, -0.25, 0.3], d: [0.2, 0.55, 0.8], yaw: 12, lean: 4, drop: 0.03, fr: [0, 0.04], fl: [0, 0] },
+      { t: 0.9, r: [0.1, -0.3, 0.24], d: SHEATHED, yaw: 37, lean: 12, drop: 0.11, fr: [0.03, 0.3], fl: [0.05, -0.24] },
+      { t: 1.16, r: [-0.03, -0.25, 0.3], d: [0.2, 0.55, 0.8], yaw: 12, lean: 4, drop: 0.03, fr: [0, 0.04], fl: [0, 0] },
     ],
   },
   // The answer: one level draw, all of it in two frames, then nothing moves.
@@ -909,6 +909,27 @@ const FIRE_AND_STORM = {
   skyclap: { ...BASE.petal, id: 'skyclap', release: 0.74, keys: later(BASE.petal.keys, 0.42, 0.08) },
   // #216: out of the air: the blade is up already and only comes down.
   skyclap_air: { ...BASE.petal, id: 'skyclap_air', release: 0.37, keys: hurry(BASE.petal.keys, 0.56) },
+  // #222: off the front foot and straight back, low, the blade left between the two; it ends coiled for the next one.
+  ebb: {
+    id: 'ebb',
+    release: 0.03,
+    active: 0.2,
+    left: 'own',
+    body: [
+      { t: 0, hip: -8, chest: -12, lean: 16, drop: 0.2, fl: [0.03, 0.3], fr: [-0.05, -0.2] },
+      { t: 0.07, hip: -16, chest: -20, lean: -6, drop: 0.24, z: -0.08, fl: [0.03, 0.5], fr: [-0.05, -0.1] },
+      { t: 0.2, hip: -26, chest: -34, lean: 12, drop: 0.32, z: -0.04, fl: [0.03, 0.46], fr: [-0.06, -0.42], pr: [-10, 20] },
+      { t: 0.32, hip: -28, chest: -38, lean: 20, drop: 0.3, fl: [0.03, 0.36], fr: [-0.06, -0.38] },
+      { t: 0.56, hip: -6, chest: -10, lean: 6, drop: 0.06, z: 0, fl: [0.03, 0.1], fr: [-0.03, -0.08], pr: [0, 0] },
+    ],
+    keys: [
+      { t: 0, r: [-0.16, -0.12, 0.42], d: [0.2, 0.3, 0.93], l: [0.26, -0.2, 0.2], ld: [0.3, 0.1, 0.94], aim: 0 },
+      { t: 0.07, r: [-0.1, -0.02, 0.48], d: [0.45, 0.3, 0.84], l: [0.3, -0.14, 0.24], ld: [-0.2, 0.3, 0.93] },
+      { t: 0.2, r: [-0.32, -0.12, 0.2], d: [-0.3, 0.12, 0.94], l: [0.32, -0.2, 0.3], ld: [-0.1, 0.1, 0.99] },
+      { t: 0.32, r: [-0.36, -0.16, 0.06], d: [-0.4, 0.05, 0.91], l: [0.3, -0.22, 0.32], ld: [0.0, 0.05, 0.99] },
+      { t: 0.56, r: [-0.26, -0.22, 0.24], d: [-0.3, 0.12, 0.94], l: [0.26, -0.24, 0.26], ld: [0.35, 0.05, 0.93] },
+    ],
+  },
   // Gale Draw's rising cut, quick, and the body goes up after it.
   skyward: { ...hasten(GALE_DRAW, 0.09), id: 'skyward' },
   // Undertow's drive, the whole length behind one step.

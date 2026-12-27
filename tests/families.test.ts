@@ -50,7 +50,7 @@ describe('the other blades and the elemental blade skills (#83, #101)', () => {
   });
 
   it('so do the twin longswords’; the longsword and the katana find the shared ones in the pool', () => {
-    expect(defaultLoadout('twinblades')).toEqual(['swallow', 'windshear', 'wake', 'thunderstep', 'crescendo', null, 'parry', 'corona', 'emberbrand', null]);
+    expect(defaultLoadout('twinblades')).toEqual(['swallow', 'windshear', 'wake', 'thunderstep', 'crescendo', null, 'ebb', 'corona', 'emberbrand', null]);
     const old: (SpellId | null)[] = ['hundredfold', 'cleave', 'moonfang', 'parry', null, null, null, 'corona', null, null];
     expect(loadoutFor('twinblades', old)).toEqual(defaultLoadout('twinblades'));
     expect(WEAPON_FAMILIES.filter((f) => weaponAllows('emberbrand', f))).toEqual(['longsword', 'twinblades']);

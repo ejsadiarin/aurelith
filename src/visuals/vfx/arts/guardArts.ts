@@ -17,7 +17,7 @@ import { parryGuard, parryLook, parryMeet, type SteelRig } from './steelArts';
 const rnd = (a: number, b: number): number => a + Math.random() * (b - a);
 const DUST = 0x9c8560;
 export const GOLD = 0xff9c26;
-const MIRROR_SEATS = hexPane(2, 0.4, 0.95, 1.2);
+const MIRROR_SEATS = hexPane(3, 0.46, 1.1, 1.35, 2.2);
 
 function puff(m: Matter, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, smoke = DUST, opacity = 0.42): void {
   m.volumes.spawn({ sheet: 'puff', x, y, z, vx, vy, vz, drag: 3.2, size, grow: size * rnd(2.2, 3), life: life * rnd(0.8, 1.2), snap: 1.4, from: 0.26, fadeOut: 0.75, opacity, smoke, heat: 0 });
@@ -82,8 +82,8 @@ export function parryStrike(v: Vfx, p: THREE.Vector3, yaw: number, edge: EdgeEle
 export function mirrorRaise(v: Vfx, p: THREE.Vector3, yaw: number): number {
   const x = p.x + Math.sin(yaw);
   const z = p.z + Math.cos(yaw);
-  v.matter.light(x, p.y + 1.2, z, 0xcfe4ff, 6, 6, 0.6);
-  return v.hex.raise(MIRROR_SEATS, p, yaw, { tint: HEX_WHITE, from: [0, 1.2, 0.95], speed: 14 });
+  v.matter.light(x, p.y + 1.2, z, 0xcfe4ff, 9, 8, 0.6);
+  return v.hex.raise(MIRROR_SEATS, p, yaw, { tint: HEX_WHITE, from: [0, 1.35, 1.1], speed: 16 });
 }
 
 /** Something runs into it: the cell burns white and the flare runs out through the rest. */

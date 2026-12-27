@@ -35,6 +35,7 @@ export type ActionId =
   | 'vault'
   | 'parry'
   | 'parry_ward'
+  | 'ebb'
   | 'dive'
   | 'moonfang'
   | 'moonfang_charged'
@@ -214,7 +215,7 @@ function bladeSkill(id: BladeSwingId, cancel: number, extra: Extra = {}, layer: 
 const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   flashcut: bladeSkill('flashcut', 0.5, { blend: 0.1 }),
   flashcut_miss: bladeSkill('flashcut_miss', 0.4, { blend: 0.06 }),
-  stillwater: bladeSkill('stillwater', 0.68, { blend: 0.1 }),
+  stillwater: bladeSkill('stillwater', 0.98, { blend: 0.1 }),
   stillwater_cut: bladeSkill('stillwater_cut', 0.24, { blend: 0.03 }),
   // Legs of the leap until the feet are down again; the turn covers the flight, so nothing plants them in the air.
   petal: bladeSkill('petal', 0.8, { blend: 0.1, pre: { clip: 'NinjaJump_Start', from: 0.08, duration: 0.64, rate: 0.75 }, flip: { from: 0.15, to: 0.66, hop: 0 } }),
@@ -258,6 +259,7 @@ const BLADE_ANIMS: Record<BladeSwingId, ActionAnim> = {
   skyclap: bladeSkill('skyclap', 0.92, { blend: 0.1, pre: { clip: 'NinjaJump_Start', from: 0.08, duration: 0.72, rate: 0.67 } }),
   // #216: struck from the air there is no leap in it. Skyward leaves the hands free as soon as it lifts.
   skyclap_air: bladeSkill('skyclap_air', 0.52, { blend: 0.08 }),
+  ebb: bladeSkill('ebb', 0.22, { blend: 0.05 }),
   skyward: bladeSkill('skyward', 0.2, { blend: 0.06, rootLock: false, pre: { clip: 'NinjaJump_Start', from: 0.08, duration: 0.5, rate: 0.8 } }),
   stormlance: bladeSkill('stormlance', 0.36, { blend: 0.1 }),
   // #113. Silence is held low for all its steps; the thrusts leave the legs free.

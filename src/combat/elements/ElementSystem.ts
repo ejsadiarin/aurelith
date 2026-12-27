@@ -367,6 +367,11 @@ export class ElementSystem {
     return this.clash.moveTo(shot, to.x, to.y, to.z);
   }
 
+  /** #222: hostile shots flying by themselves within `r` of (x, z). */
+  cutFlying(x: number, z: number, r: number, by: (shot: Shot) => boolean): void {
+    this.clash.cut(this.team, x, z, r, by);
+  }
+
   end(shot: Shot | null): void {
     this.clash.end(shot);
   }

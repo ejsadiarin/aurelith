@@ -127,6 +127,7 @@ export const ART_ELEMENTS: Readonly<Record<string, ElementAttack>> = {
   // #113. Silence is shock on each of them; the swallows are only steel.
   silence: attack('storm', 1, 5, 1),
   skyward: attack('gale', 0, 0),
+  ebb: attack('gale', 0, 0),
   stormpoints: attack('storm', 0.22, 0.6, 0),
   swallow: attack('aether', 0, 2),
   wake: attack('aether', 0, 2),

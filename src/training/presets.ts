@@ -33,12 +33,12 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   },
   {
     id: 'thunder', name: 'Thunder, Then Silence', line: 'Lightning and wind. In, through, up, down, and silence.', family: 'katana', difficulty: 3,
-    skills: ['flashcut', 'thunderstep', 'skyward', 'skyclap', 'silence'], guard: 'parry', buffs: ['corona'], ultimate: 'cleave',
+    skills: ['flashcut', 'thunderstep', 'skyward', 'skyclap', 'silence'], guard: 'ebb', buffs: ['corona'], ultimate: 'cleave',
     combo: 'Skyward (R) takes you up. Come down with Thunderstep (E): it stuns, and they carry the charge. Skyclap (F) on top, then Silence (Z) for whoever still stands. Flashcut (Q) when they run.',
   },
   {
     id: 'current', name: 'The Quiet Current', line: 'The water path. Never the same form twice.', family: 'katana', difficulty: 2,
-    skills: ['tide1', 'tide7', 'tide6', 'tide10', 'tide8'], guard: 'parry', buffs: ['breath', 'corona'], ultimate: 'cleave',
+    skills: ['tide1', 'tide7', 'tide6', 'tide10', 'tide8'], guard: 'ebb', buffs: ['breath', 'corona'], ultimate: 'cleave',
     combo: 'Breathe (1), then never the same form twice: Whirlpool (R) gathers them, Waterfall Basin (Z) lands on them, Ripple Thrust (E) runs them through, and the dragon of Constant Flux (F) ends it.',
   },
   {
@@ -73,7 +73,7 @@ export const PLAYSTYLES: readonly Playstyle[] = [
   },
   {
     id: 'thousand', name: 'Ten Thousand Cuts', line: 'Dash after dash, cuts left hanging behind you.', family: 'twinblades', difficulty: 3,
-    skills: ['swallow', 'windshear', 'wake', 'thunderstep', 'crescendo'], guard: 'parry', buffs: ['corona', 'emberbrand'], ultimate: 'requiem',
+    skills: ['swallow', 'windshear', 'wake', 'thunderstep', 'crescendo'], guard: 'ebb', buffs: ['corona', 'emberbrand'], ultimate: 'requiem',
     combo: 'Swallow Chain (Q, up to five times) builds tempo, Wake of Blades (R) goes through the place where they stand, Crescendo (Z) spends all of it.',
   },
   {
@@ -90,7 +90,7 @@ export const OWN_KEYS = 4;
 export const PAIRS: readonly Playstyle[] = [
   {
     id: 'blade-palm', name: 'Blade and Palm', line: 'Pull them together, then go through all of them.', family: 'katana', second: 'runehands', difficulty: 3,
-    skills: ['flashcut', 'thunderstep', 'skyclap', 'silence', 'lodestone'], guard: 'parry', buffs: ['mend', 'corona'], ultimate: 'purple',
+    skills: ['flashcut', 'thunderstep', 'skyclap', 'silence', 'lodestone'], guard: 'ebb', buffs: ['mend', 'corona'], ultimate: 'purple',
     combo: 'Lodestone (Z) drags them together, Thunderstep (E) through all of them, Skyclap (R) on the heap. Silence (F) for whoever still carries a charge.',
   },
   {
@@ -100,7 +100,7 @@ export const PAIRS: readonly Playstyle[] = [
   },
   {
     id: 'winter-dance', name: 'Winter Dance', line: 'Fast blades over a lane of ice.', family: 'twinblades', second: 'runehands', difficulty: 3,
-    skills: ['swallow', 'windshear', 'wake', 'crescendo', 'frostbreak'], guard: 'parry', buffs: ['mend', 'corona'], ultimate: 'dawnbringer',
+    skills: ['swallow', 'windshear', 'wake', 'crescendo', 'frostbreak'], guard: 'ebb', buffs: ['mend', 'corona'], ultimate: 'dawnbringer',
     combo: 'Frostbreak (Z) freezes them in a lane, Swallow Chain (Q) dances through while they stand still, and Z again bursts the ice around them. Crescendo (F) at full tempo.',
   },
   {
@@ -130,12 +130,12 @@ export const PAIRS: readonly Playstyle[] = [
   },
   {
     id: 'three-swords', name: 'Three Swords', line: 'One blade in the hand, two more when it counts.', family: 'katana', second: 'twinblades', difficulty: 3,
-    skills: ['flashcut', 'galedraw', 'skyclap', 'silence', 'swallow'], guard: 'parry', buffs: ['corona', 'emberbrand'], ultimate: 'cleave',
+    skills: ['flashcut', 'galedraw', 'skyclap', 'silence', 'swallow'], guard: 'ebb', buffs: ['corona', 'emberbrand'], ultimate: 'cleave',
     combo: 'Flashcut (Q) in, Gale Draw (E) lifts them, then both longswords for Swallow Chain (Z), up to five dashes. Skyclap (R) on whoever is left.',
   },
   {
     id: 'last-word', name: 'The Last Word', line: 'Nobody runs from this katana.', family: 'katana', second: 'bow', difficulty: 3,
-    skills: ['flashcut', 'thunderstep', 'galedraw', 'silence', 'longshot'], guard: 'parry', buffs: ['corona', 'tailwind'], ultimate: 'cleave',
+    skills: ['flashcut', 'thunderstep', 'galedraw', 'silence', 'longshot'], guard: 'ebb', buffs: ['corona', 'tailwind'], ultimate: 'cleave',
     combo: 'Flashcut (Q) and Thunderstep (E) while they stand; when they run, Longshot (Z): the farther they got, the harder it hits.',
   },
   {

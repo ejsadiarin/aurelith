@@ -17,6 +17,7 @@ import {
 } from '../visuals/vfx/arts/bladeArts';
 import { bladeGlint, oathHeld, oathStand, rushBrace, rushFurrow, steelBite, stillSteel } from '../visuals/vfx/arts/steelArts';
 import { PLAYER_BOUNDS, distanceXZ, type GameOptions } from './GameSupport';
+import { gustTrail } from '../visuals/vfx/arts/windArts';
 import { airStrike, flashGale, flashGust, skywardGo, skywardRide, skywardTop } from '../visuals/vfx/arts/stormBladeArts';
 import type { StoneSkillId } from './StoneArts';
 import { ArcaneArts } from './ArcaneArts';
@@ -69,7 +70,7 @@ const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>([
   'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'rally', 'faultline', 'stonebreaker',
   'undertow', 'icicle', 'skybolt', 'heron', 'windshear', 'emberbrand', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'noon', 'winteredge',
   'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance',
-  'skyward', 'silence', 'stormpoints', 'swallow', 'wake', 'hallow', 'verdict',
+  'ebb', 'skyward', 'silence', 'stormpoints', 'swallow', 'wake', 'hallow', 'verdict',
   'longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward', 'tailwind',
 ]);
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
@@ -271,6 +272,13 @@ export class BladeArts extends ArcaneArts {
       const far = Math.hypot(dx, dz);
       if (yaw !== aimed) aim.set(p.x + Math.sin(yaw) * far, aim.y, p.z + Math.cos(yaw) * far);
     }
+    // #222: back from where the hero looks, whatever the cursor points at.
+    if (id === 'ebb') yaw = this.playerFacing;
+    else {
+      this.ebbPower = this.elapsed <= this.ebbUntil ? BLADES.ebb.harder : 1;
+      if (this.ebbPower > 1) this.showPlayerStatus('FLOW');
+      this.ebbUntil = -Infinity;
+    }
     this.playerFacing = yaw;
     this.beginFromAir(id, yaw);
     this.pressedAt = this.elapsed;
@@ -293,7 +301,7 @@ export class BladeArts extends ArcaneArts {
       flashTell(this.vfx.matter, this.hilt(_a), p.x, p.y, p.z, yaw);
     } else if (id === 'stillwater') {
       this.still.raise(this.elapsed);
-      stillwaterCalm(this.vfx.matter, p.x, p.y, p.z);
+      stillwaterCalm(this.vfx.matter, p.x, p.y, p.z, this.vfx.kit, BLADES.stillwater.zone);
       stillSteel(this.vfx.matter, this.hilt(_a), p.x, p.y, p.z, yaw);
       this.fireHint('stillwater', 'Stillwater. The blade is home. Let them strike first.', 4600);
     } else if (id === 'oath') {
@@ -316,7 +324,7 @@ export class BladeArts extends ArcaneArts {
   }
 
   /** How everyone about has been walking lately (m/s). */
-  private readonly walks = new Map<Enemy, { x: number; z: number; vx: number; vz: number }>();
+  private readonly walks = new Map<Enemy, { x: number; z: number; vx: number; vz: number; /** Just now, dashes included (m/s). */ now: number }>();
 
   private watchWalks(dt: number): void {
     if (dt <= 0) return;
@@ -327,11 +335,12 @@ export class BladeArts extends ArcaneArts {
       if (!enemy.alive) continue;
       const w = walks.get(enemy);
       if (!w) {
-        walks.set(enemy, { x: enemy.pos.x, z: enemy.pos.z, vx: 0, vz: 0 });
+        walks.set(enemy, { x: enemy.pos.x, z: enemy.pos.z, vx: 0, vz: 0, now: 0 });
         continue;
       }
       const vx = (enemy.pos.x - w.x) / dt;
       const vz = (enemy.pos.z - w.z) / dt;
+      w.now = Math.hypot(vx, vz);
       // A dash, a throw or a teleport is no way of walking.
       if (vx * vx + vz * vz < WALKS * WALKS * 1.7) {
         w.vx += (vx - w.vx) * k;
@@ -387,7 +396,7 @@ export class BladeArts extends ArcaneArts {
 
   protected cutDown(enemy: Enemy, power: number, weight: HitWeight, id: BladeSkillId): void {
     if (!enemy.alive || !this.pilgrim) return;
-    const rolled = this.rollDamage(this.pilgrim.stats.spellPower * power);
+    const rolled = this.rollDamage(this.pilgrim.stats.spellPower * power * this.ebbPower);
     this.bite(enemy, weight, id);
     this.elements.edge = this.edge;
     this.applyHit(enemy, rolled.damage, rolled.crit, id, weight);
@@ -473,7 +482,8 @@ export class BladeArts extends ArcaneArts {
     b.t += dt;
     switch (b.id) {
       case 'flashcut': this.updateFlashcut(b); break;
-      case 'stillwater': if (!this.still.up(this.elapsed) && b.phase === 'hold') this.endBlade(); break;
+      case 'stillwater': this.updateStill(b); break;
+      case 'ebb': this.updateEbb(b); break;
       case 'petal': this.updatePetal(b, dt); break;
       case 'reed': this.updateReed(b, dt); break;
       case 'shieldrush': this.updateRush(b, dt); break;
@@ -571,6 +581,61 @@ export class BladeArts extends ArcaneArts {
 
   // ---- Stillwater --------------------------------------------------------------------
 
+  /** #222: whoever comes rushing into the water is met before their blow is. */
+  private updateStill(b: Running): void {
+    if (b.phase !== 'hold') return;
+    if (!this.still.up(this.elapsed)) {
+      this.endBlade();
+      return;
+    }
+    const { zone, rushing } = BLADES.stillwater;
+    const p = this.playerPos;
+    // A blade of wind flies by itself; whatever a cast carries along asks through `WardArts.shot`.
+    this.elements.cutFlying(p.x, p.z, zone, (shot) => this.stillCuts(shot));
+    for (const [enemy, w] of this.walks) {
+      if (!enemy.alive || distanceXZ(enemy.pos, p) > zone || w.now < rushing) continue;
+      this.still.take(0, this.elapsed);
+      this.answerStill(enemy.pos.clone(), enemy);
+      return;
+    }
+  }
+
+  /** #222: a hostile shot comes to `to`: in the still water it is cut out of the air. */
+  protected stillCuts(to: { x: number; y: number; z: number }): boolean {
+    const b = this.blade;
+    const p = this.playerPos;
+    if (b?.id !== 'stillwater' || b.phase !== 'hold' || !this.still.up(this.elapsed)) return false;
+    if (Math.hypot(to.x - p.x, to.z - p.z) > BLADES.stillwater.zone) return false;
+    const yaw = Math.atan2(to.x - p.x, to.z - p.z);
+    boltCut(this.vfx.matter, to.x, Math.max(to.y, p.y + 1), to.z, yaw);
+    this.vfx.matter.edges.blade({ x: to.x, y: p.y + 1.2, z: to.z, yaw, roll: 0.5, size: 1.4, grow: 2.6, life: 0.28, sweep: 0.18, color: 0xdfeaf2, edge: 0.4 });
+    this.audio.cue('still_cut', { at: _a.set(to.x, p.y + 1, to.z) });
+    this.showPlayerStatus('CUT');
+    return true;
+  }
+
+  // ---- Ebbstep (#222) ------------------------------------------------------------------
+
+  /** The next skill begun until then hits harder; how much harder the running one does. */
+  private ebbUntil = -Infinity;
+  protected ebbPower = 1;
+
+  private updateEbb(b: Running): void {
+    const { tell, length, dash, untouched, flow } = BLADES.ebb;
+    const p = this.playerPos;
+    if (b.phase === 'tell' && b.t >= tell) {
+      if (this.pilgrim) this.pilgrim.invuln = Math.max(this.pilgrim.invuln, untouched);
+      this.rush(length, dash, b.yaw + Math.PI);
+      this.vfx.matter.smokeTrail(p.x, p.y, p.z, -Math.sin(b.yaw), -Math.cos(b.yaw), 0.8);
+      this.phase('move');
+    } else if (b.phase === 'move' && !this.dash) {
+      gustTrail(this.vfx.matter, this.vfx.kit, _a.copy(this.from), _b.copy(p), 0.7, 5);
+      this.ebbUntil = this.elapsed + flow;
+      this.fireHint('ebb', 'Ebbstep. The next skill hits harder: go back in.', 4200);
+      this.endBlade();
+    }
+  }
+
   private answerStill(source: THREE.Vector3, attacker?: Enemy): void {
     const pilgrim = this.pilgrim!;
     const p = this.playerPos;
@@ -602,6 +667,7 @@ export class BladeArts extends ArcaneArts {
         // A guard does not help someone already in their own swing.
         this.enemies.parried(enemy);
         this.cutDown(enemy, power, 'heavy', 'stillwater');
+        this.enemies.react(enemy, _dir.set(Math.sin(yaw), 0, Math.cos(yaw)), BLADES.stillwater.push, 0, 0);
         landed = true;
       }
       if (attacker?.alive && !landed) {

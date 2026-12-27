@@ -80,7 +80,7 @@ describe('a second weapon (#160)', () => {
     expect(p.loadout[2]).toBe('recoil');
     // The guard is always the first weapon's.
     p.setLoadoutSlot(GUARD_SLOT, 'mirror');
-    expect(p.loadout[GUARD_SLOT]).toBe('parry');
+    expect(p.loadout[GUARD_SLOT]).toBe('ebb');
   });
 
   it('keeps a blade skill of the second blade through a save', () => {

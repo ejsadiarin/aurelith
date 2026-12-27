@@ -175,7 +175,7 @@ export class CameraDirector extends GameBase {
       const off = Math.atan2(Math.sin(desired - this.cameraYaw), Math.cos(desired - this.cameraYaw));
       const dead = 0.28;
       // Dragging the view wins for a moment; a dash through somebody is watched to its end before the view comes about.
-      if (Math.abs(off) > dead && this.cameraInputTimer > 0.5 && !this.dash) {
+      if (Math.abs(off) > dead && this.cameraInputTimer > 0.5 && !this.orbitDragging && !this.dash) {
         const goal = desired - Math.sign(off) * dead;
         const turn = dampAngle(this.cameraYaw, goal, 5, dt) - this.cameraYaw;
         const most = LOCK_TURN * dt;
