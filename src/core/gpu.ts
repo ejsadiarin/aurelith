@@ -13,9 +13,9 @@ export function isSoftware(name: string): boolean {
 }
 
 /** Where this browser has the switch. The address cannot be a link: browsers do not let a page open their settings. */
-export function whereToTurnItOn(agent: string): { settings: string; name: string } {
+export function whereToTurnItOn(agent: string): { settings: string; first?: string; name: string } {
   if (/Edg\//.test(agent)) return { settings: 'edge://settings/system', name: 'Use graphics acceleration when available' };
-  if (/Firefox\//.test(agent)) return { settings: 'about:preferences', name: 'Use hardware acceleration when available' };
+  if (/Firefox\//.test(agent)) return { settings: 'about:preferences#general', first: 'under Performance turn off “Use recommended performance settings”', name: 'Use hardware acceleration when available' };
   return { settings: 'chrome://settings/system', name: 'Use graphics acceleration when available' };
 }
 
@@ -27,8 +27,8 @@ export function noteSoftware(): void {
   const title = document.createElement('strong');
   title.textContent = 'Your graphics card is not being used, so the game will run slowly.';
   const how = document.createElement('p');
-  const { settings, name } = whereToTurnItOn(navigator.userAgent);
-  how.append('Open ', Object.assign(document.createElement('code'), { textContent: settings }), `, turn on “${name}” and restart the browser.`);
+  const { settings, first, name } = whereToTurnItOn(navigator.userAgent);
+  how.append('Open ', Object.assign(document.createElement('code'), { textContent: settings }), `, ${first ? `${first}, ` : ''}turn on “${name}” and restart the browser.`);
   text.append(title, how);
   const close = document.createElement('button');
   close.type = 'button';
