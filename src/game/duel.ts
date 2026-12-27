@@ -24,7 +24,6 @@ const SOURCE_ART: Readonly<Record<string, SpellId>> = {
   skyspear: 'skybolt',
   firestorm: 'cyclone',
   waterspout: 'cyclone',
-  stonebreaker: 'faultline',
 };
 
 /** The skill a blow belongs to: `tidal3` is the fourth water form. Reactions and fire keep a line of their own. */

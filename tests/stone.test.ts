@@ -54,7 +54,7 @@ describe('the Stone set (#101): what it needs', () => {
     expect(defaultLoadout('greataxe')).toContain('faultline');
     const old: (string | null)[] = ['cleave', 'moonfang', 'parry', null, null, null, null, 'corona', null, null];
     expect(loadoutFor('greataxe', old)).toEqual(defaultLoadout('greataxe'));
-    const mine: LoadoutSlot[] = ['moonfang', 'faultline', 'parry', null, null, null, null, 'corona', null, null];
+    const mine: LoadoutSlot[] = ['moonfang', 'faultline', null, null, null, null, 'parry', 'corona', null, null];
     expect(loadoutFor('greataxe', mine)).toEqual(mine);
   });
 

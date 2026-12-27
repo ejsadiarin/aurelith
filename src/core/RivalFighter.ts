@@ -74,13 +74,13 @@ export interface RivalHost {
 const SAID: ReadonlySet<string> = new Set(['DODGED', 'PERFECT DODGE', 'BLOCKED', 'HELD', 'TURNED', 'RETURNED', 'PARRIED', 'PARRY', 'STUNNED', 'INTERRUPTED', 'OPEN', 'BURNING', 'SOAKED', 'CHILLED', 'GUARD BROKEN']);
 
 /** Seconds from the press to the blow of what falls or flies slowly, on top of its wind-up. */
-const FLIGHT: Partial<Record<LoadoutArt, number>> = { starfall: 0.75, zolrain: 0.6, rasengan: 0.45, boulder: 0.5, cyclone: 0.5, stormcloud: 0.6, upheaval: 0.4, skybolt: 0.35, thunder: 0.35, icespears: 0.3, riptide: 0.5 };
+const FLIGHT: Partial<Record<LoadoutArt, number>> = { starfall: 0.75, zolrain: 0.6, rasengan: 0.45, boulder: 0.5, cyclone: 0.5, stormcloud: 0.6, upheaval: 0.4, skybolt: 0.35, thunder: 0.35, arrowfall: 0.9, icespears: 0.3, riptide: 0.5 };
 /** Share of a full charge a rival holds (default: a tap). The cannon does not fire from less. */
 const CHARGED: Partial<Record<ChargeSpell, number>> = { cannon: 0.42, rasengan: 0.45, moonfang: 0.3 };
-const ESCAPES: ReadonlySet<string> = new Set(['elsewhere', 'recoil', 'step']);
+const ESCAPES: ReadonlySet<string> = new Set(['elsewhere', 'recoil', 'partingshot', 'step']);
 const HEALS: ReadonlySet<string> = new Set(['mend']);
 /** Zones and holds whose shape says nothing about where they are good. */
-const REACH: Partial<Record<LoadoutArt, number>> = { hundredfold: 12, cinderquake: 6, unbowed: 4, reed: 4, tower: 0, hallow: 4.5, crescendo: 4, nova: 5.4, recoil: 5.5, silence: 5, stormpoints: 5.5, zolring: 22 };
+const REACH: Partial<Record<LoadoutArt, number>> = { hundredfold: 12, cinderquake: 6, unbowed: 4, reed: 4, tower: 0, hallow: 4.5, crescendo: 4, nova: 5.4, recoil: 5.5, silence: 5, stormpoints: 5.5, zolring: 22, /** Straight home through whoever is between: far enough for some to stand behind them. */ homeward: 14 };
 
 type AnyCanvas = Pick<HTMLCanvasElement, 'classList' | 'getBoundingClientRect'>;
 

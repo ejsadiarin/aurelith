@@ -3,6 +3,7 @@ import {
   ART_REQUIREMENT, FAMILY, WEAPON_FAMILIES, attunementOf, canSwapBuild, canUse, focusMultiplier, focusOf, SCHOOLS,
   masteryLevel, masteryXpFor, weaponAllows, WEAPON_INFO,
 } from '../src/game/builds';
+import { BOW_SKILLS } from '../src/combat/bow';
 import { HERO_CLASSES } from '../src/game/classes';
 import { ARMOURY, SPELLS, armouryItem, createItem } from '../src/game/content';
 import { BAG_CAPACITY } from '../src/game/inventory';
@@ -34,7 +35,8 @@ function oldSave(classId: ClassId, version: number, skills: string[] = []): Save
     playTime: 100,
     muted: false,
     savedAt: 1,
-    loadout: [...DEFAULT_LOADOUT],
+    // The default bar of those days, seven skills long.
+    loadout: ['starfall', 'zoltraak', 'beam', 'rasengan', 'chains', 'thunder', 'nova', 'cloister', 'mend', 'corona'],
     world: { version: 1, edits: [], ruins: ['hut'], voxel: [], felled: [] },
   } as unknown as SaveData;
 }
@@ -52,9 +54,9 @@ describe('builds (#80)', () => {
     expect(canUse('nova', { family: 'staff', attunement: ['solar'] })).toEqual({ ok: false, need: 'Needs Frost attunement' });
     expect(canUse('nova', { family: 'runehands', attunement: ['frost'] })).toEqual({ ok: true });
     expect(canUse('nova', { family: 'longsword', attunement: ['frost'] }).ok).toBe(false);
-    // #85: the bow has its shot and nothing else.
+    // #218: the bow has its own skills and the parry, no other blade's and no spell.
     for (const art of Object.keys(ART_REQUIREMENT) as SpellId[]) {
-      expect(canUse(art, { family: 'bow', attunement: [...SCHOOLS] }).ok, art).toBe(ART_REQUIREMENT[art].kind === 'free');
+      expect(canUse(art, { family: 'bow', attunement: [...SCHOOLS] }).ok, art).toBe(['bolt', 'step', 'parry', ...BOW_SKILLS, 'horizon'].includes(art));
     }
     for (const family of WEAPON_FAMILIES) expect(canUse('step', { family, attunement: [] }).ok).toBe(true);
   });
@@ -176,23 +178,24 @@ describe('builds (#80)', () => {
     expect(p.equipped.offhand?.weight).toBeDefined();
   });
 
-  it('every weapon but the bow starts with usable arts on its keys and its own ultimate (#85)', () => {
+  it('every weapon starts with usable arts on its keys and its own ultimate (#85)', () => {
     for (const family of WEAPON_FAMILIES) {
       for (const p of [new Pilgrim(null, family), new Pilgrim(null, family, 'seraphine', true)]) {
         expect(p.family).toBe(family);
         expect(p.loadout).toEqual(defaultLoadout(family));
         expect(p.loadout).toHaveLength(LOADOUT_SIZE);
         const held = p.loadout.filter((art) => art !== null);
-        if (family === 'bow') expect(held).toEqual([]);
-        else expect(held.length, family).toBeGreaterThanOrEqual(8);
+        // #215: five skills, the guard, a buff at least.
+        expect(held.length, family).toBeGreaterThanOrEqual(7);
+        expect([p.loadout.slice(0, 5).every(Boolean), p.loadout[5], Boolean(p.loadout[6])], family).toEqual([true, null, true]);
         held.forEach((art) => expect(weaponAllows(art, family), `${family} ${art}`).toBe(true));
         p.loadout.forEach((art, i) => art && expect(fitsSlot(art, i)).toBe(true));
-        expect(weaponAllows(p.ultimate, family), `${family} ultimate`).toBe(family !== 'bow');
+        expect(weaponAllows(p.ultimate, family), `${family} ultimate`).toBe(true);
         for (const art of WEAPON_INFO[family].opens) expect(weaponAllows(art, family), `${family} offers ${art}`).toBe(true);
       }
       // A new journey can cast something at once.
       const p = new Pilgrim(null, family);
-      expect(p.loadout.some((art) => art && p.abilityUnlocked(art)), family).toBe(family !== 'bow');
+      expect(p.loadout.some((art) => art && p.abilityUnlocked(art)), family).toBe(true);
     }
     expect(new Pilgrim(null, 'runehands').equipped.weapon).toBeNull();
     expect(new Pilgrim(null, 'longsword').equipped.offhand).not.toBeNull();
@@ -222,14 +225,14 @@ describe('builds (#80)', () => {
       if (family === 'bow') continue;
       expect(p.equipped.weapon?.family ?? 'runehands').toBe(family);
       expect(p.wield('bow')).toBe(true);
-      expect([p.equipped.weapon?.rarity, p.loadout.every((art) => art === null)]).toEqual(['common', true]);
+      expect([p.equipped.weapon?.rarity, p.loadout]).toEqual(['common', defaultLoadout('bow')]);
     }
   });
 
   it('an older bow save keeps its arts for the weapon packed beside it (#85)', () => {
     const skills = ['mend', 'breath', 'cleave'];
     const p = new Pilgrim(migrateSave(oldSave('ranger', 9, skills)));
-    expect([p.family, p.loadout]).toEqual(['bow', [...DEFAULT_LOADOUT]]);
+    expect([p.family, p.loadout]).toEqual(['bow', defaultLoadout('bow')]);
     expect(p.builds[1]?.items.weapon).toBe('spare-wand');
     expect(p.wield('wand')).toBe(true);
     expect(p.loadout).toEqual([...DEFAULT_LOADOUT]);

@@ -4,7 +4,7 @@ import { ACTION_ANIMS } from '../src/combat/abilityAnims';
 import { ART_ELEMENTS } from '../src/combat/elements/table';
 import { hexPane, hexSphere, hexWall } from '../src/combat/hexCells';
 import { crossDome, crossWall, HexBarrier, rimeAnswer, turnedAway, veilMeets, wallFace, WARD_SKILLS, WARDS } from '../src/combat/wards';
-import { requirementLabel, weaponAllows, WEAPON_FAMILIES } from '../src/game/builds';
+import { FAMILY, requirementLabel, weaponAllows, WEAPON_FAMILIES } from '../src/game/builds';
 import { SPELLS } from '../src/game/content';
 import { BUFF_SLOTS, defaultLoadout, isLoadoutArt, SKILL_ROLE, SKILL_SLOTS } from '../src/game/loadout';
 
@@ -145,7 +145,7 @@ describe('registered like any other skill', () => {
   it('magic, blades, or both; on no default bar but the Cloister, which every caster starts with', () => {
     expect(requirementLabel('rime')).toBe('Blade');
     for (const family of WEAPON_FAMILIES) {
-      const blade = weaponAllows('parry', family);
+      const { blade } = FAMILY[family];
       expect(weaponAllows('rime', family)).toBe(blade);
       expect(weaponAllows('galewheel', family), family).toBe(family !== 'bow');
       const bar = defaultLoadout(family);

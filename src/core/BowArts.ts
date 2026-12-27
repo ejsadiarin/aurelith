@@ -172,7 +172,7 @@ export class BowArts extends PathArts {
   }
 
   /** How many could be called home now. */
-  private arrowsOut(): number {
+  protected arrowsOut(): number {
     let n = 0;
     for (let i = this.mine.length - 1; i >= 0; i--) {
       const state = this.vfx.arrows.whereIs(this.mine[i], _a);

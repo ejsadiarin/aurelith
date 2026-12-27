@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { GUARDS, isGuardSkill, mirrorUp, parryPhase, parryRefund, towerBlow, towerDone } from '../src/combat/guards';
 import { canUse, requirementLabel, weaponAllows, WEAPON_FAMILIES, FAMILY } from '../src/game/builds';
 import { SPELLS } from '../src/game/content';
-import { BUFF_SLOTS, LOADOUT_ARTS, SKILL_ROLE, SKILL_SLOTS, defaultLoadout, loadoutFor, roleMix, type LoadoutSlot } from '../src/game/loadout';
+import { BUFF_SLOTS, LOADOUT_ARTS, SKILL_ROLE, SKILL_SLOTS, defaultLoadout, loadoutFor, roleMix, type LoadoutSlot, GUARD_SLOT, leftBehind } from '../src/game/loadout';
 import type { SpellId } from '../src/game/types';
 
 describe('guard rules (#97)', () => {
@@ -40,7 +40,7 @@ describe('guard rules (#97)', () => {
   });
 
   it('who may use which', () => {
-    expect(WEAPON_FAMILIES.filter((f) => weaponAllows('parry', f))).toEqual(['katana', 'longsword', 'twinblades', 'greataxe', 'spear']);
+    expect(WEAPON_FAMILIES.filter((f) => weaponAllows('parry', f))).toEqual(['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'bow']);
     expect(WEAPON_FAMILIES.filter((f) => weaponAllows('mirror', f))).toEqual(['staff', 'wand', 'runehands']);
     expect(WEAPON_FAMILIES.filter((f) => weaponAllows('tower', f))).toEqual(['longsword']);
     // No school needed: a bare raiment still raises a mirror.
@@ -70,12 +70,13 @@ describe('roles (#97)', () => {
 describe('default bars (#97)', () => {
   const guardOf = (bar: LoadoutSlot[]): LoadoutSlot[] => bar.filter((a) => a && isGuardSkill(a));
 
-  it('blades carry Parry, casters Rune Mirror, the longsword Tower Guard too', () => {
+  it('blades and the bow carry Parry on C, casters Rune Mirror (#215)', () => {
     for (const family of WEAPON_FAMILIES) {
       const bar = defaultLoadout(family);
       expect(bar).toHaveLength(SKILL_SLOTS + BUFF_SLOTS);
-      const expected = family === 'longsword' ? ['parry', 'tower'] : FAMILY[family].blade ? ['parry'] : FAMILY[family].casting ? ['mirror'] : [];
-      expect(guardOf(bar), family).toEqual(expected);
+      const guard = FAMILY[family].casting ? 'mirror' : 'parry';
+      expect(guardOf(bar), family).toEqual([guard]);
+      expect(bar[GUARD_SLOT]).toBe(guard);
       for (const art of bar) if (art) expect(weaponAllows(art, family), `${family} ${art}`).toBe(true);
     }
   });
@@ -92,6 +93,10 @@ describe('default bars (#97)', () => {
     const katana: (string | null)[] = ['flashcut', 'stillwater', 'petal', 'reed', 'moonfang', 'cleave', 'hundredfold', 'breath', 'corona', null];
     expect(loadoutFor('katana', katana)).toEqual(defaultLoadout('katana'));
     const changed: LoadoutSlot[] = ['moonfang', 'stillwater', 'petal', 'reed', 'flashcut', 'parry', 'hundredfold', 'breath', 'corona', null];
-    expect(loadoutFor('katana', changed)).toEqual(changed);
+    // #215: the five on Q to Z stay, the parry goes to C, and what stood there finds no key.
+    const now = loadoutFor('katana', changed);
+    expect(now).toEqual(['moonfang', 'stillwater', 'petal', 'reed', 'flashcut', null, 'parry', 'breath', 'corona', null]);
+    expect(leftBehind(changed, now)).toEqual(['hundredfold']);
+    expect(loadoutFor('katana', now)).toEqual(now);
   });
 });

@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { WEAPON_FAMILIES, hasArts, pairAllows, weaponAllows, wielderOf, SCHOOLS, type WeaponFamily } from '../src/game/builds';
-import { LOADOUT_ARTS, ULTIMATES, defaultLoadout } from '../src/game/loadout';
+import { WEAPON_FAMILIES, canBeSecond, pairAllows, weaponAllows, wielderOf, SCHOOLS, type WeaponFamily } from '../src/game/builds';
+import { GUARD_SLOT, LOADOUT_ARTS, ULTIMATES, defaultLoadout, isLent } from '../src/game/loadout';
 import { Pilgrim, SAVE_VERSION, migrateSave } from '../src/game/Pilgrim';
 import { createItem } from '../src/game/content';
 import { placeBeside } from '../src/visuals/hero/WeaponCarry';
 import type { SaveData } from '../src/game/types';
 
-const pairs = WEAPON_FAMILIES.flatMap((a) => WEAPON_FAMILIES.filter((b) => b !== a).map((b) => [a, b] as const));
+const pairs = WEAPON_FAMILIES.flatMap((a) => WEAPON_FAMILIES.filter((b) => b !== a && canBeSecond(b)).map((b) => [a, b] as const));
 const arts = [...LOADOUT_ARTS, ...ULTIMATES];
 
 function sandbox(first: WeaponFamily): Pilgrim {
@@ -25,6 +25,13 @@ describe('a second weapon (#160)', () => {
     }
   });
 
+  it('greataxe, spear and staff are never the second one (#215)', () => {
+    for (const big of ['greataxe', 'spear', 'staff'] as const) {
+      const p = sandbox('katana');
+      expect([p.setSecond(big), p.second], big).toEqual([false, null]);
+    }
+  });
+
   it('opens exactly what either weapon knows, and the first one casts what both know', () => {
     for (const [first, second] of pairs) {
       const p = sandbox(first);
@@ -35,7 +42,6 @@ describe('a second weapon (#160)', () => {
         expect(p.wielder(art)).toBe(weaponAllows(art, first) ? first : can ? second : null);
         expect(pairAllows(art, first, second)).toBe(can);
       }
-      expect(p.hasSkills).toBe(hasArts(first) || hasArts(second));
     }
   });
 
@@ -58,24 +64,36 @@ describe('a second weapon (#160)', () => {
     expect(back.second).toBe('runehands');
     expect(back.loadout[0]).toBe('lodestone');
     expect(back.wielder('lodestone')).toBe('runehands');
-    // Put down, its skill sleeps on its key and wakes when it is taken up again.
+    // #215: put down, its key goes back to a skill of the first weapon's own.
     expect(back.setSecond(null)).toBe(true);
     expect(back.needFor('lodestone')).not.toBeNull();
-    back.setSecond('runehands');
-    expect(back.needFor('lodestone')).toBeNull();
+    expect(back.loadout).not.toContain('lodestone');
+    expect(weaponAllows(back.loadout[0]!, 'katana')).toBe(true);
+  });
+
+  it('lends one skill: a second one takes the key of the first (#215)', () => {
+    const p = sandbox('katana');
+    p.setSecond('runehands');
+    p.setLoadoutSlot(0, 'lodestone');
+    p.setLoadoutSlot(2, 'recoil');
+    expect(p.loadout.filter((art) => isLent(art, 'katana'))).toEqual(['recoil']);
+    expect(p.loadout[2]).toBe('recoil');
+    // The guard is always the first weapon's.
+    p.setLoadoutSlot(GUARD_SLOT, 'mirror');
+    expect(p.loadout[GUARD_SLOT]).toBe('parry');
   });
 
   it('keeps a blade skill of the second blade through a save', () => {
     const p = sandbox('katana');
-    p.setSecond('greataxe');
-    p.setLoadoutSlot(1, 'faultline');
-    expect(new Pilgrim(JSON.parse(JSON.stringify(p.toSave())) as SaveData).loadout[1]).toBe('faultline');
+    p.setSecond('twinblades');
+    p.setLoadoutSlot(1, 'swallow');
+    expect(new Pilgrim(JSON.parse(JSON.stringify(p.toSave())) as SaveData).loadout[1]).toBe('swallow');
   });
 
   it('shares one place with the shield: whichever comes last has it', () => {
     const p = new Pilgrim(null, 'longsword', 'elian', true);
     expect(p.equipped.offhand).not.toBeNull();
-    expect(p.setSecond('spear')).toBe(true);
+    expect(p.setSecond('wand')).toBe(true);
     expect(p.equipped.offhand).toBeNull();
     expect(p.wearArmoury('offhand:shield')).toBe(true);
     expect(p.second).toBeNull();
@@ -83,20 +101,25 @@ describe('a second weapon (#160)', () => {
 
   it('changes places when the second weapon is taken in hand', () => {
     const p = sandbox('katana');
-    p.setSecond('staff');
-    expect(p.wield('staff')).toBe(true);
-    expect([p.family, p.second]).toEqual(['staff', 'katana']);
+    p.setSecond('wand');
+    expect(p.wield('wand')).toBe(true);
+    expect([p.family, p.second]).toEqual(['wand', 'katana']);
+    // What is too big to be the second one goes into the backpack.
+    p.wield('staff');
+    p.setSecond('katana');
+    p.wield('katana');
+    expect([p.family, p.second]).toEqual(['katana', null]);
   });
 
   it('is only there while a weapon of its family is carried, bare hands always', () => {
     const p = new Pilgrim(null, 'katana');
-    expect(p.setSecond('greataxe')).toBe(false);
+    expect(p.setSecond('twinblades')).toBe(false);
     expect(p.setSecond('katana')).toBe(false);
     expect(p.setSecond('runehands')).toBe(true);
-    const axe = createItem({ slot: 'weapon', family: 'greataxe', level: 1, minRarity: 'common' });
+    const axe = createItem({ slot: 'weapon', family: 'twinblades', level: 1, minRarity: 'common' });
     axe.mastery = 1;
     p.addItem(axe);
-    expect(p.setSecond('greataxe')).toBe(true);
+    expect(p.setSecond('twinblades')).toBe(true);
     p.discard(axe.id);
     expect(p.second).toBeNull();
   });
@@ -105,11 +128,11 @@ describe('a second weapon (#160)', () => {
     const p = sandbox('katana');
     p.setSecond('runehands');
     p.swapBuild();
-    p.setSecond('spear');
+    p.setSecond('wand');
     p.swapBuild();
     expect(p.second).toBe('runehands');
     p.swapBuild();
-    expect(p.second).toBe('spear');
+    expect(p.second).toBe('wand');
   });
 
   it('leaves older saves with one weapon', () => {

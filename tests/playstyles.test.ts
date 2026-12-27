@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { ARCANE, barrageOrder, barragePlace, barrageTurn, besideBeam, shareCircles, skyfallPlace, writeRune } from '../src/combat/arcane';
 import { HANDS, stonePull } from '../src/combat/hands';
 import { weaponAllows } from '../src/game/builds';
-import { SLOT_CATEGORY } from '../src/game/loadout';
+import { SLOT_CATEGORY, isGuard } from '../src/game/loadout';
 import { PLAYSTYLES } from '../src/training/presets';
 
 describe('playstyles (#112)', () => {
-  it('each fills seven keys with different skills its weapon can use, and an Ultimate', () => {
+  it('each fills five keys and the guard with different skills its weapon can use, and an Ultimate', () => {
     expect(new Set(PLAYSTYLES.map((s) => s.id)).size).toBe(PLAYSTYLES.length);
     for (const s of PLAYSTYLES) {
-      expect(s.skills, s.id).toHaveLength(7);
+      expect(s.skills, s.id).toHaveLength(5);
+      expect([isGuard(s.guard), s.skills.some(isGuard), weaponAllows(s.guard, s.family)], s.id).toEqual([true, false, true]);
       expect(new Set([...s.skills, ...s.buffs]).size, s.id).toBe(s.skills.length + s.buffs.length);
       for (const art of s.skills) expect([SLOT_CATEGORY[art], weaponAllows(art, s.family)], `${s.id} ${art}`).toEqual(['skill', true]);
       for (const art of s.buffs) expect([SLOT_CATEGORY[art], weaponAllows(art, s.family)], `${s.id} ${art}`).toEqual(['buff', true]);

@@ -42,15 +42,15 @@ describe('the other blades and the elemental blade skills (#83, #101)', () => {
   });
 
   it('the spear’s bar is full; an untouched older one takes it, a changed one stays', () => {
-    expect(defaultLoadout('spear').slice(0, 7)).toEqual(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints', 'parry', 'heron']);
+    expect(defaultLoadout('spear').slice(0, 7)).toEqual(['undertow', 'icicle', 'skybolt', 'stormlance', 'stormpoints', null, 'parry']);
     const old: (SpellId | null)[] = ['moonfang', 'cleave', 'parry', null, null, null, null, 'breath', 'corona', null];
     expect(loadoutFor('spear', old)).toEqual(defaultLoadout('spear'));
-    const mine: LoadoutSlot[] = ['heron', 'moonfang', 'parry', null, null, null, null, 'breath', 'corona', null];
+    const mine: LoadoutSlot[] = ['heron', 'moonfang', null, null, null, null, 'parry', 'breath', 'corona', null];
     expect(loadoutFor('spear', mine)).toEqual(mine);
   });
 
   it('so do the twin longswords’; the longsword and the katana find the shared ones in the pool', () => {
-    expect(defaultLoadout('twinblades')).toEqual(['swallow', 'windshear', 'wake', 'hundredfold', 'thunderstep', 'parry', 'crescendo', 'corona', 'emberbrand', null]);
+    expect(defaultLoadout('twinblades')).toEqual(['swallow', 'windshear', 'wake', 'thunderstep', 'crescendo', null, 'parry', 'corona', 'emberbrand', null]);
     const old: (SpellId | null)[] = ['hundredfold', 'cleave', 'moonfang', 'parry', null, null, null, 'corona', null, null];
     expect(loadoutFor('twinblades', old)).toEqual(defaultLoadout('twinblades'));
     expect(WEAPON_FAMILIES.filter((f) => weaponAllows('emberbrand', f))).toEqual(['longsword', 'twinblades']);
@@ -58,7 +58,7 @@ describe('the other blades and the elemental blade skills (#83, #101)', () => {
   });
 
   it('the greataxe’s bar is all fire (#110); the dark is the katana’s alone', () => {
-    expect(defaultLoadout('greataxe')).toEqual(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'dayarc', 'parry', 'unbowed', 'noon', 'corona', null]);
+    expect(defaultLoadout('greataxe')).toEqual(['sunrend', 'faultline', 'cinderquake', 'sunfall', 'unbowed', null, 'parry', 'noon', 'corona', null]);
     const old: (SpellId | null)[] = ['faultline', 'cleave', 'moonfang', 'parry', null, null, null, 'corona', null, null];
     expect(loadoutFor('greataxe', old)).toEqual(defaultLoadout('greataxe'));
     expect(WEAPON_FAMILIES.filter((f) => weaponAllows('eclipsecut', f))).toEqual(['katana']);

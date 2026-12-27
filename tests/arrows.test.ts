@@ -71,6 +71,9 @@ describe('arrows (#109)', () => {
     for (let i = 0; i < 20; i++) arrows.update(DT);
     expect(only(arrows).phase).toBe('fall');
     for (let i = 0; i < 300; i++) arrows.update(DT);
+    // #218: long enough to be called home.
+    expect(arrows.list()).toHaveLength(1);
+    for (let i = 0; i < 300; i++) arrows.update(DT);
     expect(arrows.list()).toHaveLength(0);
     expect(arrows.mesh.visible).toBe(false);
   });
@@ -95,9 +98,25 @@ describe('arrows (#109)', () => {
 
   it('never needs more than its pool', () => {
     const arrows = kit();
-    for (let i = 0; i < 90; i++) arrows.land(arrows.loose(at(0, 1, 0), at(i * 0.1, 1, 8), 0.1, null), 'stone');
+    for (let i = 0; i < 120; i++) arrows.land(arrows.loose(at(0, 1, 0), at(i * 0.1, 1, 8), 0.1, null), 'stone');
     arrows.update(DT);
-    expect(arrows.list().length).toBeLessThanOrEqual(36);
+    expect(arrows.list().length).toBe(72);
+  });
+
+  it('flies home from where it stood, and only from there (#218)', () => {
+    const arrows = kit();
+    const id = arrows.loose(at(0, 1.4, 0), at(0, 1.2, 7), 0.1, null);
+    const where = at(0, 0, 0);
+    expect(arrows.whereIs(id, where)).toBe('moves');
+    expect(arrows.recall(id, at(0, 1, 0), 0.2, null)).toBe(false);
+    arrows.land(id, 'wood');
+    expect(arrows.whereIs(id, where)).toBe('stands');
+    expect(where.z).toBeCloseTo(7, 0);
+    expect(arrows.recall(id, at(0, 1, 0), 0.2, null)).toBe(true);
+    for (let i = 0; i < 6; i++) arrows.fly(DT);
+    expect(only(arrows).z).toBeCloseTo(3.6, 0);
+    arrows.take(id);
+    expect(arrows.whereIs(id, where)).toBe('gone');
   });
 });
 
