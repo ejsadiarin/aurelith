@@ -950,7 +950,7 @@ export const SPELLS: Record<
     cooldown: 8,
     glyph: 'i-thunderstep',
     school: 'Blade · Storm',
-    description: 'A crackle, then 8 m as lightning, cutting everyone on the way and ending just behind the last of them. A clean cut stuns for 0.4 s. Cut somebody and it is ready again after 1.2 s, three times in a row at most. From soaked ground it runs 14 m. Raised stone grounds it, and you with it.',
+    description: 'A crackle, then 8 m as lightning, cutting everyone on the way. A clean cut stuns for 0.4 s. Cut somebody and it is ready again after 1.2 s, three times in a row at most. From soaked ground it runs 14 m. Raised stone grounds it, and you with it.',
   },
   crescendo: {
     name: 'Crescendo',

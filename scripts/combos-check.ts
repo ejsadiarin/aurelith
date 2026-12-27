@@ -16,6 +16,8 @@ import { PLAYSTYLES } from '../src/training/presets';
 /** Nobody is held longer than this without a moment of their own (s). */
 const HELD = 1.8;
 const MOST = 0.5;
+/** The owner, 2026-12-27: the thunder katana may take a little more. */
+const ALLOWED: Record<string, number> = { thunder: 0.57 };
 const only = (process.env.COMBOS_ONLY ?? '').split(',').filter(Boolean);
 const part = /^(\d)\/(\d)$/.exec(process.env.COMBOS_PART ?? '');
 const styles = PLAYSTYLES.filter((s, i) => (!only.length || only.includes(s.id)) && (!part || i % +part[2] === +part[1] - 1));
@@ -64,7 +66,7 @@ try {
       const pct = (r: Result): string => `${Math.round(r.taken * 100)}%`;
       const most = Math.max(...seen.map((r) => r.taken));
       const held = Math.max(...seen.map((r) => r.held));
-      const wrong = [stand.landed < stand.cast - 0.4 && `only ${stand.landed.toFixed(1)} of ${stand.cast} land on somebody standing`, stand.taken < 0.12 && 'hardly hurts', most > MOST && 'takes more than half a life', held > HELD && `holds for ${held.toFixed(1)} s`, dodge.taken > stand.taken * 0.85 && 'evading does not help'].filter(Boolean);
+      const wrong = [stand.landed < stand.cast - 0.4 && `only ${stand.landed.toFixed(1)} of ${stand.cast} land on somebody standing`, stand.taken < 0.12 && 'hardly hurts', most > (ALLOWED[style.id] ?? MOST) && 'takes more than half a life', held > HELD && `holds for ${held.toFixed(1)} s`, dodge.taken > stand.taken * 0.85 && 'evading does not help'].filter(Boolean);
       if (wrong.length) failed++;
       const line = `${pct(stand)} / ${pct(side)} / ${pct(dodge)} · ${stand.time.toFixed(1)} s · held ${held.toFixed(1)} s · lands ${stand.landed.toFixed(1)}/${side.landed.toFixed(1)}/${dodge.landed.toFixed(1)} of ${stand.cast}`;
       console.log(process.env.COMBOS_TABLE ? `| ${style.name} | ${combo.name} | ${combo.keys.join(' → ')} | ${pct(stand)} | ${pct(side)} | ${pct(dodge)} | ${stand.time.toFixed(1)} s | ${held.toFixed(1)} s |` : `${wrong.length ? '  ✗' : '  ✓'} ${style.id}: ${combo.name} · ${line} · ${stand.from.join(', ')}${wrong.length ? ` · ${wrong.join('; ')}` : ''}`);

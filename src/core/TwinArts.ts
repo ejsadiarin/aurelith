@@ -327,16 +327,6 @@ export class TwinArts extends SpearArts {
 
   private stepWet = false;
 
-  /** #214: how far to the place just behind the last one on its way; nobody there: all of it. */
-  private behind(yaw: number, length: number): number {
-    const t = FAMILIES.thunderstep;
-    const p = this.playerPos;
-    let far = 0;
-    _b.set(p.x + Math.sin(yaw) * length, p.y, p.z + Math.cos(yaw) * length);
-    for (const enemy of this.enemies.enemiesAlongLine(p, _b, t.halfWidth)) if (enemy.airHeight <= 2.5) far = Math.max(far, distanceXZ(enemy.pos, p) + enemy.radius + t.past);
-    return far > 0 ? Math.min(length, far) : length;
-  }
-
   private updateThunderstep(b: Running): void {
     const t = FAMILIES.thunderstep;
     const p = this.playerPos;
@@ -344,7 +334,6 @@ export class TwinArts extends SpearArts {
       if (b.t > this.beat * 0.03) thunderCoil(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, Math.min(1, this.beat++ / 5));
       if (b.t < t.tell) return;
       this.stepWet = this.wetStart(b.yaw);
-      this.airReach = Math.min(this.airReach, this.behind(b.yaw, this.stepWet ? t.wet : t.length));
       this.rush(this.stepWet ? t.wet : t.length, t.dash, b.yaw);
       thunderGo(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z);
       this.audio.cue('thunderstep_go', { at: p });

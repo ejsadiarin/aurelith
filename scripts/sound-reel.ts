@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air|combos [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air|combos|thunderstep [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -232,6 +232,20 @@ function air(): Scene[] {
   ];
 }
 
+/** #214: where Thunderstep ends, from near and from far, and what can follow; `REEL_NOTE` says which version this is. */
+function thunderstep(): Scene[] {
+  const at: Scene['at'] = [0, 30, Math.PI];
+  const version = process.env.REEL_NOTE ?? '';
+  const foe = (z: number): string => `__a.training.reset(); __a.training.toggle('freezeDummies', true); __a.training.playstyle('thunder'); __a.training.spawn('sentinel', 0, ${z}); __a.stance.force('ready', true)`;
+  const cast = (t: number, id: string, z: number): [number, string] => [t, `__a.cast('${id}', { target: { x: 0, z: ${z} } })`];
+  const cam: Scene['cam'] = [8.5, -4, 3, 4];
+  return [
+    { title: version, note: 'enemy 3 m away', at, setup: foe(27), beats: [cast(0.5, 'thunderstep', 27)], seconds: 2.4, cam },
+    { title: version, note: 'enemy 5.5 m away', at, setup: foe(24.5), beats: [cast(0.5, 'thunderstep', 24.5)], seconds: 2.4, cam },
+    { title: version, note: 'Thunderstep, then a plain attack (V) during the stun', at, setup: foe(27), beats: [cast(0.5, 'thunderstep', 27), [1.0, "__a.aim.cursor(0, 27); __a.verbs.lock?.()"], [1.05, 'V']], seconds: 3, cam },
+  ];
+}
+
 /** #213: every weapon on the run: from the side out, about, and on past the camera. `REEL_HERO` picks who. */
 function run(): Scene[] {
   const hold = (key: string, from: number, to: number): [number, string][] => [[from, `down:${key}`], [to, `up:${key}`]];
@@ -323,7 +337,7 @@ function bow(): Scene[] {
   ];
 }
 
-const all = { bow, duel, parry, air, combos, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+const all = { bow, duel, parry, air, combos, thunderstep, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
