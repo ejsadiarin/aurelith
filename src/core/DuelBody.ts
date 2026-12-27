@@ -100,6 +100,8 @@ export class DuelBody extends InputController {
     this.taking = null;
     const dealt = Math.max(0, before - pilgrim.hp - pilgrim.shield);
     const mine = duel.ledgers[this.duelSide];
+    // A blow turned is an opening made.
+    if (this.perfectCount + this.parryCount > timely) this.landedAt = this.elapsed;
     if (dealt > 0) {
       duel.ledgers[otherSide(this.duelSide)].hit(blow.source, dealt);
       mine.taken++;
@@ -163,6 +165,20 @@ export class DuelBody extends InputController {
   protected override castSpell(spell: Exclude<SpellId, 'bolt'>): void {
     if (this.rootedNow && carriesOff(spell)) this.stuck();
     else super.castSpell(spell);
+  }
+
+  /** When a skill of this one's last hurt the other (s). */
+  private landedAt = -9;
+
+  protected override applyHit(...hit: Parameters<InputController['applyHit']>): boolean {
+    const before = this.debugHitCount;
+    const killed = super.applyHit(...hit);
+    if (this.debugHitCount > before && hit[3] !== 'bolt' && hit[3] !== 'basic' && !hit[3].startsWith('reaction:')) this.landedAt = this.elapsed;
+    return killed;
+  }
+
+  protected get justLanded(): boolean {
+    return this.elapsed - this.landedAt < 0.6;
   }
 
   private stuck(): false {
@@ -350,6 +366,7 @@ export class DuelBody extends InputController {
     this.hurtTimer = this.castTimer = this.heroFreeze = 0;
     this.duelSlow = 1;
     this.rootedUntil = -1;
+    this.landedAt = -9;
     this.mage.stunned = 0;
     pilgrim.respawn();
     pilgrim.invuln = 0;

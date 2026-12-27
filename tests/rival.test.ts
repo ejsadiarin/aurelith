@@ -19,7 +19,7 @@ const DT = 1 / 60;
 function stage(over: Partial<RivalView> = {}) {
   const doing = { phase: 'idle' as RivalView['foe']['doing']['phase'], id: null as string | null, serial: 1, left: 0 };
   const foe = { x: 0, z: 6, alive: true, facing: Math.PI, doing };
-  const view: RivalView = { x: 0, z: 0, hp: 1, focus: 1, busy: false, basicReady: true, basicReach: 4.4, evadeReady: true, ready: () => true, running: () => false, foe, ...over };
+  const view: RivalView = { x: 0, z: 0, hp: 1, focus: 1, busy: false, basicReady: true, basicReach: 4.4, evadeReady: true, aloft: false, landed: false, ready: () => true, running: () => false, foe, ...over };
   return { view, foe, doing };
 }
 

@@ -335,6 +335,8 @@ export class GuardArts extends BowArts {
     pilgrim.invuln = Math.max(pilgrim.invuln, 0.3);
     const dir = this.toward(attacker?.pos ?? source);
     this.breakAttacker(attacker, dir);
+    // #216: a shot has nobody to stagger: it opens the way to whoever sent it.
+    if (!attacker?.alive && pilgrim.ready('thunderstep')) this.ui.pulseSpell('thunderstep');
     if (attacker?.alive && this.parryEdge) {
       // #104: what the blade went through takes hold of whoever rungAt it.
       this.elements.edge = this.parryEdge;

@@ -20,6 +20,8 @@
  *    Thunderstep goes 8 m, 14 m from wet ground, and stone grounds it
  *  - axe (#83, #101): Sunfall lands in fire where it was aimed, in steam over water, and spares who left the mark; Eclipse Edge swallows an
  *    arrow and is heavier for it, wipes the ground, stops no blade; High Noon climbs, steadies, burns and burns out
+ *  - air (#216): Skyward with the real key goes 4.4 m up, straight or ten degrees along WASD, and hangs; two strikes come down from there,
+ *    a third is refused until the feet are down; Thunderstep from the air lands beside its target and stuns; Skyclap needs no leap
  *  - winter (#101): Winter's Edge freezes the soaked and the pool, only chills the dry, and reaches 5 m
  *  - lock: in the sandbox and the Training Grounds only the skill's own weapon slots and casts it
  *  - flat: 100 casts leave GPU resources flat and link no shader program (nor does the first of each, in `keys`)
@@ -788,6 +790,69 @@ async function main(): Promise<void> {
       await step(300);
       const spentNoon = (await edge()).noon;
       check(spentNoon.left === 0 && spentNoon.out > 0 && spentNoon.damage < 1, 'then it burns out: weaker for a while', `×${spentNoon.damage}`);
+    }
+
+    if (want('air')) {
+      await reset('katana');
+      await run("__a.training.playstyle('thunder')");
+      await step(20);
+      const rise = async (key: string | null): Promise<{ top: number; along: number; hung: number }> => {
+        await run("(() => { __a.teleport(0, 30); __a.arts.face(Math.PI); })()");
+        await step(40);
+        const from = await hero();
+        if (key) await page.keyboard.down(key);
+        await page.keyboard.press('KeyR');
+        let top = 0;
+        let along = 0;
+        let hung = 0;
+        for (let i = 0; i < 80; i++) {
+          await step(1);
+          const p = await hero();
+          if (p.y - from.y > top) [top, along] = [p.y - from.y, Math.hypot(p.x - from.x, p.z - from.z)];
+          if (p.y - from.y > 4.2) hung++;
+        }
+        if (key) await page.keyboard.up(key);
+        await step(90);
+        return { top, along, hung };
+      };
+      const up = await rise(null);
+      check(Math.abs(up.top - 4.4) < 0.15 && up.along < 0.05 && up.hung >= 20, 'Skyward (R): straight up and a moment at the top', `${up.top.toFixed(2)} m, ${up.hung} frames there`);
+      const lean = await rise('KeyW');
+      const angle = (Math.atan2(lean.along, lean.top) * 180) / Math.PI;
+      check(angle > 5 && angle < 16, 'with W it leans about ten degrees', `${angle.toFixed(1)}° when it is highest`);
+      const id = await spawn('sentinel', 0, 24);
+      await run("(() => { __a.teleport(0, 30); __a.arts.face(Math.PI); })()");
+      await step(40);
+      await cast('skyward', 0, 24);
+      await step(36);
+      const high = (await hero()).y;
+      await cast('thunderstep', 0, 24);
+      await until((b) => b.running === null, 60);
+      const [p, e] = [await hero(), (await state()).enemies.find((x) => x.id === id)!];
+      check(high - p.y > 3.5 && Math.hypot(p.x - e.pos.x, p.z - e.pos.z) < 3 && ((await blades()).last?.hits ?? 0) === 1, 'Thunderstep comes down through the target and ends beside it', `${(high - p.y).toFixed(1)} m down, ${Math.hypot(p.x - e.pos.x, p.z - e.pos.z).toFixed(1)} m from it`);
+      check((await foe(id)).stagger > 0.2, 'and stuns it', `${(await foe(id)).stagger.toFixed(2)} s`);
+      await step(120);
+      await cast('skyward', 0, 24);
+      await step(36);
+      await cast('flashcut', 0, 24);
+      await until((b) => b.running === null, 80);
+      await run("(() => { __a.teleport(0, 30); __a.arts.face(Math.PI); })()");
+      await step(60);
+      const t0 = await cast('skyward', 0, 24);
+      await step(30);
+      const falls = await cast('skyclap', 0, 24);
+      const took = await until((b) => b.running === null, 90);
+      check(t0 && falls && took < 32, 'Skyclap from the air has no leap in it', `${(took / 60).toFixed(2)} s against ${(FAMILIES.skyclap.tell + FAMILIES.skyclap.air).toFixed(2)} s from the ground`);
+      await step(90);
+      const refused = await run<{ silence: boolean }>(`(async () => {
+        const go = (id) => __a.cast(id, { target: { x: 0, z: 24 } });
+        await go('skyward'); await __a.step(30, { render: false });
+        await go('silence'); await __a.step(2, { render: false });
+        return { silence: __a.blades.state().running?.id !== 'silence' };
+      })()`);
+      check(refused.silence, 'Silence still needs footing');
+      await step(120);
+      await shot('air');
     }
 
     if (want('winter')) {

@@ -90,7 +90,7 @@ export const FAMILIES = {
     roll: 0.8,
   },
   emberbrand: { light: 0.34, seconds: 8, damage: 1.1 },
-  thunderstep: { tell: 0.18, length: 8, wet: 14, dash: 0.1, halfWidth: 1.15, damage: 2.5, /** #214: whoever it cuts, and no guard met it, is stunned for a moment (s). */ stun: 0.4, /** Wet ground this near the start carries it further (m). */ from: 2 },
+  thunderstep: { tell: 0.18, length: 8, wet: 14, dash: 0.1, halfWidth: 1.15, damage: 2.5, /** #214: whoever it cuts, and no guard met it, is stunned for a moment (s). */ stun: 0.4, /** It ends this far behind the last one it cuts (m): near enough to go on. */ past: 1.5, /** Wet ground this near the start carries it further (m). */ from: 2 },
   crescendo: {
     /** The first cut, after the breath that shows it; then one every so often (s). */
     first: 0.2,

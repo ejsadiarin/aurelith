@@ -320,6 +320,7 @@ export class RivalFighter extends DuelBody {
       get basicReady() { return (self().pilgrim?.cooldowns.bolt ?? 1) <= 0; },
       get basicReach() { return self().basicReach(); },
       get aloft() { return self().airborne && self().playerPos.y - self().groundHere() > 1.6; },
+      get landed() { return self().justLanded; },
       get evadeReady() { return self().dashCooldown <= 0; },
       ready: (i) => this.canPress(this.kit[i].art),
       running: (i) => (this.pilgrim?.repeatsLeft(this.kit[i].art) ?? 0) > 0,

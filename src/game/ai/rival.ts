@@ -64,6 +64,8 @@ export interface RivalView {
   evadeReady: boolean;
   /** Well off the ground: the moment to strike down. */
   aloft: boolean;
+  /** A skill of its own has just landed: whatever follows, follows now. */
+  landed: boolean;
   /** Can that skill be pressed (cooldown, Focus)? By index in `arts`. */
   ready(index: number): boolean;
   /** Casts left of a run that has begun; those come first. */
@@ -223,7 +225,9 @@ export class RivalMind {
     const mend = view.hp < 0.55 ? this.pick(view, far, 'heal') : null;
     if (mend) return this.press(mend);
 
-    const due = view.aloft || this.t >= this.nextArt;
+    // Up close one thing leads to the next; from afar there is no hurry.
+    const follow = view.landed && this.liked < 6;
+    const due = view.aloft || follow || this.t >= this.nextArt;
     if (this.punishing || due) {
       const art = this.choose(view, far);
       if (art) return this.press(art);
@@ -316,6 +320,7 @@ export class RivalMind {
 
   private choose(view: RivalView, far: number): RivalArt | null {
     if (view.aloft) return this.pick(view, far, 'close') ?? this.pick(view, far, 'strike');
+    if (view.landed && this.liked < 6) return this.pick(view, far, 'strike') ?? this.pick(view, far, 'close');
     // Not everything at once: some Focus stays for a guard, unless there is an opening.
     if (!this.punishing && view.focus < this.skill.reserve) return null;
     const buff = this.random() < BUFFS ? this.pick(view, far, 'buff') : null;

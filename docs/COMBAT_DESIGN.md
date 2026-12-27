@@ -36,7 +36,7 @@ weaves, waits and punishes.
 ## 2. Weapon families
 | Family | Feel | Signature |
 | --- | --- | --- |
-| **Katana** | fastest to close, thin defence | two paths: storm and wind (Flashcut, Thunderstep, Skyclap, Silence), or water (the eleven forms) |
+| **Katana** | fastest to close, thin defence | two paths: storm and wind (Flashcut, Thunderstep, Skyward, Skyclap, Silence), or water (the eleven forms) |
 | **Longsword** (+ shield) | the knight: solid, all-round | a paladin: holds, heals, gives blows back; modest damage |
 | **Twin longswords** | relentless rhythm | hits build tempo; chained dashes, cuts left hanging behind |
 | **Greataxe** | slow, huge, frightening | "High Noon": the longer the fight goes, the harder and heavier it hits, then it burns out |
@@ -97,7 +97,7 @@ with tap and hold: a wall is aimed, a dome is raised on the spot, and choosing o
 | Skill | Who | What it does | How it is beaten | What the elements make of it |
 | --- | --- | --- | --- | --- |
 | **Halo Lattice** (26 Focus, 13 s) | Light magic | a wall of 39 hexagons, 6.4 m wide, 7 s; stops shots, blows and steps; your own arts pass through | cell by cell (3.2 power each); go round it | heavy stone **splinters** a cell and all its neighbours, and golems walk through it; storm **electrifies** it for 4 s: touching it shocks |
-| **Cloister** (32 Focus, 18 s) | Light magic, a buff | a sphere round the hero, 3.2 m, 7 s, against every side; goes where they go, keeps everyone outside | a hole stays a hole; stone | the same |
+| **Cloister** (32 Focus, 18 s) | Light magic, a buff | a sphere round the hero, 3.2 m, 7 s, against every side; goes where they go, keeps everyone outside | a hole stays a hole; stone; a blade that dashes into it tears a sixth of it out, three break it (#214) | the same |
 | **Rainveil** (22 Focus, 12 s) | Tide magic | a curtain of water, 6.6 m, 6 s: shots come out at 40 % speed and half power, waders are soaked and dragged back | it stops nothing outright; blows reach through; go round | storm **electrifies** it, frost turns it into raised **ice**, fire boils it into **steam** |
 | **Rimeguard** (14 Focus, 9 s) | any blade | 1.6 s behind a star of frost, half speed: takes 3/4 of a blow and chills whoever struck; in the first 0.2 s takes all of it and freezes them | shots pass it; wait it out | fire **melts** it; a soaked attacker freezes at once; wet ground round it turns to ice |
 | **Galewheel** (18 Focus, 12 s) | blade or magic | wind round you for 3.5 s, moving with you: turns shots up to 3 power away, pushes a little | walk in and strike: it stops no blow; heavy shots | **gathers** fire, water or ice off the ground and carries its status to whoever is near; clears steam; spreads the fire of a burning enemy |
@@ -160,7 +160,7 @@ An elemental blade skill asks for its weapon, never for an attunement. Numbers i
 | **Heron Vault** | spear | over a target or a wall, up to 15 m, and back with the point (2.3) | what it leaves or lands in goes with the steel; walls are passed over | move while they are in the air |
 | **Windshear** (Gale) | twin longswords | 0.26 s, two crossed edges fly 16 m and cut twice (2 × 1.3), timber too, along both tilts | fans fire and takes it along; blows steam away | a stone wall; sidestep |
 | **Emberbrand** (Solar, buff) | longsword, twin longswords | 8 s: blows +10 % and burning, plain steel skills too | lights the ground; water puts it out in a cloud, which hides you | get them wet; outlast it |
-| **Thunderstep** (Storm) | katana, twin longswords | 0.18 s of crackle, then 8 m as lightning (2.5) | 14 m from wet ground; arcs between the soaked | raised stone grounds it: 0.45 s open |
+| **Thunderstep** (Storm) | katana, twin longswords | 0.18 s of crackle, then up to 8 m as lightning (2.5), ending just behind the last one it cuts; a clean cut stuns 0.4 s (#214) | 14 m from wet ground; arcs between the soaked | raised stone grounds it: 0.45 s open |
 | **Crescendo** | twin longswords | spends tempo: 3 to 8 cuts (0.36 each) and a crossed one (1.15 to 2.15) | every cut takes up what lies underfoot; meets shots and walls | step out: a cut that finds nobody ends it, 0.45 s open |
 | **Sunfall** (Solar) | greataxe | up to three times before it rests: a leap up to 12 m, out of reach at the top, down in fire (3.5, 4.6 m) | burns the ground, melts ice; over water it is all steam | the landing is marked for 1.27 s |
 | **Eclipse Edge** (Void) | katana | a wide cut of dark (2.7; katana 2.4 and quicker) that goes on 11 m; swallows shots, +0.4 each up to 4, and 4 Focus | wipes fire, water, ice and steam; strong against stone and ice | it stops no blade; 0.46 s of tell for the axe |
@@ -238,6 +238,14 @@ To add one (rain on fire, a cyclone, a storm cloud …):
 8. **Perfect guard:** raise it within 0.15 s of the blow: no damage, attacker staggers (Tower Guard, Stillwater, Oath's Answer; Parry's whole
    window is 0.18 s).
 9. **No stun-locks.** Repeated stuns shorten (100 %, 50 %, immune). One *Break* every 45 s frees you.
+
+### From the air (#216)
+The jump is the same for everyone and stays as it is. The katana's **Skyward** (14 Focus, 9 s) throws the hero 4.4 m up, ten degrees along WASD,
+and holds them 0.34 s at the top. From the air, however one got there, Flashcut, Thunderstep, Falling Petal, Skyclap and Skybolt may be begun,
+**two before landing**; dashes end just past whoever they were aimed at, Skyclap has no leap in it and takes half the time. Everything else still
+needs footing. Counter: whoever hangs up there can be shot, and a missed strike lands beside you with one skill less.
+
+**What parry is for:** a near blow turned leaves the attacker open for 1.1 s; a shot turned readies Thunderstep.
 
 ### Knight against mage
 - The knight's lightning dash travels 12 m in 0.12 s, but shows **0.25 s of tell first** (a crouch, a glint, a crackle). On a miss

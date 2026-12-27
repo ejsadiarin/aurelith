@@ -59,7 +59,7 @@ export const RIVALS = {
       if (buff) return { ...want, press: buff, hold: 0.05 };
       const art = v.ready.filter((a) => !KEEP.has(a));
       const open = s.phase === 'recovery' || s.phase === 'reel';
-      if (art.length && (v.aloft || basics >= (melee ? 2 : 1) || open || far > v.basicReach) && far < (melee ? 9 : 20)) { basics = 0; return { ...want, press: art[n++ % art.length], hold: 0.05 }; }
+      if (art.length && (v.aloft || (melee && v.landed) || basics >= (melee ? 2 : 1) || open || far > v.basicReach) && far < (melee ? 9 : 20)) { basics = 0; return { ...want, press: art[n++ % art.length], hold: 0.05 }; }
       if (v.basicReady && far < v.basicReach - 0.1) { basics++; swung = t; return { ...want, basic: true }; }
       return want;
     };

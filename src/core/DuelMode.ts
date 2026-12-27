@@ -264,7 +264,7 @@ export class DuelMode extends DuelBody {
     this.driven = true;
     const idle: Intent = { moveX: 0, moveZ: 0, walk: false, aimX: rival.asFighter.pos.x, aimZ: rival.asFighter.pos.z, basic: false, evade: false, evadeX: 0, evadeZ: 0, press: null, hold: 0 };
     const want = duel.phase === 'fight' && !pilgrim.dead ? pilot({
-      x: this.playerPos.x, z: this.playerPos.z, hp: pilgrim.hp / pilgrim.stats.maxHp, busy: this.occupied, basicReady: pilgrim.cooldowns.bolt <= 0, basicReach: this.basicReach(), evadeReady: this.dashCooldown <= 0, aloft: this.airborne,
+      x: this.playerPos.x, z: this.playerPos.z, hp: pilgrim.hp / pilgrim.stats.maxHp, busy: this.occupied, basicReady: pilgrim.cooldowns.bolt <= 0, basicReach: this.basicReach(), evadeReady: this.dashCooldown <= 0, aloft: this.airborne, landed: this.justLanded,
       ready: pilgrim.loadout.filter((art): art is LoadoutArt => art !== null && this.canPress(art)),
       foe: { x: rival.asFighter.pos.x, z: rival.asFighter.pos.z, facing: rival.asFighter.facing, doing: rival.asFighter.doing },
     }) : null;

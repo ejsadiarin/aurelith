@@ -1025,6 +1025,13 @@ export class Pilgrim {
     return this.cooldowns[spell] > 0 && !this.inGap(spell);
   }
 
+  /** That skill is on the bar and rests no longer. False: it is not carried, or was ready. */
+  ready(spell: LoadoutArt): boolean {
+    if (!this.loadout.includes(spell) || this.cooldowns[spell] <= 0) return false;
+    this.cooldowns[spell] = 0;
+    return true;
+  }
+
   /** Give one stack back (the one nearest to coming back anyway), or all of them. */
   refill(spell: SpellId, all = false): void {
     const spent = this.spent.get(spell);
