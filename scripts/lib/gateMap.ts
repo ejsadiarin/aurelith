@@ -139,6 +139,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // Every combo of every playstyle against somebody who stands, walks and evades.
+    id: 'combos',
+    script: 'combos:check',
+    triggers: ['src/training/combos.ts', 'src/training/presets.ts', 'src/game/fighter.ts', 'src/combat/pace.ts', 'scripts/combos-check.ts'],
+    browser: true,
+  },
+  {
     // Zoltraak's kit: stacks, volleys, runes and Convergence with the real keys.
     id: 'arcane',
     script: 'arcane:check',
