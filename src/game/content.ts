@@ -797,7 +797,7 @@ export const SPELLS: Record<
     cooldown: GUARDS.parry.cooldown,
     glyph: 'i-parry',
     school: 'Guard',
-    description: 'Snap the blade up for 0.18 s. A blow that meets it staggers whoever struck and gives back half the Focus and most of the cooldown. Raise it too early and you stand open for 0.4 s.',
+    description: 'Snap the weapon up for 0.18 s. A blow that meets it staggers whoever struck and gives back half the Focus and most of the cooldown. Raise it too early and you stand open for 0.4 s.',
   },
   mirror: {
     name: 'Rune Mirror',

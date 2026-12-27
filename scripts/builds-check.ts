@@ -280,7 +280,7 @@ async function main(): Promise<void> {
     await box.locator('[data-armoury="robe:light:none"]').click();
     await step(box, 4);
     s = await build(box);
-    check(s.attunement.length === 0 && s.needs.rasengan === null, 'sandbox: elements do not limit a bare robe', JSON.stringify(s.needs));
+    check(s.attunement.length === 0 && s.needs.chains === null, 'sandbox: elements do not limit a bare robe', JSON.stringify(s.needs));
     await noClassWords(box, 'backpack');
     await press(box, 'Escape');
     await noClassWords(box, 'HUD');

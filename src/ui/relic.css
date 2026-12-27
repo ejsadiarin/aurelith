@@ -506,11 +506,14 @@ body.boss-fight:not(.boss-arriving) .boss-track { animation: barDraw 1.1s cubic-
   .class-select .class-shell { height: auto; min-height: 100vh; }
   .class-select .class-head { flex-direction: column; align-items: flex-start; }
   .hero-choice-label { display: none; }
-  .weapon-choice { grid-template-columns: minmax(0, 1fr); }
-  .weapon-stage { order: -1; height: 40vh; }
+  .weapon-choice { flex: none; grid-template-columns: minmax(0, 1fr); }
+  .weapon-stage { order: -1; height: max(40vh, 200px); }
+  .class-select .class-shell, .class-select .class-actions { min-width: 0; }
+  .hero-choice-wrap, .hero-choice-wrap > div { flex-wrap: wrap; max-width: 88vw; }
+  .class-select .class-actions .btn { flex: 1 1 120px; min-width: 0; }
   .class-select .class-grid { flex-direction: row; overflow-x: auto; max-width: 94vw; }
   .class-select .weapon-card { flex: 0 0 168px; }
-  .class-select .class-actions { flex-wrap: wrap; }
+  .class-select .class-actions { flex-flow: row wrap; }
   .class-select .class-hint { flex-basis: 100%; }
 }
 .class-select .class-head { max-width: none; width: auto; }
