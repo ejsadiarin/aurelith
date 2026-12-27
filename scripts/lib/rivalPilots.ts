@@ -78,7 +78,7 @@ export const RIVALS = {
    */
   parry: `(list) => {
     // Seconds from the wind-up until the blade has to be up.
-    const AT = { flashcut: 0.37, thunderstep: 0.2, silence: 0.16, zoltraak: 0.02, zoltrain: 0.3, skyclap: 0.66, basic: 0.1 };
+    const AT = { flashcut: 0.24, thunderstep: 0.2, silence: 0.16, zoltraak: 0.02, zoltrain: 0.3, skyclap: 0.66, basic: 0.1 };
     let t = 0, n = 0, wait = 1.2, thrown = -1, serial = -1, answers = [], open = -1;
     return (v) => {
       t += 1 / 60;

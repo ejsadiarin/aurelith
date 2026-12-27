@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air|combos|thunderstep [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air|combos|thunderstep|lock [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -232,6 +232,23 @@ function air(): Scene[] {
   ];
 }
 
+/** #219 to #221: the lock that turns the camera in a duel, the words of a resting skill, held guards, the whole Barrage. */
+function lock(): Scene[] {
+  const rules = "for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns']) __a.training.toggle(rule, false); __a.training.panel(false); __a.rival.pilot(null); __a.rival.stop()";
+  const duel = (mine: string, theirs: string, drill: string | null): string => `${rules}; __a.training.playstyle('${mine}'); await __a.rival.start('${theirs}', 'middle'); ${drill ? `__a.rival.force({ idle: true, drill: '${drill}' })` : ''}`;
+  const base = { at: [0, 13, Math.PI] as Scene['at'], follow: true, until: "__a.rival.state().phase === 'fight'" };
+  const me = '__a.rival.state().player';
+  const shot = (t: number, art: string, hold = 0.05): [number, string] => [t, `__a.rival.force({ press: '${art}', hold: ${hold} })`];
+  return [
+    { ...base, title: 'Locked: the camera turns with them', note: 'katana against katana', setup: duel('thunder', 'thunder', null), beats: [[0.1, `__a.rival.pilot((${RIVALS.weave})(3))`]], seconds: 20 },
+    { ...base, title: 'A resting skill says so', note: 'Flashcut (Q), then Q again', setup: duel('thunder', 'plain', 'stand'), beats: [[0.3, "__a.cast('flashcut', { target: { x: 0, z: -20 }, charge: 1 })"], [1.6, 'down:KeyQ'], [1.7, 'up:KeyQ'], [2.6, 'down:KeyQ'], [2.7, 'up:KeyQ']], seconds: 3.8 },
+    { ...base, title: 'Rune Mirror, held (C)', note: 'held it stops shots; raised just in time it sends one back', setup: duel('plain', 'plain', 'stand'), beats: [[0.1, 'down:KeyC'], shot(0.7, 'zoltraak'), shot(1.5, 'zoltraak'), [2.2, 'up:KeyC'], shot(4.4, 'zoltraak'), [4.42, 'down:KeyC'], [5, 'up:KeyC']], seconds: 5.8 },
+    { ...base, title: 'Parry (C)', note: 'easier to time, ready again soon', setup: duel('thunder', 'thunder', 'stand'), beats: [[0.1, `__a.rival.pilot((${RIVALS.parry})(${JSON.stringify([['flashcut', 6, ['silence']]])}))`]], seconds: 5 },
+    { ...base, title: 'Barrage, twice (E)', note: 'always its whole length, the cursor right in front', setup: duel('plain', 'thunder', 'stand'), beats: [[0.3, `(() => { const p = ${me}; __a.cast('zoltrain', { target: { x: p.x, z: p.z - 3 } }); })()`], [1.8, `(() => { const p = ${me}; __a.cast('zoltrain', { target: { x: p.x, z: p.z - 3 } }); })()`]], seconds: 4 },
+    { ...base, title: 'Thunderstep into a Cloister', note: 'striking the shield makes it ready again', setup: duel('thunder', 'plain', 'stand'), beats: [shot(0.1, 'cloister'), [1.4, `(() => { const p = ${me}; __a.cast('thunderstep', { target: { x: p.x, z: p.z - 20 }, charge: 1 }); })()`], [3, `(() => { const p = ${me}; __a.cast('thunderstep', { target: { x: p.x, z: p.z + (Math.abs(p.z) > 0 ? -20 : 20) }, charge: 1 }); })()`]], seconds: 4.4 },
+  ];
+}
+
 /** #214: where Thunderstep ends, from near and from far, and what can follow; `REEL_NOTE` says which version this is. */
 function thunderstep(): Scene[] {
   const at: Scene['at'] = [0, 30, Math.PI];
@@ -337,7 +354,7 @@ function bow(): Scene[] {
   ];
 }
 
-const all = { bow, duel, parry, air, combos, thunderstep, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+const all = { bow, duel, parry, air, combos, thunderstep, lock, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -354,11 +371,11 @@ const errors = captureErrors(page);
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
 await openGame(page, url, `play=1&${['world', 'court', 'swim'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
 await waitForPlaying(page, { timeout: 60_000 });
-await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${['court', 'duel', 'parry', 'combos'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${reel === 'combos' ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
+await page.addStyleTag({ content: `#aurelith-perf,.training-panel{display:none!important}${['court', 'duel', 'parry', 'combos', 'lock'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${reel === 'combos' || reel === 'lock' ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 await page.mouse.click(640, 400);
 // A scripted player presses for the default casting (click); everything else casts at once.
 // Capped: without vsync the game runs ahead of the graphics card until its queue is full, and the picture stands still for seconds.
-await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', '${['duel', 'parry', 'combos'].includes(reel) ? 'click' : 'quick'}'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
+await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', '${['duel', 'parry', 'combos', 'lock'].includes(reel) ? 'click' : 'quick'}'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
 await page.waitForTimeout(3500);
 // Whether a still picture is the game's fault or the recorder's: every frame the game took too long over.
 await page.evaluate(`(() => { window.__gaps = []; let last = performance.now(); const f = () => { const n = performance.now(); if (n - last > 120) window.__gaps.push([(last - window.__t0) / 1000, (n - last) / 1000]); last = n; requestAnimationFrame(f); }; f(); })()`);

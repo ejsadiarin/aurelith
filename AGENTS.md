@@ -152,6 +152,7 @@ of steps 1–3, in this order:
 3. **Push and deploy** with the one official script, for the owner and agents alike: `scripts/deploy-release.sh --yes` from the main checkout (without `--yes` it asks).
    It stops if something is uncommitted, GitHub is ahead or the homelab can't be reached; checks; pushes `main` (never by force); lets the homelab
    build that very commit; and says "released" only when the page itself answers with it (`/version.json`). Safe to repeat.
+   Only when the owner asks for speed over checks: `--fast` leaves out the unit tests and the smoke test. Say so afterwards.
 4. Something wrong once it is live: `scripts/deploy-release.sh rollback` brings back the version before, then tell the owner and fix `main`.
 
 Afterwards the local `main`, `origin/main` and the live game are the same: `scripts/deploy-release.sh status` shows all three. Say so, or say what differs.

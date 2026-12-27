@@ -3,6 +3,7 @@
 #
 #   scripts/deploy-release.sh              look, show what would go live, ask, check, push, deploy, prove it
 #   scripts/deploy-release.sh --yes        the same without the question (agents, after the owner's yes)
+#   scripts/deploy-release.sh --fast       only when the owner asks for it: no unit tests, no smoke test (the build stays)
 #   scripts/deploy-release.sh --dry-run    only look and show; changes nothing
 #   scripts/deploy-release.sh status       this computer, GitHub and the live game, side by side
 #   scripts/deploy-release.sh rollback     bring back the version that was live before (again: undo that)
@@ -15,14 +16,15 @@ set -euo pipefail
 
 say() { printf '==> %s\n' "$*"; }
 stop() { printf '!! %s\n' "$*" >&2; exit 1; }
-usage() { sed -n '2,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
-cmd=release yes=0 dry=0
+cmd=release yes=0 dry=0 fast=0
 for arg in "$@"; do
   case "$arg" in
     release|status|rollback) cmd="$arg" ;;
     -y|--yes) yes=1 ;;
     -n|--dry-run) dry=1 ;;
+    --fast) fast=1 ;;
     -h|--help|help) usage; exit 0 ;;
     *) usage >&2; printf '\nunknown: %s\n' "$arg" >&2; exit 2 ;;
   esac
@@ -118,10 +120,13 @@ else
     npm run "$2" >".logs/release-$2.log" 2>&1 || { tail -n 30 ".logs/release-$2.log" >&2; stop "$1 failed, nothing was released (.logs/release-$2.log)"; }
   }
   check "build" build
-  check "unit tests" test
-  SMOKE_GPU="${SMOKE_GPU:-1}" check "smoke test (about a minute and a half)" smoke
+  if [ "$fast" = 1 ]; then say "--fast: unit tests and smoke test are left out"
+  else
+    check "unit tests" test
+    SMOKE_GPU="${SMOKE_GPU:-1}" check "smoke test (about a minute and a half)" smoke
+  fi
   [ "$(git rev-parse main)" = "$sha" ] || stop "main has moved while it was checked: run it again"
-  echo "$sha" >"$passed"
+  [ "$fast" = 1 ] || echo "$sha" >"$passed"
 fi
 
 # ---------------------------------------------------------------- 4. push: this commit, never by force
