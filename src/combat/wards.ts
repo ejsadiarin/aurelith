@@ -36,6 +36,8 @@ export const WARDS = {
     hold: 3.45,
     /** The part of its cells it needs to hold together: those under the ground are never struck. */
     least: 0.55,
+    /** #214: a blade that dashes into it is stopped, and tears this share of its cells out where it struck. */
+    tears: { flashcut: 0.16, thunderstep: 0.16, petal: 0.16, skyclap: 0.2, shieldrush: 0.16, heron: 0.16, wake: 0.16, swallow: 0.06 } as Readonly<Record<string, number>>,
   },
   /** Both barriers. */
   barrier: {
@@ -208,6 +210,14 @@ export class HexBarrier {
     const left = (force - need) / force;
     // The last of a worn cell still takes all of a blow a whole one would have held.
     return force <= this.full || left < rule.through ? 0 : left;
+  }
+
+  /** Torn open at a point: the nearest cells that still stand go out, `share` of the whole. */
+  tear(x: number, y: number, z: number, share: number): void {
+    this.broken.length = 0;
+    const far = (i: number): number => (this.seats[i].x - x) ** 2 + (this.seats[i].y - y) ** 2 + (this.seats[i].z - z) ** 2;
+    const near = this.seats.map((_, i) => i).filter((i) => this.hp[i] > 0).sort((a, b) => far(a) - far(b));
+    for (const i of near.slice(0, Math.ceil(this.seats.length * share))) this.take(i, this.hp[i]);
   }
 
   private take(cell: number, force: number): void {

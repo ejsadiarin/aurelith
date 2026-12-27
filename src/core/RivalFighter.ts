@@ -71,7 +71,7 @@ export interface RivalHost {
 }
 
 /** What is said over the rival's head: what it did about a blow, never its troubles with Focus. */
-const SAID: ReadonlySet<string> = new Set(['DODGED', 'PERFECT DODGE', 'BLOCKED', 'HELD', 'TURNED', 'RETURNED', 'PARRIED', 'PARRY', 'STUNNED', 'ROOTED', 'INTERRUPTED', 'OPEN', 'BURNING', 'SOAKED', 'CHILLED', 'GUARD BROKEN']);
+const SAID: ReadonlySet<string> = new Set(['DODGED', 'PERFECT DODGE', 'BLOCKED', 'HELD', 'TURNED', 'RETURNED', 'PARRIED', 'PARRY', 'STUNNED', 'ROOTED', 'TORN', 'BROKEN', 'INTERRUPTED', 'OPEN', 'BURNING', 'SOAKED', 'CHILLED', 'GUARD BROKEN']);
 
 /** Seconds from the press to the blow of what falls or flies slowly, on top of its wind-up. */
 const FLIGHT: Partial<Record<LoadoutArt, number>> = { starfall: 0.75, zolrain: 0.6, rasengan: 0.45, boulder: 0.5, cyclone: 0.5, stormcloud: 0.6, upheaval: 0.4, skybolt: 0.35, thunder: 0.35, arrowfall: 0.9, icespears: 0.3, riptide: 0.5 };

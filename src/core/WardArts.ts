@@ -283,6 +283,30 @@ export class WardArts extends GuardArts implements WardRules {
     return left;
   }
 
+  /** #82: the skill whose blow is landing on this hero (`DuelBody`). */
+  protected strikingArt: string | null = null;
+  private tornAt = -1;
+
+  /** #214: a blade came at it with the whole body behind: a hole to follow through, and the storm in the cells goes with them. */
+  private tearBarrier(b: Standing, x: number, y: number, z: number, share: number): void {
+    b.cells.tear(x, y, z, share);
+    this.tornAt = this.elapsed;
+    if (b.cells.charged > 0) {
+      b.cells.charged = 0;
+      this.vfx.hex.recolor(b.panel, { tint: HEX_WHITE, fill: b.id === 'lattice' ? 0.6 : 0.08 });
+    }
+    this.world3(b.pos, b.yaw, x, y, z, _hit);
+    for (const i of b.cells.broken) this.vfx.hex.breakCell(b.panel, i, 2.6);
+    const c = Math.cos(b.yaw);
+    const s = Math.sin(b.yaw);
+    const l = Math.hypot(x, z) || 1;
+    barrierStruck(this.vfx, _hit.x, _hit.y, _hit.z, (x * c + z * s) / l, (z * c - x * s) / l, b.cells.broken.length);
+    this.wardTally.brokenCells += b.cells.broken.length;
+    this.audio.cue('ward_crack', { at: _hit, gain: 1.4 });
+    this.shake(0.3, 0.3);
+    if (b.cells.spent) this.dropBarrier(b, _hit.clone());
+  }
+
   /** Storm left in a barrier or a veil jumps into whoever touches it. */
   private shockBy(enemy: Enemy, from: THREE.Vector3): void {
     if (!enemy.alive || !this.pilgrim || !this.due(`shock${enemy.id}`, WARDS.barrier.shockEvery)) return;
@@ -392,7 +416,7 @@ export class WardArts extends GuardArts implements WardRules {
 
   /** An art of real strength runs from a to b, `radius` wide: what stands there takes it up. */
   art(element: ElementId, ax: number, az: number, bx: number, bz: number, radius: number): void {
-    if (element === 'storm') {
+    if (element === 'storm' && this.elapsed - this.tornAt > 0.5) {
       for (const b of this.barriers) {
         if (!this.inWay(b.pos, b.yaw, b.id === 'lattice' ? WARDS.lattice.width / 2 : WARDS.cloister.radius, b.id === 'lattice' ? WARDS.lattice.bend : 0, ax, az, bx, bz, radius)) continue;
         if (b.cells.charged <= 0) this.elements.wardMeets('electrify', 'storm', b.pos, 2.4);
@@ -490,6 +514,14 @@ export class WardArts extends GuardArts implements WardRules {
         for (const b of [...this.barriers]) {
           const met = this.crossing(b, from, to);
           if (!met) continue;
+          const tear = b.id === 'cloister' && this.strikingArt ? WARDS.cloister.tears[this.strikingArt] : undefined;
+          if (tear !== undefined && b.cells.at(met.x, met.y, met.z) >= 0) {
+            this.tearBarrier(b, met.x, met.y, met.z, tear);
+            this.wardTally.blocked++;
+            this.combatTimer = Math.max(this.combatTimer, 3);
+            this.showPlayerStatus(this.barriers.includes(b) ? 'TORN' : 'BROKEN');
+            return;
+          }
           const charged = b.cells.charged > 0;
           const left = this.strikeBarrier(b, met.x, met.y, met.z, attack?.power ?? (heavy ? 4 : 1.5), element);
           if (charged && attacker && left < 1) this.shockBy(attacker, _hit.clone());

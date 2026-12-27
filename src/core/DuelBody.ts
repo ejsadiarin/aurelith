@@ -92,9 +92,11 @@ export class DuelBody extends InputController {
     this.elements.struckBy = blow.attack;
     // A shot has a shooter, not somebody within reach.
     this.enemies.shooter = near ? null : foe;
+    this.strikingArt = blow.source;
     this.onPlayerHit(blow.amount * DUEL.damage, blow.weight === 'heavy' || blow.weight === 'cataclysm', _from, near ? foe : undefined);
     this.enemies.shooter = null;
     this.elements.struckBy = null;
+    this.strikingArt = null;
     this.taking = null;
     const dealt = Math.max(0, before - pilgrim.hp - pilgrim.shield);
     const mine = duel.ledgers[this.duelSide];
