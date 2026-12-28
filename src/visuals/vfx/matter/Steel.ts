@@ -418,6 +418,9 @@ export class Steel {
     this.spawned++;
   }
 
+  /** #231: the world does not break: cuts in the ground close at once. */
+  firm = false;
+
   /** A cut left in the ground, following it from one point to the other. */
   scar(o: ScarSpawn): void {
     const dx = o.x1 - o.x0;
@@ -453,7 +456,7 @@ export class Steel {
       const s = this.scars[this.scarCursor];
       s.live = true;
       s.t = 0;
-      s.life = o.life;
+      s.life = this.firm ? Math.min(1, o.life) : o.life;
       s.delay = (o.delay ?? 0) + (o.run ?? 0) * u0;
       this.laid.set([x0, this.groundAt(x0, z0), z0, o.width, x1, this.groundAt(x1, z1), z1, 1, o.open === undefined ? u0 : o.open + u0 * len * 0.4, o.open === undefined ? u1 : o.open + u1 * len * 0.4, o.open === undefined ? seed : 0.4, o.depth ?? 0.85, sx, sz, slope(x0, z0, sx, sz), slope(x1, z1, sx, sz)], this.scarCursor * 16);
     }

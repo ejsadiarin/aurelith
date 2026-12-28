@@ -28,6 +28,7 @@ import { LAYER, RAPIER, type Rapier } from '../physics/Physics';
 import { firstAlongShot, shotSeconds } from '../combat/freeShot';
 import type { Shot } from '../combat/elements/clash';
 import { bowLoose, type ArrowGround } from '../visuals/vfx/arts/arrowArts';
+import { hitSpray } from '../visuals/vfx/arts/hitArts';
 
 import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
@@ -916,18 +917,29 @@ export class CombatAbilities extends ElementalCombat {
     return 1;
   }
 
-  /** #223: the burst at the point of contact, in the colour of what struck, lying the way the blow went. */
-  protected markHit(hit: HitEvent, size: number, points: number): void {
-    const element = this.elements.attack(hit.source)?.element;
-    const color = element && element !== 'aether' ? ELEMENT_COLOR[element] : (this.pilgrim?.heroClass.basicColor ?? ELEMENT_COLOR.aether);
+  /** #230: who was last struck by what, and when: many blows in a row throw sparks and no new sliver. */
+  private readonly struckLast = new WeakMap<Enemy, { source: string; at: number }>();
+
+  /** #223: the sign at the point of contact, in the colour of what struck, lying the way the blow went. */
+  protected markHit(hit: HitEvent, size: number): void {
+    const element = this.elements.attack(hit.source)?.element ?? null;
+    const own = element !== null && element !== 'aether';
+    const color = MARK_COLOR[hit.source] ?? (own ? ELEMENT_COLOR[element] : (this.pilgrim?.heroClass.basicColor ?? ELEMENT_COLOR.aether));
+    let last = this.struckLast.get(hit.target);
+    const again = last !== undefined && last.source === hit.source && this.elapsed - last.at < MARK_AGAIN && hit.weight === 'light' && hit.source !== 'basic';
+    if (!last) this.struckLast.set(hit.target, (last = { source: '', at: 0 }));
+    last.source = hit.source;
+    last.at = this.elapsed;
     // Several blows in one place: each a little beside the last.
     const n = this.vfx.marks.shown;
     _markAt.copy(hit.point);
     _markAt.y += Math.sin(n * 2.4) * 0.16;
+    hitSpray(this.vfx.matter, _markAt.x, _markAt.y, _markAt.z, hit.dir.x, hit.dir.z, element, color, Math.min(2, size), again);
+    if (again) return;
     const from = this.projectWorld(_markAt.x, _markAt.y, _markAt.z);
     const to = this.projectWorld(_markAt.x + hit.dir.x * 0.5, _markAt.y + hit.dir.y * 0.5, _markAt.z + hit.dir.z * 0.5);
     const across = from && to && Math.hypot(to.x - from.x, to.y - from.y) > 4 ? Math.atan2(from.y - to.y, to.x - from.x) : 0;
-    this.vfx.marks.show(_markAt, color, size, across + Math.sin(n * 1.7) * 0.5, points);
+    this.vfx.marks.show(_markAt, color, size, across + Math.sin(n * 1.7) * 0.5, hit.crit);
   }
 
   protected applyHit(
@@ -2207,6 +2219,10 @@ export class CombatAbilities extends ElementalCombat {
 
 }
 
+/** A light blow of the same skill within so long (s) belongs to the one before. */
+const MARK_AGAIN = 0.6;
+/** Skills that do not wear their element's colour. */
+const MARK_COLOR: Readonly<Record<string, number>> = { lodestone: 0x5a9cff, recoil: 0xff5a4a };
 const _markAt = new THREE.Vector3();
 const _rayFrom = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();

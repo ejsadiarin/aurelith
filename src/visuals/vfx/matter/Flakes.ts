@@ -393,7 +393,11 @@ export class Flakes {
     }
   }
 
+  /** #231: the world does not break: no ground stands up. */
+  firm = false;
+
   slab(o: SlabSpawn): void {
+    if (this.firm) return;
     const f = this.pools.stone.take();
     this.spawned++;
     f.slab = true;

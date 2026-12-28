@@ -118,6 +118,10 @@ export class TrainingMode extends DuelMode {
         this.world.resetDestruction();
         this.debugNeedsRender = true;
       },
+      holdWorld: (on) => {
+        this.world.unbreakable = on;
+        this.vfx.matter.firm = on;
+      },
       spawnPrefab: (kind, x, z, yaw) => {
         this.debugNeedsRender = true;
         return this.world.spawnPrefab(kind, x, z, yaw);
@@ -271,7 +275,7 @@ export class TrainingMode extends DuelMode {
   } {
     const director = this.ensureTraining();
     if (!director.active && this.mode === 'playing') director.activate(false);
-    const toggles: TrainingToggle[] = ['noCooldowns', 'infiniteFocus', 'godMode', 'hitboxes', 'freezeDummies'];
+    const toggles: TrainingToggle[] = ['noCooldowns', 'infiniteFocus', 'godMode', 'hitboxes', 'freezeDummies', 'solidWorld'];
     return {
       spawn: (type, x, z) => {
         this.debugNeedsRender = true;

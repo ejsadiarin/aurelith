@@ -160,6 +160,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // #231: with the rule on, no skill marks the Training Grounds.
+    id: 'solid',
+    script: 'solid:check',
+    triggers: ['src/world/World.ts', 'src/world/Destruction.ts', 'src/training/TrainingDirector.ts'],
+    browser: true,
+  },
+  {
     id: 'hands',
     script: 'hands:check',
     triggers: ['src/core/HandArts.ts', 'src/combat/hands.ts', 'src/visuals/vfx/arts/handArts.ts', 'src/core/SkillShots.ts', 'src/game/Pilgrim.ts'],

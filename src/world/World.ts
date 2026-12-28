@@ -141,6 +141,9 @@ const SHADOW_MAP_SIZE = 2048;
 /** `?debug=1&lasting=1`: the open world breaks for good, as the Training Grounds do (checks of the engine). */
 const LASTING = typeof location !== 'undefined' && /[?&]debug=1/.test(location.search) && /[?&]lasting=1/.test(location.search);
 
+/** What goes through a world that does not break. */
+const UNTOUCHED: Erasure = { step: () => false };
+
 export class World {
   readonly group: THREE.Group;
   readonly locations: WorldLocations;
@@ -781,10 +784,12 @@ export class World {
 
   /** #101: loose rocks flying from a point, pushed along (pushX, pushZ). */
   rubble(x: number, y: number, z: number, count: number, size: number, pushX = 0, pushZ = 0): number {
+    if (this.firm) return 0;
     return this.activeDestruction.debris.spawn({ x, y, z, count, size, colors: [0xa58763, 0xb79c74, 0x86694a, 0x9a8362], material: 'stone', spread: 0.5, height: 0.5, speed: 3.4, up: 3.6, pushX, pushZ });
   }
 
   debrisStorm(x: number, z: number, radius: number, count: number): number {
+    if (this.firm) return 0;
     const debris = this.activeDestruction.debris;
     const y = this.heightAt(x, z);
     let spawned = 0;
@@ -1307,13 +1312,19 @@ export class World {
     this.arch.awaken(lit);
   }
 
+  /** #231: a rule of the Training Grounds: nothing a skill does leaves a mark on ground, rock or props there. */
+  unbreakable = false;
+  private get firm(): boolean {
+    return this.unbreakable && this.zoneId === 'training';
+  }
+
   damageDestruction(
     center: THREE.Vector3,
     radius: number,
     amount: number,
     options: DestructionOptions = {},
   ): number {
-    return this.activeDestruction.damageAt(center, radius, amount, options);
+    return this.firm ? 0 : this.activeDestruction.damageAt(center, radius, amount, options);
   }
 
   damageDestructionLine(
@@ -1323,21 +1334,21 @@ export class World {
     amount: number,
     options: DestructionOptions = {},
   ): number {
-    return this.activeDestruction.damageLine(from, to, width, amount, options);
+    return this.firm ? 0 : this.activeDestruction.damageLine(from, to, width, amount, options);
   }
 
 /** Cleave and slicing arts (#21): queue plane cuts through everything the path crosses. */
   /** #55: a screen-drawn Cleave (see `Destruction.sliceStroke`). */
   sliceStroke(samples: ReadonlyArray<StrokeSample>, eye: THREE.Vector3): number {
-    return this.activeDestruction.sliceStroke(samples, eye);
+    return this.firm ? 0 : this.activeDestruction.sliceStroke(samples, eye);
   }
 
   slicePath(points: ReadonlyArray<{ x: number; z: number }>, width: number, from: { x: number; z: number }, eye: THREE.Vector3 | null = null, blade: CutBlade | null = null): number {
-    return this.activeDestruction.slicePath(points, width, from, eye, blade);
+    return this.firm ? 0 : this.activeDestruction.slicePath(points, width, from, eye, blade);
   }
 
   scratch(x: number, z: number, dx: number, dz: number, top: number): boolean {
-    return this.activeDestruction.scratch(x, z, dx, dz, top);
+    return this.firm ? false : this.activeDestruction.scratch(x, z, dx, dz, top);
   }
 
   /** Slicing debug surface (#21). */
@@ -1361,22 +1372,22 @@ export class World {
     amount: number,
     options: DestructionOptions = {},
   ): number {
-    return this.activeDestruction.damagePath(points, width, amount, options);
+    return this.firm ? 0 : this.activeDestruction.damagePath(points, width, amount, options);
   }
 
   /** #100: something that destroys what it passes, step by step (`Erasure`). */
   openErasure(...args: Parameters<Destruction['openErasure']>): Erasure {
-    return this.activeDestruction.openErasure(...args);
+    return this.firm ? UNTOUCHED : this.activeDestruction.openErasure(...args);
   }
 
   /** #107: a hole torn out of a cliff where it was struck. */
   breakRock(...args: Parameters<Destruction['breakRock']>): boolean {
-    return this.activeDestruction.breakRock(...args);
+    return this.firm ? false : this.activeDestruction.breakRock(...args);
   }
 
   /** #96: a flight high over the ground still hollows out the rock it passes through. */
   boreFlight(flight: ReadonlyArray<{ x: number; y: number; z: number }>, radius: number, spare?: DestructionOptions['spare']): void {
-    this.activeDestruction.boreFlight(flight, radius, spare);
+    if (!this.firm) this.activeDestruction.boreFlight(flight, radius, spare);
   }
 
   damageDestructionCone(
@@ -1386,7 +1397,7 @@ export class World {
     amount: number,
     options: DestructionOptions = {},
   ): number {
-    return this.activeDestruction.damageCone(origin, facing, radius, amount, options);
+    return this.firm ? 0 : this.activeDestruction.damageCone(origin, facing, radius, amount, options);
   }
 
   drainDestructionEvents(): DestructionEvent[] {

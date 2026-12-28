@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 
 /**
- * #223: the sign that a blow landed, the same for every skill: a drawn burst at the point of contact, white in the
- * middle, in the skill's colour outside and inked round its edge, so it reads on pale floor and dark cloth alike.
- * Whole at once, then it opens from the inside and is gone in a third of a second. Always in front, one draw for all.
+ * #223, #230: the sign that a blow landed, the same for every skill: a thin sliver of light where it went in, lying the
+ * way it went, hot in the middle and in the skill's colour towards its edge, torn away from behind in a quarter of a
+ * second. No outline and no star: what flies off it is matter (`hitArts`). A critical one is crossed by a second.
  */
 const CAPACITY = 32;
-const LIFE = 0.36;
+const LIFE = 0.27;
 
 const VERTEX = /* glsl */ `
 attribute vec4 aAt;    // where, and how large
-attribute vec4 aMark;  // age 0…1, turn, how many points, seed
+attribute vec4 aMark;  // age 0…1, turn, critical (0 or 1), seed
 attribute vec3 aColor;
 varying vec2 vP; varying vec4 vMark; varying vec3 vColor;
 void main() {
@@ -26,29 +26,34 @@ void main() {
 const FRAGMENT = /* glsl */ `
 varying vec2 vP; varying vec4 vMark; varying vec3 vColor;
 float hash(float n) { return fract(sin(n * 91.7 + vMark.w * 17.3) * 43758.5); }
+float grain(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(hash(i), hash(i + 1.0), f); }
+/** x: the hot middle, y: the coloured body, z: the soft dark round it that carries it on a pale floor. */
+vec3 sliver(vec2 p, float reach, float t) {
+  float x = p.x / reach;
+  float along = max(0.0, 1.0 - x * x);
+  float y = p.y - 0.09 * (x * x - 0.35);
+  // It thins as it ages, and comes apart from where the blow came in.
+  float torn = smoothstep(-0.12, 0.12, grain(p.x * 11.0) * 0.55 + (x + 1.0) * 0.5 + 0.45 - t * 1.75);
+  float w = 0.105 * along * mix(1.0, 0.35, t) * mix(0.72, 1.0, grain(p.x * 7.0 + 4.0)) * torn;
+  float d = abs(y), aa = fwidth(p.y) * 1.2;
+  return vec3(1.0 - smoothstep(w * 0.42 - aa, w * 0.42 + aa, d), 1.0 - smoothstep(w - aa, w + aa, d), exp(-d * d / max(1e-5, w * w * 5.0))) * step(0.004, w);
+}
 void main() {
   float t = vMark.x;
-  float r = length(vP);
-  float turn = atan(vP.y, vP.x) / 6.2831853 + 0.5;
-  float cell = turn * vMark.z;
-  float id = mod(floor(cell), vMark.z);
-  float toMid = 1.0 - abs(fract(cell) - 0.5) * 2.0;
-  // Two long points lie across from each other: the way the blow went.
-  float lengthwise = pow(abs(cos((turn - 0.5) * 6.2831853)), 6.0);
-  float reach = mix(0.42 + 0.3 * hash(id), 0.96, lengthwise);
-  float grown = 1.0 - pow(1.0 - min(t * 3.2 + 0.55, 1.0), 3.0);
-  float edge = mix(0.27, reach, pow(toMid, 1.7)) * grown;
-  // It opens from the middle.
-  float hollow = smoothstep(0.34, 1.0, t) * 1.02;
-  float inner = hollow * reach;
-  float aa = fwidth(r) * 1.3;
-  float ink = (1.0 - smoothstep(edge + 0.045, edge + 0.045 + aa, r)) * smoothstep(inner - 0.05 - aa, inner - 0.05, r);
-  float body = (1.0 - smoothstep(edge, edge + aa, r)) * smoothstep(inner - aa, inner, r);
-  float core = 1.0 - smoothstep(edge * 0.6, edge * 0.6 + aa, r);
-  float a = ink * 0.8 * (1.0 - smoothstep(0.7, 1.0, t));
+  float grown = 1.0 - exp(-t * 16.0 - 1.1);
+  vec3 s = sliver(vP, 0.96 * grown, t);
+  if (vMark.z > 0.5) {
+    vec2 q = mat2(0.42, 0.907, -0.907, 0.42) * vP;
+    s = max(s, sliver(q, 0.6 * grown, t));
+  }
+  float flash = exp(-dot(vP, vP) * 26.0) * max(0.0, 1.0 - t * 3.6);
+  float fade = 1.0 - smoothstep(0.7, 1.0, t);
+  float a = max(max(s.y, s.z * 0.34), flash * 0.7) * fade;
   if (a < 0.01) discard;
-  vec3 c = mix(vec3(0.10, 0.05, 0.07), mix(vColor, vec3(1.0, 0.99, 0.95), core), body);
-  gl_FragColor = vec4(c, max(a, body * (1.0 - smoothstep(0.75, 1.0, t))));
+  vec3 deep = vColor * vColor * 0.55;
+  vec3 c = mix(deep, vColor, max(s.y, flash));
+  c = mix(c, mix(vColor, vec3(1.0, 0.99, 0.95), 0.86), max(s.x, flash * flash));
+  gl_FragColor = vec4(c, a);
   #include <colorspace_fragment>
 }`;
 
@@ -88,11 +93,11 @@ export class HitMarks {
   }
 
   /** `size` is its radius in metres, `turn` the way the blow went across the screen. */
-  show(at: THREE.Vector3, color: number, size: number, turn: number, points = 9): void {
+  show(at: THREE.Vector3, color: number, size: number, turn: number, crit = false): void {
     const i = this.next;
     this.next = (i + 1) % CAPACITY;
     this.at.setXYZW(i, at.x, at.y, at.z, size);
-    this.mark.setXYZW(i, 0, turn, points, (this.shown * 0.37) % 1);
+    this.mark.setXYZW(i, 0, turn, crit ? 1 : 0, (this.shown * 0.37) % 1);
     _color.set(color);
     this.color.setXYZ(i, _color.r, _color.g, _color.b);
     this.at.needsUpdate = this.mark.needsUpdate = this.color.needsUpdate = true;

@@ -21,7 +21,7 @@ or by word: `grep -n -i 'lodestone' docs/MODULE_MAP.md | cut -c1-600`. A new mod
 | `src/core/cameraMath.ts` | critically damped `smoothDamp` springs and framerate-independent sway |
 | `src/visuals/Afterimages.ts` | pooled dash afterimage ghosts |
 | `src/core/InputController.ts` | keyboard/pointer intents, targeting, aim markers, click-to-move; #228: left click attacks (`clickAttack`), a second mouse button arrives as a pointermove, side buttons count as held keys |
-| `src/visuals/vfx/HitMarks.ts` | #223: the drawn burst at the point of contact, the same for every skill, in its element's colour; sizes per weight in `FeedbackDirector` (`MARK`), shown by `CombatAbilities.markHit` |
+| `src/visuals/vfx/HitMarks.ts` | #223, #230: the sliver of light at the point of contact, the same for every skill, in its element's colour (no star, no ink); what flies off is `arts/hitArts.ts` (`hitSpray`), and light blows of one skill in a row throw only threads (`MARK_AGAIN`); sizes per weight in `FeedbackDirector` (`MARK`), shown by `CombatAbilities.markHit` |
 | `src/visuals/vrm/bodyLook.ts` | #223, #227: paint over a whole VRM hero: the flash of a blow (white on the rival, red on one's own hero) and the colour of a state (`LOOK` in `DuelBody`). No lights |
 | `src/ui/HeadRow.ts` | #227: icons over both fighters' heads, troubles in red first, then what helps in gold; filled by `DuelBody.headSigns`, placed by `DuelMode`. Ordinary enemies keep `StatusChips` |
 | `src/core/ChargeController.ts`, `src/core/CleaveDrawer.ts` | charge-hold and Cleave gesture state machines |

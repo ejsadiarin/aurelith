@@ -252,13 +252,16 @@ function lock(): Scene[] {
       { ...base, title: 'Being hit', note: 'one\'s own hero, in red', setup: duel('thunder', 'thunder', 'stand'), beats: [shot(0.4, 'flashcut')], seconds: 2.2 },
     ];
   }
+  const duelOf = duel;
   if (reel === 'palms') {
     // #225: Lodestone and Recoil against a hero, and a rival who has them.
     const at = (t: number, art: string): [number, string] => [t, `__a.cast('${art}', { target: __a.rival.state().rival.pos, charge: 1 })`];
+    const duel = (mine: string, theirs: string, drill: string): string => `__a.training.toggle('solidWorld', true); ${duelOf(mine, theirs, drill)}`;
     return [
       { ...base, title: 'Lodestone', note: 'they can walk out of it: a drag, no stun', setup: duel('infinite', 'plain', 'sidestep'), beats: [at(0.4, 'lodestone')], seconds: 4.6 },
       { ...base, title: 'Lodestone, then Recoil', note: 'drawn in, thrown off farther than before', setup: duel('infinite', 'plain', 'stand'), beats: [at(0.4, 'lodestone'), at(2.4, 'elsewhere'), at(3.1, 'recoil')], seconds: 5 },
       { ...base, title: 'The rival’s Recoil', note: 'new: a bare-handed rival uses it', setup: duel('thunder', 'infinite', 'stand'), beats: [at(0.4, 'thunderstep'), shot(1.3, 'recoil')], seconds: 3.4 },
+      { ...base, title: 'Skyclap', note: 'the world does not break', setup: duel('thunder', 'plain', 'stand'), beats: [at(0.4, 'skyclap')], seconds: 2.8 },
       { ...base, title: 'The rival’s Elsewhere', note: 'and steps behind you', setup: duel('thunder', 'infinite', 'stand'), beats: [shot(0.5, 'elsewhere'), shot(1.3, 'recoil')], seconds: 3.4 },
     ];
   }

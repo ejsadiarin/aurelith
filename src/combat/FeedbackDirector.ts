@@ -244,7 +244,7 @@ export interface FeedbackHost {
   ) => void;
   spawnDamageNumber: (hit: HitEvent) => void;
   /** #223: the sign at the point of contact, `size` its radius (m). */
-  hitMark?: (hit: HitEvent, size: number, points: number) => void;
+  hitMark?: (hit: HitEvent, size: number) => void;
   project: (point: THREE.Vector3) => { x: number; y: number } | null;
   viewport: () => { width: number; height: number };
 }
@@ -343,7 +343,7 @@ export class FeedbackDirector {
     );
     this.host.spawnDamageNumber(hit);
     // #223: every blow says it landed, whatever skill it was. What burns or arcs on its own is no blow.
-    if (!hit.source.startsWith('reaction:')) this.host.hitMark?.(hit, MARK[name] * (0.6 + 0.4 * intensity), hit.crit ? 13 : 9);
+    if (!hit.source.startsWith('reaction:')) this.host.hitMark?.(hit, MARK[name] * (0.6 + 0.4 * intensity));
     if (FRAMELESS.has(hit.source) || hit.frameless) return;
     // The greataxe's plain swing keeps its weight, not the ink frame.
     this.impact(name === 'heavy' && hit.source === 'basic' ? 'medium' : name, hit.point, ACCENTS[hit.source]);

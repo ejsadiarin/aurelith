@@ -225,6 +225,7 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   Barrage of twelve beams one after another (three stacks), runes written and spent by Convergence. Skills with stacks: `CHARGES` in `content.ts` (rules in `Pilgrim`: `stacksLeft`, `inGap`,
   `resting`, `countOf`); runs of casts: `REPEATS`; the number on a slot is stacks or casts left (owner: both count as stacks), a cast that waits outside `REPEATS` (the yank of Chains) tells `Pilgrim.offer`; dashes that come back on a hit, at most so many in a row: `IN_A_ROW` (`combat/lastStep.ts`, `Pilgrim.landed`). Shots → `docs/shots/zoltraak/`. `tests/stacks.test.ts`. `__a.aim.{runes,count}`.
 - The small things of 2026-12-26 (sheathing, hovers, walking with a lock on, two-digit basics, numbers reset): `npx tsx scripts/small-check.ts` (~25 s).
+- Unbreakable world: `npm run solid:check` (`SOLID_PART=1/6`): every skill and Ultimate of every playstyle leaves the ground and props of the Training Grounds as they were; without the rule some must change it
 - Runehands: `npm run hands:check` (production preview, real keys and mouse): Lodestone hangs, slows, draws in slowly (`stonePull`), is sent off by its key (`REPEATS`), or taken by Elsewhere
   with the cursor on the ball (`HandArts.stoneMarked`; the slot shows `lodestone-away`) and set down anywhere; Recoil's fan; the reach ring red while a skill rests; Dash's hover; nothing square
   round a slot. `__a.aim.stone()`. Film: `SMOKE_URL=… npx tsx scripts/arcane-reel.ts pull,send,away,recoil`. Shots → `docs/shots/hands/`.

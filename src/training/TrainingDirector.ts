@@ -15,13 +15,14 @@ import { TrainingStats, type TrainingSnapshot } from './TrainingStats';
 export type { TrainingToggle } from './TrainingPanel';
 
 const STORAGE_KEY = 'aurelith.training';
-const TOGGLES: TrainingToggle[] = ['noCooldowns', 'infiniteFocus', 'godMode', 'hitboxes', 'freezeDummies'];
+const TOGGLES: TrainingToggle[] = ['noCooldowns', 'infiniteFocus', 'godMode', 'hitboxes', 'freezeDummies', 'solidWorld'];
 const DEFAULT_TOGGLES: Record<TrainingToggle, boolean> = {
   noCooldowns: true,
   infiniteFocus: true,
   godMode: true,
   hitboxes: false,
   freezeDummies: false,
+  solidWorld: false,
 };
 
 /** What the Training Grounds need from the game. */
@@ -34,6 +35,8 @@ export interface TrainingHost {
   player(): { x: number; z: number; facing: number };
   setTimeScale(scale: number): void;
   resetWorld(): void;
+  /** #231: nothing breaks. */
+  holdWorld(on: boolean): void;
   /** #24: Emberwick prefabs at a point, door facing `yaw`. */
   spawnPrefab(kind: 'cottage' | 'tower' | 'trees', x: number, z: number, yaw: number): number;
   cast(ability: string): boolean;
@@ -253,6 +256,7 @@ export class TrainingDirector {
     this.panel.setVisible(false);
     this.overlay.setEnabled(false);
     this.host.enemies.dummiesFrozen = false;
+    this.host.holdWorld(false);
     this.host.enemies.clearDummies();
     this.setTimeScale(1);
     this.stats.reset();
@@ -270,6 +274,8 @@ export class TrainingDirector {
   toggle(name: TrainingToggle, on: boolean): void {
     this.toggles[name] = on;
     this.panel.setToggle(name, on);
+    // What is broken already is put back as the rule comes on.
+    if (name === 'solidWorld' && on && this.activeFlag) this.resetWorld();
     this.applyToggleSideEffects();
     this.persist();
   }
@@ -327,6 +333,7 @@ export class TrainingDirector {
   private applyToggleSideEffects(): void {
     this.overlay.setEnabled(this.activeFlag && this.toggles.hitboxes);
     this.host.enemies.dummiesFrozen = this.activeFlag && this.toggles.freezeDummies;
+    this.host.holdWorld(this.activeFlag && this.toggles.solidWorld);
   }
 
   update(dt: number): void {

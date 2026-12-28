@@ -98,6 +98,11 @@ export class Matter {
     return this.volumes.spawned + this.crystals.spawned + this.water.spawned + this.dragon.spawned + this.edges.spawned + this.flakes.spawned + this.steel.spawned;
   }
 
+  /** #231: skills are thrown at a world that does not break (`World.unbreakable`). */
+  set firm(on: boolean) {
+    this.flakes.firm = this.steel.firm = this.ground.firm = on;
+  }
+
   update(dt: number, elapsed: number, eye: THREE.Vector3): void {
     matterUniforms.uTime.value = elapsed;
     this.tick?.(dt);

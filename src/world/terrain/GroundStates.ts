@@ -38,6 +38,8 @@ interface Sample {
 const _sample: Sample = { burning: 0, wet: 0, ice: 0, steam: 0 };
 
 export class GroundStates {
+  /** #231: the world does not break: char is a faint shade only. */
+  firm = false;
   private readonly value = new Float32Array(SIZE * SIZE * 4);
   private clock = 0;
   private live = false;
@@ -51,6 +53,7 @@ export class GroundStates {
 
   /** Paint along a segment. */
   line(state: GroundState, x0: number, z0: number, x1: number, z1: number, radius: number, strength = 1): void {
+    if (this.firm && state === 'char') strength *= 0.22;
     const c = CHANNEL[state];
     const half = GROUND_WINDOW / 2 - CELL * 2;
     const minI = Math.floor((Math.max(Math.min(x0, x1) - radius, this.cx - half)) / CELL);

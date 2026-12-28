@@ -21,7 +21,7 @@ import type { RivalLevel } from '../game/ai/rival';
 import { STRINGS } from '../ui/strings';
 import type { TrainingSnapshot } from './TrainingStats';
 
-export type TrainingToggle = 'noCooldowns' | 'infiniteFocus' | 'godMode' | 'hitboxes' | 'freezeDummies';
+export type TrainingToggle = 'noCooldowns' | 'infiniteFocus' | 'godMode' | 'hitboxes' | 'freezeDummies' | 'solidWorld';
 
 export const TOGGLE_LABELS: Record<TrainingToggle, { label: string; title: string }> = {
   noCooldowns: { label: 'No cooldowns', title: 'No cooldowns: every skill, the evade and the Ultimate are always ready. Basic attacks keep the weapon’s pace' },
@@ -29,6 +29,7 @@ export const TOGGLE_LABELS: Record<TrainingToggle, { label: string; title: strin
   godMode: { label: 'Take no damage', title: 'God mode: hits still register but deal no damage' },
   hitboxes: { label: 'Show hitboxes', title: 'Show hitboxes: draw every hit query and enemy radius' },
   freezeDummies: { label: 'Dummies hold still', title: 'Freeze dummies: they hold still and stop attacking' },
+  solidWorld: { label: 'Unbreakable world', title: 'Unbreakable world: skills leave no craters, cuts or rubble; what is broken now is put back' },
 };
 
 /** #123: what one comes here for first. */
@@ -121,6 +122,8 @@ function abilityName(source: string): string {
   return source.replace(/^tidal:/, '');
 }
 
+const ruleButton = (name: TrainingToggle): string => `<button type="button" class="tp-rule" data-toggle="${name}" aria-pressed="false" title="${TOGGLE_LABELS[name].title}"><span>${TOGGLE_LABELS[name].label}</span><i></i></button>`;
+
 /** A playstyle or a ready-made pair as a card; its keys and its combo open once it is taken. */
 function styleCard(s: Playstyle): string {
   const keys = [...barOf(s), s.ultimate].flatMap((id, i) => {
@@ -160,7 +163,8 @@ export class TrainingPanel {
   private readonly logEl: HTMLElement;
   private readonly countEl: HTMLElement;
   private readonly nowEl: HTMLElement;
-  private readonly toggles = new Map<TrainingToggle, HTMLButtonElement>();
+  /** A rule can stand on more than one page. */
+  private readonly toggles = new Map<TrainingToggle, HTMLButtonElement[]>();
   private readonly scales = new Map<number, HTMLButtonElement>();
   private readonly weaponButtons = new Map<WeaponFamily, HTMLButtonElement>();
   private lastLogKey = '';
@@ -224,6 +228,7 @@ export class TrainingPanel {
             ${(Object.entries(STRINGS.duel.levels) as Array<[RivalLevel, string]>).map(([id, name]) => `<button type="button" class="tp-seg-btn" data-level="${id}" aria-pressed="${id === 'middle'}">${name}</button>`).join('')}
           </div>
           <button type="button" class="tp-btn tp-wide tp-create" data-act="duel">${STRINGS.duel.start}</button>
+          <div class="tp-rules">${ruleButton('solidWorld')}</div>
           <h4>${STRINGS.duel.against}</h4>
           <div class="tp-picks">
             ${[...PLAYSTYLES, ...PAIRS].map((s, i) => `<button type="button" class="tp-pick" data-rival="${s.id}" title="${s.line}" aria-pressed="${i === 1}">${weaponIcon(s.family)}<b>${s.name}</b></button>`).join('')}
@@ -271,9 +276,7 @@ export class TrainingPanel {
           </div>
           <h4>Rules</h4>
           <div class="tp-rules">
-            ${(Object.keys(TOGGLE_LABELS) as TrainingToggle[])
-              .map((name) => `<button type="button" class="tp-rule" data-toggle="${name}" aria-pressed="false" title="${TOGGLE_LABELS[name].title}"><span>${TOGGLE_LABELS[name].label}</span><i></i></button>`)
-              .join('')}
+            ${(Object.keys(TOGGLE_LABELS) as TrainingToggle[]).map(ruleButton).join('')}
           </div>
           <h4>Speed of time</h4>
           <div class="tp-seg">
@@ -329,7 +332,8 @@ export class TrainingPanel {
     this.nowEl = el('now');
 
     root.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((button) => {
-      this.toggles.set(button.dataset.toggle as TrainingToggle, button);
+      const name = button.dataset.toggle as TrainingToggle;
+      this.toggles.set(name, [...(this.toggles.get(name) ?? []), button]);
     });
     root.querySelectorAll<HTMLButtonElement>('[data-scale]').forEach((button) => {
       this.scales.set(Number(button.dataset.scale), button);
@@ -530,7 +534,7 @@ export class TrainingPanel {
   }
 
   setToggle(name: TrainingToggle, on: boolean): void {
-    this.toggles.get(name)?.setAttribute('aria-pressed', String(on));
+    for (const button of this.toggles.get(name) ?? []) button.setAttribute('aria-pressed', String(on));
   }
 
   setTimeScale(scale: number): void {
