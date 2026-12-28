@@ -1,6 +1,6 @@
 /**
  * Loadout (#25, #57, #215). Every hero carries **5 skills** on Q E R F Z, the
- * weapon's (or the shield's, #221) **guard** on C and **3 buffs** on 1 2 3 (X waits for the skills that
+ * weapon's (or the shield's, #221) **guard** on F and **3 buffs** on 3 4 5 (X waits for the skills that
  * armour will bring). At most one of the five belongs to the second weapon, two to a shield; each slot holding one entry of its pool, chosen in the
  * Constellation's Loadout tab or the Training Grounds picker and saved with the
  * journey (save v9; a six-art v6–v8 loadout migrates). Pure data, unit-tested.
@@ -285,7 +285,7 @@ export const BUFF_ARTS: readonly BuffArt[] = (Object.keys(SLOT_CATEGORY) as Spel
 /** Every slottable entry: skills, then buffs. */
 export const LOADOUT_ARTS: readonly LoadoutArt[] = [...SKILL_ARTS, ...BUFF_ARTS];
 
-/** Binding actions of the 7 skill slots (Q E R F Z X C) and the 3 buff slots (1 2 3). */
+/** Binding actions of the 7 skill slots (Q E R 1 2, X, and F for the guard) and the 3 buff slots (3 4 5). */
 export const SKILL_SLOT_ACTIONS = ['skill1', 'skill2', 'skill3', 'skill4', 'skill5', 'skill6', 'skill7'] as const;
 export const BUFF_SLOT_ACTIONS = ['buff1', 'buff2', 'buff3'] as const;
 export const SLOT_ACTIONS = [...SKILL_SLOT_ACTIONS, ...BUFF_SLOT_ACTIONS] as const;
@@ -315,11 +315,11 @@ function renamed(id: unknown): unknown {
   return id === 'ward' ? 'cloister' : id;
 }
 
-/** #215: the keys a hero fills with skills: Q E R F Z. */
+/** #215: the keys a hero fills with skills: Q E R 1 2 (#228). */
 export const OPEN_SKILLS = 5;
 /** X: empty until helmets, armour and boots bring skills of their own. */
 export const GEAR_SLOT = 5;
-/** C: the weapon's guard. */
+/** F: the weapon's guard. */
 export const GUARD_SLOT = 6;
 /** #221: every weapon has its own; the shield brings Parry. */
 export const GUARD_ARTS: readonly SkillArt[] = ['parry', 'mirror', 'ebb', 'oath', 'unbowed', 'breakwater', 'featherstep'];
@@ -348,7 +348,7 @@ export function onFiveKeys(raw: readonly unknown[]): { bar: unknown[]; left: Ski
   const bar = [...raw];
   const guards = raw.slice(0, SKILL_SLOTS).filter(isGuard) as SkillArt[];
   const homeless = raw.slice(OPEN_SKILLS, SKILL_SLOTS).filter((art): art is SkillArt => isLoadoutArt(art) && SLOT_CATEGORY[art] === 'skill' && !isGuard(art));
-  // One that stands on C already stays there.
+  // One that stands on F already stays there.
   const guard = guards.find((art) => art === raw[GUARD_SLOT]) ?? guards[0] ?? null;
   for (let i = 0; i < OPEN_SKILLS; i++) if (isGuard(bar[i])) bar[i] = null;
   for (let i = 0; i < OPEN_SKILLS && homeless.length; i++) if (bar[i] === null) bar[i] = homeless.shift();
@@ -360,7 +360,7 @@ export function onFiveKeys(raw: readonly unknown[]): { bar: unknown[]; left: Ski
 /** How many of the five keys what is carried beside the first weapon may fill. */
 export const lentKeys = (second: Beside | null): number => (second === 'shield' ? 2 : 1);
 
-/** #221: can `art` be the guard on C? A second weapon's never is, the shield's is. */
+/** #221: can `art` be the guard on F? A second weapon's never is, the shield's is. */
 export const guardAllows = (art: SpellId, first: WeaponFamily, second: Beside | null): boolean => pairAllows(art, first, second === 'shield' ? second : null);
 
 /** #215: whether `art` is only there because of the second weapon, or the shield. */

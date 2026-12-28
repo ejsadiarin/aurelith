@@ -245,7 +245,8 @@ export class GameBase {
   protected toggleCharge = false;
   protected mouseSensitivity = 1;
   protected invertY = false;
-  protected clickToMove = true;
+  /** Left click walks and marks (as before #228) instead of attacking. */
+  protected clickToMove = false;
   /** Settings → Controls → Cast mode (#31): aim on press / cast on release, or the old cast-on-press. */
   protected castMode: 'click' | 'skillshot' | 'quick' = 'click';
   /**
@@ -1307,7 +1308,8 @@ export class GameBase {
   }
   /** Is the action's bound key (or a hard-wired alternate) held? */
   protected held(action: ActionId): boolean {
-    return this.bindings.isHeld(this.keys, action);
+    // #228: the guard has a second key (a side button of the mouse).
+    return this.bindings.isHeld(this.keys, action) || (action === 'skill7' && this.bindings.isHeld(this.keys, 'guard'));
   }
   protected settingsSheetOpen(): boolean {
     return false;

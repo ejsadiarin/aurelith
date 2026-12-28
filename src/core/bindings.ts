@@ -7,8 +7,9 @@
  * #69: V is the basic attack. #103: lock-on is the middle mouse button or a
  * double click; a key for it can be bound, none is by default.
  *
- * #57: 7 skill slots on Q E R F Z X C and 3 buff slots on 1 2 3 (what each
- * holds is the loadout, `src/game/loadout.ts`); interact G, Ultimate T,
+ * #228: five skills on Q E R 1 2, the guard on F and the mouse's back button,
+ * 3 buffs on 3 4 5, X for the armour later (what each holds is the loadout,
+ * `src/game/loadout.ts`); left click attacks as V does; interact G, Ultimate T,
  * Training panel Y, dive N. #64: flight on ` (press again to land); Space in
  * the air is a double jump.
  * Mouse buttons bind as `Mouse3` / `Mouse4`
@@ -42,6 +43,7 @@ export type ActionId =
   | 'skill5'
   | 'skill6'
   | 'skill7'
+  | 'guard'
   | 'buff1'
   | 'buff2'
   | 'buff3'
@@ -113,11 +115,11 @@ export const ACTIONS: ActionInfo[] = [
   // #148: feed an animal; near a companion, follow or wait at home.
   { id: 'companion', label: 'Feed an animal · companion: follow or go home', group: 'Movement', context: 'field', defaultCode: 'KeyJ' },
   // #69: the basic attack (towards the cursor, or at the locked target); held, it keeps attacking.
-  { id: 'attack', label: 'Attack (hold to keep attacking)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
+  { id: 'attack', label: 'Attack (also left click; hold to keep attacking)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
   // #15 action verbs. #103: the mouse locks on; no key does unless the player binds one.
-  { id: 'lockOn', label: 'Mark an enemy · next (also middle mouse, double click)', group: 'Combat', context: 'always', defaultCode: '' },
+  { id: 'lockOn', label: 'Mark an enemy · next (also middle mouse)', group: 'Combat', context: 'always', defaultCode: '' },
   // #178: the camera is free; this turns it to the mark once.
-  { id: 'lookAtMark', label: 'Look at the marked enemy', group: 'Combat', context: 'field', defaultCode: 'Digit4' },
+  { id: 'lookAtMark', label: 'Look at the marked enemy', group: 'Combat', context: 'field', defaultCode: 'KeyZ' },
   { id: 'dodge', label: 'Evade (second key)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
   { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyT' },
   { id: 'swapBuild', label: 'Swap build (out of combat)', group: 'Combat', context: 'field', defaultCode: 'KeyH' },
@@ -125,13 +127,15 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'skill1', label: 'Skill slot 1', group: 'Arts', context: 'field', defaultCode: 'KeyQ' },
   { id: 'skill2', label: 'Skill slot 2', group: 'Arts', context: 'field', defaultCode: 'KeyE' },
   { id: 'skill3', label: 'Skill slot 3', group: 'Arts', context: 'field', defaultCode: 'KeyR' },
-  { id: 'skill4', label: 'Skill slot 4', group: 'Arts', context: 'field', defaultCode: 'KeyF' },
-  { id: 'skill5', label: 'Skill slot 5', group: 'Arts', context: 'field', defaultCode: 'KeyZ' },
+  { id: 'skill4', label: 'Skill slot 4', group: 'Arts', context: 'field', defaultCode: 'Digit1' },
+  { id: 'skill5', label: 'Skill slot 5', group: 'Arts', context: 'field', defaultCode: 'Digit2' },
   { id: 'skill6', label: 'Armour skill (later)', group: 'Arts', context: 'field', defaultCode: 'KeyX' },
-  { id: 'skill7', label: 'Guard', group: 'Arts', context: 'field', defaultCode: 'KeyC' },
-  { id: 'buff1', label: 'Buff slot 1', group: 'Arts', context: 'field', defaultCode: 'Digit1' },
-  { id: 'buff2', label: 'Buff slot 2', group: 'Arts', context: 'field', defaultCode: 'Digit2' },
-  { id: 'buff3', label: 'Buff slot 3', group: 'Arts', context: 'field', defaultCode: 'Digit3' },
+  { id: 'skill7', label: 'Guard', group: 'Arts', context: 'field', defaultCode: 'KeyF' },
+  // #228: the same guard on a mouse with side buttons.
+  { id: 'guard', label: 'Guard (second key)', group: 'Arts', context: 'field', defaultCode: 'Mouse3' },
+  { id: 'buff1', label: 'Buff slot 1', group: 'Arts', context: 'field', defaultCode: 'Digit3' },
+  { id: 'buff2', label: 'Buff slot 2', group: 'Arts', context: 'field', defaultCode: 'Digit4' },
+  { id: 'buff3', label: 'Buff slot 3', group: 'Arts', context: 'field', defaultCode: 'Digit5' },
   // #137: M mutes, so the map takes O.
   { id: 'map', label: 'World map (also a click on the minimap)', group: 'Interface', context: 'field', defaultCode: 'Backquote' },
   { id: 'gear', label: 'Reliquary', group: 'Interface', context: 'field', defaultCode: 'KeyI' },
@@ -217,6 +221,37 @@ export function migrateParryKey(bindings: Record<ActionId, string>, raw: unknown
     out[action.id] = free ?? action.defaultCode;
   }
   return { bindings: out, dropped: custom ? (saved as string) : '' };
+}
+
+/** #228 (settings v12): what sat on these defaults moved, all at once. */
+const COMFORT_MOVES: Partial<Record<ActionId, [from: string, to: string]>> = {
+  skill4: ['KeyF', 'Digit1'],
+  skill5: ['KeyZ', 'Digit2'],
+  skill7: ['KeyC', 'KeyF'],
+  buff1: ['Digit1', 'Digit3'],
+  buff2: ['Digit2', 'Digit4'],
+  buff3: ['Digit3', 'Digit5'],
+  lookAtMark: ['Digit4', 'KeyZ'],
+};
+
+/**
+ * #228: saved bindings (v3 to v11) on the new layout, before anything else reads them.
+ * A key the player chose stays, and keeps what a moved action would have taken.
+ */
+export function migrateComfortKeys(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object') return raw;
+  const saved = raw as Record<string, unknown>;
+  const out = { ...saved };
+  const moved = ACTIONS.filter(({ id }) => saved[id] !== undefined && saved[id] === COMFORT_MOVES[id]?.[0]).map(({ id }) => id);
+  const taken = new Set(ACTIONS.filter(({ id }) => !moved.includes(id)).map(({ id }) => saved[id]));
+  const wanted = new Set(moved.map((id) => COMFORT_MOVES[id]![1]));
+  for (const id of moved) {
+    const to = COMFORT_MOVES[id]![1];
+    const code = taken.has(to) ? (['KeyC', ...SPARE_CODES].find((spare) => !taken.has(spare) && !wanted.has(spare)) ?? to) : to;
+    out[id] = code;
+    taken.add(code);
+  }
+  return out;
 }
 
 /** Where a new action goes when its default key is taken. */

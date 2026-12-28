@@ -108,6 +108,7 @@ export class InputGuards {
     this.fullscreenSupported = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled);
     this.keyboardLockSupported = this.fullscreenSupported && keyboardApi() !== null;
     document.addEventListener('contextmenu', this.onContextMenu);
+    for (const type of ['mousedown', 'mouseup', 'auxclick'] as const) window.addEventListener(type, this.onSideButton);
     // Registered after the game's keydown listener: it cancels what the game
     // didn't, without hiding the event from the game (no capture phase).
     window.addEventListener('keydown', this.onKeyDown);
@@ -183,6 +184,7 @@ export class InputGuards {
     this.syncLeaveGuard(false);
     this.unlock();
     document.removeEventListener('contextmenu', this.onContextMenu);
+    for (const type of ['mousedown', 'mouseup', 'auxclick'] as const) window.removeEventListener(type, this.onSideButton);
     window.removeEventListener('keydown', this.onKeyDown);
     document.removeEventListener('fullscreenchange', this.onFullscreenChange);
   }
@@ -210,6 +212,11 @@ export class InputGuards {
     if (!this.host.inRun() || isEditableTarget(event.target)) return;
     event.preventDefault();
     this.contextMenuBlocked += 1;
+  };
+
+  /** #228: back and forward on the mouse are game keys in a run; they must not leave the page. */
+  private readonly onSideButton = (event: MouseEvent): void => {
+    if ((event.button === 3 || event.button === 4) && this.host.inRun()) event.preventDefault();
   };
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {

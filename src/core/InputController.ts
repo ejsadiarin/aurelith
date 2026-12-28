@@ -36,6 +36,9 @@ import { InputGuards } from './KeyboardCapture';
 import { clampPitch, wheelNotches, zoomDistance } from './cameraRig';
 import { LAYER } from '../physics/Physics';
 
+/** The bit of `PointerEvent.buttons` for each `button`. */
+const BUTTON_BIT = [1, 4, 2, 8, 16];
+
 /** #103: two clicks on one Hollow within this are a double click (ms). */
 const DOUBLE_CLICK_MS = 350;
 
@@ -48,6 +51,24 @@ export class InputController extends SkillShots {
   private enemyClickId = -1;
   private enemyClickAt = 0;
 
+  /** #228: the enemy right under a left click that attacks: the blow turns to it. */
+  private struckUnder: Enemy | null = null;
+
+  protected override freeAimSnap(): Enemy | null {
+    const under = this.struckUnder;
+    if (under?.alive && Math.hypot(under.pos.x - this.playerPos.x, under.pos.z - this.playerPos.z) <= this.basicReach()) return under;
+    return super.freeAimSnap();
+  }
+
+  /** #228: left click attacks as the attack key does; on an enemy it turns to them and marks them. */
+  private clickAttack(): void {
+    this.enemyClickId = -1;
+    const under = this.lockTarget?.alive ? null : this.pickEnemy();
+    this.struckUnder = under;
+    if (under) this.selectEnemy(under);
+    this.pressAttack();
+  }
+
   /** Where the cursor was last looked up from, and its ray. */
   private readonly aimedFrom = new THREE.Vector3(Infinity, 0, 0);
   private readonly aimedAlong = new THREE.Vector3();
@@ -57,6 +78,8 @@ export class InputController extends SkillShots {
    * loadout slots first, then verbs.
    */
   protected pressAction(action: ActionId | undefined, code: string, event: { preventDefault(): void; ctrlKey: boolean; altKey: boolean }): void {
+    if (action === 'guard') action = 'skill7';
+    if (action === 'attack') this.struckUnder = null;
     // #25/#57: the 7 skill keys and 3 buff keys are loadout slots; resolve what they hold.
     const slotArt = action !== undefined ? this.artForAction(action) : null;
     if ((slotArt || action === 'ultimate') && (this.afloat() || this.reeling())) return;
@@ -140,6 +163,24 @@ export class InputController extends SkillShots {
       default:
         break;
     }
+  }
+
+  /** A bound key or mouse button came up. */
+  private releaseKey(code: string): void {
+    this.keys.delete(code);
+    if (this.bindings.usesCode('attack', code)) this.releaseAttack();
+    if (this.bindings.usesCode('emote', code)) this.ui.emotes.release();
+    if (this.isAimKey(code)) {
+      // Skill shot (#31): releasing the art's key casts at the preview. With
+      // "toggle charge" a charge art waits for its second press instead.
+      const charge = this.chargeState.active && this.chargeState.spell === this.aiming?.spell;
+      if (!(this.toggleCharge && charge)) this.commitAim();
+      return;
+    }
+    // #54: in click-cast mode the key never casts or releases; the mouse does.
+    if (this.clickCast || this.toggleCharge || !this.chargeState.active || !this.chargeState.spell) return;
+    const slotAction = this.pilgrim ? slotActionFor(this.pilgrim.loadout, this.chargeState.spell) : null;
+    if (slotAction && this.bindings.usesCode(slotAction, code)) this.releaseCharge();
   }
 
   /** #63: the action bound to a pointer button, if any, in play. */
@@ -231,22 +272,7 @@ export class InputController extends SkillShots {
     };
 
 
-    const keyup = (event: KeyboardEvent): void => {
-      this.keys.delete(event.code);
-      if (this.bindings.usesCode('attack', event.code)) this.releaseAttack();
-      if (this.bindings.usesCode('emote', event.code)) this.ui.emotes.release();
-      if (this.isAimKey(event.code)) {
-        // Skill shot (#31): releasing the art's key casts at the preview. With
-        // "toggle charge" a charge art waits for its second press instead.
-        const charge = this.chargeState.active && this.chargeState.spell === this.aiming?.spell;
-        if (!(this.toggleCharge && charge)) this.commitAim();
-        return;
-      }
-      // #54: in click-cast mode the key never casts or releases; the mouse does.
-      if (this.clickCast || this.toggleCharge || !this.chargeState.active || !this.chargeState.spell) return;
-      const slotAction = this.pilgrim ? slotActionFor(this.pilgrim.loadout, this.chargeState.spell) : null;
-      if (slotAction && this.bindings.usesCode(slotAction, event.code)) this.releaseCharge();
-    };
+    const keyup = (event: KeyboardEvent): void => this.releaseKey(event.code);
 
     const onBlur = (): void => {
       this.keys.clear();
@@ -267,6 +293,8 @@ export class InputController extends SkillShots {
 
     const pointerdown = (event: PointerEvent): void => {
       this.ui.wakeHud();
+      // Held through the HUD and past the window's edge, so its release is never lost.
+      canvas.setPointerCapture(event.pointerId);
       if (this.mode === 'title' || this.mode === 'dead' || this.mode === 'victory') return;
       if (this.ui.hasOpenPanel()) return;
       if (event.button === 2 && this.aiming) {
@@ -277,11 +305,14 @@ export class InputController extends SkillShots {
       }
       // #63: a bound mouse button (back / forward) fires its action on the press.
       // #97: the right button is never bound: it only turns the camera.
-      if (MOUSE_BINDABLE.has(event.button)) this.pressMouseAction(event);
+      if (MOUSE_BINDABLE.has(event.button)) {
+        this.keys.add(mouseCode(event.button));
+        this.pressMouseAction(event);
+        return;
+      }
       if (event.button === 2) {
         this.orbitDragging = true;
         this.lastPointer.set(event.clientX, event.clientY);
-        canvas.setPointerCapture(event.pointerId);
         event.preventDefault();
         return;
       }
@@ -306,6 +337,11 @@ export class InputController extends SkillShots {
         // #55: an armed Cleave owns the left drag (no basic attack under it).
         updatePointer(event);
         this.startCleaveStroke(event);
+        return;
+      }
+      if (!this.clickToMove && this.mode === 'playing') {
+        updatePointer(event);
+        this.clickAttack();
         return;
       }
       // A click takes over from a held attack key.
@@ -337,7 +373,6 @@ export class InputController extends SkillShots {
         return;
       }
       this.clearTarget();
-      if (!this.clickToMove) return;
       this.moveTarget = ground.clone();
       this.moveTarget.y = this.world.heightAt(ground.x, ground.z);
       this.spawnClickRipple(this.moveTarget);
@@ -345,6 +380,12 @@ export class InputController extends SkillShots {
     };
 
     const pointermove = (event: PointerEvent): void => {
+      // A second button while one is down comes as a move, not as a press or a release.
+      if (event.button >= 0 && event.pointerType === 'mouse') {
+        if (event.buttons & BUTTON_BIT[event.button]) pointerdown(event);
+        else pointerup(event);
+        return;
+      }
       updatePointer(event);
       if (this.cleave.drawing) {
         this.appendCleavePoint(event);
@@ -362,8 +403,15 @@ export class InputController extends SkillShots {
     };
 
     const pointerup = (event: PointerEvent): void => {
-      if (this.bindings.usesCode('attack', mouseCode(event.button))) this.releaseAttack();
+      if (event.type === 'pointercancel') {
+        for (const button of MOUSE_BINDABLE) this.releaseKey(mouseCode(button));
+        this.releaseAttack();
+      } else if (MOUSE_BINDABLE.has(event.button)) {
+        this.releaseKey(mouseCode(event.button));
+        return;
+      }
       if (event.button === 0) {
+        this.releaseAttack();
         if (this.aiming) {
           updatePointer(event);
           // The cast flies the preview: the cursor is only looked up again if it
@@ -378,13 +426,11 @@ export class InputController extends SkillShots {
       }
       if (event.button === 2) {
         this.orbitDragging = false;
-        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
         return;
       }
       if (this.cleave.drawing && event.pointerId === this.cleave.pointer) {
         if (event.type === 'pointercancel') this.cancelCleaveStroke();
         else if (event.button === 0) this.finishCleaveStroke();
-        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       }
     };
 

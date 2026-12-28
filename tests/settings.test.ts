@@ -133,10 +133,10 @@ describe('bindings', () => {
   });
 
   it('swaps on a clash within a context', () => {
-    const { bindings, swapped } = rebind(DEFAULT_BINDINGS, 'buff1', 'Digit2');
+    const { bindings, swapped } = rebind(DEFAULT_BINDINGS, 'buff1', 'Digit4');
     expect(swapped).toEqual(['buff2']);
-    expect(bindings.buff2).toBe('Digit1');
-    expect(bindings.buff1).toBe('Digit2');
+    expect(bindings.buff2).toBe('Digit3');
+    expect(bindings.buff1).toBe('Digit4');
   });
 
   it('keeps hard-wired alternates', () => {
@@ -159,7 +159,7 @@ describe('cast mode (#54)', () => {
     expect(defaultSettings().controls.castMode).toBe('click');
     const v1 = { ...defaultSettings(), version: 1, controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
     expect(sanitizeSettings(v1).controls.castMode).toBe('click');
-    expect(sanitizeSettings(v1).version).toBe(11);
+    expect(sanitizeSettings(v1).version).toBe(12);
     const quick = { ...v1, controls: { ...v1.controls, castMode: 'quick' } };
     expect(sanitizeSettings(quick).controls.castMode).toBe('quick');
     const v2 = { ...defaultSettings(), controls: { ...defaultSettings().controls, castMode: 'skillshot' } };
@@ -183,7 +183,7 @@ describe('#57 key layout', () => {
     expect(m.skill1).toBe('KeyQ');
     const v2 = sanitizeSettings({ version: 2, controls: { bindings: { thunder: 'KeyU' } } });
     expect(v2.controls.bindings.skill6).toBe('KeyU');
-    expect(v2.version).toBe(11);
+    expect(v2.version).toBe(12);
   });
 });
 
@@ -192,8 +192,8 @@ describe('#107 the stance keys are gone', () => {
     const { ACTIONS, findConflicts: conflicts } = await import('../src/core/bindings');
     const old = { ...DEFAULT_BINDINGS, tidal7: 'Digit5', tidal8: 'Numpad2', tidalRelease: 'Digit5', tidalSpare: 'Digit6' } as Record<string, string>;
     expect(sanitizeSettings({ version: 8, controls: { bindings: old } }).controls.bindings).toEqual(DEFAULT_BINDINGS);
-    const custom = sanitizeSettings({ version: 3, controls: { bindings: { ...old, skill2: 'Digit5' } } }).controls.bindings;
-    expect(custom.skill2).toBe('Digit5');
+    const custom = sanitizeSettings({ version: 3, controls: { bindings: { ...old, skill2: 'Digit9' } } }).controls.bindings;
+    expect(custom.skill2).toBe('Digit9');
     for (const a of ACTIONS) expect(conflicts(custom, a.id, custom[a.id]), a.id).toEqual([]);
   });
 });
@@ -204,7 +204,7 @@ describe('#97 the parry key goes; right click is the camera', () => {
 
   it('the default parry on the right button just disappears', () => {
     const s = at(5, { parry: 'Mouse2' });
-    expect(s.version).toBe(11);
+    expect(s.version).toBe(12);
     expect(s.controls.bindings).toEqual(DEFAULT_BINDINGS);
     expect('parry' in s.controls.bindings).toBe(false);
     expect(s.controls.parryNotice).toBe('');
@@ -239,7 +239,7 @@ describe('#64 flight key', () => {
     expect(keyLabel('Backquote')).toBe('`');
     const v4 = sanitizeSettings({ version: 4, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyH' } } });
     expect(v4.controls.bindings.flight).toBe('KeyO');
-    expect(v4.version).toBe(11);
+    expect(v4.version).toBe(12);
     const custom = sanitizeSettings({ version: 4, controls: { bindings: { ...DEFAULT_BINDINGS, flight: 'KeyU' } } });
     expect(custom.controls.bindings.flight).toBe('KeyU');
     // v3 saves take both moves (the parry key and flight).
@@ -283,5 +283,25 @@ describe('#80 swap-build key', () => {
     expect(saved('KeyM', 2)).toBe('');
     expect(saved('KeyN', 9)).toBe('KeyN');
     expect(saved('KeyM', 10)).toBe('KeyM');
+  });
+});
+
+describe('#228 keys that do not hurt', () => {
+  const V11 = { skill1: 'KeyQ', skill2: 'KeyE', skill3: 'KeyR', skill4: 'KeyF', skill5: 'KeyZ', skill6: 'KeyX', skill7: 'KeyC', buff1: 'Digit1', buff2: 'Digit2', buff3: 'Digit3', lookAtMark: 'Digit4', attack: 'KeyV' };
+  const load = (over: Record<string, string> = {}, version = 11) => sanitizeSettings({ version, controls: { clickToMove: true, bindings: { ...V11, ...over } } }).controls;
+
+  it('the old defaults all move, and left click attacks', () => {
+    for (const version of [5, 8, 11]) expect(load({}, version).bindings, `v${version}`).toEqual(DEFAULT_BINDINGS);
+    expect(load().clickToMove).toBe(false);
+    expect(sanitizeSettings({ version: 12, controls: { clickToMove: true } }).controls.clickToMove).toBe(true);
+  });
+
+  it('a chosen key stays and nothing is bound twice', () => {
+    for (const over of [{ skill7: 'KeyJ' }, { skill1: 'Digit1', buff1: 'KeyQ' }, { swapBuild: 'Digit5' }, { interact: 'KeyF', skill4: 'KeyG' }, { lockOn: 'Mouse3' }] as Array<Record<string, string>>) {
+      const { bindings } = load(over);
+      for (const [id, code] of Object.entries(over)) expect(bindings[id as keyof typeof bindings], id).toBe(code);
+      const used = Object.values(bindings).filter(Boolean);
+      expect(new Set(used).size, JSON.stringify(over)).toBe(used.length);
+    }
   });
 });

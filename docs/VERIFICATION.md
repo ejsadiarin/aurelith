@@ -109,7 +109,7 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   `tests/animeArts2.test.ts`. `ULT_ONLY=cast,sanctum,requiem,grand,chains,gravity,clash,balance`.
   `__a.ultimate.{state,fill,set,cast,eclipse,press}`.
 - Anime Arts I (#25): `npm run arts:check` (production preview, GPU, Training Grounds, real keys/clicks + fixed steps): on a fresh
-  loadout Q E R F Z cast the skills, C the guard and 1 2 3 the buffs (#215); the Loadout tab (click art → slot) puts Moonfang on Q and the
+  loadout Q E R 1 2 cast the skills, F the guard and 3 4 5 the buffs (#228); the Loadout tab (click art → slot) puts Moonfang on Q and the
   real key casts it; the Training picker writes a skill and a buff slot (buff slots offer only buffs); the loadout survives save + reload + Continue; a contact sheet (anticipation · release · impact · dissipation) and
   a clip per new art; Hundredfold blinks to 6 dummies, returns, sheathes, then all 6 cuts land in one tick; Black Corona (only in its stance: 33 ms
   after a contact earns a 2.5× eclipse crit, 167 ms does not, the stance doubles the window); a charged Moonfang slices a tree row,

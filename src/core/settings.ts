@@ -3,7 +3,7 @@
  * `localStorage 'aurelith.settings.v1'`, validated on load, migrated from the
  * pre-settings keys, and exposed as a small reactive store.
  */
-import { DEFAULT_BINDINGS, migrateAttackKey, migrateMovedBindings, migrateParryKey, migrateLegacyBindings, sanitizeBindings, type ActionId } from './bindings';
+import { DEFAULT_BINDINGS, migrateAttackKey, migrateComfortKeys, migrateMovedBindings, migrateParryKey, migrateLegacyBindings, sanitizeBindings, type ActionId } from './bindings';
 
 export type TimeOfDay = 'flow' | 'dawn' | 'day' | 'gold' | 'night';
 export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
@@ -109,7 +109,7 @@ export interface AccessibilitySettings {
 
 export interface Settings {
   /** 2 (#54): cast mode `click` (key aims, left click casts) became the default. 3 (#57): QERFZXC. 4 (#63): Tidal 1–4, parry RMB. 5 (#64): flight on `. 6 (#69): V attacks, Tab locks on. 7 (#97): Parry is a skill; right click is the camera's. 8 (#103): Tab no longer locks on. */
-  version: 11;
+  version: 12;
   /** Set once the first-launch GPU benchmark has chosen a preset. */
   autoDetected: boolean;
   graphics: GraphicsSettings;
@@ -190,7 +190,7 @@ export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetV
 
 export function defaultSettings(): Settings {
   return {
-    version: 11,
+    version: 12,
     autoDetected: false,
     graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, timeOfDay: 'flow', fpsCap: 0, showFps: false },
     audio: {
@@ -211,7 +211,7 @@ export function defaultSettings(): Settings {
       cameraSmoothing: 1,
       cameraRecenter: true,
       cameraFollowsMark: true,
-      clickToMove: true,
+      clickToMove: false,
       toggleCharge: false,
       parryNotice: '',
       castMode: 'click',
@@ -277,15 +277,17 @@ export function sanitizeSettings(raw: unknown): Settings {
   const version = typeof r.version === 'number' ? r.version : 1;
   // #54: v1 on the old default moves to click-cast. #57: v1–v2 bindings move to the QERFZXC layout.
   const legacyCast = version < 2 && c.castMode === 'skillshot';
-  const saved = version < 3 ? migrateLegacyBindings(c.bindings) : version < 9 ? migrateMovedBindings(c.bindings, version) : sanitizeBindings(c.bindings);
+  // #228 (v12): skills Q E R 1 2, buffs 3 4 5, guard F, attack on the left button.
+  const stored = version >= 3 && version < 12 ? migrateComfortKeys(c.bindings) : c.bindings;
+  const saved = version < 3 ? migrateLegacyBindings(stored) : version < 9 ? migrateMovedBindings(stored, version) : sanitizeBindings(stored);
   // #69 (v6): V attacks. #103 (v8): a saved Tab is reserved, so it reads as no lock key.
-  const keyed = version < 6 ? migrateAttackKey(saved, c.bindings) : saved;
+  const keyed = version < 6 ? migrateAttackKey(saved, stored) : saved;
   // #97: the right button leaves combat (v7).
-  const parry = version < 7 ? migrateParryKey(keyed, c.bindings, version) : { bindings: keyed, dropped: '' };
+  const parry = version < 7 ? migrateParryKey(keyed, stored, version) : { bindings: keyed, dropped: '' };
   // v10: sound is muted in the settings; M is free unless another key was chosen for it.
   if (version < 10 && parry.bindings.mute === 'KeyM') parry.bindings = { ...parry.bindings, mute: '' };
   return {
-    version: 11,
+    version: 12,
     autoDetected: bool(r.autoDetected, d.autoDetected),
     graphics: {
       preset: oneOf(g.preset, ['low', 'medium', 'high', 'ultra', 'custom'] as const, d.graphics.preset),
@@ -328,7 +330,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       cameraRecenter: bool(c.cameraRecenter, d.controls.cameraRecenter),
       // #219: a lock turns the camera now; the switch still turns that off.
       cameraFollowsMark: version < 11 ? true : bool(c.cameraFollowsMark, d.controls.cameraFollowsMark),
-      clickToMove: bool(c.clickToMove, d.controls.clickToMove),
+      clickToMove: version < 12 ? false : bool(c.clickToMove, d.controls.clickToMove),
       toggleCharge: bool(c.toggleCharge, d.controls.toggleCharge),
       parryNotice: parry.dropped || (typeof c.parryNotice === 'string' ? c.parryNotice.slice(0, 40) : ''),
       castMode: legacyCast ? 'click' : oneOf(c.castMode, ['click', 'skillshot', 'quick'] as const, d.controls.castMode),

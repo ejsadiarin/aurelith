@@ -26,7 +26,7 @@ export function secondRow(pilgrim: Pilgrim): string {
   const others = pilgrim.ownedFamilies().filter((family) => family !== pilgrim.family && canBeSecond(family));
   return `<div class="weapon-row weapon-row-second" role="group" aria-label="Second weapon">
       ${pick(null, 'None', '<i class="weapon-none"></i>', 'One weapon only. Nothing is lost by it.')}
-      ${pilgrim.canTakeShield ? pick('shield', besideName('shield'), weaponIcon('shield'), 'Parry on C, and two of your five skills: rush, throw, slam, tower guard.') : ''}
+      ${pilgrim.canTakeShield ? pick('shield', besideName('shield'), weaponIcon('shield'), 'Parry on the guard key, and two of your five skills: rush, throw, slam, tower guard.') : ''}
       ${others.map((family) => pick(family, FAMILY[family].name, weaponIcon(family), `Lends one skill: ${WEAPON_INFO[family].line}`)).join('')}
     </div>`;
 }

@@ -21,7 +21,7 @@ import { hudFx } from './HudFx';
 import { WEAPON_LIGHT, WeaponStage } from './WeaponStage';
 
 /** #57: default key chip per loadout slot (7 skills, 3 buffs) until bindings arrive. */
-const SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
+const SLOT_KEYS = ['Q', 'E', 'R', '1', '2', 'X', 'F', '3', '4', '5'];
 import { CHARGE_THRESHOLD, type ChargeSpell } from '../game/aimShapes';
 import { HERO_FULL, HERO_PORTRAITS } from './portraits';
 import type { Enemy } from '../game/Enemies';
@@ -635,7 +635,7 @@ export class UI {
       paintIcon(basic.querySelector('.slot-icon'), family === 'staff' ? 'bolt' : `item-${family}`);
       basic.style.setProperty('--school', cls.accent);
       basic.style.setProperty('--school-soft', `rgba(${cls.accentRgb}, 0.16)`);
-      basic.title = `${cls.basicName} — ${this.keyLabels.attack ?? 'V'}, or double-click a Hollow`;
+      basic.title = `${cls.basicName} — left click or ${this.keyLabels.attack ?? 'V'}`;
       basic.setAttribute('aria-label', `${cls.basicName}, basic attack`);
       const name = basic.querySelector('.slot-name');
       if (name) name.textContent = cls.basicName;

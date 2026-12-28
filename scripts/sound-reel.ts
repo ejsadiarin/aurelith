@@ -204,7 +204,7 @@ function parry(): Scene[] {
 function combos(): Scene[] {
   const rules = "for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns']) __a.training.toggle(rule, false); __a.training.panel(false)";
   return PLAYSTYLES.flatMap((style) => (COMBOS[style.id] ?? []).map((combo): Scene => {
-    const letters = combo.keys.map((key) => (key === 'basic' ? 'V' : 'QERFZ'[(style.skills as readonly string[]).indexOf(key)]));
+    const letters = combo.keys.map((key) => (key === 'basic' ? 'V' : 'QER12'[(style.skills as readonly string[]).indexOf(key)]));
     const from = ['staff', 'bow', 'wand'].includes(style.family) ? 9 : 5.5;
     return {
       title: `${style.name}: ${combo.name}`, note: letters.join(' › '), at: [0, 13, Math.PI], follow: true, seconds: 5.4,
@@ -243,19 +243,19 @@ function lock(): Scene[] {
     const cast = (t: number, art: string, dz = -20): [number, string] => [t, `(() => { const p = ${me}; __a.cast('${art}', { target: { x: p.x, z: p.z + (${dz}) }, charge: 1 }); })()`];
     return [
       { ...base, title: 'Locked, and the right button held', note: 'look around freely; let go and the view comes back to them', setup: duel('thunder', 'plain', 'stand'), beats: [[0.5, 'drag:-330,0,900'], [2.8, 'drag:300,-60,900']], seconds: 5 },
-      { ...base, title: 'Ebbstep (C)', note: 'straight back, untouchable for a moment', setup: duel('thunder', 'thunder', 'stand'), beats: [cast(0.3, 'flashcut'), [1.3, 'down:KeyC'], [1.35, 'up:KeyC']], seconds: 2.6 },
-      { ...base, title: 'Ebbstep in a combo', note: 'Flashcut, V, Ebbstep, Thunderstep, Silence', setup: duel('thunder', 'plain', 'stand'), beats: [cast(0.3, 'flashcut'), [1.2, 'V'], [1.65, 'down:KeyC'], [1.7, 'up:KeyC'], [2.05, `__a.cast('thunderstep', { target: __a.rival.state().rival, charge: 1 })`], [2.75, `__a.cast('silence', { target: __a.rival.state().rival, charge: 1 })`]], seconds: 4.4 },
-      { ...base, title: 'Twin longswords', note: 'Swallow Chain, Ebbstep, Crescendo', setup: duel('thousand', 'plain', 'stand'), beats: [cast(0.3, 'swallow'), [0.95, 'down:KeyC'], [1, 'up:KeyC'], [1.35, `__a.cast('swallow', { target: __a.rival.state().rival, charge: 1 })`], [1.9, `__a.cast('crescendo', { target: __a.rival.state().rival, charge: 1 })`]], seconds: 4 },
+      { ...base, title: 'Ebbstep (F)', note: 'straight back, untouchable for a moment', setup: duel('thunder', 'thunder', 'stand'), beats: [cast(0.3, 'flashcut'), [1.3, 'down:KeyF'], [1.35, 'up:KeyF']], seconds: 2.6 },
+      { ...base, title: 'Ebbstep in a combo', note: 'Flashcut, V, Ebbstep, Thunderstep, Silence', setup: duel('thunder', 'plain', 'stand'), beats: [cast(0.3, 'flashcut'), [1.2, 'V'], [1.65, 'down:KeyF'], [1.7, 'up:KeyF'], [2.05, `__a.cast('thunderstep', { target: __a.rival.state().rival, charge: 1 })`], [2.75, `__a.cast('silence', { target: __a.rival.state().rival, charge: 1 })`]], seconds: 4.4 },
+      { ...base, title: 'Twin longswords', note: 'Swallow Chain, Ebbstep, Crescendo', setup: duel('thousand', 'plain', 'stand'), beats: [cast(0.3, 'swallow'), [0.95, 'down:KeyF'], [1, 'up:KeyF'], [1.35, `__a.cast('swallow', { target: __a.rival.state().rival, charge: 1 })`], [1.9, `__a.cast('crescendo', { target: __a.rival.state().rival, charge: 1 })`]], seconds: 4 },
       { ...base, title: 'Stillwater', note: 'Gale Draw is cut out of the air', setup: duel('thunder', 'last-word', 'stand').replace("__a.training.playstyle('thunder');", "__a.training.playstyle('thunder'); __a.loadout.set(2, 'stillwater');"), beats: [shot(0.4, 'galedraw'), [0.55, "__a.cast('stillwater')"]], seconds: 2.4 },
       { ...base, title: 'Stillwater', note: 'a dash is met, and thrown back', setup: duel('thunder', 'thunder', 'stand').replace("__a.training.playstyle('thunder');", "__a.training.playstyle('thunder'); __a.loadout.set(2, 'stillwater');"), beats: [shot(0.4, 'flashcut'), [0.45, "__a.cast('stillwater')"]], seconds: 2.6 },
-      { ...base, title: 'Rune Mirror, bigger', note: 'held (C)', setup: duel('plain', 'plain', 'stand'), beats: [[0.1, 'down:KeyC'], shot(0.8, 'zoltraak'), shot(1.6, 'zoltraak'), [2.3, 'up:KeyC']], seconds: 3 },
+      { ...base, title: 'Rune Mirror, bigger', note: 'held (F)', setup: duel('plain', 'plain', 'stand'), beats: [[0.1, 'down:KeyF'], shot(0.8, 'zoltraak'), shot(1.6, 'zoltraak'), [2.3, 'up:KeyF']], seconds: 3 },
     ];
   }
   return [
     { ...base, title: 'Locked: the camera turns with them', note: 'katana against katana', setup: duel('thunder', 'thunder', null), beats: [[0.1, `__a.rival.pilot((${RIVALS.weave})(3))`]], seconds: 20 },
     { ...base, title: 'A resting skill says so', note: 'Flashcut (Q), then Q again', setup: duel('thunder', 'plain', 'stand'), beats: [[0.3, "__a.cast('flashcut', { target: { x: 0, z: -20 }, charge: 1 })"], [1.6, 'down:KeyQ'], [1.7, 'up:KeyQ'], [2.6, 'down:KeyQ'], [2.7, 'up:KeyQ']], seconds: 3.8 },
-    { ...base, title: 'Rune Mirror, held (C)', note: 'held it stops shots; raised just in time it sends one back', setup: duel('plain', 'plain', 'stand'), beats: [[0.1, 'down:KeyC'], shot(0.7, 'zoltraak'), shot(1.5, 'zoltraak'), [2.2, 'up:KeyC'], shot(4.4, 'zoltraak'), [4.42, 'down:KeyC'], [5, 'up:KeyC']], seconds: 5.8 },
-    { ...base, title: 'Parry (C)', note: 'easier to time, ready again soon', setup: duel('thunder', 'thunder', 'stand'), beats: [[0.1, `__a.rival.pilot((${RIVALS.parry})(${JSON.stringify([['flashcut', 6, ['silence']]])}))`]], seconds: 5 },
+    { ...base, title: 'Rune Mirror, held (F)', note: 'held it stops shots; raised just in time it sends one back', setup: duel('plain', 'plain', 'stand'), beats: [[0.1, 'down:KeyF'], shot(0.7, 'zoltraak'), shot(1.5, 'zoltraak'), [2.2, 'up:KeyF'], shot(4.4, 'zoltraak'), [4.42, 'down:KeyF'], [5, 'up:KeyF']], seconds: 5.8 },
+    { ...base, title: 'Parry (F)', note: 'easier to time, ready again soon', setup: duel('thunder', 'thunder', 'stand'), beats: [[0.1, `__a.rival.pilot((${RIVALS.parry})(${JSON.stringify([['flashcut', 6, ['silence']]])}))`]], seconds: 5 },
     { ...base, title: 'Barrage, twice (E)', note: 'always its whole length, the cursor right in front', setup: duel('plain', 'thunder', 'stand'), beats: [[0.3, `(() => { const p = ${me}; __a.cast('zoltrain', { target: { x: p.x, z: p.z - 3 } }); })()`], [1.8, `(() => { const p = ${me}; __a.cast('zoltrain', { target: { x: p.x, z: p.z - 3 } }); })()`]], seconds: 4 },
     { ...base, title: 'Thunderstep into a Cloister', note: 'striking the shield makes it ready again', setup: duel('thunder', 'plain', 'stand'), beats: [shot(0.1, 'cloister'), [1.4, `(() => { const p = ${me}; __a.cast('thunderstep', { target: { x: p.x, z: p.z - 20 }, charge: 1 }); })()`], [3, `(() => { const p = ${me}; __a.cast('thunderstep', { target: { x: p.x, z: p.z + (Math.abs(p.z) > 0 ? -20 : 20) }, charge: 1 }); })()`]], seconds: 4.4 },
   ];
@@ -281,7 +281,7 @@ function shield(): Scene[] {
     { title: 'Breakwater', note: 'the spear: turned, and washed back', at, setup: striker('rainspear'), beats: [guard('breakwater', 0.14)], seconds: 2.4, cam: [6, -1, 2.4, 2] },
     { title: 'Featherstep', note: 'the bow: one hop back, one arrow left behind', at, setup: striker('skyhunter'), beats: [guard('featherstep', 0.14)], seconds: 2.4, cam: [7, -1, 2.4, 0] },
     { ...inDuel, title: 'Shield Rush, Toll, Verdict, Sunder', note: 'The Oathkeeper', setup: duel('oath', 'plain'), beats: [at_(0.3, 'shieldrush'), at_(1.35, 'toll'), at_(2.35, 'verdict'), at_(3.3, 'sunder')], seconds: 5.2 },
-    { ...inDuel, title: 'Parry, held (C)', note: 'it stops shots from the front', setup: duel('oath', 'plain'), beats: [[0.1, 'down:KeyC'], shot(0.35, 'zoltraak'), [1.7, 'up:KeyC']], seconds: 2.4 },
+    { ...inDuel, title: 'Parry, held (F)', note: 'it stops shots from the front', setup: duel('oath', 'plain'), beats: [[0.1, 'down:KeyF'], shot(0.35, 'zoltraak'), [1.7, 'up:KeyF']], seconds: 2.4 },
     { ...inDuel, title: 'Sunwheel against arrows', note: 'knocked out of the air', setup: duel('thrownsun', 'skyhunter'), beats: [shot(0.3, 'fivefold'), at_(0.42, 'sunwheel')], seconds: 2.6 },
     { title: 'A wand and a shield', note: 'Parry, then Toll', at, setup: `__a.training.reset(); __a.training.toggle('freezeDummies', true); __a.training.pair('wand', 'shield'); __a.loadout.set(3, 'toll'); __a.training.spawn('sentinel', 0, 27.6)`, beats: [cast(0.3, 'parry', 27), cast(2.2, 'toll', 27)], seconds: 4, cam: [4.6, -2.6, 2.3, 1.2] },
   ];

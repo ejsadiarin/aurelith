@@ -38,6 +38,8 @@ try {
   await step(4);
   check((await muted()) === before, 'M no longer mutes');
 
+  // Walking by click is a setting since #228.
+  await d("__a.settings.set('controls.clickToMove', true)");
   await d(`(async () => { const e = __a.state().enemies[0]; __a.verbs.lock(e.id); await __a.step(10); })()`);
   const from = await d<{ x: number; z: number }>('__a.state().player.pos');
   const p = await d<{ clientX: number; clientY: number }>(`__a.aim.project(${from.x + 4}, 0, ${from.z - 3})`);
@@ -53,6 +55,45 @@ try {
   const to = await d<{ x: number; z: number }>('__a.state().player.pos');
   check(Math.hypot(to.x - from.x, to.z - from.z) > 2, `a double click on the ground walks there with a lock on (${Math.hypot(to.x - from.x, to.z - from.z).toFixed(1)} m)`);
   await d('__a.verbs.unlock()');
+  await d("__a.settings.set('controls.clickToMove', false)");
+
+  // #228: left click attacks, whatever else is held; the mouse's back button holds the guard and the page stays.
+  await d(`(async () => { __a.training.playstyle('plain'); __a.training.clear(); __a.teleport(0, 18); __a.training.spawn('sentinel', 2.2, 18); __a.arts.face(Math.PI); await __a.step(200, { render: false }); __a.training.resetStats(); })()`);
+  const cdp = await page.context().newCDPSession(page);
+  const foe = await d<{ clientX: number; clientY: number }>('__a.aim.project(2.2, 1.1, 18)');
+  await page.mouse.move(foe.clientX, foe.clientY);
+  await step(4);
+  const hits = (): Promise<number> => d('__a.training.stats().hits');
+  await page.mouse.down();
+  await step(3);
+  await page.mouse.up();
+  await step(80);
+  const plain = await hits();
+  check(plain > 0, `a left click on an enemy at the side turns and strikes (${plain} hits)`);
+  await page.mouse.down({ button: 'right' });
+  await step(2);
+  await page.mouse.down();
+  await step(3);
+  await page.mouse.up();
+  await page.mouse.up({ button: 'right' });
+  await step(80);
+  check((await hits()) > plain, 'and while the right button turns the camera');
+  const guard = (): Promise<unknown> => d('__a.guards.state().up');
+  const side = (type: 'mousePressed' | 'mouseReleased'): Promise<unknown> => cdp.send('Input.dispatchMouseEvent', { type, button: 'back', buttons: type === 'mousePressed' ? 8 : 0, clickCount: 1, x: foe.clientX, y: foe.clientY });
+  await side('mousePressed');
+  await step(50);
+  const up = await guard();
+  await side('mouseReleased');
+  await step(60);
+  check(Boolean(up) && !(await guard()), `the side button holds the guard, and letting go drops it (${JSON.stringify(up)} → ${JSON.stringify(await guard())})`);
+  await d("__a.training.toggle('noCooldowns', true)");
+  await step(20);
+  await page.keyboard.down('KeyF');
+  await step(50);
+  check(Boolean(await guard()), 'F guards too');
+  await page.keyboard.up('KeyF');
+  await d("__a.training.toggle('noCooldowns', false)");
+  await d(`(async () => { __a.training.playstyle('wind-ember'); await __a.step(30); })()`);
 
   const tip = (): Promise<string> => page.evaluate(() => { const t = document.querySelector<HTMLElement>('.spell-tooltip'); return t && Number(getComputedStyle(t).opacity) > 0.5 ? t.innerText : ''; });
   await page.hover('#btn-ultimate');

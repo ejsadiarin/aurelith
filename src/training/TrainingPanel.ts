@@ -6,7 +6,7 @@ import { weaponIcon } from '../ui/weapons';
 import { GEAR_SLOT, LOADOUT_ARTS, SLOT_ACTIONS, SLOT_NAME, fitsSlot, slotKind } from '../game/loadout';
 
 /** #57: slot key chips in the picker (7 skills, 3 buffs). */
-const TP_SLOT_KEYS = ['Q', 'E', 'R', 'F', 'Z', 'X', 'C', '1', '2', '3'];
+const TP_SLOT_KEYS = ['Q', 'E', 'R', '1', '2', 'X', 'F', '3', '4', '5'];
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, besideName, difficultyMark, canBeSecond, pairAllows, weaponAllows, type Beside, type WeaponFamily } from '../game/builds';

@@ -25,10 +25,10 @@ import { CUES } from '../src/audio/cues';
 const NEW_ARTS: SpellId[] = ['moonfang', 'hundredfold', 'corona', 'cannon', 'dawnbringer'];
 
 describe('loadout (#25, #57)', () => {
-  it('5 skills on Q E R F Z, X free, the guard on C and 3 buffs on 1 2 3 (#215)', () => {
+  it('5 skills on Q E R 1 2, X free, the guard on F and 3 buffs on 3 4 5 (#215, #228)', () => {
     expect([...DEFAULT_LOADOUT]).toEqual(['starfall', 'zoltraak', 'beam', 'rasengan', 'chains', null, null, 'mend', 'corona', 'breath']);
     const keys = ART_SLOT_ACTIONS.map((action) => DEFAULT_BINDINGS[action]);
-    expect(keys).toEqual(['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3']);
+    expect(keys).toEqual(['KeyQ', 'KeyE', 'KeyR', 'Digit1', 'Digit2', 'KeyX', 'KeyF', 'Digit3', 'Digit4', 'Digit5']);
     expect(Object.values(DEFAULT_BINDINGS)).not.toContain('Mouse2');
     expect(DEFAULT_BINDINGS.interact).toBe('KeyG');
     expect(DEFAULT_BINDINGS.ultimate).toBe('KeyT');
