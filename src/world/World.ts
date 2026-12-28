@@ -687,6 +687,12 @@ export class World {
     return this.small;
   }
 
+  /** Held ground is stone or roots, not for paws; but Lastlight's circle (#233) is a floor, up to the monument's steps. */
+  private walkable(x: number, z: number, bulk: number): boolean {
+    const out = Math.hypot(x - TOWN.x, z - TOWN.z);
+    return out < TOWN.plaza + 0.4 ? out > 4.3 + bulk : !this.terrainField.isProtected(x, z, 0.3);
+  }
+
   /** #140: the animals, once their bodies are here. Without them the land is simply quieter. */
   raiseCreatures(models: ReadonlyMap<CreatureKind, GLTF>): void {
     if (this.creatures || models.size === 0) return;
@@ -696,7 +702,7 @@ export class World {
       roofs: () => this.destruction.marks('chimney'),
       ground: (x, z) => t.heightAt(x, z),
       road: (x, z) => t.pathEdge(x, z) < 0.2,
-      open: (x, z, bulk) => t.waterMask(x, z, 0.1) < 0.02 && !t.isProtected(x, z, 0.3) && !this.scatterField?.trunkAt(x, z, bulk) && this.destruction.matterAt(x, z) === null,
+      open: (x, z, bulk) => t.waterMask(x, z, 0.1) < 0.02 && this.walkable(x, z, bulk) && !this.scatterField?.trunkAt(x, z, bulk) && this.destruction.matterAt(x, z) === null,
     });
     this.group.add(this.creatures.group);
     this.valleyGroups.push(this.creatures.group);

@@ -34,6 +34,10 @@ interface Place {
 }
 
 const PLACES: Place[] = [
+  { id: 'lastlight', caption: 'Lastlight · where every journey begins', hero: [-18.5, 466.6], seconds: 10, eye: [[1.5, 0.7, 9.5], [-2.5, 2.4, 5]], look: [[-1.5, 2.6, -8], [-3, 11, -34]] },
+  { id: 'longgreen', caption: 'The Long Green · grass to the edge of the sky', hero: [30, 385], seconds: 8, eye: [[0, 1.2, 8], [-8, 2.6, 4]], look: [[-10, 3, -20], [-24, 11, -40]] },
+  { id: 'mirror', caption: 'The mirror lake at golden hour', hero: [-82, 376], seconds: 8, eye: [[2, 1.6, 6], [-3, 2.4, 0]], look: [[-10, 3, -30], [-14, 7, -40]], act: '__a.mood.hour(18.7)' },
+  { id: 'lastnight', caption: 'Lastlight by night', hero: [-18.5, 466.6], seconds: 9, eye: [[7, 1.4, 8], [2, 2.2, 9]], look: [[-3, 3, -8], [-3, 8, -30]], act: '__a.mood.hour(22.8)' },
   { id: 'bearer', caption: 'The Sunbearer', hero: [2, 4], seconds: 10, eye: [[1.5, 1.1, 24], [-1, 2.6, 6]], look: [[-1, 3.4, -10], [-3, 9.5, -24]] },
   { id: 'meadow', caption: 'Grass by place · tufts, turf and a slab road', hero: [4, 0], seconds: 7, eye: [[5, 0.9, 12], [-3, 1.3, 8]], look: [[-2, 0.8, -4], [-4, 2.2, -10]] },
   { id: 'cliffs', caption: 'Weathered stone and firs', hero: [-30, -36], seconds: 7, eye: [[0, 1.4, 4], [5, 2.6, 1]], look: [[-14, 9, -18], [-10, 15, -24]] },
