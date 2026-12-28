@@ -73,6 +73,26 @@ export const SPECS: Record<AnimeVariant, Spec> = {
 };
 
 /** The hair's two places on every sheet (`scripts/assets/lib/enemies.ts`), in its 1024 px. */
+/** The skin's place on the sheet (texels). */
+const onSkin = (u: number, v: number): boolean => u < 384 && v < 384;
+/** Bones whose skin the long dress covers; hands, neck, head and feet stay. */
+const DRESSED = /^(pelvis|spine_0|clavicle|upperarm|lowerarm|thigh|calf)|Bust/;
+/** How far (m) covered skin draws back under the cloth: seen eye to eye (#235) it came through at the shoulders and waist. */
+const TUCK = 0.014;
+
+function tuckSkin(mesh: THREE.SkinnedMesh): void {
+  const g = mesh.geometry;
+  const [at, normal, uv, index, weight] = ['position', 'normal', 'uv', 'skinIndex', 'skinWeight'].map((name) => g.getAttribute(name));
+  for (let v = 0; v < at.count; v++) {
+    if (!onSkin(uv.getX(v) * 1024, uv.getY(v) * 1024)) continue;
+    let covered = 0;
+    for (let k = 0; k < 4; k++) if (DRESSED.test(mesh.skeleton.bones[index.getComponent(v, k)]?.name ?? '')) covered += weight.getComponent(v, k);
+    const d = TUCK * covered * covered;
+    at.setXYZ(v, at.getX(v) - normal.getX(v) * d, at.getY(v) - normal.getY(v) * d, at.getZ(v) - normal.getZ(v) * d);
+  }
+  at.needsUpdate = true;
+}
+
 const onHair = (u: number, v: number): boolean => (u > 768 && v > 128 && v < 384) || (u > 640 && u < 768 && v > 192 && v < 384);
 
 const COMMON = ['Hit_Chest', 'Hit_Head', 'Jump_Loop', 'LayToIdle', 'Death01', 'Walk_B_Loop'];
@@ -227,6 +247,7 @@ async function prepare(variant: AnimeVariant, source: VrmSource, anims: GLTF, ma
     // The winged one's horns grow out of the skull there.
     if (variant === 'woman' || variant === 'woman2' || variant === 'wisp') paintScalp(mesh.geometry, drawn.uniforms, isHair);
   }
+  if (variant === 'woman' || variant === 'woman2') tuckSkin(mesh);
   mesh.geometry.computeBoundingBox();
   const rawHeight = (mesh.geometry.boundingBox as THREE.Box3).max.y;
   dress(surface, outline, rawHeight, spec.glow);

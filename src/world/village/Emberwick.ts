@@ -110,6 +110,7 @@ interface Villager {
   root: THREE.Group;
   /** #124: an anime body on the villager's root; the block figure under it hides. */
   body: VillagerBody | null;
+  head?: THREE.Object3D | null;
   legs: [THREE.Mesh, THREE.Mesh];
   arms: [THREE.Mesh, THREE.Mesh];
   x: number;
@@ -413,6 +414,18 @@ export class Villagers {
       if (distance < (best?.distance ?? reach)) best = { id: v.id, distance };
     }
     return best;
+  }
+
+  /** The middle of somebody's face, world; false while they run or hide. */
+  face(id: number, out: THREE.Vector3): boolean {
+    const v = this.list[id];
+    if (!v || v.mode === 'flee' || v.mode === 'hide') return false;
+    v.head ??= v.body?.root.getObjectByName('Head') ?? v.body?.root.getObjectByName('J_Bip_C_Head') ?? null;
+    if (v.head) {
+      v.head.getWorldPosition(out);
+      out.y += 0.06;
+    } else out.set(v.x, this.heightAt(v.x, v.z) + 1.5, v.z);
+    return true;
   }
 
   /** Spoken to: they stop, turn to whoever it is, and stay a while. */

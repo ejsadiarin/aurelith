@@ -276,6 +276,7 @@ export class UI {
   private readonly hotbarObjective = byId('hotbar-objective');
   private readonly interaction = byId('interaction-prompt');
   private readonly interactionText = byId('interaction-text');
+  private readonly dialogue = byId('dialogue');
   private readonly interactionSecond = byId('interaction-second');
   private readonly tutorial = byId('tutorial');
   private readonly tutorialText = byId('tutorial-text');
@@ -1879,6 +1880,21 @@ export class UI {
       other.children[1].textContent = second.label;
     }
     this.interaction.classList.remove('hidden');
+  }
+
+  /** #235: somebody speaks; null: the talk is over. */
+  setDialogue(line: { name: string; trade: string; text: string; last: boolean } | null, key = 'G'): void {
+    document.body.classList.toggle('talking', line !== null);
+    this.dialogue.classList.toggle('hidden', !line);
+    if (!line) return;
+    const part = (name: string): HTMLElement => this.dialogue.querySelector<HTMLElement>(`.dialogue-${name}`)!;
+    part('name').textContent = line.name;
+    part('trade').textContent = line.trade;
+    part('text').textContent = line.text;
+    part('next').textContent = `${key} or click · ${line.last ? 'goodbye' : 'go on'}`;
+    // The words come in anew with every line.
+    part('text').getAnimations().forEach((a) => a.cancel());
+    part('text').animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
   }
 
   showTutorial(text: string, duration = 4200): void {

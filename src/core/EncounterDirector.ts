@@ -11,6 +11,8 @@ import { CourtStorm } from './CourtStorm';
 import type { Beast } from '../world/creatures/brain';
 import type { CreatureKind } from '../world/creatures/Creatures';
 import { stalls } from '../world/village/Emberwick';
+import { townStalls } from '../world/village/Lastlight';
+import { Dialogue } from './Dialogue';
 import { CompanionKeeper } from './CompanionKeeper';
 import { FOLK } from '../world/town';
 import { EMBERWICK } from '../world/village/Emberwick';
@@ -56,7 +58,7 @@ const PET_LABEL: Partial<Record<CreatureKind, string>> = { cat: 'Pet the cat', d
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
 const _threats: Array<{ x: number; z: number }> = [];
-const STALLS = stalls();
+const STALLS = [...stalls(), ...townStalls()];
 
 export class EncounterDirector extends TidalStance {
   private readonly chips: EffectChip[] = [];
@@ -251,7 +253,7 @@ export class EncounterDirector extends TidalStance {
     }
     if (!target) target = loot;
     // #148: food for animals at the market.
-    if (!target && this.raid.state !== 'active' && distanceXZ(this.playerPos, _vecA.set(EMBERWICK.x, 0, EMBERWICK.z)) < 16) {
+    if (!target && this.raid.state !== 'active') {
       for (const at of STALLS) {
         const distance = Math.hypot(at.x - this.playerPos.x, at.z - this.playerPos.z);
         if (distance < 3.6 && this.companions.wants()) target = { kind: 'stall', label: 'Take food for animals', distance };
@@ -266,7 +268,8 @@ export class EncounterDirector extends TidalStance {
       if (friend) target = { kind: 'pet', label: mine ? `${friend.kind === 'horse' ? 'Stroke' : 'Pet'} ${mine.name}` : (PET_LABEL[friend.kind] ?? 'Pet it'), distance: distanceXZ(this.playerPos, _vecA.set(friend.x, 0, friend.z)) };
     }
     // #233: the folk of Lastlight have a word for whoever stops by.
-    if (!target && !this.inCombat && !this.flight.active) {
+    if (this.dialogue.open) target = null;
+    else if (!target && !this.inCombat && !this.flight.active) {
       const near = this.world.townsfolk.nearest(this.playerPos.x, this.playerPos.z, 2.8);
       if (near) target = { kind: 'talk', label: `Talk to ${FOLK[near.id].name}`, distance: near.distance, folk: near.id };
     }
@@ -276,8 +279,45 @@ export class EncounterDirector extends TidalStance {
     }
   }
 
-  /** How often each of them has been spoken to: the next line follows the last. */
-  private readonly heard = new Map<number, number>();
+  /** #235: eye to eye with whoever is spoken to. */
+  protected readonly dialogue = new Dialogue({
+    face: (id, out) => this.world.townsfolk.face(id, out),
+    show: (line) => this.ui.setDialogue(line, this.keyOf('interact')),
+  });
+
+  private beginTalk(folk: number): void {
+    this.moveTarget = null;
+    this.setInteractPrompt(null);
+    this.dialogue.start(folk);
+  }
+
+  /** The hero stands and looks at them; a step, a blow or a panel ends it. */
+  private updateTalk(): void {
+    const { dialogue } = this;
+    if (!dialogue.open) return;
+    if (this.loco.wanted > 0 || this.airborne || this.inCombat || this.flight.active || this.dash !== null || this.mode !== 'playing' || this.ui.hasOpenPanel() || this.pilgrim?.dead) {
+      dialogue.end();
+      return;
+    }
+    this.world.townsfolk.greet(dialogue.with, this.playerPos.x, this.playerPos.z);
+    if (this.world.townsfolk.face(dialogue.with, _vecA)) this.playerFacing = Math.atan2(_vecA.x - this.playerPos.x, _vecA.z - this.playerPos.z);
+  }
+
+  protected override talkView(dt: number): void {
+    this.updateTalk();
+    if (!this.dialogue.open && this.dialogue.share === 0) return;
+    if (!this.mage.headPosition(_vecB)) _vecB.copy(this.playerPos).setY(this.playerPos.y + 1.6);
+    this.dialogue.view(this.camera, _vecB, dt);
+    // The hero's own head and hair are not in the hero's eyes.
+    this.mage.root.visible = this.dialogue.share < 0.55;
+  }
+
+  /** Escape: out of a talk first. */
+  protected override leaveTalk(): boolean {
+    if (!this.dialogue.open) return false;
+    this.dialogue.end();
+    return true;
+  }
 
   protected setInteractPrompt(target: InteractTarget | null, second: string | null = null): void {
     this.currentInteractTarget = target;
@@ -287,6 +327,10 @@ export class EncounterDirector extends TidalStance {
 
   protected interact(): void {
     if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
+    if (this.dialogue.open) {
+      this.dialogue.next();
+      return;
+    }
     const target = this.currentInteractTarget;
     if (!target) return;
     if (target.kind === 'shrine' && target.shrine) {
@@ -298,11 +342,7 @@ export class EncounterDirector extends TidalStance {
     } else if (target.kind === 'stall') {
       this.companions.stock();
     } else if (target.kind === 'talk' && target.folk !== undefined) {
-      const who = FOLK[target.folk];
-      this.world.townsfolk.greet(target.folk, this.playerPos.x, this.playerPos.z);
-      const said = this.heard.get(target.folk) ?? 0;
-      this.heard.set(target.folk, said + 1);
-      this.ui.toast('common', who.trade, who.name, who.lines[said % who.lines.length], 6500);
+      this.beginTalk(target.folk);
     } else if (target.kind === 'pet') {
       this.petAnimal();
     } else if (target.kind === 'restore') {
@@ -358,13 +398,14 @@ export class EncounterDirector extends TidalStance {
     if (!friend) return;
     friend.brain.pet();
     this.playerFacing = Math.atan2(friend.x - this.playerPos.x, friend.z - this.playerPos.z);
-    const tall = friend.kind === 'horse' || friend.kind === 'deer' || friend.kind === 'doe';
-    // By turns a hand over the head and one under the chin.
-    this.patted = !fed && this.pats++ % 2 === 0 ? friend.brain : null;
+    // Sitting, a wolf looks a kneeling hero over the head (#235).
+    const tall = friend.kind === 'horse' || friend.kind === 'wolf' || friend.kind === 'deer' || friend.kind === 'doe';
+    // The hand is led to the fur every time: the bare kneel holds it in front of the nose (#235).
+    this.pats++;
+    this.patted = friend.brain;
     // #149: every third one makes them laugh.
     if (!fed && this.pats % 3 === 0) this.mage.emote('laugh', 2.4);
     if (!tall) this.mage.play('kneel');
-    else if (!this.patted) this.mage.play('interact');
     this.audio.cue(`pet:${friend.kind}`, { at: { x: friend.x, y: friend.y + 0.4, z: friend.z } });
     this.vfx.fondness(_vecA.set(friend.x, friend.y + (tall ? 1.5 : 0.42), friend.z), tall ? 0.5 : 0.22);
     this.setInteractPrompt(null);
@@ -375,15 +416,35 @@ export class EncounterDirector extends TidalStance {
   private patted: Beast | null = null;
 
   /** Keep the hand on the head while it is petted there. */
-  protected updatePat(): void {
+  protected updatePat(dt: number): void {
     const { stroke } = this.mage;
     if (!this.patted) {
       stroke.on = false;
       return;
     }
     const moving = this.playerSpeed > 0.4 || this.airborne || this.inCombat;
+    // Right on top of it no arm bends that way: back to arm's length, on the knee (#235).
+    const { body, armsLength } = this.patted;
+    const away = Math.hypot(this.playerPos.x - body.x, this.playerPos.z - body.z);
+    const short = Math.min(armsLength - 0.04, 0.68) - away;
+    if (!moving && short > 0 && away > 0.05) {
+      const step = short * (1 - Math.exp(-7 * dt));
+      this.playerPos.x += ((this.playerPos.x - body.x) / away) * step;
+      this.playerPos.z += ((this.playerPos.z - body.z) / away) * step;
+      this.playerFacing = Math.atan2(body.x - this.playerPos.x, body.z - this.playerPos.z);
+    }
     stroke.on = !moving && (this.world.wildlife?.crown(this.patted, stroke.from, stroke.to) ?? false);
-    stroke.tall = stroke.from.y - this.playerPos.y > 1.1;
+    stroke.tall = stroke.from.y - this.playerPos.y > 1.35;
+    // Up to where the arm reaches the head.
+    if (stroke.on) {
+      const gap = Math.hypot(stroke.to.x - this.playerPos.x, stroke.to.z - this.playerPos.z);
+      const far = gap - 0.6;
+      if (far > 0) {
+        const step = (far * (1 - Math.exp(-6 * dt))) / gap;
+        this.playerPos.x += (stroke.to.x - this.playerPos.x) * step;
+        this.playerPos.z += (stroke.to.z - this.playerPos.z) * step;
+      }
+    }
     if (moving || this.patted.state !== 'pet') this.patted = null;
   }
 

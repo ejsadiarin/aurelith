@@ -39,6 +39,9 @@ export function lastlightPlacements(): Placement[] {
   });
 }
 
+/** Where the market of Lastlight stands (#235: the same food for animals as in Emberwick). */
+export const townStalls = (): Array<{ x: number; z: number }> => lastlightPlacements().filter((p) => p.kind === 'stall').map(({ x, z }) => ({ x, z }));
+
 const circle = (r: number, n: number, from = 0): Array<[number, number]> => Array.from({ length: n }, (_, i): [number, number] => [Math.sin(((i / n) * 360 + from) * rad) * r, -Math.cos(((i / n) * 360 + from) * rad) * r]);
 
 /** Where its folk walk, and where they run to. */

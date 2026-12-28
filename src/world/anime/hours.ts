@@ -121,8 +121,8 @@ export const HOURS: Record<MoodId, Partial<Record<Phase, Shift>>> = {
       hazeFar: 640, hazeStart: 30, cloud: [0x8660ae, 0xf08f7c, 0xffdc98], cirrus: 0.9, glow: 1, waterBody: 0x4a78a0, caustic: 0.3, lamps: 0.75,
     },
     night: {
-      sun: 0xa8c4ff, sunPower: 0.52, shade: 0x33489c, bounce: 0x3f7fae, bouncePower: 0.24, zenith: 0x081242, sky: 0x16307c, horizon: 0x3c74b4, haze: 0x2a4f94, hazeSun: 0x6f9cdc,
-      hazeFar: 620, hazeStart: 30, hazeMax: 0.9, low: 0.002, lowHeight: 3, cloud: [0x18296c, 0x33509c, 0x86a8e2], cloudAmount: 0.55, cirrus: 0.12, stars: 1, glow: 0.3, waterBody: 0x0c3a78, waterClear: 3.6, caustic: 0.25, lamps: 1.2,
+      sun: 0xa8c4ff, sunPower: 0.45, shade: 0x263675, bounce: 0x2c5879, bouncePower: 0.24, zenith: 0x060d31, sky: 0x0f2259, horizon: 0x274c76, haze: 0x1a305b, hazeSun: 0x587cb0,
+      hazeFar: 620, hazeStart: 30, hazeMax: 0.9, low: 0.002, lowHeight: 3, cloud: [0x101c4b, 0x23386d, 0x5d759e], cloudAmount: 0.55, cirrus: 0.12, stars: 1, glow: 0.3, waterBody: 0x092e60, waterClear: 3.6, caustic: 0.25, lamps: 1.2,
     },
   },
   /** The beach: the sun goes down over the water; at night the sea keeps a little of the light. */
@@ -136,8 +136,8 @@ export const HOURS: Record<MoodId, Partial<Record<Phase, Shift>>> = {
       hazeFar: 760, hazeStart: 40, cloud: [0x8c5eac, 0xf48a7e, 0xffd592], cirrus: 0.95, glow: 1, waterBody: 0x4f86a4, waterClear: 5, caustic: 0.4, lamps: 0.75,
     },
     night: {
-      sun: 0xb4d0ff, sunPower: 0.58, shade: 0x35509e, bounce: 0x5a8cb8, bouncePower: 0.26, zenith: 0x07123f, sky: 0x143478, horizon: 0x4286bc, haze: 0x2c5a98, hazeSun: 0x80b0e4,
-      hazeFar: 720, hazeStart: 40, hazeMax: 0.9, cloud: [0x182c6c, 0x34589e, 0x90b6e6], cloudAmount: 0.5, cirrus: 0.1, stars: 1, glow: 0.34, waterBody: 0x0c5c84, waterClear: 5, caustic: 0.5, lamps: 1.2,
+      sun: 0xb4d0ff, sunPower: 0.50, shade: 0x273c76, bounce: 0x3e6280, bouncePower: 0.26, zenith: 0x050d2f, sky: 0x0e2556, horizon: 0x2b587c, haze: 0x1b375e, hazeSun: 0x668cb6,
+      hazeFar: 720, hazeStart: 40, hazeMax: 0.9, cloud: [0x101e4b, 0x243d6e, 0x647fa1], cloudAmount: 0.5, cirrus: 0.1, stars: 1, glow: 0.34, waterBody: 0x094969, waterClear: 5, caustic: 0.5, lamps: 1.2,
     },
   },
   /** Glasswater: blossoms under a pink dawn, lanterns on a violet night. */
@@ -151,8 +151,8 @@ export const HOURS: Record<MoodId, Partial<Record<Phase, Shift>>> = {
       hazeFar: 460, hazeStart: 22, cloud: [0x8a60b0, 0xf28c9c, 0xffd8a8], glow: 0.95, waterBody: 0x5a789e, caustic: 0.35, lamps: 0.9,
     },
     night: {
-      sun: 0xbcc4ff, sunPower: 0.54, shade: 0x4a489e, bounce: 0x9a70b4, bouncePower: 0.26, zenith: 0x100f42, sky: 0x2a2c78, horizon: 0x6c68b4, haze: 0x474a92, hazeSun: 0x9a94dc,
-      hazeFar: 420, hazeStart: 20, hazeMax: 0.9, low: 0.004, lowHeight: 3, cloud: [0x2a2468, 0x4c4a9a, 0xa4a0e2], cloudAmount: 0.5, cirrus: 0.1, stars: 1, glow: 0.3, waterBody: 0x1c3c78, waterClear: 4, caustic: 0.4, lamps: 1.25,
+      sun: 0xbcc4ff, sunPower: 0.46, shade: 0x373676, bounce: 0x6b4e7d, bouncePower: 0.26, zenith: 0x0c0b31, sky: 0x1e1f56, horizon: 0x474476, haze: 0x2c2d5a, hazeSun: 0x7b76b0,
+      hazeFar: 420, hazeStart: 20, hazeMax: 0.9, low: 0.004, lowHeight: 3, cloud: [0x1d1948, 0x35336b, 0x72709e], cloudAmount: 0.5, cirrus: 0.1, stars: 1, glow: 0.3, waterBody: 0x163060, waterClear: 4, caustic: 0.4, lamps: 1.25,
     },
   },
   /** Emberwick: warm all day long; its own dusk is the golden hour. */
@@ -166,8 +166,8 @@ export const HOURS: Record<MoodId, Partial<Record<Phase, Shift>>> = {
       hazeFar: 460, hazeStart: 24, low: 0, cloud: [0x9a8cd2, 0xecd0d8, 0xfff2dc], cirrus: 0.7, stars: 0, glow: 0.4, waterBody: 0x3a76a8, caustic: 0.4, lamps: 0.5,
     },
     night: {
-      sun: 0xb4bcff, sunPower: 0.56, shade: 0x4c4aa8, bounce: 0x8c5a92, bouncePower: 0.22, zenith: 0x0c0f3c, sky: 0x26286c, horizon: 0x6a5ca4, haze: 0x40407f, hazeSun: 0x8c84cc,
-      hazeFar: 330, cloud: [0x221f5c, 0x443f88, 0x8c86cc], cloudAmount: 0.6, cirrus: 0.15, stars: 1, glow: 0.28, waterBody: 0x1c2f6c, lamps: 1.3,
+      sun: 0xb4bcff, sunPower: 0.48, shade: 0x39377f, bounce: 0x623e66, bouncePower: 0.22, zenith: 0x090b2d, sky: 0x1b1c4d, horizon: 0x453c6c, haze: 0x27274e, hazeSun: 0x7069a3,
+      hazeFar: 330, cloud: [0x171540, 0x2f2c5f, 0x625d8e], cloudAmount: 0.6, cirrus: 0.15, stars: 1, glow: 0.28, waterBody: 0x162556, lamps: 1.3,
     },
   },
   /** Whisperwood: its crowns let little of the day in; the glow never goes out. */
@@ -201,8 +201,8 @@ export const HOURS: Record<MoodId, Partial<Record<Phase, Shift>>> = {
       cloud: [0x98a6e2, 0xdce2fa, 0xfffcf0], glow: 0.5, waterBody: 0x2c88b8, lamps: 0.45,
     },
     night: {
-      sun: 0xb8ccff, sunPower: 0.62, shade: 0x3e509e, bounce: 0x7898d8, bouncePower: 0.3, zenith: 0x070f3c, sky: 0x182c78, horizon: 0x5c80c4, haze: 0x3c5ca4, hazeSun: 0x90b0ec,
-      cloud: [0x223678, 0x4c6cb4, 0xb4ccf6], cirrus: 0.2, stars: 1, glow: 0.36, waterBody: 0x1c4480, lamps: 1.15,
+      sun: 0xb8ccff, sunPower: 0.53, shade: 0x2e3c76, bounce: 0x546a97, bouncePower: 0.3, zenith: 0x050b2d, sky: 0x111f56, horizon: 0x3c5481, haze: 0x253965, hazeSun: 0x738cbc,
+      cloud: [0x172554, 0x354b7d, 0x7d8eac], cirrus: 0.2, stars: 1, glow: 0.36, waterBody: 0x163666, lamps: 1.15,
     },
   },
   /** The Training Grounds keep their plain daylight: skills are judged there. */

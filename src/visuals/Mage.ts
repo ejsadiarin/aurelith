@@ -834,7 +834,7 @@ export class Mage {
     input.victory = motion.victory ?? false;
     input.turnRate = this.turnRate;
     input.accel = motion.accel ?? this.accel;
-    input.wanted = motion.wanted ?? 0;
+    input.wanted = motion.wanted;
     input.localVelocityX = this.velocity.x * cos - this.velocity.z * sin;
     input.localVelocityZ = this.velocity.x * sin + this.velocity.z * cos;
     if (motion.strafe === false && input.grounded) {

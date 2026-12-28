@@ -218,6 +218,8 @@ const BLEND = {
 const MOVE_OFF = 0.2;
 const MOVE_ON = 0.35;
 /** Slowing hard below this speed is a stop, not a change of gait. */
+/** A run shorter than this (s) was a tap. */
+const RUN_FOR = 0.3;
 const BRAKE_BELOW = GAIT_ANCHORS.jog * 0.92;
 /** Above this speed an action leaves the legs to the gait; below LEGS_ON it takes them back. */
 const LEGS_OFF = 1.3;
@@ -390,6 +392,10 @@ export class AnimGraph {
   private idleTime = 0;
   private nextFidget = 7;
   private fidgetIndex = 0;
+  /** Seconds since the last step off. */
+  private movingFor = 0;
+  /** Let go of before it was a run: she stands while the last of the speed runs out. */
+  private tapped = false;
   /** Someone looks at the face from near: no arm goes up before it. */
   watched = false;
   private airborneTime = 0;
@@ -827,7 +833,13 @@ export class AnimGraph {
       if (this.state_ !== 'dash') this.moving = input.speed > MOVE_ON;
       return;
     }
-    if (this.moving ? input.speed < MOVE_OFF : input.speed > MOVE_ON) {
+    // A key only tapped (#235): the step hardly begun goes straight back to standing. Running the whole stride
+    // down from a sprint in a few frames threw the legs into a split.
+    const letGo = input.wanted === 0;
+    this.movingFor = this.moving ? this.movingFor + dt : 0;
+    if (!letGo || input.speed < MOVE_OFF) this.tapped = false;
+    else if (this.moving && this.movingFor < RUN_FOR) this.tapped = true;
+    if (this.moving ? input.speed < MOVE_OFF || this.tapped : input.speed > MOVE_ON && !this.tapped) {
       this.moving = !this.moving;
       this.braking = false;
       const seconds = this.moving ? BLEND.start : BLEND.stop;

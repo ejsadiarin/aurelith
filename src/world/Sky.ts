@@ -96,10 +96,12 @@ const domeFrag = /* glsl */ `
       vec2 at = fract(g) - 0.5 - (vec2(hash21(id + 3.1), hash21(id + 8.7)) - 0.5) * 0.7;
       float tw = 0.7 + 0.3 * sin(M_TIME * (1.0 + r * 2.0) + r * 40.0);
       float star = smoothstep(0.11 * (0.35 + r), 0.0, length(at)) * smoothstep(0.62, 1.0, r) * tw;
+      // Few of them (#235): one cell in eight, most of those faint, a handful bright.
+      star *= step(0.875, hash21(id + 5.3)) * (0.35 + 0.9 * pow(hash21(id + 12.9), 3.0));
       vec2 band = dir.xz * 1.9 + dir.y * vec2(1.3, -1.7) + 4.0;
       float veil = smoothstep(0.42, 0.72, fbm(band * 1.4)) * smoothstep(0.35, 0.75, vnoise(band * 0.7 + 3.0));
       float fade = smoothstep(0.02, 0.3, h) * M_STARS;
-      col += (mix(vec3(1.0, 0.86, 0.75), vec3(0.72, 0.86, 1.0), hash21(id + 1.7)) * star * 2.6 + vec3(0.26, 0.28, 0.72) * veil * 0.24) * fade;
+      col += (mix(vec3(1.0, 0.86, 0.75), vec3(0.72, 0.86, 1.0), hash21(id + 1.7)) * star * 2.6 + vec3(0.26, 0.28, 0.72) * veil * 0.13) * fade;
     }
     if (M_AURORA > 0.01 && h > 0.03) col += aurora(dir, M_TIME, hash21(gl_FragCoord.xy)) * M_AURORA;
     // Below the horizon the world dissolves into its own haze.

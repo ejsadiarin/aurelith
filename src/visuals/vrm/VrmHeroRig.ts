@@ -241,6 +241,7 @@ export class VrmHeroRig implements HeroBody {
     this.graph.relaxed = input.stance?.relaxed ?? false;
     this.graph.update(dt, input);
     this.weaponPose.body(dt, swing, this.graph, this.root);
+    this.petHand?.lean(this.root);
     this.footIk.update(dt, {
       weight: input.grounded && input.flight < 0.1 && this.graph.feetPlanted ? 1 : 0,
       idle: input.speed < 0.05 && this.graph.state === 'loco',

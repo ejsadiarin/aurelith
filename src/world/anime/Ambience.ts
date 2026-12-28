@@ -27,7 +27,7 @@ const AIR: Record<MoodId, [number, number]> = {
   grounds: [0, 4],
 };
 /** What takes its place by night (#138). */
-const NIGHT_AIR: Partial<Record<MoodId, [number, number]>> = { skyfall: [0.42, 5], beach: [0.05, 5], sakura: [0.3, 5], hearth: [0.12, 5], cloudsea: [0.1, 1] };
+const NIGHT_AIR: Partial<Record<MoodId, [number, number]>> = { skyfall: [0.11, 5], beach: [0.02, 5], sakura: [0.09, 5], hearth: [0.05, 5], cloudsea: [0.1, 1] };
 const ORDER = Object.keys(AIR) as MoodId[];
 /** Every place by day, then every place by night. */
 const SLOTS = ORDER.length * 2;
@@ -104,7 +104,7 @@ export class Ambience {
             vec3 axis = normalize(vec3(aSeed.x - 0.5, aSeed.y - 0.5, aSeed.z - 0.5) + 0.01);
             q = p + spin(axis, t * (1.2 + aSeed.y * 1.6) + ph) * vec3(position.x, position.y * 0.66, position.x * position.x * 0.35) * size;
           } else {
-            size *= kind == 2.0 ? 0.42 : kind == 3.0 ? 0.95 : kind == 5.0 ? 1.55 : 0.7;
+            size *= kind == 2.0 ? 0.42 : kind == 3.0 ? 0.95 : kind == 5.0 ? 1.3 : 0.7;
             vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
             vec3 u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
             q = p + (r * position.x + u * position.y) * size;

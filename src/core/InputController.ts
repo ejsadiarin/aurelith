@@ -69,6 +69,12 @@ export class InputController extends SkillShots {
     this.pressAttack();
   }
 
+  /** #235: with the weapon put away, nobody marked and no fight on, a left click does what the prompt says. */
+  protected override clickInteracts(): boolean {
+    if (this.dialogue.open) return true;
+    return this.currentInteractTarget !== null && !this.inCombat && !this.lockTarget?.alive && this.mage.stance === 'rest' && this.pickEnemy() === null;
+  }
+
   /** Where the cursor was last looked up from, and its ray. */
   private readonly aimedFrom = new THREE.Vector3(Infinity, 0, 0);
   private readonly aimedAlong = new THREE.Vector3();
@@ -218,6 +224,10 @@ export class InputController extends SkillShots {
         event.preventDefault();
         return;
       }
+      if (event.code === 'Escape' && this.leaveTalk()) {
+        event.preventDefault();
+        return;
+      }
       if (event.code === 'Escape') {
         const handled = this.ui.handleEscape();
         if (!handled && this.mode === 'playing') this.ui.openPanel('journal');
@@ -343,8 +353,14 @@ export class InputController extends SkillShots {
         this.startCleaveStroke(event);
         return;
       }
-      if (!this.clickToMove && this.mode === 'playing') {
+      if (this.mode === 'playing') {
         updatePointer(event);
+        if (this.clickInteracts()) {
+          this.interact();
+          return;
+        }
+      }
+      if (!this.clickToMove && this.mode === 'playing') {
         this.clickAttack();
         return;
       }

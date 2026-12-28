@@ -17,6 +17,9 @@ const MAX_SPIN = 14;
 /** Clamp on carried acceleration (rad/s²). */
 const MAX_ACCEL = 220;
 const MAX_SPEED = 6;
+/** How far (rad) an interrupted swing may still fly on, and the shortest blend that catches it (s). */
+const FLY = 0.1;
+const LEAST = 0.09;
 
 /** Rotation vector (rad) of `a * b⁻¹`, the short way round. */
 export function quatDelta(a: ArrayLike<number>, ai: number, b: ArrayLike<number>, bi: number, out: Float32Array, oi: number): void {
@@ -155,7 +158,11 @@ export class PoseInertia {
     this.v[i] = vx;
     this.v[i + 1] = vy;
     this.v[i + 2] = vz;
-    this.span[j] = seconds;
+    // Interrupted again and again (a key tapped), swings carried outward would add up to a split (#235):
+    // the faster the limb still flies away from the new target, the sooner it is caught.
+    const off = Math.sqrt(this.tmp[0] ** 2 + this.tmp[1] ** 2 + this.tmp[2] ** 2);
+    const away = off > 1e-4 ? (vx * this.tmp[0] + vy * this.tmp[1] + vz * this.tmp[2]) / off : 0;
+    this.span[j] = carried && away > 0 ? Math.max(LEAST, Math.min(seconds, FLY / (away * 0.2))) : seconds;
     this.t[j] = 0;
   }
 

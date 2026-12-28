@@ -1340,6 +1340,15 @@ export class GameBase {
   protected gesture(_gesture: Gesture): void {}
   protected feel(_feeling: Feeling): void {}
   protected interact(): void {}
+  /** #235: the view of a talk, over the ordinary camera (`EncounterDirector`). */
+  protected talkView(_dt: number): void {}
+  protected leaveTalk(): boolean {
+    return false;
+  }
+  /** Does a left click act on what stands there instead of striking? */
+  protected clickInteracts(): boolean {
+    return false;
+  }
   protected respawn(): void {}
   protected onBossBeat(_enemy: Enemy, _beat: Beat, _x: number, _z: number, _yaw: number): void {}
   protected onBossStep(_enemy: Enemy, _x: number, _z: number, _haste: number): void {}

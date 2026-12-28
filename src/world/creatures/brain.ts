@@ -580,8 +580,15 @@ export class Beast implements Brain {
     return this.state === 'pet' && this.speed < 0.15 && this.clock > 0.5;
   }
 
+  /** How near whoever strokes it kneels, m. */
+  get armsLength(): number {
+    return this.ways.pet?.reach ?? 0;
+  }
+
   /** A kind hand: it turns to it, leans in and stays a while. */
   pet(): void {
+    // One that lies asleep wakes and sits up into the hand: down there no hand comes to rest on it (#235).
+    this.rest = 'idle';
     this.state = 'pet';
     this.clock = 4.2;
     this.fond = 120;
@@ -657,19 +664,17 @@ export class Beast implements Brain {
         }
         break;
       case 'pet': {
-        // One that sleeps sleeps on.
-        const asleep = this.rest === 'sleep' && b.clip === 'sleep';
-        if (!asleep && near > ways.pet!.reach + 0.08 && this.clock > 2.2) {
+        if (near > ways.pet!.reach + 0.08 && this.clock > 2.2) {
           // The last step into the hand is its own.
           this.around(stir, land);
           want = ways.walk.speed;
-        } else if (!asleep) {
+        } else {
           b.clip = ways.pet!.clip;
           b.yaw = turnTo(b.yaw, Math.atan2(stir.x - b.x, stir.z - b.z), 2.6 * dt);
           lean = Math.sin(this.clock * 2.6) * 0.075 * Math.min(1, this.clock, 4.2 - this.clock);
         }
         if (this.clock <= 0 || near > ways.pet!.reach + 1.6) {
-          this.state = this.master?.order === 'follow' ? 'heel' : asleep ? 'rest' : 'watch';
+          this.state = this.master?.order === 'follow' ? 'heel' : 'watch';
           this.clock = 5;
         }
         break;

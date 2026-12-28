@@ -118,7 +118,7 @@ export class Game extends SettingsLayer {
       this.updateUltimateArts(dt);
       this.updateEmberwick(dt);
       this.updateInteractionTarget();
-      this.updatePat();
+      this.updatePat(dt);
       this.companions.update(dt);
       const heard = this.world.wildlife?.heard;
       if (heard) {
@@ -144,6 +144,7 @@ export class Game extends SettingsLayer {
     this.world.floatBoats(this.playerPos, !this.airborne && !this.flight.active && !this.swim.active);
     this.updateFollowCamera(dt, false);
     this.updateMage(dt);
+    this.talkView(dt);
     this.updateChargeVisual(dt);
     this.world.trample(this.enemies.all, this.playerPos);
     this.world.update(worldDt, this.elapsed, this.playerPos);

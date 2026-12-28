@@ -147,10 +147,13 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     vec3 gG = sign(gDet) * (dFdx(grainH) * gR1 + dFdy(grainH) * gR2) * grainK;
     // A steep step in one pixel is a seam of the picture, not of the stone.
     float gL = length(gG) / max(abs(gDet), 1e-6);
-    normal = normalize(abs(gDet) * normal - gG * min(1.0, 1.1 / max(gL, 1e-3)));
+    vec3 gNew = abs(gDet) * normal - gG * min(1.0, 1.1 / max(gL, 1e-3));
+    // A far rail thinner than a pixel has no slope to ask for: 0 / 0 there was a white cloud in the bloom (#235).
+    float gLen = length(gNew);
+    if (gLen > 1e-9 && gLen < 1e9) normal = gNew / gLen;
   }`);
     }
   };
-  material.customProgramCacheKey = () => `${key}|strokes3-${o.scale}-${o.strength}-${hew}-${built}`;
+  material.customProgramCacheKey = () => `${key}|strokes4-${o.scale}-${o.strength}-${hew}-${built}`;
   return material;
 }
