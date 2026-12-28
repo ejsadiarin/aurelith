@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { INTRO_DURATION, _vecA, _vecB, _vecC, _vecD, smoothstep, dampAngle } from './GameSupport';
 import { cameraSway, smoothDampVec3 } from './cameraMath';
 import { GameBase } from './GameBase';
-import { CAMERA, boomOffset, collideBoom, farness, lockedDistance, portraitDrop, wantedDistance } from './cameraRig';
+import { CAMERA, boomOffset, collideBoom, farness, lockedDistance, lowBoom, lowShot, portraitDrop, wantedDistance } from './cameraRig';
 import { LAYER, WALK_BLOCKERS } from '../physics/Physics';
 
 const _boom = new THREE.Vector3();
@@ -97,15 +97,18 @@ export class CameraDirector extends GameBase {
     return 0;
   }
 
+  /** #238: how far the camera is down beside the legs (0–1). A fight, a lock, a giant or flying keeps the wide view. */
+  private lowness = 0;
+
   private pivotOffset(distance: number, out: THREE.Vector3): THREE.Vector3 {
     const far = farness(distance);
-    return out.set(this.cameraHead.x * (1 - far), THREE.MathUtils.lerp(this.cameraHead.y, CAMERA.bodyHeight, far) - portraitDrop(distance, this.cameraPitch), this.cameraHead.z * (1 - far));
+    return out.set(this.cameraHead.x * (1 - far), THREE.MathUtils.lerp(this.cameraHead.y, CAMERA.bodyHeight, far) - portraitDrop(distance, this.cameraPitch) - CAMERA.low.drop * this.lowness, this.cameraHead.z * (1 - far));
   }
 
   /** The lowest the camera may be at (x, z), coming from height `fromY`. */
   private cameraFloor(x: number, z: number, fromY: number): number {
     // Nor under water (#153).
-    return Math.max(this.world.groundAt(x, z, fromY, 60) + CAMERA.floor, this.world.waterTop(x, z) + 0.45);
+    return Math.max(this.world.groundAt(x, z, fromY, 60) + THREE.MathUtils.lerp(CAMERA.floor, CAMERA.low.floor, this.lowness), this.world.waterTop(x, z) + 0.45);
   }
 
   /**
@@ -114,7 +117,7 @@ export class CameraDirector extends GameBase {
    */
   protected getFollowPosition(): THREE.Vector3 {
     this.pivotOffset(this.cameraDistance, _anchor).add(this.playerPos);
-    _vecA.copy(boomOffset(this.cameraYaw, this.cameraPitch, this.cameraDistance, _boom)).add(_anchor);
+    _vecA.copy(boomOffset(this.cameraYaw, this.cameraPitch, lowBoom(this.cameraDistance, this.lowness), _boom)).add(_anchor);
     _vecA.y = Math.max(_vecA.y, this.cameraFloor(_vecA.x, _vecA.z, _anchor.y));
     return _vecA;
   }
@@ -211,11 +214,14 @@ export class CameraDirector extends GameBase {
     // (tighter close up, where a little lag is a lot of screen); yaw, pitch and
     // distance act at once. Shake and kick are layered on top, never fed back.
     const stiffness = 0.15 + 0.85 * far;
+    const wide = this.flight.active || this.gliding || this.cameraEngaged > 0 ? 0 : (1 - this.lockShare) * (1 - this.giantPull);
+    this.lowness = THREE.MathUtils.damp(this.lowness, playing ? lowShot(this.cameraPitch, this.cameraDistance) * wide : 0, 11, dt);
+    const boom = lowBoom(this.cameraDistance, this.lowness);
     this.pivotOffset(this.cameraDistance, _anchor).add(this.playerPos);
     // #110: a leap out of sight is watched from below, with the ground it comes down on in view.
     _anchor.y += 2.1 * this.giantPull - this.leapDrop();
     if (!this.cameraFollowLive) {
-      this.cameraBase.copy(this.camera.position).sub(boomOffset(this.cameraYaw, this.cameraPitch, this.cameraDistance, _boom));
+      this.cameraBase.copy(this.camera.position).sub(boomOffset(this.cameraYaw, this.cameraPitch, boom, _boom));
       this.cameraBaseVelocity.set(0, 0, 0);
       this.cameraLookVelocity.set(0, 0, 0);
       this.cameraBlocked = 0;
@@ -256,7 +262,7 @@ export class CameraDirector extends GameBase {
 
     // The boom: low angles slide along the ground, anything in the way draws it in.
     const pivot = this.cameraBase;
-    _ideal.copy(pivot).add(boomOffset(this.cameraYaw, this.cameraPitch, this.cameraDistance, _boom));
+    _ideal.copy(pivot).add(boomOffset(this.cameraYaw, this.cameraPitch, boom, _boom));
     this.camera.position.copy(_ideal);
     this.camera.position.y = Math.max(_ideal.y, this.cameraFloor(_ideal.x, _ideal.z, pivot.y));
     const length = _vecA.copy(this.camera.position).sub(pivot).length();

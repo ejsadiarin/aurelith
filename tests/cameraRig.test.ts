@@ -1,14 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CAMERA, boomOffset, clampPitch, collideBoom, farness, wantedDistance, wheelNotches, zoomDistance, lockedDistance } from '../src/core/cameraRig';
+import { CAMERA, boomOffset, clampPitch, collideBoom, farness, wantedDistance, wheelNotches, zoomDistance, lockedDistance, lowBoom, lowShot } from '../src/core/cameraRig';
 
 const deg = (r: number): number => (r * 180) / Math.PI;
 
 describe('camera rig (#68)', () => {
-  it('pitches from about -20° to 80°', () => {
-    expect(deg(clampPitch(-9))).toBeCloseTo(-20);
+  it('pitches from about -46° to 80°', () => {
+    expect(deg(clampPitch(-9))).toBeCloseTo(-46);
     expect(deg(clampPitch(9))).toBeCloseTo(80);
     expect(clampPitch(0.3)).toBe(0.3);
+  });
+
+  it('comes down beside the legs when it looks up from afar, not from the face (#238)', () => {
+    expect(lowShot(CAMERA.startPitch, 9.8)).toBe(0);
+    expect(lowShot(CAMERA.defaultPitch, 9.8)).toBe(0);
+    expect(lowShot(-0.35, 9.8)).toBe(1);
+    expect(lowShot(-0.35, CAMERA.minDistance)).toBe(0);
+    expect(lowBoom(9.8, 1)).toBeCloseTo(CAMERA.low.distance);
+    expect(lowBoom(9.8, 0)).toBe(9.8);
+    // Never out again: whoever is nearer stays there.
+    expect(lowBoom(1.9, 1)).toBeCloseTo(1.9);
+    for (let p = 0.1; p > -0.8; p -= 0.01) expect(lowShot(p - 0.01, 9.8)).toBeGreaterThanOrEqual(lowShot(p, 9.8));
   });
 
   it('zooms by ratios between the face and 16 m, finer close up', () => {

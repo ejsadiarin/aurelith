@@ -98,7 +98,7 @@ npm run preview    # serve the production build
 | `F3` | Stats window: fps, frame times, resolution, graphics card |
 | `F10` / cog icon | Settings: graphics presets, audio buses, key rebinding, HUD, accessibility |
 | `Enter` / `Space` on title | Begin / continue |
-| Right-drag / wheel | Look around, from overhead to up at the sky / zoom, from 16 m to the hero's face (locked on too). Close up, an attack, cast or lock eases back and returns |
+| Right-drag / wheel | Look around, from overhead to up at the sky, where the camera comes down close beside the legs / zoom, from 16 m to the hero's face (locked on too). Close up, an attack, cast or lock eases back and returns |
 
 Every key above can be rebound in **Settings → Controls** (`F10`, the cog on the HUD, the title screen or the journal). Settings also cover graphics presets (chosen on first launch from a short benchmark), per-bus volumes, camera feel, HUD scale and opacity, damage-number style, a combat log, screen-shake and impact-frame strength, **Reduce flashing** and high-contrast telegraphs. They apply live, persist in `aurelith.settings.v1`, and can be reverted.
 

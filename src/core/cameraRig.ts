@@ -4,14 +4,15 @@
  *
  * The camera sits on a boom behind a pivot (the body far out, the head close
  * up). `pitch` is the boom's elevation: positive looks down on the hero,
- * negative looks up at the sky.
+ * negative looks up at the sky; from the follow distance it also brings the
+ * camera down beside the legs (`lowShot`, #238).
  */
 import type * as THREE from 'three';
 
 const DEG = Math.PI / 180;
 
 export const CAMERA = {
-  minPitch: -20 * DEG,
+  minPitch: -46 * DEG,
   maxPitch: 80 * DEG,
   /** The framing of the old 0.3 rad camera at 9.8 m. */
   defaultPitch: 0.256,
@@ -40,6 +41,11 @@ export const CAMERA = {
   closeFov: 30,
   /** The camera's height over whatever is under it, m. */
   floor: 0.5,
+  /**
+   * #238: turned to look up from the follow distance, the camera comes down and in, beside the legs, and the body
+   * rises over it. `from` … `full`: the pitch where it begins and where it has arrived, radians.
+   */
+  low: { from: -0.06, full: -0.31, distance: 2.15, drop: 0.6, floor: 0.34 },
   /** Radius swept along the boom, m. */
   radius: 0.22,
   /** Never pulled closer to the pivot than this, m. */
@@ -83,6 +89,18 @@ export function portraitDrop(distance: number, pitch: number): number {
   const near = 1 - ease(clamp((distance - 3) / 3.5, 0, 1));
   // Steeper, a metre down the body is less of the picture; and the feet are the end of it.
   return Math.min(0.6, (0.1 * distance) / Math.max(0.45, Math.cos(pitch))) * above * near;
+}
+
+/** #238: 0…1 how far the camera has come down to its low place. From close up it stays the face's. */
+export function lowShot(pitch: number, distance: number): number {
+  const ease = (t: number): number => t * t * (3 - 2 * t);
+  const { from, full } = CAMERA.low;
+  return ease(clamp((from - pitch) / (from - full), 0, 1)) * ease(clamp((distance - 1.8) / 1.6, 0, 1));
+}
+
+/** The boom's length with `low` of that. */
+export function lowBoom(distance: number, low: number): number {
+  return distance + (Math.min(distance, CAMERA.low.distance) - distance) * low;
 }
 
 /** Where the camera wants to be: the chosen distance, or a usable one while fighting from a close-up. */

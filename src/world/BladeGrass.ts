@@ -306,7 +306,14 @@ export class BladeGrass {
         float clump = 0.72 + 0.4 * gNoise(root * 0.9) + 0.22 * gNoise(root * 0.21 + 3.0);
         float keep = step(fract(lean * 7.31 + aBlade.x * 0.37), cell.g) * (1.0 - smoothstep(0.2, 0.55, soil));
         float fade = 1.0 - smoothstep(${(RADIUS * 0.72).toFixed(1)}, ${RADIUS.toFixed(1)}, dist);
-        float height = bh * mix(0.42, 1.0, lush) * max(clump, 0.25) * cell.b * keep * fade * stays;
+        // Low by the ground, no blade stands before the lens nor between it and the hero (#238).
+        vec3 eyeOff = cameraPosition - vec3(root.x, cell.r + 0.25, root.y);
+        float clearing = smoothstep(0.35, 1.15, length(eyeOff));
+        vec2 toHero = uFocus.xz - cameraPosition.xz;
+        float along = clamp(dot(-eyeOff.xz, toHero) / max(dot(toHero, toHero), 0.01), 0.0, 1.0);
+        float lowEye = (1.0 - smoothstep(0.35, 1.1, eyeOff.y)) * (1.0 - smoothstep(3.0, 5.0, length(toHero)));
+        clearing *= 1.0 - 0.72 * lowEye * (1.0 - smoothstep(0.25, 0.8, length(-eyeOff.xz - toHero * along)));
+        float height = clearing * bh * mix(0.42, 1.0, lush) * max(clump, 0.25) * cell.b * keep * fade * stays;
         float upAt = position.y;
         vec2 side = vec2(cos(aBlade.z), sin(aBlade.z));
         vec3 p = vec3(root.x, cell.r - 0.04, root.y);

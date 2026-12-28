@@ -11,7 +11,7 @@ or by word: `grep -n -i 'lodestone' docs/MODULE_MAP.md | cut -c1-600`. A new mod
 | `src/core/Game.ts` | composition root: update order, run lifecycle, panels, debug API (target < 700 lines; 720 today) |
 | `src/core/GameBase.ts` | shared state, construction, save, perf and debug primitives |
 | `src/core/CameraDirector.ts` | follow/title/intro/victory camera, FOV/roll kicks, trauma shake; #68: boom behind a pivot that moves from body to face as the wheel closes in (0.9–16 m, pitch −20…80°), slides along the ground, pulls in for rock, houses and props, eases a close-up back while fighting (`cameraBusy`) |
-| `src/core/cameraRig.ts` | pure camera maths (#68): `CAMERA` ranges, zoom ratio, close-up blend, boom offset, collision give/release |
+| `src/core/cameraRig.ts` | pure camera maths (#68): `lowShot` (#238: looking up from the follow distance brings the camera down beside the legs), `CAMERA` ranges, zoom ratio, close-up blend, boom offset, collision give/release |
 | `src/core/PlayerController.ts` | locomotion input/collision, facing, jump, dash, body lean, flight integration |
 | `src/game/Locomotion.ts` | pure locomotion model + `LOCOMOTION` tuning (accel, gaits, turn rates, pivot, slopes, jump, dash) |
 | `src/core/settings.ts` | typed settings store (`aurelith.settings.v1`): schema, presets, validation, legacy migration, `on()` |

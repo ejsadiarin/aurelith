@@ -97,9 +97,15 @@ async function pitch(page: Page): Promise<void> {
   await drag(page, 0, -900);
   await step(page, 60);
   const low = await cam(page);
-  check(Math.abs(low.pitch * DEG + 20) < 0.5 && Math.abs(low.viewPitch * DEG + 20) < 3, `drag up: pitch ${(low.pitch * DEG).toFixed(1)}°, lens ${(-low.viewPitch * DEG).toFixed(1)}° above level`);
-  check(low.clearance > 0.3 && low.lineClear, `looking up, the camera slides along the ground (${low.clearance.toFixed(2)} m over it, distance ${low.distance.toFixed(1)} m)`);
+  check(Math.abs(low.pitch * DEG + 46) < 0.5 && Math.abs(low.viewPitch * DEG + 46) < 3, `drag up: pitch ${(low.pitch * DEG).toFixed(1)}°, lens ${(-low.viewPitch * DEG).toFixed(1)}° above level`);
+  check(low.clearance > 0.3 && low.lineClear, `looking up, the camera stays over the ground (${low.clearance.toFixed(2)} m over it, distance ${low.distance.toFixed(1)} m)`);
   check(Math.abs(low.headNdc[0]) < 0.9 && Math.abs(low.headNdc[1]) < 0.95, `the hero stays in the frame looking up (head at y ${low.headNdc[1].toFixed(2)})`);
+  // #238: the low place: near the ground, close to the body, all of it in the picture.
+  await look(page, 0, -0.32);
+  await step(page, 60);
+  const legs = await cam(page);
+  const away = Math.hypot(legs.position[0] - legs.pivot[0], legs.position[2] - legs.pivot[2]);
+  check(legs.clearance > 0.25 && legs.clearance < 0.6 && away > 1.4 && away < 2.6 && Math.abs(legs.headNdc[1]) < 0.95, `looking up from afar the camera stands beside the legs (${legs.clearance.toFixed(2)} m high, ${away.toFixed(1)} m away, head at y ${legs.headNdc[1].toFixed(2)})`);
   await drag(page, 0, 900);
   await step(page, 60);
   const high = await cam(page);
