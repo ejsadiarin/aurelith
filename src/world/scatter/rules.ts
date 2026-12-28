@@ -72,6 +72,8 @@ interface Layer {
   destructible?: boolean;
   /** Only this far from the sea (m from, to). */
   inland?: [number, number];
+  /** Only this far from the valley's middle and beyond (m). */
+  beyond?: number;
   /** Small things only grow thick in the heart of their land: share kept elsewhere. */
   edge?: number;
 }
@@ -195,6 +197,7 @@ export const BIOMES: Biome[] = [
   {
     region: 'halo-fields',
     layers: [
+      { name: 'forest-edge', kind: 'tree', families: ['pine', 'pine', 'pine', 'umbrella', 'birch'], spacing: 5.6, density: 1, clump: { freq: 0.022, min: 0.36 }, scale: [0.8, 1.35], clearance: 0.85, radius: 1.5, maxSlope: 34, pathGap: 6, beyond: 66, destructible: true },
       { name: 'tall-trees', kind: 'tree', families: ['umbrella', 'birch', 'birch', 'pine'], spacing: 13, density: 0.62, clump: { freq: 0.026, min: 0.4 }, scale: [0.8, 1.2], clearance: 1, radius: 1.7, maxSlope: 28, pathGap: 4, destructible: true },
     ],
   },
@@ -304,6 +307,7 @@ export function scatter(seed: number, sampler: ScatterSampler, regions?: readonl
           const tintR = draw();
           const famR = draw();
           if (Math.abs(x) > extent || Math.abs(z) > extent) continue;
+          if (layer.beyond !== undefined && Math.hypot(x, z) < layer.beyond) continue;
           if (sampler.region(x, z) !== biome.region) continue;
           let density = layer.density;
           if (layer.clump) {

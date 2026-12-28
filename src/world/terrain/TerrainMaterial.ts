@@ -91,6 +91,29 @@ float tNoise(vec2 p) {
 /** Even over whole numbers, where tHash shows its weave. */
 float tGrain(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.103, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float tFbm2(vec2 p) { return (tNoise(p) * 0.6667 + tNoise(p * 2.03 + 7.1) * 0.3333); }
+/** Laid stone: distance to the nearest joint, a number for the stone, and the way to that joint. */
+vec4 tSlabs(vec2 p) {
+  vec2 n = floor(p), f = fract(p), mg = vec2(0.0), mr = vec2(0.0);
+  float md = 8.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 r = g + 0.18 + 0.64 * vec2(tHash(n + g), tHash(n + g + 37.0)) - f;
+    float d = dot(r, r);
+    if (d < md) { md = d; mr = r; mg = g; }
+  }
+  vec2 way = vec2(0.0);
+  md = 8.0;
+  for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+    vec2 g = mg + vec2(float(i), float(j));
+    vec2 r = g + 0.18 + 0.64 * vec2(tHash(n + g), tHash(n + g + 37.0)) - f;
+    if (dot(mr - r, mr - r) > 1e-5) {
+      vec2 w = normalize(r - mr);
+      float d = dot(0.5 * (mr + r), w);
+      if (d < md) { md = d; way = w; }
+    }
+  }
+  return vec4(md, tHash(n + mg + 11.0), way);
+}
 float tFbm3(vec2 p) { return (tNoise(p) * 0.5714 + tNoise(p * 2.03 + 7.1) * 0.2857 + tNoise(p * 4.11 - 3.7) * 0.1429); }
 `;
 
@@ -265,11 +288,26 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     tPaint = vec4(0.0);
   }
   float broken = 0.64 + 0.36 * smoothstep(0.34, 0.78, tNoise(xz * 0.72 + vec2(2.4, -1.1)));
-  float pathW = tMask.r * 0.88 * broken;
+  // A ragged rim, not a soft one (#232).
+  float ragged = tNoise(xz * 1.9 + 5.0) * 0.6 + tNoise(xz * 5.3) * 0.4;
+  float pathW = smoothstep(0.3, 0.46, tMask.r + (ragged - 0.5) * 0.5) * (0.8 + 0.2 * broken);
   if (pathW > 0.004) {
     tSoft = 0.6;
     vec3 pc = bareC * (0.88 + 0.24 * fineN);
     col = mix(col, tLayer(pc, 2, xz, pathW), pathW);
+    // The old road of the valley: worn slabs, sunk and grown over in places.
+    float laid = uRing.y * smoothstep(135.0, 105.0, length(xz)) * smoothstep(0.62, 0.8, tMask.r + (ragged - 0.5) * 0.3) * smoothstep(0.24, 0.34, tNoise(xz * 0.21 + 3.0) + 0.25 * tMask.r) * smoothstep(0.8, 0.9, ny);
+    if (laid > 0.01) {
+      vec4 slab = tSlabs(xz * vec2(0.98, 1.12));
+      float joint = smoothstep(0.03, 0.075, slab.x + (ragged - 0.5) * 0.035);
+      vec3 stoneC = mix(vec3(0.33, 0.33, 0.36), vec3(0.66, 0.58, 0.47), 0.25 + 0.6 * slab.y) * (0.84 + 0.3 * fineN);
+      stoneC = tLayer(stoneC, 3, xz * 1.7 + slab.y * 9.0, laid * joint);
+      stoneC *= 0.93 + 0.16 * smoothstep(0.17, 0.08, slab.x);
+      stoneC = mix(stoneC, turf.rgb * 0.75, smoothstep(0.62, 0.8, tFbm3(xz * 0.8 + 21.0)) * 0.55);
+      vec3 seamC = mix(bareC * 0.34, turf.rgb * 0.42, smoothstep(0.35, 0.65, fineN));
+      col = mix(col, mix(seamC, stoneC, joint), laid);
+      tPerturb += vec3(slab.z, 0.0, slab.w) * smoothstep(0.15, 0.04, slab.x) * joint * laid * 1.1 * exp(-tDist * 0.03);
+    }
   }
   if (tMask.g > 0.004) {
     vec3 bc = bareC * (0.6 + 0.35 * fineN);

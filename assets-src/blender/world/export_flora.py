@@ -182,12 +182,12 @@ def conifer(id_, height, spread, seed, tiers):
     for lod, (step, sides) in enumerate(((1, 7), (2, 5), (3, 4))):
         rnd = np.random.default_rng(seed)
         wood = Soup()
-        plants.tube(wood, [(0, 0, -0.3), (0.05, 0, height * 0.5), (0, 0, height * 0.84)], [height * 0.026, height * 0.015, 0.03], GREY, sides, flare=0.8, seed=seed)
+        plants.tube(wood, [(0, 0, -0.3), (0.05, 0, height * 0.5), (0, 0, height * 0.84)], [height * 0.026, height * 0.013, 0.015], GREY, sides, flare=0.8, seed=seed)
         inner = Soup()
         m = 9 if lod == 0 else 7
         ang = np.linspace(0, math.tau, m, endpoint=False)
         rows = 7 if lod < 2 else 4
-        rings = [(height * (0.12 + 0.76 * q / (rows - 1)), spread * (0.34, 0.38, 0.42)[lod] * (1 - q / (rows - 1)) ** 0.85 + 0.02) for q in range(rows)]
+        rings = [(height * (0.12 + 0.76 * q / (rows - 1)), spread * (0.34, 0.38, 0.42)[lod] * (1 - q / (rows - 1)) ** 1.35 + 0.01) for q in range(rows)]
         v = np.concatenate([np.stack([np.cos(ang) * r, np.sin(ang) * r, np.full(m, z)], 1) for z, r in rings])
         k = np.arange(m)
         inner.add(v, np.concatenate([np.stack([q * m + k, q * m + (k + 1) % m, (q + 1) * m + (k + 1) % m, (q + 1) * m + k], 1) for q in range(rows - 1)]), (0, 0, 0))

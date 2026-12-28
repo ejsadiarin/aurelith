@@ -39,7 +39,7 @@ export const LOOKS = {
   elder: { spray: 0, lo: 0xb8641c, mid: 0xf4b636, hi: 0xffe98e, bark: [0xb08a68, 0x5a3f42], top: [0x86b84a, 0.7] },
   mystic: { spray: 0, lo: 0x0e3e60, mid: 0x1c7a86, hi: 0x55d6b8, bark: BARK_NIGHT },
   'mystic-blue': { spray: 0, lo: 0x123a6e, mid: 0x1f6aa0, hi: 0x4fc3d6, bark: BARK_NIGHT },
-  umbrella: { spray: 0, lo: 0x0f3330, mid: 0x27573a, hi: 0x6c9446, bark: [0xb0765a, 0x5a3434] },
+  umbrella: { spray: 0, lo: 0x0f3330, mid: 0x27573a, hi: 0x6c9446, bark: [0x96705e, 0x4c3438] },
   birch: { spray: 0, lo: 0x2a5230, mid: 0x6c8c38, hi: 0xc2c75c, bark: [0xe9e4da, 0x8c8a94] },
   pine: { spray: 3, lo: 0x12323f, mid: 0x1f5a5c, hi: 0x4f9c86, bark: BARK },
   'pine-green': { spray: 3, lo: 0x0f3532, mid: 0x25593f, hi: 0x6a944e, bark: BARK },

@@ -42,6 +42,8 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
   const key = material.customProgramCacheKey();
   const f = (v: number): string => v.toFixed(3);
   const hew = o.hew ?? 0;
+  // Whole cliffs (#232) also get relief: beds, joints, rain runs, moss on their ledges.
+  const cliff = o.scale >= 10;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, shared);
@@ -55,8 +57,10 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     vGrainN = mat3(instanceMatrix) * objectNormal;
   #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGrainP;\nvarying vec3 vGrainN;\nuniform sampler2D uStrokes;\nuniform float uStrokesOn;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGrainP;\nvarying vec3 vGrainN;\nuniform sampler2D uStrokes;\nuniform float uStrokesOn;\nfloat grainH;\nfloat grainK;')
       .replace('#include <color_fragment>', `#include <color_fragment>
+  grainH = 0.0;
+  grainK = 0.0;
   if (uStrokesOn > 0.5) {
     vec3 gw = pow(abs(normalize(vGrainN)), vec3(5.0));
     gw /= gw.x + gw.y + gw.z;
@@ -71,8 +75,50 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     diffuseColor.rgb = mix(diffuseColor.rgb, hewn, ${f(hew)} * near);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.62, 0.6, 0.76), smoothstep(0.4, 0.33, s.b) * ${f(hew * 0.35)} * near);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, 1.27, 1.18), smoothstep(0.6, 0.66, s.g) * ${f(hew * 0.6)} * near);` : ''}
+    ${cliff ? `
+    float gFar = length(vViewPosition);
+    float gMid = exp(-gFar * 0.006), gNear = exp(-gFar * 0.035);
+    vec3 gf = gp * 3.7 + 0.31;
+    vec4 t = texture2D(uStrokes, gf.zy) * gw.x + texture2D(uStrokes, gf.xz) * gw.y + texture2D(uStrokes, gf.xy) * gw.z;
+    vec3 gc = gp * 0.23;
+    float drift = (texture2D(uStrokes, gc.zy) * gw.x + texture2D(uStrokes, gc.xz) * gw.y + texture2D(uStrokes, gc.xy) * gw.z).a;
+    float up = normalize(vGrainN).y;
+    float wall = 1.0 - smoothstep(0.5, 0.85, up);
+    // Beds: harder and softer courses, wavering, broken by upright joints.
+    float by = vGrainP.y * 0.25 + (drift - 0.5) * 4.0 + (s.a - 0.5) * 1.3 + (s.r - 0.5) * 0.5;
+    float bed = abs(fract(by) - 0.5) * 2.0;
+    float course = fract(sin(floor(by) * 91.7) * 4375.5);
+    float gap = smoothstep(0.8, 1.0, bed) * wall * smoothstep(0.5, 0.75, s.a * 0.6 + t.a * 0.4 + (course - 0.5) * 0.4);
+    float joint = smoothstep(0.38, 0.24, s.r) * wall * smoothstep(0.4, 0.62, t.a);
+    vec3 rc = diffuseColor.rgb;
+    rc *= mix(1.0, 0.86 + 0.26 * course, wall);
+    rc *= 1.0 + ((t.r - 0.5) * 0.7 + (t.g - 0.5) * 0.6) * gMid;
+    rc = mix(rc, rc * vec3(1.1, 0.93, 0.8), smoothstep(0.5, 0.68, drift) * 0.7);
+    rc = mix(rc, rc * vec3(0.8, 0.88, 1.0), smoothstep(0.48, 0.34, drift) * 0.6);
+    rc *= 1.0 - (gap * 0.42 + joint * 0.26) * (0.35 + 0.65 * gMid);
+    float run = texture2D(uStrokes, vec2((vGrainP.x + vGrainP.z) * 0.11, vGrainP.y * 0.012)).r;
+    rc *= 1.0 - 0.36 * smoothstep(0.52, 0.64, run) * wall;
+    // Moss lies where water stays: ledges, and in cushions under them.
+    float moss = smoothstep(0.38, 0.72, up + (t.a - 0.5) * 0.9 + (drift - 0.5) * 0.8) * 0.9;
+    moss = max(moss, smoothstep(0.6, 0.72, s.a * 0.6 + t.a * 0.4) * smoothstep(-0.2, 0.3, up) * 0.6);
+    rc = mix(rc, mix(vec3(0.09, 0.16, 0.05), vec3(0.3, 0.38, 0.1), t.a) * (0.8 + 0.5 * t.r), moss * 0.85);
+    diffuseColor.rgb = rc;
+    grainH = (s.r - 0.5) * 0.9 + (s.g - 0.5) * 0.2 + (course - 0.5) * 0.35 * wall - gap * 0.5 + (t.r - 0.5) * 0.24 * gMid + (t.g - 0.5) * 0.07 * gNear + moss * 0.12;
+    grainK = 0.4 + 0.6 * gMid;` : ''}
   }`);
+    if (cliff) {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if (grainK > 0.0) {
+    vec3 gDx = dFdx(-vViewPosition), gDy = dFdy(-vViewPosition);
+    vec3 gR1 = cross(gDy, normal), gR2 = cross(normal, gDx);
+    float gDet = dot(gDx, gR1);
+    vec3 gG = sign(gDet) * (dFdx(grainH) * gR1 + dFdy(grainH) * gR2) * grainK;
+    // A steep step in one pixel is a seam of the picture, not of the stone.
+    float gL = length(gG) / max(abs(gDet), 1e-6);
+    normal = normalize(abs(gDet) * normal - gG * min(1.0, 1.1 / max(gL, 1e-3)));
+  }`);
+    }
   };
-  material.customProgramCacheKey = () => `${key}|strokes-${o.scale}-${o.strength}-${hew}`;
+  material.customProgramCacheKey = () => `${key}|strokes2-${o.scale}-${o.strength}-${hew}`;
   return material;
 }
