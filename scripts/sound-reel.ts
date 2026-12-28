@@ -247,7 +247,7 @@ function lock(): Scene[] {
     return [
       one('flashcut', 'thunder'),
       { ...base, title: 'Flashcut', note: 'past them: nothing', setup: duel('thunder', 'plain', 'stand'), beats: [past(0.4, 'flashcut')], seconds: 1.8 },
-      { ...one('thunderstep', 'thunder', 3), beats: [at(0.4, 'flashcut'), at(1.5, 'thunderstep')] }, one('skybolt', 'thunder', 2.6), one('skyclap', 'thunder', 2.8), one('zoltraak', 'plain'), one('swallow', 'thousand'),
+      { ...one('thunderstep', 'thunder', 3), beats: [at(0.4, 'flashcut'), at(1.5, 'thunderstep')] }, one('skybolt', 'rainspear', 2.6), one('skyclap', 'thunder', 2.8), one('zoltraak', 'plain'), one('swallow', 'thousand'),
       { ...base, title: 'Plain blows', note: 'left click', setup: duel('thunder', 'plain', 'stand'), beats: [at(0.2, 'thunderstep'), [1, 'V'], [1.6, 'V'], [2.2, 'V']], seconds: 3.2 },
       { ...base, title: 'Being hit', note: 'one\'s own hero, in red', setup: duel('thunder', 'thunder', 'stand'), beats: [shot(0.4, 'flashcut')], seconds: 2.2 },
     ];
@@ -435,7 +435,7 @@ const errors = captureErrors(page);
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
 await openGame(page, url, `play=1&${['world', 'court', 'swim'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
 await waitForPlaying(page, { timeout: 60_000 });
-await page.addStyleTag({ content: `#aurelith-perf,.training-panel${reel === 'shield' ? ',#tutorial' : ''}{display:none!important}${['court', 'duel', 'parry', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'shield'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${['combos', 'lock', 'ebb', 'seen', 'trouble', 'shield'].includes(reel) ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
+await page.addStyleTag({ content: `#aurelith-perf,.training-panel${['shield', 'seen', 'trouble'].includes(reel) ? ',#tutorial' : ''}{display:none!important}${['court', 'duel', 'parry', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'shield'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${['combos', 'lock', 'ebb', 'seen', 'trouble', 'shield'].includes(reel) ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 await page.mouse.click(640, 400);
 // A scripted player presses for the default casting (click); everything else casts at once.
 // Capped: without vsync the game runs ahead of the graphics card until its queue is full, and the picture stands still for seconds.
