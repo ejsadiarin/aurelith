@@ -57,12 +57,14 @@ export function softGreens(c: number[]): void {
   const w = t * t * (3 - 2 * t) * (1 - Math.min(1, Math.max(0, (g - r - 0.42) / 0.25)));
   if (w <= 0) return;
   c[2] = b + Math.max(0, 0.46 * g - b) * w * 0.85;
-  // Deep shade is a cool dark green, not a hole.
-  const deep = Math.max(0, 1 - g / 0.42);
+  // Deep shade is a cool dark green, not a hole; what is darker still is the night, and stays.
+  const deep = Math.max(0, 1 - g / 0.45) * Math.min(1, Math.max(0, (g - 0.08) / 0.12));
   // … and the sun on it is yellow.
   const lit = Math.min(1, Math.max(0, (g - 0.5) / 0.28));
   c[0] = r + (0.62 * g - r) * w * Math.min(1, deep) + Math.max(0, 0.95 * g - r) * w * lit * 0.62;
-  c[1] = g + (0.055 * deep + 0.03 * lit) * w;
+  c[1] = g + (0.12 * deep + 0.03 * lit) * w;
+  c[2] += 0.06 * deep * w;
+  c[0] += 0.05 * deep * w;
 }
 
 /**
