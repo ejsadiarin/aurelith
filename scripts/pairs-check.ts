@@ -2,6 +2,7 @@
  * The Pairs tab of the Training Grounds (#176), with the real mouse and keys: any two weapons, their keys filled, ready-made pairs.
  *   npx tsx scripts/pairs-check.ts        (preview on 4171 or SMOKE_URL) → .shots/pairs/
  */
+import { KEY } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
 
@@ -45,7 +46,7 @@ check(box.x + box.width <= 1440 && box.y + box.height <= 900, `the panel fits ($
 // The filled key casts with the free hand.
 await debug(page, "(async () => { __a.settings.set('controls.castMode', 'quick'); __a.training.toggle('noCooldowns', true); __a.training.spawn('sentinel', 0, 12); await __a.screenshotReady(2); })()");
 await page.mouse.move(600, 450);
-await page.keyboard.press('z');
+await page.keyboard.press(KEY.skill5);
 await page.waitForTimeout(250);
 s = await state();
 check(s.casting === 'runehands' && s.hand === 'katana', `Z casts the hands’ skill, the katana stays (${s.casting}, ${s.hand})`);

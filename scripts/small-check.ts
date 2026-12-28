@@ -100,6 +100,7 @@ try {
   await page.waitForTimeout(400);
   const ultimate = await tip();
   check(ultimate.length > 20, `the Ultimate answers a hover ("${ultimate.replace(/\s+/g, ' ').slice(0, 50)}…")`);
+  await d(`(async () => { __a.training.playstyle('thunder'); await __a.step(30); })()`);
   await page.hover('.spell-slot[data-spell="thunderstep"]', { timeout: 4000 });
   await page.waitForTimeout(400);
   const thunder = await tip();

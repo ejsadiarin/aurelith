@@ -2,6 +2,7 @@
  * A captioned film of Zoltraak's kit with the HUD in the picture, on real keys and clicks (a preview that is up: SMOKE_URL):
  * npx tsx scripts/arcane-reel.ts [stacks,barrage,skyfall,combo,run | pull,send,away,recoil | ride,quake,steps,flash | dome,hallow,rain,stun] → .shots/showcase/arcane.mp4 (REEL_OUT: another name)
  */
+import { KEY } from './lib/keys';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
@@ -41,7 +42,7 @@ const mirrorWhenStruck = async (): Promise<void> => {
     if (await d<boolean>("__a.state().enemies.some((e) => (__a.verbs.enemy(e.id)?.windup ?? 9) <= 0.2 && __a.verbs.enemy(e.id).windup > 0)")) break;
     await frameOut();
   }
-  await page.keyboard.press('KeyF');
+  await page.keyboard.press(KEY.skill4);
 };
 /** A guard's key as the next blow of a Hollow is about to land: a swing, an archer's bolt, an Ashwing's dive. */
 const WINDUP: Record<string, number> = { husk: 0.55, vanguard: 0.95, golem: 0.85 };
@@ -88,7 +89,7 @@ await d(`(() => { const c = document.createElement('div'); c.id = 'reel-caption'
 await scene('stacks', 'Zoltraak: five stacks, each comes back by itself', [[0, 13]], 9, [0.3, 0.8, 1.3, 1.8, 2.3].flatMap((t) => art(t, 'KeyQ', 0, 13, 2.2)));
 await scene('barrage', 'Barrage: three stacks, the beams one after another', [[1.7, 15.5], [-1.7, 14.5], [3, 12], [-3, 12]], 5.6, [0.3, 1.8, 3.3].flatMap((t) => art(t, 'KeyE', 0, 11)));
 await scene('skyfall', 'Skyfall: three stacks', [[-2, 13], [2, 12]], 3.6, [...art(0.3, 'KeyR', -2, 13), ...art(0.9, 'KeyR', 2, 12), ...art(1.5, 'KeyR', 0, 12.5)]);
-await scene('combo', 'The combination: write five runes, then Convergence (C)', [[0, 14], [2.6, 13]], 6.2, [...art(0.3, 'KeyR', 1, 13.6), ...[1.3, 1.8, 2.3].flatMap((t) => art(t, 'KeyQ', 0, 14, 2.2)), ...art(3.1, 'KeyC', 1, 13.6)]);
+await scene('combo', 'The combination: write five runes, then Convergence (F)', [[0, 14], [2.6, 13]], 6.2, [...art(0.3, 'KeyR', 1, 13.6), ...[1.3, 1.8, 2.3].flatMap((t) => art(t, 'KeyQ', 0, 14, 2.2)), ...art(3.1, KEY.skill7, 1, 13.6)]);
 await scene('run', 'WASD runs. The ring shows how far a skill reaches', [[4, 6]], 4.6, [[0.2, down('KeyD')], [1.2, up('KeyD')], [1.2, down('KeyW')], [1.8, press('KeyE')], [2, () => page.mouse.move(700, 300)], [3, up('KeyW')], [3, down('KeyA')], [4.4, up('KeyA')]]);
 const crowd = [[4, 15], [-4.4, 14], [1, 10.5], [-2, 11]];
 const heap: Beat[] = art(0.3, 'KeyQ', 0, 14);
@@ -96,22 +97,22 @@ await scene('pull', 'Lodestone (Q): it slows them, then draws them in', crowd, 4
 await scene('send', 'Q again: it goes off towards the cursor, with them', crowd, 5, [...heap, [2, () => point(9, 13)], [2.6, press('KeyQ')]], 'infinite');
 await scene('away', 'Elsewhere (R) on the ball, then Q: set down anywhere', [...crowd, [7, 11], [8, 14]], 6.6, [...heap, [1.6, press('KeyR')], [1.8, onStone], [2.1, click], ...art(3.1, 'KeyQ', 5, 13), ...art(4.4, 'KeyE', 5, 13)], 'infinite');
 await scene('recoil', 'Recoil (E): farther and wider', [[0, 10], [7, 15], [-7, 15], [3, 9], [-3, 9]], 2.8, art(0.3, 'KeyE', 0, 14), 'infinite');
-await scene('ride', 'Sunrend (F), then Gale Draw (R): the wind takes the fire along', [[-2, 13], [2, 12], [0, 8], [1.5, 3]], 5.4, [...art(0.3, 'KeyF', 0, 12), ...art(2.2, 'KeyR', 0, 8)], 'wind-ember');
-await scene('quake', 'Cinderquake (Z): a far smaller crater', [[-3, 21], [3, 22]], 3.4, [[0.3, press('KeyZ')]], 'wind-ember');
+await scene('ride', 'Sunrend (1), then Gale Draw (R): the wind takes the fire along', [[-2, 13], [2, 12], [0, 8], [1.5, 3]], 5.4, [...art(0.3, KEY.skill4, 0, 12), ...art(2.2, 'KeyR', 0, 8)], 'wind-ember');
+await scene('quake', 'Cinderquake (2): a far smaller crater', [[-3, 21], [3, 22]], 3.4, [[0.3, press(KEY.skill5)]], 'wind-ember');
 await scene('steps', 'Thunderstep (E): back after a hit, three in a row', [[0, 19], [1, 14], [0, 9], [3, 9]], 6.4, [...art(0.3, 'KeyE', 0, 17), ...art(2.1, 'KeyE', 0.6, 11), ...art(3.9, 'KeyE', 0, 6)], 'wind-ember');
 await scene('flash', 'Flashcut (Q): one step, deeper', [[0, 19], [0.8, 15]], 2.6, art(0.3, 'KeyQ', 0, 13), 'wind-ember');
 const run4: Beat[] = [[1.2, down('KeyD')], [2.2, up('KeyD')], [2.2, down('KeyW')], [3.4, up('KeyW')], [3.4, down('KeyA')], [4.6, up('KeyA')]];
-await scene('dome', 'Cloister (1): all round you, wherever you go, in the air too', [[1, 19], [5, 16], [-3, 14]], 6.6, [[0.4, press('Digit1')], ...run4, [4.8, press('Space')], [5.2, press('Space')]], 'plain-foes');
-await scene('hallow', 'Hallowed Ground (F): the ring goes with you', [[1, 19], [5, 16], [-3, 14]], 5.6, [...art(0.3, 'KeyF', 0, 21), ...run4], 'oath');
+await scene('dome', 'Cloister (3): all round you, wherever you go, in the air too', [[1, 19], [5, 16], [-3, 14]], 6.6, [[0.4, press(KEY.buff1)], ...run4, [4.8, press('Space')], [5.2, press('Space')]], 'plain-foes');
+await scene('hallow', 'Hallowed Ground (1): the ring goes with you', [[1, 19], [5, 16], [-3, 14]], 5.6, [...art(0.3, KEY.skill4, 0, 21), ...run4], 'oath');
 await scene('rain', 'Rainfall (Q), then Ice Spears (R): soaked at once', [[-2, 13], [1, 12], [3, 14]], 4.2, [...art(0.4, 'KeyQ', 0.6, 13), ...art(1.3, 'KeyR', 0.6, 13)], 'winter');
 await scene('winter', 'Winter Court: Rainfall (Q), Frostbreak (E), and E again', [[-1.4, 14], [1, 12], [0.4, 17]], 6, [...art(0.4, 'KeyQ', 0, 14), ...art(2, 'KeyE', 0, 14), [3.6, press('KeyE')]], 'winter-foes');
 await scene('stun', 'Rune Mirror (F): whoever strikes it is stunned', [[0, 21]], 4.5, [[0.2, mirrorWhenStruck]], 'plain', 'striker');
 const meets = (caption: string, id: string, kind: string, mobs: number[][], code: string, side = 5, seconds = 4): Promise<void> => scene(id, caption, mobs, seconds, [[0.1, meet(code)]], 'oath-foes', kind, side);
-await meets("Parry (X): a vanguard's blow", 'parry-blow', 'vanguard', [[0, 20]], 'KeyX');
-await meets("Parry (X): an archer's bolt", 'parry-bolt', 'archer', [[0, 15]], 'KeyX', 9);
-await meets("Parry (X): an Ashwing's dive", 'parry-dive', 'flyer', [[0, 17]], 'KeyX', 8);
+await meets("Parry (F): a vanguard's blow", 'parry-blow', 'vanguard', [[0, 20]], KEY.skill7);
+await meets("Parry (F): an archer's bolt", 'parry-bolt', 'archer', [[0, 15]], KEY.skill7, 9);
+await meets("Parry (F): an Ashwing's dive", 'parry-dive', 'flyer', [[0, 17]], KEY.skill7, 8);
 await meets("Oath's Answer (E): take the blow, give it back", 'oath-answer', 'golem', [[0, 20]], 'KeyE');
-await meets('Tower Guard (C): met as it goes up, the blow costs nothing', 'tower-meets', 'vanguard', [[0, 20]], 'KeyC');
+await meets('Tower Guard (F): met as it goes up, the blow costs nothing', 'tower-meets', 'vanguard', [[0, 20]], KEY.skill7);
 film.stdin.end();
 await once(film, 'close');
 await closeBrowser(browser);

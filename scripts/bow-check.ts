@@ -3,6 +3,7 @@
  * home, thirty casts leave GPU resources flat and link no shader.
  *   npm run bow:check      BOW_PORT, SMOKE_URL, BOW_ONLY=longshot,fivefold,arrowfall,partingshot,homeward,tailwind,horizon,second,flat, BOW_SHOTS=1 → .shots/bow/
  */
+import { KEY } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import { BOW } from '../src/combat/bow';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
@@ -114,7 +115,7 @@ try {
     await place([[0, 28.4, 'striker']]);
     await run("__a.training.toggle('freezeDummies', false)");
     const from = await hero();
-    await key('KeyF', 0, 28.4);
+    await key(KEY.skill4, 0, 28.4);
     await step(60);
     const to = await hero();
     check(to.z - from.z > 5 && Math.abs(to.x - from.x) < 1, 'Parting Shot: back out of reach', `${(to.z - from.z).toFixed(1)} m`);
@@ -127,14 +128,14 @@ try {
   if (want('homeward')) {
     await run("(window.__part = 'homeward', 0)");
     await place([]);
-    await key('KeyZ');
+    await key(KEY.skill5);
     await step(10);
     check((await run<number>('__a.state().cooldowns.homeward')) === 0 && (await run<unknown>('__a.blades.state().running')) === null, 'Homeward: with no arrow standing it costs nothing');
     await key('KeyE', 0, 14);
     await step(70);
     await run(`(async () => { window.__quiet = true; __a.training.spawn('sentinel', 0, 22); await __a.step(10); __a.training.resetStats(); window.__quiet = false; })()`);
     const { standing } = await bow();
-    await key('KeyZ');
+    await key(KEY.skill5);
     await step(24);
     await shot('homeward');
     await step(60);
@@ -146,7 +147,7 @@ try {
     await key('KeyE', 0, 14);
     await step(70);
     await run('(async () => { __a.teleport(20, 39); await __a.step(20, { render: false }); })()');
-    await key('KeyZ', 20, 45);
+    await key(KEY.skill5, 20, 45);
     await step(100);
     check((await bow()).standing > 0, 'a wall on the way keeps them', (await bow()).standing);
   }
@@ -154,7 +155,7 @@ try {
   if (want('tailwind')) {
     await run("(window.__part = 'tailwind', 0)");
     await place([[0, 18]]);
-    await key('Digit1');
+    await key(KEY.buff1);
     await step(40);
     const on = await bow();
     check(on.wind > 6, 'Tailwind lasts', on.wind.toFixed(1));
@@ -188,7 +189,7 @@ try {
     await run("(window.__part = 'second', 0)");
     await place([[0, 12]]);
     await run("(async () => { __a.builds.wield('katana'); __a.builds.second('bow'); __a.loadout.set(4, 'longshot'); await __a.step(30); })()");
-    await key('KeyZ', 0, 12);
+    await key(KEY.skill5, 0, 12);
     await step(20);
     const drawn = await run<{ casting: string }>('__a.builds.state()');
     await step(60);

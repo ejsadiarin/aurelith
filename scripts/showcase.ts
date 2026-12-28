@@ -6,6 +6,8 @@
  *
  * Writes .shots/showcase/<reel><-tag>.mp4 and <reel><-tag>.jpg (a sheet: three moments per scene).
  */
+import { KEY } from './lib/keys';
+import { keyLabel } from '../src/core/bindings';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
@@ -491,18 +493,18 @@ const wardCam: Scene['cam'] = [[-5.6, 2.9, 33.4], [0.2, 1.2, 26]];
 const domeCam: Scene['cam'] = [[-4.4, 2.6, 25.2], [0, 1, 29.8]];
 const wheelCam: Scene['cam'] = [[-4.8, 2.3, 33], [0.2, 1.1, 29]];
 REELS.guards = [
-  { id: 'mirror', caption: 'Rune Mirror · hexagons light up; the shot goes back to the archer', setup: `${calm}; ${wear('weapon:staff')}; ${looses}`, beats: [[0.3, draw]], when: [[arrow, press('KeyZ')]], seconds: 3, cam: shotCam },
-  { id: 'mirror-near', caption: 'Rune Mirror · cell by cell, then it goes out into light', setup: wear('weapon:staff'), beats: [[0.4, press('KeyZ')]], seconds: 2.2, cam: paneFront },
-  { id: 'mirror-blow', caption: 'Rune Mirror · a blow rings through its neighbours', setup: `${wear('weapon:staff')}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.22), press('KeyZ')]], seconds: 3.2, cam: guardNear },
-  { id: 'parry', caption: 'Parry · met in time: the Striker staggers', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.2, cam: guardCam },
-  { id: 'parry-fire', caption: 'Parry through fire · the edge burns whoever struck it', setup: onEdge('solar'), beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.2, cam: guardCam },
-  { id: 'parry-water', caption: 'Parry through water', setup: onEdge('tide'), beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.2, cam: guardCam },
-  { id: 'parry-ice', caption: 'Parry over ice', setup: `${onEdge('tide')}; __a.elements.paint('frost', 0, 28.4, 1.5)`, beats: [], when: [[windup(0.1), press('KeyZ')]], seconds: 3.2, cam: guardCam },
-  { id: 'parry-miss', caption: 'Parry too early · 0.4 s open, and the blow lands', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.45), press('KeyZ')]], seconds: 3, cam: guardCam },
-  { id: 'tower', caption: 'Tower Guard · the sign of the Hollow Sun; blows run through it', setup: `${longsword}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.6), key('KeyC', true)]], seconds: 4, cam: guardCam },
-  { id: 'tower-near', caption: 'Tower Guard · raised, and put away', setup: longsword, beats: [[0.4, key('KeyC', true)], [2, key('KeyC', false)]], seconds: 2.8, cam: guardNear },
-  { id: 'tower-walk', caption: 'Tower Guard · the paladin’s walk', setup: `${calm}; ${longsword}`, beats: [[0.3, key('KeyC', true)], [0.5, key('KeyW', true)], [2.7, `${key('KeyW', false)}; ${key('KeyC', false)}`]], seconds: 3.4, cam: guardNear, follow: [[0, [-2.7, 1.9, -3.1]]] },
-  { id: 'tower-break', caption: 'Tower Guard · out of Focus: it breaks', setup: longsword, beats: [[0.4, key('KeyC', true)], [1.4, "__a.training.toggle('infiniteFocus', false); __a.blades.strikeHero(1, 0, 27)"], ...Array.from({ length: 6 }, (_, i): [number, string] => [1.5 + i * 0.26, `for (let i = 0; i < ${i < 5 ? 2 : 12}; i++) __a.blades.strikeHero(1, 0, 27)`]), [3.3, `${key('KeyC', false)}; __a.training.toggle('infiniteFocus', true)`]], seconds: 3.6, cam: guardNear },
+  { id: 'mirror', caption: 'Rune Mirror · hexagons light up; the shot goes back to the archer', setup: `${calm}; ${wear('weapon:staff')}; ${looses}`, beats: [[0.3, draw]], when: [[arrow, press(KEY.skill5)]], seconds: 3, cam: shotCam },
+  { id: 'mirror-near', caption: 'Rune Mirror · cell by cell, then it goes out into light', setup: wear('weapon:staff'), beats: [[0.4, press(KEY.skill5)]], seconds: 2.2, cam: paneFront },
+  { id: 'mirror-blow', caption: 'Rune Mirror · a blow rings through its neighbours', setup: `${wear('weapon:staff')}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.22), press(KEY.skill5)]], seconds: 3.2, cam: guardNear },
+  { id: 'parry', caption: 'Parry · met in time: the Striker staggers', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.1), press(KEY.skill5)]], seconds: 3.2, cam: guardCam },
+  { id: 'parry-fire', caption: 'Parry through fire · the edge burns whoever struck it', setup: onEdge('solar'), beats: [], when: [[windup(0.1), press(KEY.skill5)]], seconds: 3.2, cam: guardCam },
+  { id: 'parry-water', caption: 'Parry through water', setup: onEdge('tide'), beats: [], when: [[windup(0.1), press(KEY.skill5)]], seconds: 3.2, cam: guardCam },
+  { id: 'parry-ice', caption: 'Parry over ice', setup: `${onEdge('tide')}; __a.elements.paint('frost', 0, 28.4, 1.5)`, beats: [], when: [[windup(0.1), press(KEY.skill5)]], seconds: 3.2, cam: guardCam },
+  { id: 'parry-miss', caption: 'Parry too early · 0.4 s open, and the blow lands', setup: `${katana}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.45), press(KEY.skill5)]], seconds: 3, cam: guardCam },
+  { id: 'tower', caption: 'Tower Guard · the sign of the Hollow Sun; blows run through it', setup: `${longsword}; ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.6), key(KEY.skill7, true)]], seconds: 4, cam: guardCam },
+  { id: 'tower-near', caption: 'Tower Guard · raised, and put away', setup: longsword, beats: [[0.4, key(KEY.skill7, true)], [2, key(KEY.skill7, false)]], seconds: 2.8, cam: guardNear },
+  { id: 'tower-walk', caption: 'Tower Guard · the paladin’s walk', setup: `${calm}; ${longsword}`, beats: [[0.3, key(KEY.skill7, true)], [0.5, key('KeyW', true)], [2.7, `${key('KeyW', false)}; ${key(KEY.skill7, false)}`]], seconds: 3.4, cam: guardNear, follow: [[0, [-2.7, 1.9, -3.1]]] },
+  { id: 'tower-break', caption: 'Tower Guard · out of Focus: it breaks', setup: longsword, beats: [[0.4, key(KEY.skill7, true)], [1.4, "__a.training.toggle('infiniteFocus', false); __a.blades.strikeHero(1, 0, 27)"], ...Array.from({ length: 6 }, (_, i): [number, string] => [1.5 + i * 0.26, `for (let i = 0; i < ${i < 5 ? 2 : 12}; i++) __a.blades.strikeHero(1, 0, 27)`]), [3.3, `${key(KEY.skill7, false)}; __a.training.toggle('infiniteFocus', true)`]], seconds: 3.6, cam: guardNear },
   // The new defences, each raised, struck, beaten, and with what it meets.
   { id: 'lattice', caption: 'Halo Lattice · it stops an archer’s shots, cell by cell', setup: `${staff}; ${looses}`, beats: [[0.4, ward('lattice', 26.4)], [1.1, draw], [2.7, draw]], seconds: 4.4, cam: wardCam },
   { id: 'lattice-through', caption: 'Halo Lattice · your own arts pass through it', setup: `${staff}; ${dummies([0, 21])}; ${ward('lattice', 26.4)}; await __a.step(60)`, beats: [[0.4, "__a.cast('bolt')"], [1.3, cast('zoltraak', 21, 0.3)]], seconds: 2.8, cam: wardCam },
@@ -517,10 +519,10 @@ REELS.guards = [
   { id: 'veil-storm', caption: 'Lightning + Rainveil · it shocks everyone it touches', setup: `${staff}; ${ward('veil', 25.6)}; await __a.step(40); `, beats: [[0.3, cast('thunder', 25)], [1, "__a.spawnEnemy('husk', -0.9, 23.2); __a.spawnEnemy('husk', 1.1, 22.8)"]], seconds: 4, cam: wardCam },
   { id: 'veil-ice', caption: 'Frost + Rainveil · it stands still: a wall of ice', setup: `${staff}; ${ward('veil', 26)}; await __a.step(60)`, beats: [[0.4, cast('nova', 26)]], seconds: 5, cam: [[-7.5, 7.5, 38.5], [0, 0.8, 27]] },
   { id: 'veil-steam', caption: 'Fire + Rainveil · it boils away into steam', setup: `${staff}; ${ward('veil', 25.6)}; await __a.step(60)`, beats: [[0.4, cast('starfall', 24.4, 0.3)]], seconds: 3.6, cam: wardCam },
-  { id: 'rime', caption: 'Rimeguard · met as it goes up: whoever struck is frozen', setup: `${katana}; __a.loadout.set(4, 'rime'); ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.12), press('KeyZ')]], seconds: 4.2, cam: guardCam },
-  { id: 'rime-near', caption: 'Rimeguard · the star of frost', setup: `${katana}; __a.loadout.set(4, 'rime')`, beats: [[0.4, press('KeyZ')]], seconds: 2.8, cam: guardNear },
-  { id: 'rime-chill', caption: 'Rimeguard · later, most of the blow is taken and the attacker chilled', setup: `${katana}; __a.loadout.set(4, 'rime'); ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.7), press('KeyZ')]], seconds: 3.6, cam: guardCam },
-  { id: 'rime-melt', caption: 'Rimeguard · fire melts it', setup: `${katana}; __a.loadout.set(4, 'rime')`, beats: [[0.4, press('KeyZ')], [1.1, "__a.elements.paint('solar', 0, 30, 1.6)"]], seconds: 2.6, cam: guardNear },
+  { id: 'rime', caption: 'Rimeguard · met as it goes up: whoever struck is frozen', setup: `${katana}; __a.loadout.set(4, 'rime'); ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.12), press(KEY.skill5)]], seconds: 4.2, cam: guardCam },
+  { id: 'rime-near', caption: 'Rimeguard · the star of frost', setup: `${katana}; __a.loadout.set(4, 'rime')`, beats: [[0.4, press(KEY.skill5)]], seconds: 2.8, cam: guardNear },
+  { id: 'rime-chill', caption: 'Rimeguard · later, most of the blow is taken and the attacker chilled', setup: `${katana}; __a.loadout.set(4, 'rime'); ${strikerAt(0, 27.4)}`, beats: [], when: [[windup(0.7), press(KEY.skill5)]], seconds: 3.6, cam: guardCam },
+  { id: 'rime-melt', caption: 'Rimeguard · fire melts it', setup: `${katana}; __a.loadout.set(4, 'rime')`, beats: [[0.4, press(KEY.skill5)], [1.1, "__a.elements.paint('solar', 0, 30, 1.6)"]], seconds: 2.6, cam: guardNear },
   { id: 'wheel', caption: 'Galewheel · it turns shots away', setup: `${katana}; ${looses}`, beats: [[0.3, draw], [0.7, ward('galewheel', 26)], [2, draw]], seconds: 4.4, cam: wheelCam },
   { id: 'wheel-fire', caption: 'Galewheel over fire · it sweeps it up and burns whoever is near', setup: `${katana}; ${dummies([1.9, 28.2])}; __a.elements.paint('solar', 0, 30, 2.4)`, beats: [[0.5, ward('galewheel', 26)]], seconds: 4, cam: wheelCam },
   { id: 'wheel-steam', caption: 'Galewheel clears steam', setup: `${katana}; __a.elements.paint('solar', 0, 29, 3); await __a.step(20); __a.elements.paint('tide', 0, 29, 3.2); await __a.step(20)`, beats: [[0.6, ward('galewheel', 26)]], seconds: 3.4, cam: wheelCam },
@@ -568,8 +570,9 @@ const keyThen = (t: number, code: string, label: string, x: number, z: number, y
   [t, `${hover(x, z, y)}; globalThis.__cursor.note = '${label}'; globalThis.__cursor.left = 26; ${key(code, true)}; ${key(code, false)}`],
   [t + 0.3, `if (__a.aim.state().aiming) { ${clickOn(0, label)} }`],
 ];
-const SLOT_KEYS: Record<string, string> = { Q: 'KeyQ', E: 'KeyE', R: 'KeyR', F: 'KeyF', Z: 'KeyZ', X: 'KeyX', C: 'KeyC', V: 'KeyV', T: 'KeyT', 1: 'Digit1', 2: 'Digit2', 3: 'Digit3' };
-const keysAt = (...presses: Array<[number, string, number, number]>): Array<[number, string]> => presses.flatMap(([t, k, x, z]) => keyThen(t, SLOT_KEYS[k], k, x, z)).sort((a, b) => a[0] - b[0]);
+/** The slots by the letters they had when these scenes were written; the picture shows today's key. */
+const SLOT_KEYS: Record<string, string> = { Q: 'KeyQ', E: 'KeyE', R: 'KeyR', F: KEY.skill4, Z: KEY.skill5, X: 'KeyX', C: KEY.skill7, V: 'KeyV', T: 'KeyT', 1: KEY.buff1, 2: KEY.buff2, 3: KEY.buff3 };
+const keysAt = (...presses: Array<[number, string, number, number]>): Array<[number, string]> => presses.flatMap(([t, k, x, z]) => keyThen(t, SLOT_KEYS[k], keyLabel(SLOT_KEYS[k]), x, z)).sort((a, b) => a[0] - b[0]);
 const real = "__a.training.toggle('noCooldowns', false)";
 const ultimate = (id: string, weapon: string, more = ''): string => `${calm}; ${weapon}; ${real}; __a.ultimate.set('${id}'); __a.ultimate.fill(); ${more}`;
 /** A stroke of the held left button across the screen, between two points in the world. */
@@ -592,7 +595,7 @@ REELS.fireaxe = [
   { id: 'dayarc', caption: 'Day’s Arc · the axe is thrown, and comes back', setup: `${calm}; ${greataxe}; ${strikers([0, 20], [2.2, 21.4])}`, beats: [[0.4, famCast('dayarc', 18)]], seconds: 3.4, cam: nearer },
   { id: 'meteor', caption: 'Sunfall · high up, then down like a meteor', setup: `${calm}; ${greataxe}; ${strikers([0, 20], [2.2, 19.2])}`, beats: [[0.4, famCast('sunfall', 20)]], seconds: 4, cam: [[11, 3.6, 31], [0, 3, 23.5]] },
   { id: 'meteor-game', caption: 'Sunfall · as you see it when you play', setup: `${calm}; ${greataxe}; ${strikers([0, 20], [2.2, 19.2])}`, beats: [[0.4, famCast('sunfall', 20)]], seconds: 4 },
-  { id: 'meteor-three', caption: 'Sunfall three times in a row, before it rests', setup: `${calm}; ${real}; ${greataxe}; ${strikers([0, 21], [6, 15], [-4, 10])}`, beats: [...keyThen(0.4, 'KeyF', 'F', 0, 21), ...keyThen(2.1, 'KeyF', 'F', 6, 15), ...keyThen(3.8, 'KeyF', 'F', -4, 10)], seconds: 6.6 },
+  { id: 'meteor-three', caption: 'Sunfall three times in a row, before it rests', setup: `${calm}; ${real}; ${greataxe}; ${strikers([0, 21], [6, 15], [-4, 10])}`, beats: [...keyThen(0.4, KEY.skill4, keyLabel(KEY.skill4), 0, 21), ...keyThen(2.1, KEY.skill4, keyLabel(KEY.skill4), 6, 15), ...keyThen(3.8, KEY.skill4, keyLabel(KEY.skill4), -4, 10)], seconds: 6.6 },
   { id: 'unbowed', caption: 'Unbowed · they hit you, you keep standing', setup: `${calm}; ${greataxe}; ${strikers([0, 27])}`, beats: [[0.4, famCast('unbowed', 26)], [1.1, '__a.blades.strikeHero(60, 0, 27)'], [1.7, '__a.blades.strikeHero(60, 0, 27)'], [2.3, "__a.cast('bolt')"]], seconds: 3.8, cam: [[4.2, 2.1, 25.4], [0, 1.1, 29.4]] },
 ];
 REELS.storm2 = [
@@ -724,7 +727,7 @@ REELS.mark = [
   { id: 'wide', caption: 'Aimed well beside them: it misses, and leaves you open', setup: `${calm}; ${katana}; ${dummies([3.4, 22.8])}; ${markOne(0)}`, beats: [[0.3, hover(0, 20)], [1, skill('flashcut', 18)]], seconds: 3.4 },
   { id: 'chain', caption: 'Through them and back, four times · the camera never turns', setup: `${calm}; ${katana}; ${dummies([0, 24])}; ${markOne(0)}`, beats: [[0.3, hover(0, 24)], [0.6, skill('flashcut', 18)], [2.0, skill('flashcut', 30)], [3.4, skill('flashcut', 18)], [4.8, skill('flashcut', 30)]], seconds: 6.6 },
   { id: 'through', caption: 'Somebody between you and the camera is seen through', setup: `${calm}; ${katana}; __a.spawnEnemy('golem', 0, 33.4); __a.spawnEnemy('husk', 1.6, 33); __a.hollow.hold(true)`, beats: [], seconds: 2.4 },
-  { id: 'camera', caption: 'The camera stays yours · 4 looks at the marked enemy, once', setup: `${calm}; ${katana}; ${dummies([10, 31])}; ${markOne(0)}`, beats: [[2, `${key('Digit4', true)}; ${key('Digit4', false)}`]], seconds: 4.4 },
+  { id: 'camera', caption: 'The camera stays yours · Z looks at the marked enemy, once', setup: `${calm}; ${katana}; ${dummies([10, 31])}; ${markOne(0)}`, beats: [[2, `${key(KEY.lookAtMark, true)}; ${key(KEY.lookAtMark, false)}`]], seconds: 4.4 },
 ];
 
 const argv = process.argv.slice(2);

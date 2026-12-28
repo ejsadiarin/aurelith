@@ -13,6 +13,7 @@
  *
  *   npm run builds:check    (BUILDS_PORT=4194, SMOKE_URL to test a deploy, BUILDS_SHOTS=0, BUILDS_ONLY=save,sandbox,start,shots)
  */
+import { KEY } from './lib/keys';
 import { defaultLoadout } from '../src/game/loadout';
 import { mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
@@ -173,7 +174,7 @@ async function main(): Promise<void> {
     check(draughts === 2, 'v9 save: the draughts survive', String(draughts));
 
     /* ---- refusals ------------------------------------------------------- */
-    await press(page, 'z');
+    await press(page, KEY.skill5);
     let slot = await slotTitle(page, 'moonfang');
     check(!(await armed(page)) && slot.locked && slot.title.includes('Needs a blade'), 'a staff refuses Moonfang and the slot says why', slot.title);
     check((await said(page)).includes('needs a blade'), 'pressing it says why');
@@ -356,7 +357,7 @@ async function main(): Promise<void> {
     // A key the player left empty.
     await debug(yard, `(__a.builds.wield('greataxe'), __a.loadout.set(3, null))`);
     await step(yard, 2);
-    await press(yard, 'f');
+    await press(yard, KEY.skill4);
     check((await build(yard)).loadout[3] === null, 'an empty slot stays empty and its key does nothing');
 
     /* ---- the bow: a weapon like the others (#218) ------------------------ */

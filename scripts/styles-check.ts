@@ -6,13 +6,14 @@
  *
  * Usage: npx tsx scripts/styles-check.ts   (STYLES_ONLY=noon,thunder  STYLES_COMBOS=0)
  */
+import { KEY } from './lib/keys';
 import type { Browser, Page } from '@playwright/test';
 import { SKILL_ROLE } from '../src/game/loadout';
 import { PLAYSTYLES, type Playstyle } from '../src/training/presets';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
-const KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ'] as const;
-const BUFFS = ['Digit1', 'Digit2', 'Digit3'] as const;
+const KEYS = ['KeyQ', 'KeyE', 'KeyR', KEY.skill4, KEY.skill5] as const;
+const BUFFS = [KEY.buff1, KEY.buff2, KEY.buff3] as const;
 const only = (process.env.STYLES_ONLY ?? '').split(',').filter(Boolean);
 let failed = 0;
 const check = (ok: boolean, text: string): void => {
@@ -60,7 +61,7 @@ async function play(browser: Browser, url: string, style: Playstyle): Promise<vo
   await w.d(`(() => { __a.training.playstyle('${style.id}'); __a.training.toggle('noCooldowns', false); __a.training.toggle('infiniteFocus', true); })()`);
   const bar = await w.d<(string | null)[]>(`__a.loadout.get()`);
   lines.push([style.skills.every((id, i) => bar[i] === id) && bar[6] === style.guard, `${style.name}: the bar is filled`]);
-  const keyed = [...style.skills.map((id, i) => [KEYS[i], id] as const), ['KeyC', style.guard] as const, ...style.buffs.map((id, i) => [BUFFS[i], id] as const)];
+  const keyed = [...style.skills.map((id, i) => [KEYS[i], id] as const), [KEY.skill7, style.guard] as const, ...style.buffs.map((id, i) => [BUFFS[i], id] as const)];
   for (const [code, id] of keyed) {
     // Two reach no further than the blade in the hand.
     const near = id === 'crescendo' || id === 'stonebreaker' || id === 'hallow';

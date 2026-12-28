@@ -10,6 +10,7 @@
  *
  *   npx tsx scripts/mark-check.ts      (MARK_ONLY=lock,shields,aim,camera,passed,dash; SMOKE_URL to test a running server)
  */
+import { KEY } from './lib/keys';
 import type { SpellId } from '../src/game/types';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
@@ -100,7 +101,7 @@ async function main(): Promise<void> {
       await step(5);
       await run(`__a.cast('silence', { target: { x: 0, z: 0 }, charge: 1 })`);
       await step(70);
-      await page.keyboard.press('KeyZ');
+      await page.keyboard.press(KEY.skill5);
       await step(2);
       const words = await page.locator('.damage-number.resting').allTextContents();
       check(words.some((w) => /^Silence on cooldown/.test(w)), 'a resting skill says so over the head', words.join(' | '));
@@ -127,10 +128,10 @@ async function main(): Promise<void> {
       check(timed > 3, 'a mirror raised just in time ends the row', `${timed.toFixed(1)} s`);
       await run(`(() => { __a.rival.stop(); __a.training.playstyle('plain'); __a.training.toggle('godMode', true); })()`);
       await step(10);
-      await page.keyboard.down('KeyC');
+      await page.keyboard.down(KEY.skill7);
       await step(90);
       const up = await run<{ up: { id: string } | null }>('__a.guards.state()');
-      await page.keyboard.up('KeyC');
+      await page.keyboard.up(KEY.skill7);
       await step(2);
       const down = await run<{ up: { id: string } | null }>('__a.guards.state()');
       check(up.up?.id === 'mirror' && down.up === null, 'Rune Mirror stands while its key is held, and goes with it');
@@ -205,7 +206,7 @@ async function main(): Promise<void> {
       }
       check(most < 1e-3, 'a marked enemy on any side does not turn the camera', `${((most * 180) / Math.PI).toFixed(2)}°`);
       // The key: once, then it lets go.
-      await page.keyboard.press('Digit4');
+      await page.keyboard.press(KEY.lookAtMark);
       await step(45);
       const s = await run<{ clientX: number } | null>('__a.aim.project(-9, 1, 30)');
       check(s !== null && Math.abs(s.clientX - 640) < 130, '4 turns the camera to the marked enemy', `screen x ${s ? Math.round(s.clientX) : 'off'} of 1280`);

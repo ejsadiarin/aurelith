@@ -31,6 +31,7 @@
  *
  *   npm run combat:check     # previews dist/ (run `npm run build` first)
  */
+import { KEY } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
@@ -103,6 +104,8 @@ async function main(): Promise<void> {
     await debug(page, `(async () => { __a.resume(); __a.start({ training: true, classId: '${classId}' }); })()`);
     await waitForPlaying(page, { timeout: 120_000 });
     await debug(page, '__a.builds.plain(true)');
+    // A click marks and walks, a double click locks on: the mode that is a setting since #228 (`small-check` has the other).
+    await debug(page, "__a.settings.set('controls.clickToMove', true)");
     await debug(page, `(async () => {
       __a.training.toggle('noCooldowns', ${!opts.cooldowns});
       __a.training.toggle('infiniteFocus', true);
@@ -167,7 +170,7 @@ async function main(): Promise<void> {
       }
       if (locked.length === types.length) ok(`middle click locks every dummy type: ${locked.join(', ')}; reticle shown → ${OUT}/lock-reticle.jpg`);
 
-      // Middle click switches, lets go on the locked one and on empty ground; the wheel zooms (#68).
+      // Middle click switches, lets go on the locked one and on empty ground; the wheel rests (#229).
       await debug(page, '(__a.training.clear(), __a.verbs.unlock())');
       const a = await spawn('sentinel', P.x - 5, P.z - 10);
       const b = await spawn('sentinel', P.x, P.z - 10);
@@ -192,8 +195,8 @@ async function main(): Promise<void> {
       const ground = await middle(empty);
       // With no lock, empty ground takes the best in view (as before #103).
       const best = await middle(empty);
-      if (first === a && switched === b && wheeled === b && further > away && same === null && ground === null && best !== null) {
-        ok(`middle click locks ${a}, switches to ${b}, lets go on it and on empty ground, takes the best in view; the wheel zooms to ${further.toFixed(1)} m on the same target`);
+      if (first === a && switched === b && wheeled === b && further === away && same === null && ground === null && best !== null) {
+        ok(`middle click locks ${a}, switches to ${b}, lets go on it and on empty ground, takes the best in view; the wheel rests on it`);
       } else fail(`middle: ${first} → ${switched}, wheel ${wheeled} (${away} → ${further} m), same ${same}, ground ${ground}, best ${best}`);
 
       // In a crowd a click beside another Hollow lets go too, and nothing stays marked.
@@ -556,7 +559,7 @@ async function main(): Promise<void> {
       await enter('mage', { cooldowns: false, frozen: true });
       await wield(page, 'breath');
       await debug(page, "__a.loadout.set(9, 'breath')");
-      await page.keyboard.press('Digit3');
+      await page.keyboard.press(KEY.buff3);
       await step(30, false);
       const tidal = await debug<number>(page, '__a.state().tidal');
       const t0 = await now();
@@ -1330,11 +1333,11 @@ async function main(): Promise<void> {
       const lastCast = (): Promise<string | null> => debug<string | null>(page, '__a.aim.state().lastCast?.id ?? null');
       const forms = ['tide1', 'tide3', 'tide5', 'tide7', 'tide11'];
       await debug(page, `(${JSON.stringify(forms)}.forEach((art, slot) => __a.loadout.set(slot, art)), __a.loadout.set(9, 'breath'))`);
-      await page.keyboard.press('Digit3');
+      await page.keyboard.press(KEY.buff3);
       await step(20);
       const breathing = await debug<number>(page, '__a.state().tidal');
       const wrong: string[] = [];
-      for (const [i, code] of ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ'].entries()) {
+      for (const [i, code] of ['KeyQ', 'KeyE', 'KeyR', KEY.skill4, KEY.skill5].entries()) {
         await page.keyboard.press(code);
         await step(2);
         if (await debug<boolean>(page, 'Boolean(__a.aim.state().aiming)')) {

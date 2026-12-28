@@ -2,6 +2,7 @@
  * The defences that go along (production preview, real keys, fixed steps): Cloister and Hallowed Ground stay with a running
  * hero, on the flat and on a slope; Rainfall soaks within half a second; Rune Mirror stuns whoever strikes it. Usage: npm run defence:check → docs/shots/defence/  (DEFENCE_SHOTS=0)
  */
+import { KEY } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
@@ -39,7 +40,7 @@ try {
   await place('plain');
   const foe = (await d<number[]>("__a.training.spawn('runner', 0, 18)"))[0];
   await d("__a.training.toggle('freezeDummies', true)");
-  await page.keyboard.press('Digit1');
+  await page.keyboard.press(KEY.skill5);
   await step(30);
   const from = await hero();
   await page.keyboard.down('KeyW');
@@ -66,7 +67,7 @@ try {
 
   // Hallowed Ground on the run.
   await place('oath');
-  await page.keyboard.press('KeyF');
+  await page.keyboard.press(KEY.skill4);
   await step(3);
   if (await d<unknown>('__a.aim.state().aiming')) { await page.mouse.click(640, 360); }
   await step(50);
@@ -114,7 +115,7 @@ try {
     if (w > 0 && w <= 0.2) break;
     await step(1);
   }
-  await page.keyboard.press('KeyC');
+  await page.keyboard.press(KEY.skill7);
   let held = 0;
   let most = 0;
   for (let i = 0; i < 120; i++) {

@@ -29,6 +29,7 @@
  *
  *   npm run blades:check   (BLADES_ONLY=keys,flashcut,…; BLADES_SHOTS=0; SMOKE_URL to test a deploy)
  */
+import { KEY } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { BLADES } from '../src/combat/blades';
@@ -278,7 +279,7 @@ async function main(): Promise<void> {
       await cursor(0, 26);
       const z0 = (await hero()).z;
       await page.keyboard.down('w');
-      await page.keyboard.down('f');
+      await page.keyboard.down(KEY.skill4);
       await step(60);
       const mid = await blades();
       const walked = z0 - (await hero()).z;
@@ -287,24 +288,24 @@ async function main(): Promise<void> {
       await page.keyboard.up('w');
       const n = await until((b) => b.running?.phase === 'end', 90);
       check(n + 60 >= 93 && n + 60 <= 100, 'it ends by itself at 1.6 s', `${((n + 60) / 60).toFixed(2)} s`);
-      await page.keyboard.up('f');
+      await page.keyboard.up(KEY.skill4);
       check(walked > 0.6 && walked < 2.4, 'the hero walks slowly meanwhile', `${walked.toFixed(1)} m in 1 s`);
       await reset('katana');
       const runner = await spawn('striker', 0, 27.4);
       const at0 = (await state()).enemies.find((e) => e.id === runner)!.pos.z;
       await cursor(0, 26);
-      await page.keyboard.press('f');
+      await page.keyboard.press(KEY.skill4);
       await until((b) => b.running === null);
       const tap = await blades();
       await step(40);
       const pushed = at0 - (await state()).enemies.find((e) => e.id === runner)!.pos.z;
       check(tap.reedCuts === BLADES.reed.least, 'a tap gives a few cuts', String(tap.reedCuts));
       check(pushed > 1, 'the last cut pushes', `${pushed.toFixed(1)} m`);
-      await page.keyboard.down('f');
+      await page.keyboard.down(KEY.skill4);
       await step(30);
       const left = await run<boolean>('__a.verbs.dodge(1, 0)');
       check(left && (await blades()).running === null, 'an evade leaves it at any time');
-      await page.keyboard.up('f');
+      await page.keyboard.up(KEY.skill4);
     }
 
     const bolts = async (shield: boolean): Promise<{ lost: number; last: Last | null }> => {

@@ -19,6 +19,7 @@
  *
  *   npm run arts:check   (ARTS_ONLY=loadout,sheet,hundredfold,corona,moonfang,world,balance; ARTS_SHOTS=0)
  */
+import { KEY, SLOT_CODES } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { REPEATS } from '../src/game/content';
@@ -142,7 +143,7 @@ async function main(): Promise<void> {
       await step(4);
       await cursor(`${P.x}, ${P.z - 10}`);
       // #57/#85: a fresh bar per weapon: Q E R F Z cast the skills, C the guard (#215), 1 2 3 the buffs.
-      const KEYS = ['KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyZ', 'KeyX', 'KeyC', 'Digit1', 'Digit2', 'Digit3'];
+      const KEYS = SLOT_CODES;
       const bars = (['staff', 'katana'] as const).map((family): [string, Array<[string, string]>] => [family, defaultLoadout(family).flatMap((art, i): Array<[string, string]> => (art ? [[KEYS[i], art]] : []))]);
       const misses: string[] = [];
       for (const [family, expected] of bars) {
@@ -255,7 +256,7 @@ async function main(): Promise<void> {
         const frames: Buffer[] = [];
         const beats: Buffer[] = [];
         // Anticipation: the charge (charge arts held for real) or the windup.
-        const key = { moonfang: 'KeyQ', hundredfold: 'KeyE', corona: 'Digit1', cannon: 'KeyF' }[art];
+        const key = { moonfang: 'KeyQ', hundredfold: 'KeyE', corona: KEY.buff1, cannon: KEY.skill4 }[art];
         await debug(page, `(() => { [[0, 'moonfang'], [1, 'hundredfold'], [7, 'corona'], [3, 'cannon']].forEach(([i, a]) => __a.loadout.set(i, a)); })()`);
         const hold = art === 'moonfang' ? 72 : art === 'cannon' ? 120 : 2;
         await page.keyboard.down(key);

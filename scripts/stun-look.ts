@@ -2,6 +2,7 @@
  * Stills of the Cloister (standing, struck, in a jump) and of everybody who can be stunned (a preview that is up: SMOKE_URL):
  * npx tsx scripts/stun-look.ts [cloister,foes,heroes,bar] → .shots/stun/
  */
+import { KEY } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
@@ -37,7 +38,7 @@ if (wants('cloister')) {
   await place('plain');
   await d("(__a.spawnEnemy('husk', 1, 22.6), __a.spawnEnemy('vanguard', -3, 20), __a.training.toggle('godMode', true))");
   await step(4);
-  await page.keyboard.press('Digit1');
+  await page.keyboard.press(KEY.buff1);
   await step(22);
   await shot();
   await step(40);
@@ -82,7 +83,7 @@ if (wants('bar')) {
   await d("(__a.training.toggle('freezeDummies', true), __a.training.spawn('bulwark', 0, 22))");
   await step(10);
   await crop();
-  await page.keyboard.press('Digit1');
+  await page.keyboard.press(KEY.buff1);
   await step(50);
   await d("__a.cast('thunderstep', { target: { x: 0, z: 16 }, charge: 1 })");
   await step(45);

@@ -15,6 +15,7 @@
  *
  *   npm run ultimate:check   (ULT_ONLY=cast,sanctum,requiem,grand,chains,gravity,clash,balance; ULT_SHOTS=0)
  */
+import { KEY } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
@@ -415,7 +416,7 @@ async function main(): Promise<void> {
       const e = (await ult()).eclipse;
       if (e) await debug(page, `__a.arts.face(${e.yaw + Math.PI})`);
       // The Cannon needs ≥ 0.8 s of charge.
-      await holdKey('KeyF', 66);
+      await holdKey(KEY.skill4, 66);
       const cannonAt = await debug<{ cannon: unknown }>(page, '__a.arts.state()');
       console.log(`     eclipse ${JSON.stringify((await ult()).eclipse)} cannon ${JSON.stringify(cannonAt.cannon)}`);
       const frames: Buffer[] = [];

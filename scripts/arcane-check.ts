@@ -4,6 +4,7 @@
  * everyone in its fan, runes are written, Convergence spends them and gives a stack back.
  * Usage: npm run arcane:check   (SMOKE_URL: a preview that is up; ARCANE_SHOTS=0) → docs/shots/zoltraak/
  */
+import { KEY } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { CHARGES } from '../src/game/content';
@@ -152,7 +153,7 @@ try {
   await step(2);
   await at(0, 8, 2);
   await d('__a.training.resetStats()');
-  await page.keyboard.press('KeyF');
+  await page.keyboard.press(KEY.skill4);
   await step(8);
   await click();
   await d(`__a.camera({ x: 8, y: 5.4, z: 18 }, { x: 0.8, y: 2, z: 8 })`);

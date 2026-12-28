@@ -22,6 +22,7 @@
  *   npm run aim:check                  # previews dist/ (run `npm run build` first)
  *   SMOKE_URL=http://localhost:5173 npm run aim:check
  */
+import { KEY } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import { launchChromium, closeBrowser, captureErrors, debug, openGame, startPreview, waitForPlaying } from './lib/harness';
 import { wield } from './lib/wield';
@@ -38,19 +39,19 @@ interface AimState {
   chase: { active: boolean; target: number | 'prop' | null; moving: boolean; reach: number; ring: boolean; inReach: boolean; lastEnd: string | null };
 }
 
-const LOADOUT = ['starfall', 'nova', 'beam', 'zoltraak', 'cyclone', null, null, 'cloister', 'mend'];
+const LOADOUT = ['starfall', 'nova', 'beam', 'zoltraak', 'cyclone', null, null, 'mend'];
 const ARTS: Array<{ spell: string; code: string; kind: string; slot?: number }> = [
-  // #215: five skills on Q E R F Z (LOADOUT above), two more take Z in turn; buffs on 1 2 3.
+  // #215: five skills on the five skill keys (LOADOUT above), three more take the last in turn; then the buffs.
   { spell: 'starfall', code: 'KeyQ', kind: 'circle' },
   { spell: 'nova', code: 'KeyE', kind: 'self' },
   { spell: 'beam', code: 'KeyR', kind: 'line' },
-  { spell: 'mend', code: 'Digit2', kind: 'self' },
-  { spell: 'zoltraak', code: 'KeyF', kind: 'line' },
-  { spell: 'cyclone', code: 'KeyZ', kind: 'line' },
-  { spell: 'rasengan', code: 'KeyZ', kind: 'arrow', slot: 4 },
-  { spell: 'thunder', code: 'KeyZ', kind: 'circle', slot: 4 },
-  { spell: 'cloister', code: 'Digit1', kind: 'self' },
-  { spell: 'breath', code: 'Digit3', kind: 'self' },
+  { spell: 'mend', code: KEY.buff1, kind: 'self' },
+  { spell: 'zoltraak', code: KEY.skill4, kind: 'line' },
+  { spell: 'cyclone', code: KEY.skill5, kind: 'line' },
+  { spell: 'rasengan', code: KEY.skill5, kind: 'arrow', slot: 4 },
+  { spell: 'thunder', code: KEY.skill5, kind: 'circle', slot: 4 },
+  { spell: 'cloister', code: KEY.skill5, kind: 'self', slot: 4 },
+  { spell: 'breath', code: KEY.buff3, kind: 'self' },
 ];
 
 const CLASS_REACH: Record<string, number> = { mage: 13, warrior: 4.8, ranger: 16.5 };
@@ -90,6 +91,8 @@ async function main(): Promise<void> {
     })()`);
     await waitForPlaying(page);
     await debug(page, '__a.builds.plain(true)');
+    // A click marks and walks, a double click locks on: the mode that is a setting since #228 (`small-check` has the other).
+    await debug(page, "__a.settings.set('controls.clickToMove', true)");
     await debug(page, `(async () => {
       __a.training.toggle('noCooldowns', true);
       __a.training.toggle('infiniteFocus', true);
@@ -183,15 +186,20 @@ async function main(): Promise<void> {
 
     // ---- #97: guards go up on the key in every cast mode, with nothing to aim ----
     const unaimed: string[] = [];
-    for (const [art, weapon] of [['parry', 'katana'], ['mirror', 'staff'], ['tower', 'longsword']]) {
+    for (const [art, arm, guardKey] of [
+      // #221: Parry comes with the shield, and Tower Guard is one of its skills.
+      ['parry', "__a.builds.wield('longsword'), __a.builds.second('shield'), __a.loadout.set(6, 'parry')", KEY.skill7],
+      ['mirror', "__a.builds.wield('staff'), __a.loadout.set(6, 'mirror')", KEY.skill7],
+      ['tower', "__a.builds.wield('longsword'), __a.builds.second('shield'), __a.loadout.set(0, 'tower')", KEY.skill1],
+    ] as const) {
       for (const mode of ['click', 'skillshot']) {
-        await debug(page, `(__a.settings.set('controls.castMode', '${mode}'), __a.builds.wield('${weapon}'), __a.loadout.set(6, '${art}'))`);
+        await debug(page, `(__a.settings.set('controls.castMode', '${mode}'), ${arm})`);
         await step(30);
-        await page.keyboard.down('KeyC');
+        await page.keyboard.down(guardKey);
         await step(2);
         const state = await aim();
         const up = await debug<{ id: string } | null>(page, '__a.guards.state().up');
-        await page.keyboard.up('KeyC');
+        await page.keyboard.up(guardKey);
         if (state.aiming !== null || up?.id !== art) unaimed.push(`${art} (${mode}): aiming ${state.aiming}, up ${up?.id}`);
         await step(420);
       }
@@ -207,7 +215,7 @@ async function main(): Promise<void> {
     await debug(page, `__a.teleport(${hero.x}, ${hero.z})`);
     await cursor(target.x, target.z);
     await step(2);
-    await page.keyboard.press('KeyF');
+    await page.keyboard.press(KEY.skill4);
     await step(2);
     await page.mouse.down();
     const reaches: number[] = [];
@@ -370,7 +378,7 @@ async function main(): Promise<void> {
       await step(4, true);
       await cursor(target.x, target.z);
       await step(2, true);
-      await page.keyboard.press('KeyF');
+      await page.keyboard.press(KEY.skill4);
       await step(6, true);
       const f = await debug<{ flight: { end: string; points: Array<[number, number, number]> } | null }>(page, '__a.aim.path()');
       const me = await debug<{ y: number }>(page, '__a.state().player.pos');
@@ -436,7 +444,7 @@ async function main(): Promise<void> {
         await step(4, true);
         await cursor(shot.aimAt.x, shot.aimAt.z);
         await step(2, true);
-        await page.keyboard.press('KeyZ');
+        await page.keyboard.press(KEY.skill5);
         await step(6, true);
         const p = await pathInfo();
         await page.screenshot({ path: `docs/shots/62/rasengan-${shot.name}-preview.jpg`, type: 'jpeg', quality: 70 });
@@ -481,7 +489,7 @@ async function main(): Promise<void> {
       await cursor(zAt.x, zAt.z);
       await step(2, true);
       const lone = async (): Promise<{ p: PathInfo; hit: PathInfo['zoltraak'] }> => {
-        await page.keyboard.press('KeyF');
+        await page.keyboard.press(KEY.skill4);
         await step(3, true);
         const p = await pathInfo();
         await click();
@@ -502,7 +510,7 @@ async function main(): Promise<void> {
 for (let i = 0; i < 3; i++) {
         await step(12, true);
         await cursor(zAt.x, zAt.z);
-        await page.keyboard.press('KeyF');
+        await page.keyboard.press(KEY.skill4);
         await step(3, true);
         const p = await pathInfo();
         await click();
@@ -519,7 +527,7 @@ for (let i = 0; i < 3; i++) {
 
       // The charged sniper is always straight, even mid-spam.
       await step(4, true);
-      await page.keyboard.press('KeyF');
+      await page.keyboard.press(KEY.skill4);
       await step(2, true);
       await page.mouse.down();
       await step(60, true);
