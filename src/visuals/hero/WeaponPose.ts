@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import type { HandShape } from '../../combat/swings';
 import { PoseInertia, quintic } from '../anim/Inertia';
 import { spring, stepSpring } from '../anim/springs';
-import { BODY, BODY_CHANNELS, elbowPole, swingPose, type SwingPath, type SwingPose } from '../anim/swingPath';
+import { BODY, BODY_CHANNELS, easyGrip, elbowPole, swingPose, type SwingPath, type SwingPose } from '../anim/swingPath';
 import { clamp, damp } from '../characters/ProceduralKit';
 import type { AnimGraph } from './AnimGraph';
 import { SHIELD_RUN, type Hold, type RunHold, type TwoHand } from './procedural/Arms';
@@ -45,7 +45,7 @@ const RUN_FROM = 1.1;
 const STANCE_UNTIL = 2.4;
 /** …and coming to a stop it waits for this: over a braking leg the hilt would be in the thigh. */
 const STANCE_AGAIN = { speed: 0.5, after: 0.32 };
-const RUN_SWING = 0.2;
+const RUN_SWING = 0.4;
 /** How much further out a hand swings past a scabbard at its hip, m. */
 const PAST_SHEATH = 0.15;
 /** Behind the hand: a low arm lies along the swings' own rule for the elbow, which then turns over from one frame to the next. */
@@ -340,7 +340,7 @@ export class WeaponPose {
   /** What the fingers do this frame, or null to leave them to the weapon's own grip. */
   shape(side: Side, swing: SwingState | null): HandShape | null {
     const spec = swing?.path.spec;
-    if (!spec) return null;
+    if (!spec) return side === 'l' && this.resting > 0.35 ? 'fist' : null;
     return spec.hands?.[side] ?? (side === 'l' && spec.left === 'haft' ? 'fist' : null);
   }
 
@@ -477,7 +477,7 @@ export class WeaponPose {
     // With empty hands too: let go and taken up at every tap of a key, the arms shook (#235).
     if (this.stopped > STANCE_AGAIN.after) this.running = false;
     const ready = !swing && stance !== undefined && !this.running && !graph.upperActive && (graph.state === 'loco' || graph.state === 'fidget');
-    const runs = !swing && !ready && !graph.upperActive && (this.running || speed > RUN_FROM || run?.still === true) && (graph.state === 'loco' || graph.state === 'fidget' || graph.state === 'air' || graph.state === 'land');
+    const runs = !swing && !ready && !graph.armsTaken && (this.running || speed > RUN_FROM || run?.still === true) && (graph.state === 'loco' || graph.state === 'fidget' || graph.state === 'air' || graph.state === 'land');
     const runR = runs ? run?.r : undefined;
     const runL = runs ? (this.shield ? SHIELD_RUN : run?.l) : undefined;
     const spec = swing?.path.spec;
@@ -556,6 +556,50 @@ export class WeaponPose {
     this.solve(left);
   }
 
+  /** #238: 0…1 how far the left hand has come to rest on the sword at the hip. */
+  private resting = 0;
+
+  /** #238: strolling with the sword put away, the left hand lies on it. After everything else that moves the arm. */
+  restOn(dt: number, hilt: { at: THREE.Object3D; along: number } | null, root: THREE.Object3D): void {
+    const hand = this.left;
+    this.resting = damp(this.resting, hilt ? 1 : 0, hilt ? 3.2 : 7, dt);
+    if (this.resting < 0.004) this.restAt = null;
+    const fresh = hilt !== null && this.restAt?.at !== hilt.at;
+    if (fresh) this.restAt = hilt;
+    if (!hand || !this.restAt || !this.chest) return;
+    const u = THREE.MathUtils.smoothstep(this.resting, 0, 0.96);
+    root.getWorldQuaternion(_root);
+    _rootInv.copy(_root).invert();
+    const { at, along } = this.restAt;
+    at.updateWorldMatrix(true, false);
+    at.getWorldQuaternion(_q);
+    _axis.set(0, 1, 0).applyQuaternion(_q);
+    at.getWorldPosition(_p).addScaledVector(_axis, along * this.scale);
+    _wrist.copy(_p);
+    if (fresh) {
+      // One hold for as long as it lies there, thumb toward the guard; it goes along with the sword.
+      this.chest.getWorldPosition(_chest);
+      _p.sub(_chest).applyQuaternion(_rootInv).divideScalar(this.scale);
+      _axis.negate().applyQuaternion(_rootInv).normalize();
+      this.restQ.copy(_q).invert().multiply(_root).multiply(easyGrip('l', _p, _axis)).multiply(_q2.copy(hand.frame).invert());
+    }
+    _q.multiply(this.restQ);
+    _wrist.sub(_p.copy(hand.offset).applyQuaternion(_q).multiplyScalar(hand.hand.getWorldScale(_h).x));
+    _arm[0].copy(hand.upper.quaternion);
+    _arm[1].copy(hand.lower.quaternion);
+    _arm[2].copy(hand.hand.quaternion);
+    hand.upper.updateWorldMatrix(true, true);
+    reach(hand.upper, hand.lower, hand.hand, _wrist, _pole.set(0.8, -0.25, -0.75).applyQuaternion(_root).normalize());
+    setWorld(hand.hand, _q);
+    hand.upper.quaternion.copy(_arm[0].slerp(hand.upper.quaternion, u));
+    hand.lower.quaternion.copy(_arm[1].slerp(hand.lower.quaternion, u));
+    hand.hand.quaternion.copy(_arm[2].slerp(hand.hand.quaternion, u));
+    hand.upper.updateWorldMatrix(false, true);
+  }
+
+  private restAt: { at: THREE.Object3D; along: number } | null = null;
+  private readonly restQ = new THREE.Quaternion();
+
   /** Another weapon in the hands: they go on from where they are. */
   change(): void {
     if (this.right) this.right.key = NaN;
@@ -580,10 +624,10 @@ export class WeaponPose {
     out.leftQ.premultiply(this.aimQ);
   }
 
-  /** #213: on the run the hand keeps its place; a little of the arm's swing stays. */
+  /** #213: on the run the hand keeps its place; some of the arm's swing stays. */
   private carry(hand: Hand, hold: Hold): void {
-    _p.subVectors(hand.clipP, hand.middle).multiplyScalar(RUN_SWING);
-    _from.subVectors(hand.lastP, hand.middle).multiplyScalar(RUN_SWING);
+    _p.subVectors(hand.clipP, hand.middle).multiplyScalar(hold.swing ?? RUN_SWING);
+    _from.subVectors(hand.lastP, hand.middle).multiplyScalar(hold.swing ?? RUN_SWING);
     // Never inward: that is where the body is.
     _p.x *= 0.3;
     _from.x *= 0.3;

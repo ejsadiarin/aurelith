@@ -686,6 +686,20 @@ export class AnimGraph {
     return [this.gait.walk, this.gait.jog, this.gait.sprint, this.phase];
   }
 
+  /** 0…1 how much of the legs walks, and how much runs, while nothing brakes them. */
+  get strolls(): number {
+    return this.braking ? 0 : this.gait.walk;
+  }
+
+  /** 0…1 how much of the way goes ahead, not to the side or back. */
+  get ahead(): number {
+    return clamp(this.dirZ, 0, 1);
+  }
+
+  get runs(): number {
+    return this.braking ? 0 : this.gait.jog + this.gait.sprint;
+  }
+
   /** Current base state (debug/metrics). */
   get state(): string {
     return this.state_;
@@ -694,6 +708,11 @@ export class AnimGraph {
   /** An action, charge or hit reaction currently owns the upper body. */
   get upperActive(): boolean {
     return (this.action !== null && this.action.tailTime < 0) || this.chargeClip !== null || this.hurtTime < 0.25;
+  }
+
+  /** An action or a charge has it; a flinch alone passes through without the hands letting go (#238). */
+  get armsTaken(): boolean {
+    return (this.action !== null && this.action.tailTime < 0) || this.chargeClip !== null;
   }
 
   /** The charge loop is held (cape and hair lift with it). */

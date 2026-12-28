@@ -53,6 +53,8 @@ export interface TwoHand {
 export interface Hold {
   at: THREE.Vector3;
   frame: THREE.Quaternion;
+  /** #238: how much of the arm's swing the hand keeps on the run, where the usual share would bring the weapon to the body. */
+  swing?: number;
 }
 export interface RunHold {
   r?: Hold;
@@ -130,17 +132,19 @@ const hold = (side: 'l' | 'r', at: THREE.Vector3, shaft: THREE.Vector3): Hold =>
  */
 const RUN: Partial<Record<WeaponFamily, RunHold>> = {
   katana: { r: hold('r', v(-0.35, -0.31, 0.21), v(-0.22, 0.34, 0.91)) },
-  longsword: { r: hold('r', v(-0.33, -0.34, 0.14), v(-0.26, 0.42, 0.87)), still: true },
+  // A shield and a heavy blade: they swing less than a light one.
+  longsword: { r: { ...hold('r', v(-0.33, -0.34, 0.14), v(-0.26, 0.42, 0.87)), swing: 0.2 }, still: true },
   twinblades: { r: hold('r', v(-0.34, -0.34, 0.1), v(-0.36, -0.16, 0.92)), l: hold('l', v(0.34, -0.34, 0.1), v(0.36, -0.16, 0.92)), still: true },
   // Over the shoulder, its weight behind.
-  greataxe: { r: hold('r', v(-0.25, -0.1, 0.27), v(-0.24, 0.62, -0.75)) },
+  greataxe: { r: { ...hold('r', v(-0.25, -0.1, 0.27), v(-0.24, 0.62, -0.75)), swing: 0.12 } },
   spear: { r: hold('r', v(-0.36, -0.36, 0.06), v(0.03, 0.14, 0.99)) },
-  staff: { r: hold('r', v(-0.4, -0.36, 0.06), v(0.02, 0.36, 0.93)) },
+  // Long and at a nearly straight arm: more swing stretched it, and every flinch went into the elbow.
+  staff: { r: { ...hold('r', v(-0.4, -0.34, 0.08), v(0.02, 0.36, 0.93)), swing: 0.26 } },
   wand: { r: hold('r', v(-0.29, -0.28, 0.24), v(-0.2, 0.55, 0.81)), still: true },
   bow: { l: hold('l', v(0.4, -0.32, 0.12), v(0.12, 0.42, 0.9)), still: true },
 };
 /** The shield on its forearm, before the left side. */
-export const SHIELD_RUN: Hold = { at: v(0.25, -0.1, 0.27), frame: gripFrame('l', v(0.36, 0.93, 0.06), v(-0.8, 0.3, 0.5)) };
+export const SHIELD_RUN: Hold = { at: v(0.25, -0.1, 0.27), frame: gripFrame('l', v(0.36, 0.93, 0.06), v(-0.8, 0.3, 0.5)), swing: 0.15 };
 
 /** Carry angle while the arms are free (Euler about the hero root) and its pull. */
 const CARRY: Partial<Record<WeaponFamily, { x: number; z: number; weight: number }>> = {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { INTRO_DURATION, _vecA, _vecB, _vecC, _vecD, smoothstep, dampAngle } from './GameSupport';
 import { cameraSway, smoothDampVec3 } from './cameraMath';
 import { GameBase } from './GameBase';
-import { CAMERA, boomOffset, collideBoom, farness, lockedDistance, wantedDistance } from './cameraRig';
+import { CAMERA, boomOffset, collideBoom, farness, lockedDistance, portraitDrop, wantedDistance } from './cameraRig';
 import { LAYER, WALK_BLOCKERS } from '../physics/Physics';
 
 const _boom = new THREE.Vector3();
@@ -99,7 +99,7 @@ export class CameraDirector extends GameBase {
 
   private pivotOffset(distance: number, out: THREE.Vector3): THREE.Vector3 {
     const far = farness(distance);
-    return out.set(this.cameraHead.x * (1 - far), THREE.MathUtils.lerp(this.cameraHead.y, CAMERA.bodyHeight, far), this.cameraHead.z * (1 - far));
+    return out.set(this.cameraHead.x * (1 - far), THREE.MathUtils.lerp(this.cameraHead.y, CAMERA.bodyHeight, far) - portraitDrop(distance, this.cameraPitch), this.cameraHead.z * (1 - far));
   }
 
   /** The lowest the camera may be at (x, z), coming from height `fromY`. */

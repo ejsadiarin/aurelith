@@ -24,6 +24,8 @@ import { buildArms, showArms, type Arms } from '../hero/procedural/Arms';
 import { StaffStand } from '../hero/StaffStand';
 import { GripTurn } from '../hero/GripTurn';
 import { ScabbardHold } from '../hero/ScabbardHold';
+import { FaceViewer } from '../hero/FaceViewer';
+import { GAIT_MANNER, GaitLayer } from '../hero/GaitLayer';
 import { WeaponPose } from '../hero/WeaponPose';
 import { CAST_ORDER } from '../ContactShadows';
 import { OpenCoat } from './OpenCoat';
@@ -76,6 +78,8 @@ export class VrmHeroRig implements HeroBody {
   private readonly stringAt = new THREE.Vector3();
   private readonly upright = new UprightHold();
   private readonly weaponPose: WeaponPose;
+  private readonly gait: GaitLayer;
+  private readonly viewer: FaceViewer;
   private readonly carry: WeaponCarry;
   private readonly staff: StaffStand;
   private readonly scabbard = new ScabbardHold();
@@ -148,6 +152,8 @@ export class VrmHeroRig implements HeroBody {
     // Welded into one cel mesh and hull each; the rune bands are light, not steel.
     this.arms = buildArms(context, (piece) => this.cel.weld(piece));
     this.weaponPose = new WeaponPose(context);
+    this.gait = new GaitLayer(this.bones, GAIT_MANNER[hero]);
+    this.viewer = new FaceViewer(this.bones);
     this.carry = new WeaponCarry(context, this.arms, (piece) => this.cel.weld(piece), hero === 'elian' ? 0.045 : 0.03);
     const bone = (name: string): THREE.Bone => this.bones.get(name) as THREE.Bone;
     this.staff = new StaffStand(hero, bone('upperarm_r'), bone('lowerarm_r'), bone('hand_r'));
@@ -241,6 +247,9 @@ export class VrmHeroRig implements HeroBody {
     this.graph.relaxed = input.stance?.relaxed ?? false;
     this.graph.update(dt, input);
     this.weaponPose.body(dt, swing, this.graph, this.root);
+    this.gait.update(dt, this.graph, this.root, !swing && !input.stroke?.on && input.swim === undefined);
+    const atEase = this.hasEye && !swing && !input.stroke?.on && !swims && !this.graph.upperActive && this.graph.state === 'loco' && this.graph.runs < 0.3;
+    this.viewer.update(dt, atEase ? this.eye : null, this.root);
     this.petHand?.lean(this.root);
     this.footIk.update(dt, {
       weight: input.grounded && input.flight < 0.1 && this.graph.feetPlanted ? 1 : 0,
@@ -255,6 +264,8 @@ export class VrmHeroRig implements HeroBody {
     if (!swims) this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, this.weaponPose.weight);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     if (input.stance) this.carry.update(dt, input.stance, this.family, this.graph, this.root, this.other, swing, this.weaponPose.weight);
+    const strolls = this.graph.relaxed && !swing && !this.graph.upperActive && this.graph.state === 'loco' && this.graph.strolls > 0.5 && !input.stroke?.on;
+    this.weaponPose.restOn(dt, strolls ? this.carry.hilt(this.family, this.other) : null, this.root);
     if (gesturing) this.graph.setGrip(false, false);
     this.staff.seat(arm.held[0]);
     this.grip.update(dt, this.family === 'twinblades' ? arm.held[1] : undefined, swing);

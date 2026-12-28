@@ -46,6 +46,8 @@ async function check(hero: string, mine: string[]): Promise<void> {
     let ok = true;
     for (const [hit, n] of [...count].sort((a, b) => b[1] - a[1])) {
       const share = n / looks.length;
+      // #238: strolling, the left hand lies on the sword put away at the hip.
+      if (part === 'walk' && family.endsWith('away') && /(scabbard|at rest)>(hand|index|middle|ring|pinky|thumb)_.*l$/.test(hit)) continue;
       // What is worn lies on the clothes and among the hair; only what is held has to keep clear of them.
       const worn = /scabbard|at rest/.test(hit) || (family.endsWith('away') && hit.startsWith('shield'));
       const fault = SOFT.test(hit) || (worn && hit.endsWith('Head')) ? !worn && share > BRUSH : ARM.test(hit) ? share > (worn ? BRUSH : BRUSH / 2) : true;

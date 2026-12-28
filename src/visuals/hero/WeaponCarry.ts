@@ -75,6 +75,9 @@ const LEAN: Partial<Record<WeaponFamily, -1 | 0 | 1>> = { twinblades: 0, greatax
 
 const walkingStaff = (family: WeaponFamily): boolean => family === 'staff' || family === 'spear';
 
+/** Where the hand rests: on the katana's scabbard below the guard, on the longsword's grip. */
+const HILT_REST = { katana: KATANA_MOUTH + 0.055, longsword: -0.02 } as const;
+
 /** Which of its places the second weapon takes, so the two never lie in each other. */
 export function placeBeside(first: WeaponFamily, second: WeaponFamily): 'own' | 'deep' | 'mirror' {
   const a = LEAN[first];
@@ -253,6 +256,16 @@ export class WeaponCarry {
   /** #213: whether a scabbard hangs at the left hip. */
   atHip(...worn: Array<WeaponFamily | null>): boolean {
     return worn.some((family) => family === 'katana' || family === 'longsword');
+  }
+
+  /** #238: the sword put away at the left hip, for the free hand to rest on: its node (+Y along the blade) and how far along it, m. */
+  hilt(...worn: Array<WeaponFamily | null>): { at: THREE.Object3D; along: number } | null {
+    for (const family of worn) {
+      if (family !== 'katana' && family !== 'longsword') continue;
+      const item = this.items[family][0];
+      if (item && item.anchor === item.places.own) return { at: item.anchor, along: HILT_REST[family] };
+    }
+    return null;
   }
 
   /** #176: a weapon is put away and another taken up: both go on from where they are now. */

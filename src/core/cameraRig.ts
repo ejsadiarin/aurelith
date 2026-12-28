@@ -73,6 +73,18 @@ export function farness(distance: number): number {
   return t * t * (3 - 2 * t);
 }
 
+/**
+ * #238: how far the pivot goes down from the face for a close look from above, m: the face then stands in the upper
+ * third with the body under it, not over empty ground. Nothing at eye height, nothing from the follow distance out.
+ */
+export function portraitDrop(distance: number, pitch: number): number {
+  const ease = (t: number): number => t * t * (3 - 2 * t);
+  const above = ease(clamp((pitch - 0.3) / 0.6, 0, 1));
+  const near = 1 - ease(clamp((distance - 3) / 3.5, 0, 1));
+  // Steeper, a metre down the body is less of the picture; and the feet are the end of it.
+  return Math.min(0.6, (0.1 * distance) / Math.max(0.45, Math.cos(pitch))) * above * near;
+}
+
 /** Where the camera wants to be: the chosen distance, or a usable one while fighting from a close-up. */
 export function wantedDistance(chosen: number, engaged: boolean): number {
   return engaged && chosen < CAMERA.lookingDistance ? CAMERA.usableDistance : chosen;
