@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { PAL } from './palette';
-import { BROOKS, STREAM_NODES, STREAM_WIDTH, WATER_BODIES, type Terrain, pondRadiusAt } from './Terrain';
+import { BROOKS, MIRROR_LAKE, STREAM_NODES, STREAM_WIDTH, WATER_BODIES, type Terrain, pondRadiusAt } from './Terrain';
 import { MOOD_GLSL } from './anime/light';
 import { OVERLAY_GLSL, overlayUniforms, waterMaterial, waterScene } from './anime/WaterPass';
 import { buildSea, SeaPatch } from './anime/Sea';
@@ -178,7 +178,7 @@ export class Water {
         pos.push(body.x, body.level, body.z);
         at(i + 1);
         at(i);
-        for (let k = 0; k < 3; k++) flow.push(0.8, 0.6, body.kind === 'splash' ? 0.5 : 0.05, body.radius > 15 ? 1.7 : 1);
+        for (let k = 0; k < 3; k++) flow.push(0.8, 0.6, body.kind === 'splash' ? 0.5 : body === MIRROR_LAKE ? 0 : 0.05, body.radius > 15 ? 1.7 : 1);
       }
       sheet(pos, flow);
     }

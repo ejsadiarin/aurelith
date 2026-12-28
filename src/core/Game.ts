@@ -299,7 +299,7 @@ export class Game extends SettingsLayer {
     this.panelPaused = false;
     this.saveAccumulator = 0;
     this.cameraYaw = 0;
-    this.cameraPitch = CAMERA.defaultPitch;
+    this.cameraPitch = this.trainingRun ? CAMERA.defaultPitch : CAMERA.startPitch;
     this.cameraChosen = false;
     this.cameraDistance = this.defaultCameraDistance;
     this.cameraDistanceTarget = this.defaultCameraDistance;
@@ -352,15 +352,15 @@ export class Game extends SettingsLayer {
     this.ui.updateVitals(this.pilgrim, false);
     this.ui.setInteraction(null);
     this.ui.showBanner(
-      this.pilgrim.sandbox ? 'SANDBOX · THE VEIL IS THIN' : 'THE HALO FIELDS',
-      this.pilgrim.sandbox ? 'Every Light Unsealed' : 'The Last Green Dream',
+      this.pilgrim.sandbox ? 'SANDBOX · THE VEIL IS THIN' : 'THE LONG GREEN',
+      this.pilgrim.sandbox ? 'Every Light Unsealed' : 'Lastlight',
       this.pilgrim.bossDefeated
         ? 'The dawn remembers. Wander in the light.'
         : this.pilgrim.sandbox
           ? 'All arts, stars and relics are open. The Halo Stones and the Crownless Arch await.'
           : this.pilgrim.litShrineCount >= 3
             ? 'The Crownless Arch is waiting.'
-            : 'Awaken the three Halo Stones.',
+            : 'Follow the north road. Three Halo Stones wait in the valley.',
       5000,
     );
     this.ui.setMuted(this.pilgrim.muted);

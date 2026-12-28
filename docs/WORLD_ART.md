@@ -48,6 +48,9 @@ The bar: cozy meadows and forests with real materials, and a backdrop that makes
 - **Crowns are heaps of clumps**, each lit by itself: pale on its crown, deep where it rests on the next (`plants.py`, `Crown.points`); leaves are small, only the rim reads as leaves.
 - **Plants grow by place:** tufts where it is damp and along rims, short turf in the open, firs as a dark wall behind the bright meadow (`forest-wall`, `forest-edge`). New layers go last in `BIOMES`: a layer's index is its seed and its ids.
 - **Greens are earthy**, yellow in the sun and blue-green in the shade; no neon.
+- **The meadow goes on past the blades** (84 m): the ground itself carries tufts, seed-gold drifts and gusts (`TerrainMaterial.ts`, `meadow`). Slabs of a walked road stay clear of grass.
+- **Houses are made of something:** `built` in `rockGrain.ts` reads timber, plaster and tiles from the paint; keep timber dark and warm, plaster pale.
+- **Night is never empty:** fireflies rise out of the grass, windows and lamps are lit, still water holds the sky.
 - **Stone has relief** (`rockGrain.ts`, scale ≥ 10): beds, joints, rain runs, moss on ledges. The valley's roads are worn slabs with ragged rims (`TerrainMaterial.ts`).
 
 ## Rules

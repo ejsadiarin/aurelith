@@ -29,7 +29,7 @@ interface Air {
   steps: number;
 }
 const AIR: Record<MoodId, Air> = {
-  skyfall: { surface: 0.3, mist: 0.5, shafts: 0.05, beam: 0.05, clouds: 0.5, aurora: 0, steps: 0 },
+  skyfall: { surface: 0.3, mist: 0.5, shafts: 0.11, beam: 0.05, clouds: 0.5, aurora: 0, steps: 0 },
   beach: { surface: 0.3, mist: 0.4, shafts: 0, beam: 0.05, clouds: 0.4, aurora: 0, steps: 0 },
   sakura: { surface: 0.4, mist: 0.6, shafts: 0.08, beam: 0.07, clouds: 0.36, aurora: 0, steps: 0 },
   hearth: { surface: 0.1, mist: 0.4, shafts: 0.04, beam: 0.06, clouds: 0.2, aurora: 0, steps: 0 },
@@ -48,7 +48,7 @@ const NIGHT: Partial<Record<MoodId, Partial<Air>>> = {
 };
 /** Low sun: long beams. */
 const LOW: Partial<Record<MoodId, Partial<Air>>> = {
-  skyfall: { shafts: 0.2, clouds: 0.3 },
+  skyfall: { shafts: 0.3, clouds: 0.3 },
   beach: { shafts: 0.07, clouds: 0.2 },
   sakura: { shafts: 0.24, clouds: 0.2 },
   hearth: { shafts: 0.1 },

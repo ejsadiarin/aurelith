@@ -16,7 +16,7 @@ export const TOWN = {
 } as const;
 
 /** Where a new arrival stands: a little south of the monument, looking north past it. */
-export const TOWN_START = { x: TOWN.x + 1.5, z: TOWN.z + 9.5 } as const;
+export const TOWN_START = { x: TOWN.x + 1.5, z: TOWN.z + 6.6 } as const;
 
 /** The lanes, relative to the middle: a ring behind the first houses, spokes to the four sides. */
 const ring = (r: number, n: number): Array<[number, number]> => Array.from({ length: n + 1 }, (_, i): [number, number] => [Math.sin((i / n) * Math.PI * 2) * r, -Math.cos((i / n) * Math.PI * 2) * r]);

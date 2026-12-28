@@ -37,6 +37,7 @@ land and both follow.
 
 | Region | Where | Minimap | Character |
 | --- | --- | --- | --- |
+| The Long Green | south of the ring, round (-20, 455), 215 × 185 m | `#54803c` | every journey starts here (#233): Lastlight round its stone circle at (-20, 460), tall grass, great oaks, the mirror lake at (-98, 338) |
 | The Halo Fields | inside the ring (\|x\|,\|z\| < 92 m) | `#2d5640` | the authored valley: three shrines, Arch, golden tree, waterfall, meadow flora |
 | The Sundered Spires | the rampart ring, and > 24 m up inside it | `#5b4a3c` | sandstone pillars and mesas; spires 0/4/10 are voxel volumes (#23) |
 | Whisperwood | west, bearing 102°–222° | `#1f4a33` | dense forest: giant trees, snags, mushroom glades, bushes; every tree can be felled or cut |

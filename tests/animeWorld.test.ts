@@ -11,6 +11,7 @@ import { onPier, PIER, PILLARS } from '../src/world/anime/sites';
 import { SITES, regionAt, type RegionId } from '../src/world/regions';
 import { CREASE, softShade } from '../src/world/softShade';
 import { BIOMES } from '../src/world/scatter/rules';
+import { TOWN } from '../src/world/town';
 import { LOOKS, REGION_LOOKS } from '../src/world/scatter/looks';
 import { BROOKS, brookAt, MERE, Terrain, VALLEY_LAYOUT } from '../src/world/Terrain';
 
@@ -73,7 +74,7 @@ describe('brooks and the mere (#128)', () => {
 describe('the bigger world (#136)', () => {
   const terrain = new Terrain(VALLEY_LAYOUT);
   it('every land is where the plan puts it', () => {
-    const at: Array<[RegionId, number, number]> = [['glasswater', -60, -500], ['pale-steppe', 760, -640], ['whisperwood', -800, 60], ['emberwick', 670, 195], ['hot-springs', -470, -270], ['flower-hills', -470, 520], ['cloudsea-peaks', -800, -760], ['beach', -38, 840], ['mountains', 0, -1280], ['halo-fields', 0, 300]];
+    const at: Array<[RegionId, number, number]> = [['glasswater', -60, -500], ['pale-steppe', 760, -640], ['whisperwood', -800, 60], ['emberwick', 670, 195], ['hot-springs', -470, -270], ['flower-hills', -470, 520], ['cloudsea-peaks', -800, -760], ['beach', -38, 840], ['mountains', 0, -1280], ['halo-fields', 0, 0], ['long-green', TOWN.x, TOWN.z]];
     for (const [id, x, z] of at) expect(regionAt(x, z).id, `${x}, ${z}`).toBe(id);
   });
   it('roads can be walked from end to end', () => {

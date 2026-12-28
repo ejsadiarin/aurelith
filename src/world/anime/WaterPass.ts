@@ -365,6 +365,9 @@ const FRAG = /* glsl */ `
     slope += train(xz, vec2(wd.y, -wd.x), 5.7 * size, 0.35) * 0.05 * wind;
     slope += mix(train(a1, wd, 1.0 * size, 0.2), train(a2, wd, 1.0 * size, 0.2), swap) * 0.05 * wind * near_;
     vec3 up = vec3(0.0, 1.0, 0.0);
+    // #233: water with no flow at all is a mirror; only a breath of wind crosses it.
+    float still = 1.0 - smoothstep(0.0, 0.03, speed);
+    slope *= mix(1.0, 0.07 + 0.3 * smoothstep(0.52, 0.8, gust), still);
     #endif
     if (stirred) {
       float e = 0.11;
@@ -554,6 +557,9 @@ const FRAG = /* glsl */ `
     // Looking down there is next to nothing to see in it, under thick foam nothing.
     if (fres * (1.0 - foam) > 0.035) {
       vec3 r = reflect(dir, normalize(mix(n, up, 0.62 + 0.26 * smoothstep(8.0, 50.0, dist))));
+      #ifdef SEA
+      const float still = 0.0;
+      #endif
       r.y = abs(r.y) + 0.01;
       vec3 seen = vec3(0.0);
       float hit = 0.0;
@@ -584,9 +590,9 @@ const FRAG = /* glsl */ `
           vec2 rim = smoothstep(vec2(0.0), vec2(0.09), s) * smoothstep(vec2(0.0), vec2(0.09), 1.0 - s);
           // What the ray only slipped behind is no mirror image; the rest is drawn out softly, as ripples do.
           float sure = sky ? 1.0 : smoothstep(0.4 + far_ * 0.05, 0.1 + far_ * 0.015, abs(-(vp + vr * far_).z - linZ(s)));
-          vec2 soft = vec2(uView.x, uView.y * 2.5) * (2.0 + min(far_, 60.0) * 0.12);
+          vec2 soft = vec2(uView.x, uView.y * 2.5) * (2.0 + min(far_, 60.0) * 0.12) * (1.0 - 0.75 * still);
           vec3 found = texture2D(uFrame, s).rgb * 0.4 + (texture2D(uFrame, s + soft).rgb + texture2D(uFrame, s - soft).rgb) * 0.3;
-          hit = rim.x * rim.y * sure * mix(1.0, 0.32, smoothstep(8.0, 45.0, far_));
+          hit = rim.x * rim.y * sure * mix(1.0, mix(0.32, 1.0, still), smoothstep(8.0, 45.0, far_));
           seen = min(found, vec3(6.0));
           break;
         }

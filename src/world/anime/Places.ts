@@ -106,6 +106,29 @@ interface Moored {
 /** The sea as it is drawn (`World.waterTop` out there, with the tide of the sheet). */
 const seaAt = (x: number, z: number, t: number): number => seaHeight(x, -inland(x, z), t) + 0.03 * Math.sin(t * 0.05);
 
+/** #233: the small sun in the monument: white-hot in the middle, amber to its limb, slowly boiling. */
+function sunlet(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    name: 'sunlet',
+    uniforms: { uMood: { value: MOOD }, uLamp: { value: LAMPS } },
+    vertexShader: 'varying vec3 vN; varying vec3 vV; varying vec3 vO; void main() { vO = position; vec4 v = modelViewMatrix * vec4(position, 1.0); vV = -v.xyz; vN = normalMatrix * normalize(position - vec3(0.0, 4.25, 0.0)); gl_Position = projectionMatrix * v; }',
+    fragmentShader: /* glsl */ `
+      ${MOOD_GLSL}
+      varying vec3 vN;
+      varying vec3 vV;
+      varying vec3 vO;
+      void main() {
+        float k = max(dot(normalize(vN), normalize(vV)), 0.0);
+        vec3 p = vO * 7.0;
+        float boil = sin(p.x + 1.7 * sin(p.y * 1.3 + M_TIME * 0.5)) * sin(p.y * 1.1 + 1.4 * sin(p.z * 1.2 - M_TIME * 0.4)) * sin(p.z + M_TIME * 0.3);
+        vec3 c = mix(vec3(1.5, 0.42, 0.06), vec3(2.0, 1.05, 0.34), smoothstep(0.0, 0.55, k + boil * 0.16));
+        c = mix(c, vec3(2.5, 1.95, 1.15), smoothstep(0.55, 1.0, k + boil * 0.2));
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+    toneMapped: false,
+  });
+}
+
 export class Places {
   readonly group = new THREE.Group();
   readonly sea = new CloudSea();
@@ -124,6 +147,7 @@ export class Places {
   readonly made: THREE.MeshStandardMaterial;
   private readonly cliff: THREE.MeshStandardMaterial;
   readonly glow: THREE.MeshBasicMaterial;
+  private readonly sunlet = sunlet();
   private readonly rock = weathered('rock');
   private readonly ring = weathered('ring');
   private readonly weed = seaLife(0.16);
@@ -140,7 +164,7 @@ export class Places {
     for (const [name, of] of Object.entries(HANGS)) for (const part of [name, `${name}-glow`]) if (this.pieces.has(part)) hang(this.pieces.get(part)!.geometry, of);
     const paint = (roughness: number, grain: Parameters<typeof withRockGrain>[1]): THREE.MeshStandardMaterial =>
       withRockGrain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness: 0, dithering: true }), grain);
-    this.made = withSwing(withMarks(paint(0.72, { scale: 2.2, strength: 0.18 })));
+    this.made = withSwing(withMarks(paint(0.72, { scale: 2.2, strength: 0.18, built: true })));
     this.cliff = paint(0.95, { scale: 13, strength: 0.28, hew: 0.55 });
     this.glow = withSwing(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5), toneMapped: false }));
     this.crystal = this.crystalMaterial();
@@ -188,6 +212,7 @@ export class Places {
   }
 
   private materialOf(name: string): THREE.Material {
+    if (name === 'monument-glow') return this.sunlet;
     if (name.endsWith('-glow')) return this.glow;
     if (name.startsWith('isle') || name.startsWith('pillar')) return this.cliff;
     if (name.startsWith('crystal')) return this.crystal;

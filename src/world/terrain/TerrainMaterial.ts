@@ -318,6 +318,19 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   // Snow: soft drifts, blue in the hollows.
   col = mix(col, turf.rgb * (0.97 + 0.05 * patchN) * mix(vec3(0.86, 0.92, 1.0), vec3(1.0), smoothstep(0.25, 0.6, hollow)), snow);
 
+  // #233: past the last blades the meadow keeps their look: tufts, seed-gold drifts, gusts running over it.
+  float meadow = smoothstep(46.0, 82.0, tDist) * smoothstep(0.3, 0.8, bare4.a) * (1.0 - snow) * smoothstep(0.82, 0.93, ny) * uRing.y;
+  if (meadow > 0.01) {
+    float fine_ = exp(-tDist * 0.0065);
+    float tufts = gNoise(xz * 1.25) * 0.55 * fine_ * fine_ + gNoise(xz * vec2(0.42, 0.5)) * 0.5 * fine_ + gNoise(xz * 0.13 + 19.0) * 0.45;
+    vec3 blades_ = col * (1.04 + 0.34 * tufts) * mix(vec3(0.86, 0.96, 0.98), vec3(1.16, 1.07, 0.76), smoothstep(-0.35, 0.5, tufts));
+    vec2 inGreen = (xz - vec2(-20.0, 455.0)) / vec2(215.0, 185.0);
+    float seedy = smoothstep(1.0, 0.86, length(inGreen)) * smoothstep(0.08, 0.42, gNoise(xz * vec2(0.017, 0.028) + 5.0) + 0.3 * gNoise(xz * 0.09 + 2.0));
+    blades_ = mix(blades_, vec3(0.52, 0.37, 0.12) * (1.0 + 0.4 * tufts), seedy * 0.62);
+    blades_ *= 1.0 + 0.16 * smoothstep(0.35, 0.8, gNoise(vec2(xz.x * 0.05 - uCloudTime * 0.42, xz.y * 0.13 - uCloudTime * 0.12)));
+    col = mix(col, blades_, meadow);
+  }
+
   // Paths, beds and shores from the authored mask.
   vec4 tMask = texture(uMask, (xz - uMaskT.xy) * uMaskT.zw);
   vec4 tPaint = texture(uPaint, (xz - uPaintT.xy) * uPaintT.zw);

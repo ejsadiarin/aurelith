@@ -1713,6 +1713,8 @@ export class GameBase {
     centre: { x: number; z: number; radius: number };
     props: () => ReturnType<World['destruction']['propsNear']>;
     villagers: () => ReturnType<World['villagers']['state']>;
+    /** Lastlight's folk (#233). */
+    townsfolk: () => ReturnType<World['townsfolk']['state']>;
     restore: () => number;
     alarm: (x: number, z: number) => void;
     raid: () => { state: string; raiders: Array<{ id: number; kind: string; x: number; z: number; hp: number }> };
@@ -1725,6 +1727,7 @@ export class GameBase {
       centre: { x: EMBERWICK.x, z: EMBERWICK.z, radius: EMBERWICK.radius },
       props: () => this.world.destruction.propsNear(EMBERWICK.x, EMBERWICK.z, EMBERWICK.radius),
       villagers: () => this.world.villagers.state(),
+      townsfolk: () => this.world.townsfolk.state(),
       restore: () => this.world.resetRegion('emberwick'),
       alarm: (x, z) => this.world.alarmVillage([{ x, z }]),
       raid: () => ({

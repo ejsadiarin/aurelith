@@ -49,6 +49,7 @@ export const LASTLIGHT: Site = {
   radius: TOWN.radius,
   street: [...circle(12, 9, 10), ...circle(17.5, 8, 30), [0, -34], [0, 34], [-34, 0.5], [34, -0.5]],
   refuges: [[0, -70], [0, 70]],
+  hub: 5,
   seed: 5900,
 };
 

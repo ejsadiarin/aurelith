@@ -146,6 +146,8 @@ export interface Site {
   radius: number;
   street: Array<[number, number]>;
   refuges: Array<[number, number]>;
+  /** Something stands in the middle: they walk round it at this radius, and leave a lane the way they came in. */
+  hub?: number;
   seed: number;
 }
 const EMBERWICK_SITE: Site = { name: 'EmberwickVillagers', x: EMBERWICK.x, z: EMBERWICK.z, radius: EMBERWICK.radius, street: STREET, refuges: REFUGES, seed: 9100 };
@@ -318,6 +320,13 @@ export class Villagers {
   }
 
   private pickStreet(v: Villager): void {
+    const { x, z, hub } = this.site;
+    const out = Math.hypot(v.x - x, v.z - z);
+    if (hub && out > hub * 4.4) {
+      v.tx = x + ((v.x - x) / out) * hub * 3.2;
+      v.tz = z + ((v.z - z) / out) * hub * 3.2;
+      return;
+    }
     const [sx, sz] = this.site.street[Math.floor(v.rnd() * this.site.street.length)];
     v.tx = this.site.x + sx + (v.rnd() - 0.5) * 2;
     v.tz = this.site.z + sz + (v.rnd() - 0.5) * 2;
@@ -334,9 +343,18 @@ export class Villagers {
       }
     } else {
       if (v.mode === 'flee') speed = 4.6 + v.speed;
-      const dx = v.tx - v.x;
-      const dz = v.tz - v.z;
+      let dx = v.tx - v.x;
+      let dz = v.tz - v.z;
       const d = Math.hypot(dx, dz);
+      const hub = this.site.hub ?? 0;
+      const [rx, rz] = [v.x - this.site.x, v.z - this.site.z];
+      const r = Math.hypot(rx, rz);
+      if (r < hub && r > 0.01 && dx * rx + dz * rz < 0) {
+        // Along its rim, the shorter way round, easing outward.
+        const turn = dz * rx - dx * rz >= 0 ? d / r : -d / r;
+        dx = -rz * turn + (rx / r) * d * (1 - r / hub);
+        dz = rx * turn + (rz / r) * d * (1 - r / hub);
+      }
       if (d < 0.4) {
         v.mode = v.mode === 'flee' ? 'hide' : 'idle';
         v.timer = 2 + v.rnd() * 5;

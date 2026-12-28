@@ -844,7 +844,8 @@ export class World {
     let d = 1 - smoothstep(0.55, 0.9, slope);
     const path = t.pathEdge(x, z);
     // The spawn clearing grew green again (Terrain.buildMask), so its paths carry a lawn.
-    const lawn = 0.12 + 0.6 * (1 - smoothstep(6, 13, Math.hypot(x, z - 10)));
+    // Laid slabs near the town stay clear: it is walked every day.
+    const lawn = 0.12 * smoothstep(74, 104, Math.hypot(x - TOWN.x, z - TOWN.z)) + 0.6 * (1 - smoothstep(6, 13, Math.hypot(x, z - 10)));
     d *= path < 0 ? lawn : lawn + (1 - lawn) * smoothstep(0, 1.2, path);
     if (t.isProtected(x, z)) d *= 0.2;
     return d * court;

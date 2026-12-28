@@ -22,7 +22,9 @@ export class FarRanges {
         varying vec2 vRock;
         varying vec3 vP;
         varying float vUp;
+        varying vec3 vO;
         void main() {
+          vO = position;
           vRock = color.rg;
           vN = normalize(mat3(modelMatrix) * (normal / vec3(1.0)));
           vec4 w = modelMatrix * vec4(position, 1.0);
@@ -36,11 +38,25 @@ export class FarRanges {
         varying vec2 vRock;
         varying vec3 vP;
         varying float vUp;
+        varying vec3 vO;
+        float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.103, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+        float n3(vec3 p) {
+          vec3 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          vec4 a = mix(vec4(h31(i), h31(i + vec3(0, 1, 0)), h31(i + vec3(0, 0, 1)), h31(i + vec3(0, 1, 1))), vec4(h31(i + vec3(1, 0, 0)), h31(i + vec3(1, 1, 0)), h31(i + vec3(1, 0, 1)), h31(i + vec3(1, 1, 1))), f.x);
+          vec2 b = mix(a.xz, a.yw, f.y);
+          return mix(b.x, b.y, f.z);
+        }
         void main() {
-          vec3 n = normalize(vN);
+          // Gullies run down the faces, ribs of bare rock stand between them (#233).
+          float broad = n3(vO * vec3(17.0, 9.0, 17.0));
+          float gully = n3(vO * vec3(58.0, 13.0, 58.0) + broad * 4.0);
+          float hewn = n3(vO * vec3(120.0, 60.0, 120.0) + gully * 2.0);
+          float ribs = 1.0 - abs(gully * 2.0 - 1.0);
+          vec3 n = normalize(normalize(vN) + (vec3(gully, broad, n3(vO * vec3(46.0, 11.0, 46.0) + 9.0)) - 0.5) * vec3(1.25, 0.4, 1.25));
           float sun = smoothstep(0.12, 0.42, dot(n, M_SUN_DIR));
           vec3 rock = mix(vec3(0.2, 0.25, 0.38), vec3(0.62, 0.64, 0.72), vRock.r);
-          vec3 base = mix(rock, vec3(0.97, 0.98, 1.0), vRock.g);
+          vec3 base = mix(rock * (0.8 + 0.4 * hewn), vec3(0.97, 0.98, 1.0), smoothstep(0.44, 0.58, vRock.g * mix(0.34, 0.8, smoothstep(0.15, 0.95, vUp)) + (broad - 0.5) * 0.6 + (hewn - 0.5) * 0.4 - smoothstep(0.6, 0.92, ribs) * 0.3));
           vec3 col = base * mix(M_SHADE * 1.05, M_SUN, sun);
           vec3 dir = normalize(vP);
           float toward = pow(max(dot(dir, M_SUN_DIR), 0.0), 5.0);

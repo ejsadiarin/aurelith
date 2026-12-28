@@ -22,6 +22,8 @@ export interface GrainOptions {
   strength: number;
   /** Hewn planes, beds and nicks: rock 0.6–0.8, carpentry 0. */
   hew?: number;
+  /** #233: built things: boards, plaster, tiles and stone, told apart by their paint; each gets its own grain and relief. */
+  built?: boolean;
 }
 
 function load(): void {
@@ -44,6 +46,7 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
   const hew = o.hew ?? 0;
   // Whole cliffs (#232) also get relief: beds, joints, rain runs, moss on their ledges.
   const cliff = o.scale >= 10;
+  const built = o.built ?? false;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, shared);
@@ -105,8 +108,37 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     diffuseColor.rgb = rc;
     grainH = (s.r - 0.5) * 0.9 + (s.g - 0.5) * 0.2 + (course - 0.5) * 0.35 * wall - gap * 0.5 + (t.r - 0.5) * 0.24 * gMid + (t.g - 0.5) * 0.07 * gNear + moss * 0.12;
     grainK = 0.4 + 0.6 * gMid;` : ''}
+    ${built ? `
+    float bFar = length(vViewPosition);
+    float bNear = exp(-bFar * 0.045), bMid = exp(-bFar * 0.012);
+    vec3 bc = vColor.rgb;
+    float bMax = max(bc.r, max(bc.g, bc.b)), bMin = min(bc.r, min(bc.g, bc.b));
+    float bSat = (bMax - bMin) / max(bMax, 0.02);
+    // Plaster and dressed stone are pale and grey; timber is dark, warm, never red as a tile.
+    float pale = smoothstep(0.38, 0.22, bSat) * smoothstep(0.2, 0.42, bMax);
+    float wood = smoothstep(0.3, 0.16, bMax) * smoothstep(0.3, 0.5, bSat) * smoothstep(0.0, 0.02, bc.r - bc.b) * smoothstep(0.24, 0.4, bc.g / max(bc.r, 0.02));
+    vec3 b1 = vGrainP / 0.85;
+    vec4 u = texture2D(uStrokes, b1.zy) * gw.x + texture2D(uStrokes, b1.xz) * gw.y + texture2D(uStrokes, b1.xy) * gw.z;
+    // Fibres: the streaks drawn out along the board.
+    vec3 b2 = vGrainP * vec3(3.1, 0.34, 3.1);
+    vec4 w = texture2D(uStrokes, b2.zy) * gw.x + texture2D(uStrokes, vGrainP.xz * vec2(3.1, 0.34)) * gw.y + texture2D(uStrokes, b2.xy) * gw.z;
+    float fibre = w.g * 0.55 + w.r * 0.45 - 0.5;
+    diffuseColor.rgb *= 1.0 + wood * fibre * 1.5 * bMid;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.12, 0.86), wood * smoothstep(0.1, 0.3, fibre) * bMid);
+    // Lime plaster: trowelled in clouds, rain-streaked, warmer low down.
+    float cloudy = s.a * 0.6 + u.a * 0.4 - 0.5;
+    diffuseColor.rgb *= 1.0 + pale * (cloudy * 0.42 + (u.r - 0.5) * 0.16 * bMid);
+    float rain = texture2D(uStrokes, vec2((vGrainP.x + vGrainP.z) * 0.42, vGrainP.y * 0.045)).r;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.8, 0.77, 0.74), pale * smoothstep(0.54, 0.68, rain) * 0.55 * (1.0 - gw.y));
+    // Tiles, thatch, paint: no two alike, mossy where the weather lies.
+    float rest = (1.0 - pale) * (1.0 - wood);
+    diffuseColor.rgb *= 1.0 + rest * ((u.r - 0.5) * 0.5 + (u.g - 0.5) * 0.36) * bMid;
+    float bUp = normalize(vGrainN).y;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.17, 0.06) * (0.7 + 0.7 * u.a), rest * smoothstep(0.6, 0.72, s.a * 0.65 + u.a * 0.35) * smoothstep(0.35, 0.7, bUp) * 0.5);
+    grainH = (wood * fibre * 0.05 + pale * ((u.a - 0.5) * 0.05 + (u.r - 0.5) * 0.02) + rest * ((u.r - 0.5) * 0.06 + (u.g - 0.5) * 0.03)) * bNear;
+    grainK = bNear;` : ''}
   }`);
-    if (cliff) {
+    if (cliff || built) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if (grainK > 0.0) {
     vec3 gDx = dFdx(-vViewPosition), gDy = dFdy(-vViewPosition);
@@ -119,6 +151,6 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
   }`);
     }
   };
-  material.customProgramCacheKey = () => `${key}|strokes2-${o.scale}-${o.strength}-${hew}`;
+  material.customProgramCacheKey = () => `${key}|strokes3-${o.scale}-${o.strength}-${hew}-${built}`;
   return material;
 }

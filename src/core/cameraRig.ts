@@ -15,6 +15,8 @@ export const CAMERA = {
   maxPitch: 80 * DEG,
   /** The framing of the old 0.3 rad camera at 9.8 m. */
   defaultPitch: 0.256,
+  /** #233: a journey opens looking up at the Sunbearer. */
+  startPitch: -0.055,
   minDistance: 0.9,
   maxDistance: 16,
   /** Each wheel notch multiplies the distance by this, so steps are fine close up. */

@@ -27,7 +27,7 @@ const AIR: Record<MoodId, [number, number]> = {
   grounds: [0, 4],
 };
 /** What takes its place by night (#138). */
-const NIGHT_AIR: Partial<Record<MoodId, [number, number]>> = { skyfall: [0.2, 5], beach: [0.05, 5], sakura: [0.3, 5], hearth: [0.12, 5], cloudsea: [0.1, 1] };
+const NIGHT_AIR: Partial<Record<MoodId, [number, number]>> = { skyfall: [0.42, 5], beach: [0.05, 5], sakura: [0.3, 5], hearth: [0.12, 5], cloudsea: [0.1, 1] };
 const ORDER = Object.keys(AIR) as MoodId[];
 /** Every place by day, then every place by night. */
 const SLOTS = ORDER.length * 2;
@@ -84,11 +84,16 @@ export class Ambience {
           else if (kind == 2.0) { v = vec3(0.55, -0.9, 0.2); sway = 0.35; }
           else if (kind == 3.0) { v = vec3(0.05, 0.1, 0.03); sway = 0.9; }
           else if (kind == 4.0) { v = vec3(0.6, 0.02, 0.25); sway = 0.8; }
-          else if (kind == 5.0) { v = vec3(0.04, 0.02, 0.02); sway = 1.5; }
+          else if (kind == 5.0) {
+            v = vec3(0.04, 0.02, 0.02);
+            sway = 1.5;
+            // They rise out of the grass and stay near it (#233).
+            box.y = 6.0;
+          }
           vec3 p = aSeed.xyz * box + v * t * (0.65 + 0.7 * aSeed.w);
           float ph = aSeed.w * 40.0;
           p += sway * vec3(sin(t * 0.9 + ph), 0.35 * sin(t * 1.3 + ph * 1.7), cos(t * 0.75 + ph * 1.3));
-          vec3 eye = cameraPosition - vec3(0.0, 2.0, 0.0);
+          vec3 eye = cameraPosition - vec3(0.0, kind == 5.0 ? 1.2 : 2.0, 0.0);
           p = eye + mod(p - eye + box * 0.5, box) - box * 0.5;
           float d = distance(p, cameraPosition);
           vFade = smoothstep(box.x * 0.5, box.x * 0.36, d) * smoothstep(0.7, 1.9, d) * alive;
@@ -99,7 +104,7 @@ export class Ambience {
             vec3 axis = normalize(vec3(aSeed.x - 0.5, aSeed.y - 0.5, aSeed.z - 0.5) + 0.01);
             q = p + spin(axis, t * (1.2 + aSeed.y * 1.6) + ph) * vec3(position.x, position.y * 0.66, position.x * position.x * 0.35) * size;
           } else {
-            size *= kind == 2.0 ? 0.42 : kind == 3.0 ? 0.95 : kind == 5.0 ? 1.15 : 0.7;
+            size *= kind == 2.0 ? 0.42 : kind == 3.0 ? 0.95 : kind == 5.0 ? 1.55 : 0.7;
             vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
             vec3 u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
             q = p + (r * position.x + u * position.y) * size;

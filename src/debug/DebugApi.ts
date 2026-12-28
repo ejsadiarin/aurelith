@@ -91,7 +91,7 @@ export interface AurelithDebugApi {
   readonly voxels: ReturnType<Game['debugVoxels']>;
   /** Scatter (#20): `info()`, `near(x, z, r)`, `region(x, z)`, `deep(x, z)`. */
   readonly scatter: ReturnType<Game['debugScatter']>;
-  /** Emberwick (#24): `props()`, `villagers()`, `restore()`, `alarm(x, z)`, `centre`. */
+  /** Emberwick (#24): `props()`, `villagers()`, `townsfolk()` (Lastlight), `restore()`, `alarm(x, z)`, `centre`. */
   readonly village: ReturnType<Game['debugVillage']>;
   /** #80: `state()`, `equip(uid)`, `unequip(slot)`, `armoury(key)`, `swap()`, `give(slot, family?)`. */
   readonly builds: ReturnType<Game['debugBuilds']>;
