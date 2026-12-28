@@ -1,3 +1,4 @@
+import type { HeadRow, HeadSign } from '../ui/HeadRow';
 import { Duel, type DuelSide, type DuelTurn } from '../game/duel';
 import type { RivalLevel } from '../game/ai/rival';
 import type { LoadoutArt } from '../game/loadout';
@@ -152,6 +153,32 @@ export class DuelMode extends DuelBody {
   }
 
   /** Per frame while playing, after the player's own arts. */
+  /** #227: one row of signs over each fighter's head. */
+  private readonly rows: Partial<Record<DuelSide, HeadRow>> = {};
+  private readonly signs: HeadSign[] = [];
+  private signsDue = 0;
+
+  protected override renderHUD(dt: number, inCombat: boolean): void {
+    super.renderHUD(dt, inCombat);
+    this.signsDue -= dt;
+    const fresh = this.signsDue <= 0;
+    if (fresh) this.signsDue = 0.06;
+    this.rowOver('player', this, 2.08, fresh);
+    this.rowOver('rival', this.duel ? this.rival : null, 2.3, fresh);
+  }
+
+  private rowOver(side: DuelSide, body: DuelBody | null, up: number, fresh: boolean): void {
+    if (!body && !this.rows[side]) return;
+    const row = (this.rows[side] ??= this.ui.headRow());
+    if (!body) return row.place(null);
+    if (fresh) {
+      body.headSigns(this.signs);
+      row.fill(this.signs);
+    }
+    const { x, y, z } = body.asFighter.pos;
+    row.place(this.projectWorld(x, y + up, z));
+  }
+
   protected updateDuel(dt: number): void {
     const { duel, rival, pilgrim } = this;
     if (!duel || !rival || !pilgrim) return;

@@ -21,9 +21,14 @@ export const DUEL = {
     cyclone: 0.33, firestorm: 0.33, wildfire: 0.65, starfall: 0.8,
     waterprison: 0.6, frostbreak: 0.7, icespears: 0.75,
     crescendo: 0.5, wake: 0.4, windshear: 0.7, flashcut: 1.3, thunderstep: 1.15,
+    lodestone: 0.8,
   } as Readonly<Record<string, number>>,
   /** Dawnmend between heroes gives back this share of what it does elsewhere. */
   mend: 0.5,
+  /** #225: share of the Lodestone's pull that moves a fighter: one can run out of it, slowly. */
+  stone: 0.65,
+  /** What its hold leaves of a fighter's pace. */
+  stoneSlow: 0.55,
   /** Share of a blow's shove and lift that moves a fighter. */
   push: 0.6,
   lift: 0.75,

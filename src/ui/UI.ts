@@ -1,4 +1,5 @@
 import { EffectRow } from './EffectRow';
+import { HeadRow } from './HeadRow';
 import { LOCOMOTION } from '../game/Locomotion';
 import type { Attire } from '../game/types';
 import { DYES } from '../game/attire';
@@ -172,6 +173,10 @@ function setText(element: HTMLElement | null, value: string): void {
 
 /** Stars whose skill goes by another name. */
 const NODE_ART: Readonly<Record<string, string>> = { lance: 'beam' };
+
+/** #224: ways a hero loses hold of what they were doing. */
+export type Trouble = 'interrupted' | 'stunned' | 'rooted';
+const TROUBLE_WORD: Record<Trouble, string> = { interrupted: 'Interrupted', stunned: 'Stunned', rooted: 'Rooted' };
 
 export class UI {
   private callbacks: UICallbacks;
@@ -2113,7 +2118,7 @@ export class UI {
         continue;
       }
       const point = entry.anchor.clone();
-      point.y += entry.age * 1.25 + Math.sin(entry.age * 2.8) * 0.18;
+      point.y += 0.3 + entry.age * 1.25 + Math.sin(entry.age * 2.8) * 0.18;
       const screen = project(point);
       if (!screen) {
         entry.el.style.opacity = '0';
@@ -2121,10 +2126,11 @@ export class UI {
       }
       const size = Math.min(1.75, 0.92 + Math.log10(entry.amount + 1) * 0.22);
       const fade = Math.min(1, (entry.life - entry.age) / 0.32);
-      entry.el.style.left = `${screen.x + entry.drift * entry.age}px`;
+      // Beside the body and the sign of the blow, not on them (#223).
+      entry.el.style.left = `${screen.x + 52 + entry.drift * entry.age}px`;
       entry.el.style.top = `${screen.y}px`;
       entry.el.style.opacity = String(fade);
-      entry.el.style.transform = `translate(-50%, -50%) scale(${size.toFixed(2)})`;
+      entry.el.style.transform = `translate(-50%, -50%) scale(${(size * (1 + 0.55 * Math.max(0, 1 - entry.age / 0.13) ** 2)).toFixed(3)})`;
     }
   }
 
@@ -2143,6 +2149,49 @@ export class UI {
           : formatNumber(amount);
     this.damageLayer.appendChild(element);
     window.setTimeout(() => element.remove(), 1150);
+  }
+
+  /** #227: a row of signs over somebody's head. */
+  headRow(): HeadRow {
+    return new HeadRow(this.damageLayer);
+  }
+
+  private trouble: HTMLElement | null = null;
+  private troubleEdge: HTMLElement | null = null;
+
+  /** #224: `at` is over the hero's head; `lost` the skill that never came out. */
+  showTrouble(kind: Trouble, seconds: number, at: { x: number; y: number } | null, lost: string | null): void {
+    this.trouble?.remove();
+    const word = document.createElement('span');
+    word.className = `trouble is-${kind}`;
+    word.textContent = TROUBLE_WORD[kind];
+    const stay = Math.max(0.9, seconds + 0.25);
+    word.style.setProperty('--stay', `${stay}s`);
+    word.style.left = `${at?.x ?? window.innerWidth / 2}px`;
+    word.style.top = `${at?.y ?? window.innerHeight * 0.4}px`;
+    this.damageLayer.append(word);
+    this.trouble = word;
+    word.addEventListener('animationend', () => word.remove());
+    if (!this.troubleEdge) {
+      this.troubleEdge = document.createElement('div');
+      this.damageLayer.prepend(this.troubleEdge);
+    }
+    const edge = this.troubleEdge;
+    edge.className = '';
+    void edge.offsetWidth;
+    edge.style.setProperty('--stay', `${stay}s`);
+    edge.className = `trouble-edge is-${kind}`;
+    const slot = lost ? this.spellSlots.find((s) => s.dataset.spell === lost) : undefined;
+    if (!slot) return;
+    slot.classList.remove('is-lost');
+    void slot.offsetWidth;
+    slot.classList.add('is-lost');
+    window.setTimeout(() => slot.classList.remove('is-lost'), 1000);
+  }
+
+  /** A skill was asked for while the hero reels: the word shakes. */
+  nudgeTrouble(): void {
+    this.trouble?.animate([{ translate: '0' }, { translate: '-9px' }, { translate: '8px' }, { translate: '-4px' }, { translate: '0' }], 180);
   }
 
   spawnCombatText(x: number, y: number, text: string, className = 'status'): void {

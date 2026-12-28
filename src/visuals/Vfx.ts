@@ -1,3 +1,4 @@
+import { HitMarks } from './vfx/HitMarks';
 import { Matter } from './vfx/matter/Matter';
 import * as MatterArts from './vfx/arts/matterArts';
 import { orbTravel, rasenganLift } from '../game/aimShapes';
@@ -563,6 +564,8 @@ export class SpellVfx {
   readonly aura = new AuraLight();
   readonly veil = new VeilLight(WARDS.veil.width, WARDS.veil.height, WARDS.veil.bend);
   readonly wheel = new WheelLight();
+  /** #223: the sign of a blow that landed. */
+  readonly marks = new HitMarks();
   /** Where the camera is, for sorting. Set by the game each frame. */
   readonly eye = new THREE.Vector3();
   /** The screen-drawn Cleave's slash along the player's stroke. */
@@ -585,7 +588,7 @@ export class SpellVfx {
     this.goldSword = new GoldSword(scene, this.motes);
     this.strokeSlash = new StrokeSlash(scene);
     scene.add(this.matter.lights, this.arrows.mesh);
-    scene.add(this.hex.mesh, this.sign.mesh, this.aura.mesh, this.veil.mesh, this.wheel.mesh);
+    scene.add(this.hex.mesh, this.sign.mesh, this.aura.mesh, this.veil.mesh, this.wheel.mesh, this.marks.mesh);
 
     this.tex = createVfxTextures();
     this.ringGeo = new THREE.PlaneGeometry(1, 1);
@@ -702,6 +705,7 @@ export class SpellVfx {
     this.aura.update(step);
     this.veil.update(step);
     this.wheel.update(step);
+    this.marks.update(step);
 
     this.glowField.update(step);
     this.starField.update(step);
@@ -3164,6 +3168,7 @@ export class SpellVfx {
     this.aura.dispose();
     this.veil.dispose();
     this.wheel.dispose();
+    this.marks.dispose();
     this.strokeSlash.dispose();
     this.kit.dispose();
     this.circle.dispose();

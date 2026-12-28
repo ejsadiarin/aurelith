@@ -25,14 +25,18 @@ export interface RivalSkill {
   lead: number;
   /** Share of its Focus kept back for a guard. */
   reserve: number;
+  /** #226: seconds between two dashes of one run, how much wider each is aimed (radians), and the chance that it breaks the run off. */
+  between: number;
+  rushed: number;
+  loses: number;
   /** Chance, each time it settles, to step in and out again without striking. */
   bait: number;
 }
 
 export const RIVAL_SKILL: Readonly<Record<RivalLevel, RivalSkill>> = {
-  easy: { reaction: 0.35, aim: 0.13, timing: 0.09, defend: 0.3, punish: 0.35, patience: 1.7, lead: 0.3, reserve: 0, bait: 0 },
-  middle: { reaction: 0.275, aim: 0.07, timing: 0.05, defend: 0.7, punish: 0.8, patience: 0.55, lead: 0.65, reserve: 0.15, bait: 0.15 },
-  hard: { reaction: 0.2, aim: 0.035, timing: 0.025, defend: 0.85, punish: 0.95, patience: 0.3, lead: 0.9, reserve: 0.2, bait: 0.3 },
+  easy: { reaction: 0.35, aim: 0.13, timing: 0.09, defend: 0.3, punish: 0.35, patience: 1.7, lead: 0.3, reserve: 0, between: 0.75, rushed: 0.42, loses: 0.45, bait: 0 },
+  middle: { reaction: 0.275, aim: 0.07, timing: 0.05, defend: 0.7, punish: 0.8, patience: 0.55, lead: 0.65, reserve: 0.15, between: 0.5, rushed: 0.3, loses: 0.25, bait: 0.15 },
+  hard: { reaction: 0.2, aim: 0.035, timing: 0.025, defend: 0.85, punish: 0.95, patience: 0.3, lead: 0.9, reserve: 0.2, between: 0.3, rushed: 0.16, loses: 0.1, bait: 0.3 },
 };
 
 /** What a skill is for, as whoever carries it knows it. */
@@ -48,6 +52,8 @@ export interface RivalArt {
   flight: number;
   /** Seconds the button is held. */
   hold: number;
+  /** It carries whoever casts it off through the other one. */
+  dash?: boolean;
 }
 
 /** What the mind is told every frame. Its own body it knows at once; the other one it gets to see late. */
@@ -139,6 +145,9 @@ export class RivalMind {
   private aimOffX = 0;
   private aimOffZ = 0;
   private aimLeft = 0;
+  /** When the next dash of a run may go off. */
+  private dashAt = 0;
+  private rushedUntil = 0;
 
   constructor(
     readonly skill: RivalSkill,
@@ -156,6 +165,7 @@ export class RivalMind {
     this.nextArt = this.t + 0.4 + this.random() * 0.5;
     this.wovenLeft = 0;
     this.baitLeft = 0;
+    this.dashAt = this.rushedUntil = 0;
   }
 
   /** What it sees now happened `reaction` ago. False: nothing yet. */
@@ -215,10 +225,10 @@ export class RivalMind {
     }
     if (view.busy) return out;
 
-    // A run of casts that has begun is finished, while it can still land.
+    // A run of casts that has begun is finished, while it can still land; between two dashes one has to look again.
     for (let i = 0; i < this.arts.length; i++) {
       const a = this.arts[i];
-      if (view.running(i) && view.ready(i) && far <= a.reach + 0.5) return this.press(a);
+      if (view.running(i) && view.ready(i) && far <= a.reach + 0.5 && !this.waits(view, i)) return this.press(a);
     }
     if (this.punishing && this.seen.phase !== 'recovery' && this.seen.phase !== 'reel') this.punishing = false;
 
@@ -292,8 +302,17 @@ export class RivalMind {
 
   // ---- attack ---------------------------------------------------------------------------
 
+  private waits(view: RivalView, i: number): boolean {
+    return this.t < this.dashAt && this.arts[i].dash === true && view.running(i);
+  }
+
   private press(a: RivalArt): Intent {
     const out = this.intent;
+    if (a.dash) {
+      const { between, loses } = this.skill;
+      this.dashAt = this.t + between * (0.75 + this.random() * 0.5) + (this.random() < loses ? 2.5 : 0);
+      this.rushedUntil = this.t + between * 1.25;
+    }
     out.press = a.art;
     out.hold = a.hold;
     if (a.use === 'strike' || a.use === 'close') {
@@ -310,7 +329,7 @@ export class RivalMind {
     let n = 0;
     for (let i = 0; i < this.arts.length; i++) {
       const a = this.arts[i];
-      if (a.use !== use || !view.ready(i)) continue;
+      if (a.use !== use || !view.ready(i) || this.waits(view, i)) continue;
       if ((use === 'strike' || use === 'close') && (far > a.reach || far < a.near)) continue;
       // Any of them, as often as another.
       if (this.random() * ++n < 1) best = a;
@@ -342,7 +361,10 @@ export class RivalMind {
     this.aimLeft -= dt;
     if (this.aimLeft <= 0) {
       this.aimLeft = 0.35 + this.random() * 0.3;
-      const off = this.bell() * skill.aim * far;
+      // Fresh out of a dash, in the middle of a run, the other one has to be found again.
+      let spread = skill.aim;
+      if (this.t < this.rushedUntil) for (let i = 0; i < this.arts.length; i++) if (this.arts[i].dash && view.running(i)) spread = skill.aim + skill.rushed;
+      const off = this.bell() * spread * far;
       const deep = this.bell() * skill.aim * far * 0.5;
       const ux = (seen.x - view.x) / far;
       const uz = (seen.z - view.z) / far;

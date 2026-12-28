@@ -115,6 +115,8 @@ export interface HeroBody {
   dye?: string;
   /** Own colours for the parts of the clothes (`PARTS`); none: as dyed. */
   paint?(colours: ReadonlyArray<string | null>): void;
+  /** #223: a flash over the whole body, and the colour of a state, on the rigs that can show them. */
+  readonly look?: { flash(color: number, strength: number): void; wear(color: number, amount: number): void };
   /** Expressions, on the rigs that have a face to move (debug API). */
   readonly faceState?: Record<string, number | string>;
   /** The kit, plus the weapon family and shield actually worn (#88). */

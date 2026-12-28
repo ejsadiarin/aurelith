@@ -215,6 +215,9 @@ const ROOTED: ReadonlySet<string> = new Set(['wake', 'crescendo', 'hallow', 'lod
 /** #83: arts whose blows are read from the steel and the target alone: no full-screen frame, even on a kill. */
 const FRAMELESS: ReadonlySet<string> = new Set(['moonfang', 'zoltrain', 'zolrain', 'zolring', 'zolgrand', 'flashcut', 'stillwater', 'petal', 'reed', 'shieldrush', 'oath', 'sunder', 'faultline', 'stonebreaker', 'chainbolt', 'reaction:shock', 'stormcloud', 'cyclone', 'firestorm', 'waterspout', 'updraft', 'wildfire', 'undertow', 'icicle', 'skybolt', 'skyspear', 'heron', 'windshear', 'thunderstep', 'crescendo', 'sunfall', 'eclipsecut', 'winteredge', 'sunrend', 'cinderquake', 'dayarc', 'unbowed', 'galedraw', 'skyclap', 'stormlance', 'riptide', 'waterprison', 'rainfall', 'icespears', 'frostbreak', 'glacier', 'silence', 'stormpoints', 'swallow', 'wake', 'hallow', 'verdict', 'elsewhere', 'lodestone', 'recoil', 'longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward', 'horizon', 'sunwheel', 'toll', 'breakwater', 'featherstep', ...Array.from({ length: 11 }, (_, i) => `tidal${i}`)]);
 
+/** #223: how large the sign of a blow is (radius, m). */
+const MARK: Record<ProfileName, number> = { light: 0.95, graze: 0.5, medium: 1.15, heavy: 1.45, crit: 1.7, basicCrit: 1.35, cataclysm: 2.1, finisher: 1.8, playerHurt: 0, parry: 0, corona: 2.1, onecut: 2.1 };
+
 export interface FeedbackHost {
   playImpact: (
     mode: ImpactMode,
@@ -240,6 +243,8 @@ export interface FeedbackHost {
     stagger: number,
   ) => void;
   spawnDamageNumber: (hit: HitEvent) => void;
+  /** #223: the sign at the point of contact, `size` its radius (m). */
+  hitMark?: (hit: HitEvent, size: number, points: number) => void;
   project: (point: THREE.Vector3) => { x: number; y: number } | null;
   viewport: () => { width: number; height: number };
 }
@@ -337,6 +342,8 @@ export class FeedbackDirector {
       Math.min(rooted ? 0.12 : Infinity, (profile.stagger ?? 0) * intensity),
     );
     this.host.spawnDamageNumber(hit);
+    // #223: every blow says it landed, whatever skill it was. What burns or arcs on its own is no blow.
+    if (!hit.source.startsWith('reaction:')) this.host.hitMark?.(hit, MARK[name] * (0.6 + 0.4 * intensity), hit.crit ? 13 : 9);
     if (FRAMELESS.has(hit.source) || hit.frameless) return;
     // The greataxe's plain swing keeps its weight, not the ink frame.
     this.impact(name === 'heavy' && hit.source === 'basic' ? 'medium' : name, hit.point, ACCENTS[hit.source]);

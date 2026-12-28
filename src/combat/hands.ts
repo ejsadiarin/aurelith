@@ -31,7 +31,9 @@ export const HANDS = {
   /** `pick`: this near the cursor and it is them it goes behind; `lost`: how long they look for the hero. */
   elsewhere: { range: 14, pick: 2.6, behind: 1.5, lost: 0.55 },
   lodestone: {
-    range: 18, height: 1.7, radius: 7.5, every: 0.25, tickDamage: 0.09, shut: 1.5, shutRadius: 3.6, hold: 0.9,
+    range: 18, height: 1.7, radius: 7.5, every: 0.25, tickDamage: 0.075, shut: 1.3, shutRadius: 3.6,
+    /** #225: short of what makes a hero reel (`DUEL.reelFrom`): it throws them off, it is no stun. */
+    hold: 0.6,
     /** It hangs this long. They are slowed to `slow` at once; the pull (m/s, at its heart) takes `ramp` seconds to grow. Nearer than `core` nobody gets away. */
     seconds: 3, slow: 0.35, ramp: 1.6, pull: 9, core: 1.5,
     /** Cast again: it flies this fast and far, and whoever is within `grip` goes with it. */
@@ -39,5 +41,5 @@ export const HANDS = {
     /** Elsewhere takes it away, with the cursor within `pick` m of its middle; it `waits` this long (s) to be set down; then it comes back `gather` seconds before it shuts, drawing them in at `rush` m/s. */
     pick: 1.35, waits: 4.6, gather: 0.6, rush: 15, away: 2.4,
   },
-  recoil: { tell: 0.3, length: 18, half: 0.8, damage: 2.7, knock: 2.8, hold: 0.7 },
+  recoil: { tell: 0.3, length: 18, half: 0.8, damage: 2.7, knock: 3.8, hold: 0.7 },
 } as const;

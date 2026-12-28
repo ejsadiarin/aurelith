@@ -1,3 +1,4 @@
+import { DUEL } from '../game/fighter';
 import * as THREE from 'three';
 import type { Enemy } from '../game/Enemies';
 import type { SpellId } from '../game/types';
@@ -290,10 +291,10 @@ export class HandArts extends WardArts {
     const dx = s.at.x - enemy.pos.x;
     const dz = s.at.z - enemy.pos.z;
     const d = Math.hypot(dx, dz);
-    enemy.slowFactor = Math.min(enemy.slowFactor, 1 - (1 - h.slow) * Math.min(1, hold + 0.25));
+    enemy.slowFactor = Math.min(enemy.slowFactor, 1 - (1 - (enemy.fighter ? DUEL.stoneSlow : h.slow)) * Math.min(1, hold + 0.25));
     enemy.slowTimer = Math.max(enemy.slowTimer, 0.3);
     const gripped = s.phase === 'gather' || (s.phase === 'fly' && d < h.grip);
-    const speed = s.phase === 'gather' ? h.rush : gripped ? h.drag : stonePull(d, s.phase === 'fly' ? h.ramp : s.t);
+    const speed = (s.phase === 'gather' ? h.rush : gripped ? h.drag : stonePull(d, s.phase === 'fly' ? h.ramp : s.t)) * (enemy.fighter ? DUEL.stone : 1);
     if (d > 0.05) {
       const step = Math.min(Math.max(0, d - 0.9), speed * hold * dt);
       // Round it as they fall in, not straight at it.
@@ -301,7 +302,8 @@ export class HandArts extends WardArts {
       enemy.pos.x += (dx / d) * step - (dz / d) * round;
       enemy.pos.z += (dz / d) * step + (dx / d) * round;
     }
-    if (hold > 0.25 && (gripped || (d < h.core && s.t > 0.6))) enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.2);
+    // #225: a hero at its heart keeps their hands and feet.
+    if (!enemy.fighter && hold > 0.25 && (gripped || (d < h.core && s.t > 0.6))) enemy.staggerTimer = Math.max(enemy.staggerTimer, 0.2);
   }
 
   private shutStone(): void {

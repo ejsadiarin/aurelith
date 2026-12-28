@@ -526,7 +526,7 @@ export class BladeArts extends ArcaneArts {
     if (this.lastBlade) this.lastBlade.interrupted = true;
     this.mage.abortActions();
     this.dropBlade();
-    this.showPlayerStatus('INTERRUPTED');
+    this.tellTrouble('interrupted', 0, b.id);
   }
 
   // ---- Flashcut -------------------------------------------------------------------

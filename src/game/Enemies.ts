@@ -518,8 +518,6 @@ export class EnemyManager {
   /** #60: glowing Cleave scars on Hollow that survived the stroke. */
   readonly scars: CutScars;
   readonly projectiles = new HollowProjectiles();
-  /** Seconds the hero is still stunned: its icon stands over them too. */
-  heroStun = 0;
   /** #77: statuses, surfaces, cover and clashes (set by `ElementSystem`). */
   elements: ElementSystem | null = null;
   private tokenHolders = new Set<number>();
@@ -2535,8 +2533,6 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
 
       this.updateBar(enemy, camera);
     }
-    // What the hero suffers from stands over their head as well.
-    if (this.elements && playerAlive) this.elements.chips.add(this.elements.hero, player.x, player.y + 2.02, player.z, this.heroStun / STUN.full, this.elements.heroSlow < 1);
     this.elements?.chips.end();
 
     this.deathFx.update(dt, elapsed, player);
@@ -2624,7 +2620,8 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       const show = enemy.aggro || this.selected === enemy || enemy.hp < enemy.maxHp;
       enemy.bar.root.visible = show && ratio > 0.001;
     }
-    this.elements?.chips.add(enemy.elements, enemy.pos.x, top + 0.42 + 0.24, enemy.pos.z, this.dizzy(enemy) / STUN.full, enemy.slowFactor < 0.95 && enemy.slowTimer > 0);
+    // Heroes have a row of their own (`HeadRow`).
+    if (!enemy.fighter) this.elements?.chips.add(enemy.elements, enemy.pos.x, top + 0.42 + 0.24, enemy.pos.z, this.dizzy(enemy) / STUN.full, enemy.slowFactor < 0.95 && enemy.slowTimer > 0);
   }
 
   dispose(): void {

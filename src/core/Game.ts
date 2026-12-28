@@ -782,6 +782,7 @@ export class Game extends SettingsLayer {
         this.enemies.react(enemy, dir, knockback, launch, stagger),
       spawnDamageNumber: (hit) =>
         this.ui.spawnDamageWorld(hit.point, hit.amount, hit.crit, String(hit.target.id)),
+      hitMark: (hit, size, points) => this.markHit(hit, size, points),
       project: (point) => this.projectWorld(point.x, point.y, point.z),
       viewport: () => ({ width: window.innerWidth, height: window.innerHeight }),
     });

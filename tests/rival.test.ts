@@ -24,6 +24,24 @@ function stage(over: Partial<RivalView> = {}) {
 }
 
 describe('the rival’s mind (#82)', () => {
+  it('#226: takes a breath between the dashes of a run, the longer the weaker it is', () => {
+    const breath = (level: 'easy' | 'middle' | 'hard'): number => {
+      let sum = 0;
+      for (let seed = 1; seed <= 30; seed++) {
+        const { view } = stage({ running: () => true, basicReady: false });
+        const mind = new RivalMind(RIVAL_SKILL[level], [{ art: 'swallow', use: 'close', reach: 8, near: 0, flight: 0.2, hold: 0.05, dash: true }], 3, seeded(seed));
+        const at: number[] = [];
+        for (let i = 0; i < 600 && at.length < 2; i++) if (mind.think(view, DT).press === 'swallow') at.push(i * DT);
+        sum += at[1] - at[0];
+      }
+      return sum / 30;
+    };
+    const [easy, middle, hard] = [breath('easy'), breath('middle'), breath('hard')];
+    expect(hard).toBeGreaterThan(0.25);
+    expect(middle).toBeGreaterThan(hard);
+    expect(easy).toBeGreaterThan(middle);
+  });
+
   it('sees the other one only after its reaction time', () => {
     const { reaction } = RIVAL_SKILL.middle;
     const { view, foe } = stage();

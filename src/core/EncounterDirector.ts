@@ -1121,13 +1121,14 @@ export class EncounterDirector extends TidalStance {
     } else if (!steady) {
       this.mage.hurt(source);
     }
+    if (result.actual > 0) this.mage.struck(0xff4a38, heavy ? 0.9 : 0.7);
     this.audio.hurt();
     this.ui.flashDamage();
     this.shake(heavy ? 0.5 : 0.22, heavy ? 0.6 : 0.3);
     this.combatKick(heavy ? 2.6 : 1.0);
     const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 1.45, this.playerPos.z);
     if (screen) {
-      this.ui.spawnCombatText(screen.x, screen.y, `−${Math.round(result.actual || result.absorbed)}`, 'hurt');
+      this.ui.spawnCombatText(screen.x - 58, screen.y, `−${Math.round(result.actual || result.absorbed)}`, 'hurt');
     }
     this.ui.updateVitals(this.pilgrim, true);
     if (result.died) {

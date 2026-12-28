@@ -1,3 +1,4 @@
+import type { Trouble } from '../ui/UI';
 import type { Feeling, Gesture } from '../game/emotes';
 import type { Mood } from '../visuals/vrm/VrmFace';
 import type { EffectChip } from '../ui/EffectRow';
@@ -77,6 +78,9 @@ import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, 
 
 const _faceAt = new THREE.Vector3();
 const _faceHero = new THREE.Vector3();
+
+/** #224: a breaking, a ringing head, a chain drawn tight. */
+const TROUBLE_SOUND: Record<Trouble, readonly [string, number]> = { interrupted: ['ward_crack', 0.8], stunned: ['toll_ring', 0.6], rooted: ['chains_yank', 0.6] };
 
 /**
  * Game state, services, construction, perf/debug primitives and save helpers.
@@ -1222,6 +1226,14 @@ export class GameBase {
   protected showPlayerStatus(text: string): void {
     const screen = this.projectWorld(this.playerPos.x, this.playerPos.y + 2.1, this.playerPos.z);
     if (screen) this.ui.spawnCombatText(screen.x, screen.y, text, 'status');
+  }
+
+  /** #224: the hero lost hold of what they were doing: said large, with its own colour and sound, and the lost skill blinks on the bar. */
+  protected tellTrouble(kind: Trouble, seconds = 0, lost: string | null = null): void {
+    const at = this.projectWorld(this.playerPos.x, this.playerPos.y + 2.95, this.playerPos.z);
+    this.ui.showTrouble(kind, seconds, at, lost);
+    const [id, gain] = TROUBLE_SOUND[kind];
+    this.audio.cue(id, { gain });
   }
 
   private toldResting = -1;

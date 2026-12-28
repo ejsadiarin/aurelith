@@ -82,7 +82,11 @@ export class InputController extends SkillShots {
     if (action === 'attack') this.struckUnder = null;
     // #25/#57: the 7 skill keys and 3 buff keys are loadout slots; resolve what they hold.
     const slotArt = action !== undefined ? this.artForAction(action) : null;
-    if ((slotArt || action === 'ultimate') && (this.afloat() || this.reeling())) return;
+    if ((slotArt || action === 'ultimate') && (this.afloat() || this.reeling())) {
+      // #224: a key pressed in vain says why.
+      if (this.reeling()) this.ui.nudgeTrouble();
+      return;
+    }
     if (slotArt) {
       this.pressArt(slotArt, code);
       return;

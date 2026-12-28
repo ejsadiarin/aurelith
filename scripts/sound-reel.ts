@@ -239,6 +239,32 @@ function lock(): Scene[] {
   const base = { at: [0, 13, Math.PI] as Scene['at'], follow: true, until: "__a.rival.state().phase === 'fight'" };
   const me = '__a.rival.state().player';
   const shot = (t: number, art: string, hold = 0.05): [number, string] => [t, `__a.rival.force({ press: '${art}', hold: ${hold} })`];
+  if (reel === 'seen') {
+    // #223: what a hit looks like on a hero, and what a miss does.
+    const at = (t: number, art: string): [number, string] => [t, `__a.cast('${art}', { target: __a.rival.state().rival, charge: 1 })`];
+    const past = (t: number, art: string): [number, string] => [t, `(() => { const p = ${me}; __a.cast('${art}', { target: { x: p.x + 20, z: p.z }, charge: 1 }); })()`];
+    const one = (art: SpellId, style: string, seconds = 2.2, note = ''): Scene => ({ ...base, title: SPELLS[art].name, note, setup: duel(style, 'plain', 'stand'), beats: [at(0.4, art)], seconds });
+    return [
+      one('flashcut', 'thunder'),
+      { ...base, title: 'Flashcut', note: 'past them: nothing', setup: duel('thunder', 'plain', 'stand'), beats: [past(0.4, 'flashcut')], seconds: 1.8 },
+      { ...one('thunderstep', 'thunder', 3), beats: [at(0.4, 'flashcut'), at(1.5, 'thunderstep')] }, one('skybolt', 'thunder', 2.6), one('skyclap', 'thunder', 2.8), one('zoltraak', 'plain'), one('swallow', 'thousand'),
+      { ...base, title: 'Plain blows', note: 'left click', setup: duel('thunder', 'plain', 'stand'), beats: [at(0.2, 'thunderstep'), [1, 'V'], [1.6, 'V'], [2.2, 'V']], seconds: 3.2 },
+      { ...base, title: 'Being hit', note: 'one\'s own hero, in red', setup: duel('thunder', 'thunder', 'stand'), beats: [shot(0.4, 'flashcut')], seconds: 2.2 },
+    ];
+  }
+  if (reel === 'trouble') {
+    // #224, #227: what holds a hero is told at once, and what each of them has stands over their head and on their body.
+    const at = (t: number, art: string): [number, string] => [t, `__a.cast('${art}', { target: __a.rival.state().rival, charge: 1 })`];
+    const foe = "__a.state().enemies.find((e) => e.kind === 'fighter').id";
+    const on = (title: string, status: string): Scene => ({ ...base, title, note: 'on both', setup: duel('thunder', 'plain', 'stand'), beats: [at(0.1, 'thunderstep'), [0.8, `__a.elements.status(${foe}, '${status}'); __a.elements.status('hero', '${status}')`]], seconds: 2.4 });
+    return [
+      { ...base, title: 'Stunned', note: 'in the middle of Skyclap', setup: duel('thunder', 'plain', 'stand'), beats: [at(0.3, 'skyclap'), [0.4, '__a.guards.stunHero(1.1)'], [0.8, 'down:KeyE'], [0.86, 'up:KeyE']], seconds: 2.4 },
+      { ...base, title: 'Interrupted', note: 'the skill that was lost blinks', setup: duel('thunder', 'plain', 'stand'), beats: [shot(0.3, 'zoltraak'), at(0.33, 'skyclap')], seconds: 2.2 },
+      { ...base, title: 'Rooted', note: 'a rune circle closes', setup: duel('thunder', 'plain', 'stand'), beats: [shot(0.2, 'zoltraak'), shot(0.8, 'zoltraak'), shot(1.4, 'zoltraak'), shot(2.1, 'zolring'), [3.0, 'down:KeyD'], [3.6, 'up:KeyD']], seconds: 4.4 },
+      on('Burning', 'burning'), on('Chilled', 'chilled'), on('Charged', 'charged'), on('Soaked', 'soaked'),
+      { ...base, title: 'What helps', note: 'in gold', setup: duel('thunder', 'plain', 'stand'), beats: [at(0.1, 'corona'), shot(0.4, 'cloister')], seconds: 2.6 },
+    ];
+  }
   if (reel === 'ebb') {
     const cast = (t: number, art: string, dz = -20): [number, string] => [t, `(() => { const p = ${me}; __a.cast('${art}', { target: { x: p.x, z: p.z + (${dz}) }, charge: 1 }); })()`];
     return [
@@ -392,7 +418,7 @@ function bow(): Scene[] {
   ];
 }
 
-const all = { bow, duel, parry, air, combos, thunderstep, lock, ebb: lock, shield, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+const all = { bow, duel, parry, air, combos, thunderstep, lock, ebb: lock, seen: lock, trouble: lock, shield, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -409,11 +435,11 @@ const errors = captureErrors(page);
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
 await openGame(page, url, `play=1&${['world', 'court', 'swim'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
 await waitForPlaying(page, { timeout: 60_000 });
-await page.addStyleTag({ content: `#aurelith-perf,.training-panel${reel === 'shield' ? ',#tutorial' : ''}{display:none!important}${['court', 'duel', 'parry', 'combos', 'lock', 'ebb', 'shield'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${['combos', 'lock', 'ebb', 'shield'].includes(reel) ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
+await page.addStyleTag({ content: `#aurelith-perf,.training-panel${reel === 'shield' ? ',#tutorial' : ''}{display:none!important}${['court', 'duel', 'parry', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'shield'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${['combos', 'lock', 'ebb', 'seen', 'trouble', 'shield'].includes(reel) ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 await page.mouse.click(640, 400);
 // A scripted player presses for the default casting (click); everything else casts at once.
 // Capped: without vsync the game runs ahead of the graphics card until its queue is full, and the picture stands still for seconds.
-await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', '${['duel', 'parry', 'combos', 'lock', 'ebb', 'shield'].includes(reel) ? 'click' : 'quick'}'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
+await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', '${['duel', 'parry', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'shield'].includes(reel) ? 'click' : 'quick'}'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
 await page.waitForTimeout(3500);
 // Whether a still picture is the game's fault or the recorder's: every frame the game took too long over.
 await page.evaluate(`(() => { window.__gaps = []; let last = performance.now(); const f = () => { const n = performance.now(); if (n - last > 120) window.__gaps.push([(last - window.__t0) / 1000, (n - last) / 1000]); last = n; requestAnimationFrame(f); }; f(); })()`);

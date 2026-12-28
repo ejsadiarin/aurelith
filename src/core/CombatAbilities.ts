@@ -56,7 +56,8 @@ import { rollDamage as rollDamageRoll } from '../combat/damage';
 import { CombatScheduler } from '../combat/CombatScheduler';
 import { ABILITIES, isRegistryAbility, type AbilityRuntime } from '../combat/AbilityRegistry';
 import { enemiesAlongPath as resolveAlongPath, enemiesInCone as resolveCone } from '../combat/HitResolver';
-import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
+import { TypedEventBus, type CombatEventMap, type HitEvent, type HitWeight } from './events';
+import { ELEMENT_COLOR } from '../combat/elements/table';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { ElementalCombat } from './ElementalCombat';
@@ -913,6 +914,20 @@ export class CombatAbilities extends ElementalCombat {
   /** #214: what a heal gives back of its whole (`DuelBody`). */
   protected healShare(): number {
     return 1;
+  }
+
+  /** #223: the burst at the point of contact, in the colour of what struck, lying the way the blow went. */
+  protected markHit(hit: HitEvent, size: number, points: number): void {
+    const element = this.elements.attack(hit.source)?.element;
+    const color = element && element !== 'aether' ? ELEMENT_COLOR[element] : (this.pilgrim?.heroClass.basicColor ?? ELEMENT_COLOR.aether);
+    // Several blows in one place: each a little beside the last.
+    const n = this.vfx.marks.shown;
+    _markAt.copy(hit.point);
+    _markAt.y += Math.sin(n * 2.4) * 0.16;
+    const from = this.projectWorld(_markAt.x, _markAt.y, _markAt.z);
+    const to = this.projectWorld(_markAt.x + hit.dir.x * 0.5, _markAt.y + hit.dir.y * 0.5, _markAt.z + hit.dir.z * 0.5);
+    const across = from && to && Math.hypot(to.x - from.x, to.y - from.y) > 4 ? Math.atan2(from.y - to.y, to.x - from.x) : 0;
+    this.vfx.marks.show(_markAt, color, size, across + Math.sin(n * 1.7) * 0.5, points);
   }
 
   protected applyHit(
@@ -2192,6 +2207,7 @@ export class CombatAbilities extends ElementalCombat {
 
 }
 
+const _markAt = new THREE.Vector3();
 const _rayFrom = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
 const _circleAt = new THREE.Vector3();

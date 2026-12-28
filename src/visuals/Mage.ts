@@ -621,6 +621,16 @@ export class Mage {
   }
 
   /** A hit reaction; `from` (world) makes the flinch directional. */
+  /** #223: a blow landed on them: the body flashes, `strength` 0…1. */
+  struck(color: number, strength: number): void {
+    this.rig?.look?.flash(color, strength);
+  }
+
+  /** #227: the colour of what they suffer; amount 0: nothing. */
+  wearState(color: number, amount: number): void {
+    this.rig?.look?.wear(color, amount);
+  }
+
   hurt(from?: THREE.Vector3): void {
     this.hurtT = 0.45;
     const rig = this.rig;

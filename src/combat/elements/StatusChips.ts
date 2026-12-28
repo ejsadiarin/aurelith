@@ -14,8 +14,8 @@ const SIZE = 0.24;
 const GAP = 0.27;
 const CELL = 64;
 
-/** What is no element's: a stun, a slow. */
-type ChipId = StatusId | 'stunned' | 'slowed';
+/** What is no element's: a stun, a slow, feet held fast. */
+export type ChipId = StatusId | 'stunned' | 'slowed' | 'rooted';
 
 /** Atlas order. */
 const CHIPS: ReadonlyArray<{ id: ChipId; color: number; full: number; draw: (c: CanvasRenderingContext2D) => void }> = [
@@ -127,7 +127,50 @@ const CHIPS: ReadonlyArray<{ id: ChipId; color: number; full: number; draw: (c: 
       }
     },
   },
+  {
+    id: 'rooted',
+    color: 0xb6d36a,
+    full: 1,
+    draw: (c) => {
+      // A stem that goes down into three roots.
+      c.moveTo(28, 11);
+      c.lineTo(36, 11);
+      c.lineTo(36, 28);
+      c.lineTo(52, 47);
+      c.lineTo(46, 52);
+      c.lineTo(36, 40);
+      c.lineTo(35, 54);
+      c.lineTo(29, 54);
+      c.lineTo(28, 40);
+      c.lineTo(18, 52);
+      c.lineTo(12, 47);
+      c.lineTo(28, 28);
+      c.closePath();
+    },
+  },
 ];
+const PICTURES = new Map<ChipId, string>();
+/** One chip's glyph in its colour, as a picture for the page (`HeadRow`). */
+export function chipPicture(id: ChipId): string {
+  let url = PICTURES.get(id);
+  if (url === undefined) {
+    const chip = CHIPS.find((c) => c.id === id)!;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = CELL;
+    const c = canvas.getContext('2d');
+    if (c) {
+      c.fillStyle = `#${chip.color.toString(16).padStart(6, '0')}`;
+      c.beginPath();
+      chip.draw(c);
+      c.fill();
+    }
+    url = canvas.toDataURL();
+    PICTURES.set(id, url);
+  }
+  return url;
+}
+/** Share of a status's time still to come. */
+export const statusShare = (state: ElementState, id: StatusId): number => elementShare(state, CHIPS.findIndex((chip) => chip.id === id));
 const SWIRL = CHIPS.findIndex((chip) => chip.id === 'stunned');
 
 function atlas(): THREE.CanvasTexture {
@@ -236,7 +279,7 @@ export class StatusChips {
 
   /** Chips for one target, centred on (x, y, z). `stunned`: share of a stun still to come. */
   add(state: ElementState, x: number, y: number, z: number, stunned = 0, slowed = false): void {
-    const left = (s: ElementState, i: number): number => (CHIPS[i].id === 'stunned' ? stunned : CHIPS[i].id === 'slowed' ? (slowed ? 1 : 0) : elementShare(s, i));
+    const left = (s: ElementState, i: number): number => (CHIPS[i].id === 'stunned' ? stunned : CHIPS[i].id === 'slowed' ? (slowed ? 1 : 0) : CHIPS[i].id === 'rooted' ? 0 : elementShare(s, i));
     let n = 0;
     for (let i = 0; i < CHIPS.length; i++) if (left(state, i) > 0) n++;
     if (n === 0 || this.count + n > MAX) return;

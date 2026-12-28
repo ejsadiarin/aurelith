@@ -1,3 +1,4 @@
+import type { Trouble } from '../ui/UI';
 import * as THREE from 'three';
 import { FeedbackDirector } from '../combat/FeedbackDirector';
 import type { ElementSide, ElementSystem } from '../combat/elements/ElementSystem';
@@ -25,7 +26,7 @@ import type { World } from '../world/World';
 import type { AimPreview } from '../visuals/AimPreview';
 import { AudioBridge } from './AudioBridge';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
-import { DuelBody } from './DuelBody';
+import { DuelBody, carriesOff } from './DuelBody';
 import { facade, silent } from './facade';
 import type { SettingsStore } from './settings';
 
@@ -229,6 +230,10 @@ export class RivalFighter extends DuelBody {
     if (this.duel && SAID.has(text)) this.host.text(x, y + 2.3, z, text);
   }
 
+  protected override tellTrouble(kind: Trouble): void {
+    this.showPlayerStatus(kind.toUpperCase());
+  }
+
   protected override showEnemyStatus(_enemy: Enemy, text: string): void {
     const { x, y, z } = this.host.player.pos;
     this.host.text(x, y + 2.3, z, text);
@@ -304,7 +309,7 @@ export class RivalFighter extends DuelBody {
     }
     reach = Math.min(REACH[art] ?? reach * 0.92, 24);
     const hold = isChargeSpell(art) ? CHARGE_MAX[art] * (CHARGED[art] ?? 0.05) : art === 'tower' || art === 'mirror' ? 0.8 : art === 'parry' ? 0.6 : art === 'reed' ? 1.2 : 0.05;
-    return { art, use, reach, near, flight: FLIGHT[art] ?? 0.2, hold };
+    return { art, use, reach, near, flight: FLIGHT[art] ?? 0.2, hold, dash: carriesOff(art) };
   }
 
   private makeView(): RivalView {

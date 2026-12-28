@@ -32,6 +32,11 @@ export function sparks(m: Matter, x: number, y: number, z: number, s: number): v
   m.light(x, y + 0.6, z, 0xffc37a, 2.2 * s, 5, 0.14);
 }
 
+/** #227: a lick of flame that comes off somebody who burns. No light with it. */
+export function emberOff(m: Matter, x: number, y: number, z: number): void {
+  m.volumes.spawn({ sheet: 'burst', x, y, z, vx: rnd(-0.2, 0.2), vy: rnd(1.1, 1.8), vz: rnd(-0.2, 0.2), size: 0.13, grow: 0.34, life: 0.4, snap: 1.6, from: 0.1, to: 0.8, ramp: 'sun', smoke: 0x4a3a34, glow: 0.8 });
+}
+
 export function chips(m: Matter, x: number, y: number, z: number, n: number, speed: number, dx = 0, dz = 0, size = 0.14): void {
   for (let i = 0; i < n; i++) {
     const a = Math.random() * TAU;

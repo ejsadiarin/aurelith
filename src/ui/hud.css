@@ -712,3 +712,78 @@ body.hud-in-combat .hotbar-wrap {
     animation: none !important;
   }
 }
+
+/* #224: the hero is interrupted, stunned or held by the feet: one word, one colour, the edge of the picture. */
+.trouble,
+.trouble-edge {
+  --tone: #ffd15c;
+}
+.is-interrupted { --tone: #ff7d45; }
+.is-rooted { --tone: #b6d36a; }
+
+.trouble {
+  position: absolute;
+  z-index: 57;
+  font: 800 30px/1 var(--sans);
+  letter-spacing: 0.02em;
+  color: var(--tone);
+  -webkit-text-stroke: 6px rgba(26, 12, 8, 0.92);
+  paint-order: stroke fill;
+  white-space: nowrap;
+  pointer-events: none;
+  animation: trouble-told var(--stay) linear both;
+}
+.trouble-edge {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 90px 18px var(--tone);
+  animation: trouble-edge var(--stay) ease-out both;
+}
+@keyframes trouble-told {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(1.7); }
+  9%, 78% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -70%); }
+}
+@keyframes trouble-edge {
+  0% { opacity: 0; }
+  8% { opacity: 0.75; }
+  70% { opacity: 0.4; }
+  100% { opacity: 0; }
+}
+/* The skill that never came out. */
+.spell-slot.is-lost { animation: slot-lost 0.32s ease-in-out 3; }
+@keyframes slot-lost {
+  50% { box-shadow: 0 0 0 4px #ff5a3c, inset 0 0 0 40px rgba(255, 70, 40, 0.5); }
+}
+
+/* #227: over a fighter's head. */
+.head-row {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+}
+.head-row[hidden],
+.head-sign[hidden] { display: none; }
+.head-sign {
+  width: 30px;
+  height: 30px;
+  padding: 3px;
+  border-radius: 50%;
+  background: conic-gradient(#ffd878 calc(var(--left, 1) * 360deg), rgba(14, 16, 17, 0.7) 0deg);
+  box-shadow: 0 0 0 1.5px rgba(12, 10, 12, 0.85);
+  animation: head-sign-in 0.22s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.head-sign.is-bad { background: conic-gradient(#ff5b4a calc(var(--left, 1) * 360deg), rgba(14, 16, 17, 0.7) 0deg); }
+.head-sign i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background-color: #15181a !important;
+}
+.has-painted-icons .head-sign i.is-painted { background-image: var(--icon-sheet); background-size: var(--icon-size); }
+@keyframes head-sign-in { from { transform: scale(1.9); opacity: 0; } }

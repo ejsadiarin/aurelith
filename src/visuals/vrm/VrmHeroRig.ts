@@ -9,6 +9,7 @@
  *
  * Origin at the feet, facing +Z.
  */
+import { BodyLook } from './bodyLook';
 import { DizzyPose } from '../anim/Dizzy';
 import { PetHand } from '../hero/PetHand';
 import * as THREE from 'three';
@@ -81,6 +82,8 @@ export class VrmHeroRig implements HeroBody {
   private readonly grip = new GripTurn();
   private family: WeaponFamily = 'staff';
   private readonly soak = { value: new THREE.Vector2(0, 0) };
+  /** #223, #227: the flash of a blow, and the colour of what they suffer. */
+  readonly look = new BodyLook();
   private readonly faceBend = faceUniforms();
   /** #155: the meshes of a drawn face, by what they are, and their shaping once a face was chosen. */
   private readonly faceParts: Record<string, THREE.BufferGeometry> = {};
@@ -137,7 +140,7 @@ export class VrmHeroRig implements HeroBody {
 
     const clips = retargetClips(source, { root: this.model, nodes, manner: MANNERS[hero] });
     const blush = { value: 0.3 };
-    this.materials = tuneMaterials(vrm, blush, this.soak, this.faceBend);
+    this.materials = tuneMaterials(vrm, blush, this.soak, this.faceBend, this.look);
     this.dressMeshes();
     this.dress = weapons ? new WeaponDress(weapons, this.cel.look) : null;
     const context: KitContext = { hero, bones: this.bones, mats, model: this.model, dress: this.dress ?? undefined };
@@ -277,6 +280,7 @@ export class VrmHeroRig implements HeroBody {
     }
     for (const material of this.materials) (material as { update?: (delta: number) => void }).update?.(dt);
     this.soak.value.set(this.root.getWorldPosition(_watch).y + (input.wet?.height ?? 0), input.wet?.amount ?? 0);
+    this.look.update(dt);
     this.posed = true;
   }
 

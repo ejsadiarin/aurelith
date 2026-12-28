@@ -74,6 +74,7 @@ export class GuardArts extends ShieldArts {
     if (!this.pilgrim || this.pilgrim.dead || this.mode !== 'playing' || this.pilgrim.invuln > 0) return false;
     const held = this.stunGuard.take(seconds, this.elapsed);
     if (held <= 0) return false;
+    const lost = this.blade?.id ?? this.chargeState.spell ?? this.mage.action.id;
     this.cancelAim();
     this.cancelCharge();
     this.stopChase('cast');
@@ -81,7 +82,7 @@ export class GuardArts extends ShieldArts {
     this.dropBlade();
     this.mage.stun(held);
     this.audio.hurt();
-    this.showPlayerStatus('STUNNED');
+    this.tellTrouble('stunned', held, lost);
     return true;
   }
 

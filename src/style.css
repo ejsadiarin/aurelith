@@ -2933,12 +2933,13 @@ body.boss-fight .zone-lockup {
   position: absolute;
   transform: translate(-50%, -50%);
   font-family: var(--serif);
-  font-size: 17px;
-  font-weight: 600;
-  color: #fff0c8;
-  text-shadow:
-    0 0 8px rgba(255, 218, 142, 0.5),
-    0 2px 6px rgba(0, 0, 0, 0.55);
+  font-size: 24px;
+  font-weight: 700;
+  color: #fffaf0;
+  /* #223: inked round, so it reads on pale stone as well as on the night. */
+  -webkit-text-stroke: 4px rgba(34, 14, 10, 0.88);
+  paint-order: stroke fill;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
   pointer-events: none;
   animation: damageFloat 1.05s cubic-bezier(0.15, 0.8, 0.3, 1) both;
   white-space: nowrap;
@@ -2951,12 +2952,9 @@ body.boss-fight .zone-lockup {
 }
 
 .damage-number.crit {
-  font-size: 26px;
-  color: #ffe3a0;
-  text-shadow:
-    0 0 12px rgba(255, 203, 116, 0.9),
-    0 0 28px rgba(255, 184, 92, 0.32),
-    0 2px 5px rgba(0, 0, 0, 0.6);
+  font-size: 35px;
+  color: #ffc53d;
+  -webkit-text-stroke: 5px rgba(58, 12, 6, 0.92);
 }
 
 .damage-number.heal {
@@ -2965,9 +2963,8 @@ body.boss-fight .zone-lockup {
 }
 
 .damage-number.hurt {
-  color: #ff8e7d;
-  font-size: 20px;
-  text-shadow: 0 0 10px rgba(255, 95, 83, 0.45), 0 2px 4px rgba(0, 0, 0, 0.6);
+  color: #ff6a55;
+  font-size: 26px;
 }
 
 .damage-number.status {
@@ -2975,6 +2972,7 @@ body.boss-fight .zone-lockup {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.17em;
+  -webkit-text-stroke: 0;
   color: #dbd2be;
   text-shadow: 0 0 8px rgba(231, 207, 157, 0.2), 0 1px 3px rgba(0, 0, 0, 0.8);
 }
@@ -5734,7 +5732,7 @@ body.is-victorious .game-ui {
   }
 
   .damage-number {
-    font-size: 14px;
+    font-size: 19px;
   }
 
   .damage-number.pooled {
@@ -5743,7 +5741,7 @@ body.is-victorious .game-ui {
 }
 
 .damage-number.crit {
-    font-size: 20px;
+    font-size: 27px;
   }
 
   .banner {

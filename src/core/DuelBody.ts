@@ -7,6 +7,11 @@ import { otherSide, type Duel, type DuelSide } from '../game/duel';
 import type { Intent } from '../game/ai/rival';
 import type { SpellId } from '../game/types';
 import { slotActionFor } from '../game/loadout';
+import { statusShare } from '../combat/elements/StatusChips';
+import type { StatusId } from '../combat/elements/types';
+import type { EffectChip } from '../ui/EffectRow';
+import type { HeadSign } from '../ui/HeadRow';
+import { emberOff } from '../visuals/vfx/arts/bladeArts';
 import type { ActionId } from './bindings';
 import { InputController } from './InputController';
 
@@ -16,7 +21,7 @@ const ARMS_LENGTH = 5;
 const LIFT_LEAST = 1;
 
 /** Skills that take their caster somewhere else. */
-const carriesOff = (art: SpellId): boolean => art in STEERED || SKILL_ROLE[art as SkillArt] === 'movement' || art === 'skyclap' || art === 'sunfall' || art === 'hundredfold' || art === 'step';
+export const carriesOff = (art: SpellId): boolean => art in STEERED || SKILL_ROLE[art as SkillArt] === 'movement' || art === 'skyclap' || art === 'sunfall' || art === 'hundredfold' || art === 'step';
 
 const _from = new THREE.Vector3();
 const _to = new THREE.Vector3();
@@ -28,6 +33,22 @@ interface Pressing {
   hold: number;
   stage: 'key' | 'button' | 'held';
 }
+
+const STATES: readonly StatusId[] = ['frozen', 'burning', 'charged', 'chilled', 'soaked'];
+/** #227: how a state shows on the whole body: its colour, and how much of it. */
+const LOOK = {
+  frozen: [0xcdeeff, 0.85],
+  stunned: [0xffd15c, 0.5],
+  burning: [0xff6a24, 0.55],
+  rooted: [0x9dbb52, 0.5],
+  charged: [0xffe24a, 0.45],
+  chilled: [0x9fdcff, 0.6],
+  soaked: [0x3f86b8, 0.45],
+  slowed: [0x8fb4e8, 0.4],
+} as const;
+/** Ice and water say themselves that they slow. */
+const CHILLY = (sign: HeadSign): boolean => sign.id === 'chilled' || sign.id === 'soaked' || sign.id === 'frozen';
+const NO_LOOK = [0xffffff, 0] as const;
 
 /**
  * #82: a hero as the other one of a duel meets them, on both sides: the player's
@@ -104,6 +125,8 @@ export class DuelBody extends InputController {
     // A blow turned is an opening made.
     if (this.perfectCount + this.parryCount > timely) this.landedAt = this.elapsed;
     if (dealt > 0) {
+      // #223: the rival shows a hit in white, one's own hero in red.
+      this.mage.struck(this.duelSide === 'rival' ? 0xfff6e6 : 0xff4a38, blow.source === 'basic' ? 0.8 : 0.95);
       duel.ledgers[otherSide(this.duelSide)].hit(blow.source, dealt);
       mine.taken++;
       if (skill && (phase === 'windup' || phase === 'active' || phase === 'recovery')) mine.caughtOpen++;
@@ -130,9 +153,58 @@ export class DuelBody extends InputController {
     p.z = _to.z;
   }
 
+  // ---- what they have and what they suffer, over the head and on the body (#227) ----
+
+  private stunFull = 0;
+  private readonly helping: EffectChip[] = [];
+  private smoulders = 0;
+
+  /** Troubles first, then what helps. */
+  headSigns(out: HeadSign[]): void {
+    out.length = 0;
+    const { pilgrim } = this;
+    if (!pilgrim || pilgrim.dead) return;
+    const state = this.elements.hero;
+    if (this.mage.stunned > 0) out.push({ id: 'stunned', bad: true, left: this.mage.stunned / this.stunFull });
+    if (this.rootedNow) out.push({ id: 'rooted', bad: true, left: (this.rootedUntil - this.elapsed) / this.rootFull });
+    for (const id of STATES) {
+      const left = statusShare(state, id);
+      if (left > 0) out.push({ id, bad: true, left });
+    }
+    if (this.duelSlow < 0.95 && !out.some(CHILLY)) out.push({ id: 'slowed', bad: true, left: 1 });
+    this.helping.length = 0;
+    this.effects(this.helping);
+    for (const e of this.helping) if (e.pips === undefined) out.push({ id: e.id, bad: false, left: e.ring });
+  }
+
+  protected override updateVerbs(dt: number): void {
+    super.updateVerbs(dt);
+    const { mage } = this;
+    this.stunFull = mage.stunned > 0 ? Math.max(this.stunFull, mage.stunned) : 0;
+    const state = this.elements.hero;
+    const [color, amount] = this.pilgrim?.dead ? NO_LOOK
+      : statusShare(state, 'frozen') > 0 ? LOOK.frozen
+      : mage.stunned > 0 ? LOOK.stunned
+      : statusShare(state, 'burning') > 0 ? LOOK.burning
+      : this.rootedNow ? LOOK.rooted
+      : statusShare(state, 'charged') > 0 ? LOOK.charged
+      : statusShare(state, 'chilled') > 0 ? LOOK.chilled
+      : statusShare(state, 'soaked') > 0 ? LOOK.soaked
+      : this.duelSlow < 0.95 ? LOOK.slowed
+      : NO_LOOK;
+    mage.wearState(color, amount);
+    this.smoulders -= dt;
+    if (this.smoulders > 0) return;
+    this.smoulders = 0.13;
+    const { x, y, z } = this.playerPos;
+    const a = this.elapsed * 7.3;
+    if (statusShare(state, 'burning') > 0) emberOff(this.vfx.matter, x + Math.cos(a) * 0.28, y + 0.4 + ((this.elapsed * 3.1) % 1) * 1.1, z + Math.sin(a) * 0.28);
+  }
+
   // ---- held by the feet (#214) ----------------------------------------------------
 
   private rootedUntil = -1;
+  private rootFull = 1;
 
   private rootedBy(seconds: number): boolean {
     if (!this.pilgrim || this.pilgrim.dead || this.duel?.phase !== 'fight' || this.pilgrim.invuln > 0 || this.steadyFooting()) return false;
@@ -140,7 +212,8 @@ export class DuelBody extends InputController {
     this.moveTarget = null;
     this.stopChase('cast');
     this.loco.halt();
-    this.showPlayerStatus('ROOTED');
+    this.rootFull = seconds;
+    this.tellTrouble('rooted', seconds);
     return true;
   }
 
