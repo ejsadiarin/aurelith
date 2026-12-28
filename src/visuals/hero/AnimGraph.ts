@@ -324,6 +324,8 @@ export class AnimGraph {
   private readonly joints: THREE.Object3D[] = [];
   private readonly settle: number[] = [];
   private readonly isLower: boolean[] = [];
+  /** The hips among the joints: all of the upper body hangs on them. */
+  private pelvisAt = -1;
   private raw = new Float32Array(0);
   private before = new Float32Array(0);
   private pose = new Float32Array(0);
@@ -479,6 +481,7 @@ export class AnimGraph {
     this.pose = new Float32Array(n * 4);
     this.joints.forEach((bone, i) => {
       this.settle.push(settleOf(bone.name));
+      if (bone.name === 'pelvis') this.pelvisAt = this.isLower.length;
       this.isLower.push(LOWER_BONES.has(bone.name));
       bone.quaternion.toArray(this.raw, i * 4);
     });
@@ -1237,7 +1240,7 @@ export class AnimGraph {
       this.counterTurn(this.before);
       for (let j = 0; j < this.joints.length; j++) {
         const seconds = this.isLower[j] ? this.blendLower : this.blendUpper;
-        if (seconds > 0) this.inertia.blendJoint(j, seconds * this.settle[j], this.before, this.pose, dt);
+        if (seconds > 0) this.inertia.blendJoint(j, seconds * this.settle[j], this.before, this.pose, dt, this.isLower[j] && j !== this.pelvisAt);
       }
       if (this.blendLower > 0) this.inertia.blendPosition(this.blendLower, this.beforeHips, this.poseHips, dt);
     }

@@ -22,6 +22,7 @@ import { hollowKit, prepareHollowKit } from '../visuals/hollow/HollowKit';
 import type { AnimeKitData } from '../visuals/hollow/AnimeKit';
 import { vrmRigRequested } from '../visuals/vrm/flag';
 import { gpuName } from './gpu';
+import { Adaptive } from './adaptive';
 import { drawFrame, lookFrom, skipUnseen } from './frameMatrices';
 import { EMBERWICK } from '../world/village/Emberwick';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -542,7 +543,6 @@ export class GameBase {
       this.qualityScale =
         this.options.quality === 'low' ? 0.72 : this.options.quality === 'med' ? 0.86 : 1;
     }
-    if (this.options.debugHud) this.perfHud = new PerfHud();
     try {
       this.cameraRecenter = localStorage.getItem('aurelith.camera.recenter') !== '0';
     } catch {
@@ -883,6 +883,7 @@ export class GameBase {
     for (const enemy of this.enemies.all) skipUnseen(enemy.model.root, enemy.model.height + 1);
     for (const folk of this.world.villagers.group.children) skipUnseen(folk, 3);
     for (const folk of this.world.townsfolk.group.children) skipUnseen(folk, 3);
+    this.world.drawCreatures(this.camera.position);
     drawFrame(this.drawPost);
     this.captureRenderInfo();
   }
@@ -893,6 +894,7 @@ export class GameBase {
     this.frameTimes.push(ms);
     if (this.frameTimes.length > 120) this.frameTimes.shift();
     if (!this.perfHud) return;
+    this.perfHud.frame(ms, performance.now());
     this.perfPaintAccumulator += raw;
     if (this.perfPaintAccumulator < 0.25) return;
     this.perfPaintAccumulator = 0;
@@ -910,9 +912,31 @@ export class GameBase {
         heapMb: perf.heapMb,
         physicsMs: this.world.physics.stats.stepMs,
         bodies: this.world.physics.stats.bodies,
+        scriptMs: this.scriptMs,
+        width: this.renderer.domElement.width,
+        height: this.renderer.domElement.height,
+        sharp: this.qualityScale * this.renderScale,
+        preset: this.statsPreset,
+        gpu: (this.gpuShown ??= this.gpu()),
+        place: `x ${this.playerPos.x.toFixed(0)} · z ${this.playerPos.z.toFixed(0)}`,
       },
       performance.now(),
     );
+  }
+
+  /** Time the last frames took in our own code, eased. */
+  protected scriptMs = 0;
+  private gpuShown: string | null = null;
+  private statsPreset = '';
+
+  protected showStats(on: boolean, preset: string): void {
+    this.statsPreset = preset;
+    if (on === (this.perfHud !== null)) return;
+    if (on) this.perfHud = new PerfHud();
+    else {
+      this.perfHud?.dispose();
+      this.perfHud = null;
+    }
   }
 
   /** Rolling 120-frame stats for the debug API and the perf HUD. */
@@ -952,48 +976,30 @@ export class GameBase {
   }
 
   protected applyQualityScale(): void {
-    this.world.setQuality(this.qualityScale);
     const ratio = this.pixelRatio();
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.postFx.setSize(window.innerWidth, window.innerHeight, ratio);
   }
 
-  /**
-   * Keeps the experience fluid on weaker GPUs rather than dropping the entire
-   * frame rate. Resolution eases down before visual effects are sacrificed.
-   */
+  private readonly adaptive = new Adaptive();
+  private resharpen = false;
 
+  /** Keeps the game fluid on weaker cards: the picture gets a little coarser, and nothing else changes (#238). */
   protected updateAdaptiveQuality(raw: number): void {
-    if (!this.adaptiveResolution) return;
-    if (this.mode !== 'playing' || this.ui.hasOpenPanel() || document.hidden) {
-      this.frameSamples = 0;
-      this.frameAccumulator = 0;
+    if (!this.adaptiveResolution || this.mode !== 'playing' || this.ui.hasOpenPanel() || document.hidden) {
+      this.adaptive.pause();
       return;
     }
-    const sample = Math.min(0.12, Math.max(0.001, raw));
-    if (this.qualityWarmup < 2.5) {
-      this.qualityWarmup += sample;
-      return;
-    }
-    this.frameAccumulator += sample;
-    this.frameSamples += 1;
-    this.qualityCooldown -= sample;
-    if (this.frameSamples < 120) return;
-    const average = this.frameAccumulator / this.frameSamples;
-    this.frameSamples = 0;
-    this.frameAccumulator = 0;
-    if (this.qualityCooldown > 0) return;
-    // Under 50 fps the picture gets a little coarser rather than the game slower (#217; it was 37).
-    if (average > 0.02 && this.qualityScale > 0.73) {
-      this.qualityScale = Math.max(0.72, this.qualityScale - 0.12);
-      this.qualityCooldown = 3.5;
-      this.applyQualityScale();
-    } else if (average < 0.0165 && this.qualityScale < 1) {
-      this.qualityScale = Math.min(1, this.qualityScale + 0.05);
-      this.qualityCooldown = 5;
-      this.applyQualityScale();
-    }
+    if (this.adaptive.frame(raw)) this.resharpen = true;
+  }
+
+  /** Before a frame is drawn, never after: a new size empties the canvas, and an empty canvas is a black flash (#238). */
+  protected applyAdaptiveQuality(): void {
+    if (!this.resharpen) return;
+    this.resharpen = false;
+    this.qualityScale = this.adaptive.scale;
+    this.applyQualityScale();
   }
 
   debugHits(): {

@@ -54,6 +54,7 @@ export type ActionId =
   | 'mute'
   | 'training'
   | 'settings'
+  | 'stats'
   | 'fullscreen'
 
 export type ActionContext = 'always' | 'field';
@@ -145,6 +146,7 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'mute', label: 'Mute', group: 'Interface', context: 'field', defaultCode: '' },
   { id: 'training', label: 'Training panel', group: 'Interface', context: 'field', defaultCode: 'KeyY' },
   { id: 'settings', label: 'Settings', group: 'Interface', context: 'field', defaultCode: 'F10' },
+  { id: 'stats', label: 'Stats window: fps and more', group: 'Interface', context: 'field', defaultCode: 'F3' },
   { id: 'fullscreen', label: 'Immersive fullscreen', group: 'Interface', context: 'field', defaultCode: 'F9' },
 ];
 

@@ -1,4 +1,5 @@
 import { MIRROR, TOWN } from '../town';
+import { inView } from '../../core/frameMatrices';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mulberry32 } from '../noise';
@@ -277,7 +278,7 @@ export class Creatures {
       const taken: Taken = new Set();
       const brains = Array.from({ length: group.count }, () => group.brain(rnd, land, herd, taken));
       brains.forEach((b, i) => herd.set(i, b.body, 0));
-      herd.commit();
+      herd.show(0);
       this.group.add(herd.mesh);
       this.living.push({ group, herd, brains, ids: brains.map((_, i) => i), tamed: 0 });
     });
@@ -300,7 +301,7 @@ export class Creatures {
       this.quiet.set(kind, every * (0.6 + 0.9 * Math.random()));
       if (night > 0.6 && (kind === 'songbird' || kind === 'chicken' || kind === 'duck')) continue;
       for (const { group, herd, brains } of this.living) {
-        if (group.kind !== kind || !herd.mesh.visible) continue;
+        if (group.kind !== kind || !herd.awake) continue;
         const near = brains.filter(({ body: b }) => b.y > -400 && Math.hypot(b.x - this.stir.x, b.y - this.stir.y, b.z - this.stir.z) < far && (kind !== 'wolf' || b.clip === 'howl'));
         if (near.length === 0) continue;
         const { x, y, z } = near[Math.floor(Math.random() * near.length)].body;
@@ -340,9 +341,12 @@ export class Creatures {
         if (!guest && one instanceof Beast && one.visiting) guest = one;
         herd.set(i, brains[i].body, dt);
       }
-      herd.near(eye, brains);
-      herd.commit();
     }
+  }
+
+  /** Right before the picture is drawn (#238). */
+  draw(eye: THREE.Vector3): void {
+    for (const { herd } of this.living) if (herd.awake) herd.draw(eye, inView);
   }
 
   /** One sent home goes there once it is out of sight. */
@@ -415,7 +419,7 @@ export class Creatures {
 
   /** Where the bodies near the hero are, into a list of the caller's. */
   bodies(into: Array<{ x: number; y: number; z: number }>): void {
-    for (const { herd, brains } of this.living) if (herd.mesh.visible) for (const { body } of brains) into.push(body);
+    for (const { herd, brains } of this.living) if (herd.awake) for (const { body } of brains) into.push(body);
   }
 
   /** The nearest one that would be petted, if any (#148). */
@@ -423,7 +427,7 @@ export class Creatures {
     let best: ReturnType<Creatures['willing']> = null;
     let near = Infinity;
     for (const { group, herd, brains } of this.living) {
-      if (!herd.mesh.visible) continue;
+      if (!herd.awake) continue;
       for (const brain of brains) {
         if (!(brain instanceof Beast) || !brain.willing(this.stir)) continue;
         const { x, y, z } = brain.body;
@@ -440,7 +444,7 @@ export class Creatures {
     for (const { group, herd, brains } of this.living) {
       const i = brains.indexOf(brain);
       const line = CROWN[group.kind];
-      if (i < 0 || !line || !herd.mesh.visible) continue;
+      if (i < 0 || !line || !herd.awake) continue;
       herd.locate(i, 'head', line[0], from);
       herd.locate(i, 'head', line[1], to);
       return brain.settled;
@@ -450,7 +454,7 @@ export class Creatures {
 
   /** Debug and checks: who is where, doing what. */
   list(): Array<{ group: string; x: number; y: number; z: number; yaw: number; clip: string; state: string; visible: boolean }> {
-    return this.living.flatMap(({ group, herd, brains }) => brains.map((b) => ({ group: group.name, x: b.body.x, y: b.body.y, z: b.body.z, yaw: b.body.yaw, clip: b.body.clip, state: (b as Bird | Beast | Passing).state, visible: herd.mesh.visible })));
+    return this.living.flatMap(({ group, herd, brains }) => brains.map((b) => ({ group: group.name, x: b.body.x, y: b.body.y, z: b.body.z, yaw: b.body.yaw, clip: b.body.clip, state: (b as Bird | Beast | Passing).state, visible: herd.awake })));
   }
 
   dispose(): void {

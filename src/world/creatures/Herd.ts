@@ -197,6 +197,12 @@ export class Herd {
   private readonly ones: One[] = [];
   private readonly pose: THREE.InstancedBufferAttribute;
   private readonly poseB: THREE.InstancedBufferAttribute;
+  /** Where every animal is and how it stands; the draw gets only those in the picture (`draw`). */
+  private readonly places: Float32Array;
+  private readonly poses: Float32Array;
+  private readonly posesB: Float32Array;
+  private shown: number;
+  private readonly order: number[] = [];
   private readonly texture: THREE.DataTexture;
   /** The fur: the same animals, layer over layer. Null for smooth ones. */
   readonly coat: THREE.InstancedMesh | null = null;
@@ -229,6 +235,10 @@ export class Herd {
     this.texture = moves.texture;
 
     const count = scales.length;
+    this.shown = count;
+    this.places = new Float32Array(count * 16);
+    this.poses = new Float32Array(count * 4);
+    this.posesB = new Float32Array(count);
     const geometry = this.body(source, paint);
     this.pose = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.poseB = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
@@ -285,9 +295,48 @@ export class Herd {
 
   /** Draw only the first `n`. */
   show(n: number): void {
-    this.mesh.count = n;
-    if (this.coat) this.coat.count = n * SHELLS;
-    this.mesh.visible = n > 0;
+    this.shown = n;
+    if (n === 0) this.mesh.visible = false;
+  }
+
+  /** Somebody of this group is about. */
+  get awake(): boolean {
+    return this.shown > 0;
+  }
+
+  /**
+   * #238: hand the card the animals that can be in the picture, nearest first, and fur only for those close by.
+   * Whole herds with fourteen layers of fur each, most of them behind the camera, were a third of every frame.
+   */
+  draw(eye: THREE.Vector3, inView: (x: number, y: number, z: number, radius: number) => boolean): void {
+    const { places, order } = this;
+    const far = (i: number): number => Math.hypot(places[i * 16 + 12] - eye.x, places[i * 16 + 13] - eye.y, places[i * 16 + 14] - eye.z);
+    order.length = 0;
+    for (let i = 0; i < this.shown; i++) {
+      const size = this.scales[i];
+      const d = far(i);
+      // Smaller than a few pixels: nobody sees it.
+      if (d > 60 + size * 220) continue;
+      if (inView(places[i * 16 + 12], places[i * 16 + 13] + size, places[i * 16 + 14], size * 1.6 + 3)) order.push(i);
+    }
+    order.sort((a, b) => far(a) - far(b));
+    const to = this.mesh.instanceMatrix.array as Float32Array;
+    const pose = this.pose.array as Float32Array;
+    const poseB = this.poseB.array as Float32Array;
+    let furry = 0;
+    order.forEach((i, k) => {
+      for (let c = 0; c < 16; c++) to[k * 16 + c] = places[i * 16 + c];
+      for (let c = 0; c < 4; c++) pose[k * 4 + c] = this.poses[i * 4 + c];
+      poseB[k] = this.posesB[i];
+      if (far(i) < FUR_NEAR) furry++;
+    });
+    this.mesh.count = order.length;
+    this.mesh.visible = order.length > 0;
+    if (this.coat) {
+      this.coat.count = furry * SHELLS;
+      this.coat.visible = furry > 0;
+    }
+    if (order.length > 0) this.commit();
   }
 
   /** Seconds a clip lasts (0: it has none by that name). */
@@ -392,10 +441,10 @@ export class Herd {
     const once = body.clip === 'rise' || body.clip === 'land';
     const a = once ? Math.min(clip.frames - 1, f) : f % clip.frames;
     const b = once ? Math.min(clip.frames - 1, f + 1) : (f + 1) % clip.frames;
-    this.pose.setXYZW(i, clip.from + a, clip.from + b, at - f, one.fade * one.fade * (3 - 2 * one.fade));
-    this.poseB.setX(i, one.last.from + (Math.floor((one.lastTime / one.last.seconds) * one.last.frames) % one.last.frames));
+    this.poses.set([clip.from + a, clip.from + b, at - f, one.fade * one.fade * (3 - 2 * one.fade)], i * 4);
+    this.posesB[i] = one.last.from + (Math.floor((one.lastTime / one.last.seconds) * one.last.frames) % one.last.frames);
     _q.setFromEuler(this.sideways ? _e.set(-body.roll, body.yaw - Math.PI / 2, -body.pitch, 'YXZ') : _e.set(-body.pitch, body.yaw, body.roll, 'YXZ'));
-    this.mesh.setMatrixAt(i, _m.compose(_p.set(body.x, body.y, body.z), _q, _s.setScalar(this.scales[i])));
+    _m.compose(_p.set(body.x, body.y, body.z), _q, _s.setScalar(this.scales[i])).toArray(this.places, i * 16);
   }
 
   /** Where a point of the body at rest is now, in the world: on `bone` of animal `i`. */
@@ -412,20 +461,15 @@ export class Herd {
       out.y += c(1);
       out.z += c(2);
     };
-    const left = this.pose.getW(i);
-    add(this.pose.getX(i), (1 - this.pose.getZ(i)) * (1 - left));
-    add(this.pose.getY(i), this.pose.getZ(i) * (1 - left));
-    add(this.poseB.getX(i), left);
-    this.mesh.getMatrixAt(i, _m);
+    const [from, to, part, left] = this.poses.subarray(i * 4, i * 4 + 4);
+    add(from, (1 - part) * (1 - left));
+    add(to, part * (1 - left));
+    add(this.posesB[i], left);
+    _m.fromArray(this.places, i * 16);
     return out.applyMatrix4(_m);
   }
 
-  /** Fur is for close looks: `eye` is where the camera is. */
-  near(eye: THREE.Vector3, brains: ReadonlyArray<{ body: Body }>): void {
-    if (this.coat) this.coat.visible = brains.some(({ body }) => Math.hypot(body.x - eye.x, body.y - eye.y, body.z - eye.z) < FUR_NEAR);
-  }
-
-  commit(): void {
+  private commit(): void {
     this.pose.needsUpdate = this.poseB.needsUpdate = this.mesh.instanceMatrix.needsUpdate = true;
     if (this.coat?.visible) {
       for (const name of ['aPose', 'aPoseB']) this.coat.geometry.getAttribute(name).needsUpdate = true;

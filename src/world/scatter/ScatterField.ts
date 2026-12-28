@@ -4,6 +4,7 @@ import { mood } from '../anime/moods';
 import { GUST_GLSL, gustUniforms } from '../anime/gust';
 import { connectedParts } from './parts';
 import * as THREE from 'three';
+import { WAKE_GLSL, wakeUniforms } from '../anime/breeze';
 import { LAYER, type Physics, type Rapier } from '../../physics/Physics';
 import type { Interior, SliceField } from '../../destruction/SliceField';
 import type { Soup } from '../../destruction/Slicer';
@@ -57,6 +58,8 @@ const LOD: Record<ScatterKind, [number, number, number]> = {
 
 /** Instances re-ranked per frame (a full pass on a camera jump). */
 const LOD_SLICE = 2400;
+/** Seconds one stand-in takes to give way to the next (#238). */
+const CROSS = 0.7;
 const GRID = 16;
 /** Blocks of placements, the distance within which they are drawn, and stand solid (m). */
 const BLOCK = 64;
@@ -113,6 +116,8 @@ function lookOf(p: Placement): LookId {
   return list[p.tint % list.length];
 }
 
+const scatterUniforms = { uCross: { value: 0 }, uHeroAt: { value: new THREE.Vector4(0, -1e4, 0, 0) } };
+
 /** One material for the whole kit: a row of colours per look, wind, moss or snow on top. */
 export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, dithering: true });
@@ -122,8 +127,8 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
     shader.uniforms.uTime = wind.uTime;
     shader.uniforms.uWindStrength = wind.uWindStrength;
     shader.uniforms.uLooks = looks;
-    Object.assign(shader.uniforms, gustUniforms);
-    shader.vertexShader = `uniform float uTime;\nuniform float uWindStrength;\nuniform highp sampler2D uLooks;\nattribute vec4 aPaint;\nattribute vec3 aTint;\nvarying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\n${GUST_GLSL}\n${shader.vertexShader}`.replace(
+    Object.assign(shader.uniforms, gustUniforms, wakeUniforms, scatterUniforms);
+    shader.vertexShader = `uniform float uTime;\nuniform float uWindStrength;\nuniform highp sampler2D uLooks;\nattribute vec4 aPaint;\nattribute vec4 aTint;\nuniform float uCross;\nvarying float vCross;\n${WAKE_GLSL}\nuniform vec4 uHeroAt;\nvarying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\n${GUST_GLSL}\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       #ifdef USE_INSTANCING
@@ -140,7 +145,19 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
         // Into the model's own turn and size.
         blown = vec2(dot(instanceMatrix[0].xz, blown), dot(instanceMatrix[2].xz, blown)) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
       #endif
+      // Bushes and low boughs give way to who walks by.
+      vec3 standsAt = swayOrigin;
+      #ifdef USE_INSTANCING
+        standsAt = (instanceMatrix * vec4(position, 1.0)).xyz;
+      #endif
+      vec2 parted = wakeAt(standsAt.xz, uHeroAt.xz) * min(1.0, aPaint.b * 5.0) * (1.0 - smoothstep(1.4, 2.6, standsAt.y - uHeroAt.y)) * 0.42;
+      #ifdef USE_INSTANCING
+        parted = vec2(dot(instanceMatrix[0].xz, parted), dot(instanceMatrix[2].xz, parted)) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz);
+      #endif
+      transformed.xz += parted;
       transformed.xz += blown;
+      // 1: here. Over 1: it came at (w - 2); under 0: it goes since (-w - 2).
+      vCross = aTint.w == 1.0 ? 1.0 : aTint.w > 0.0 ? clamp((uCross - aTint.w + 2.0) / ${CROSS.toFixed(2)}, 0.001, 1.0) : -clamp((uCross + aTint.w + 2.0) / ${CROSS.toFixed(2)}, 0.001, 0.999);
       transformed.x += sgust * aPaint.b * 0.2;
       transformed.z += cos(sphase * 0.81 + 0.4) * aPaint.b * 0.12 * uWindStrength;
       int look = int(aTint.x + 0.5);
@@ -167,11 +184,11 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
       }
       vPaint *= vec3(1.0 + aTint.y * 0.12, 1.0, 1.0 - aTint.y * 0.12) * (1.0 + aTint.z * 0.1);`,
     );
-    shader.fragmentShader = `varying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\n${shader.fragmentShader}`
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  // What stands right before the eye thins out instead of filling the picture.\n  float nearK = smoothstep(2.2, 4.8, length(vViewPosition));\n  if (nearK < 1.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= nearK) discard;\n  diffuseColor.rgb *= mix(vPaint, vTop.rgb, smoothstep(0.5, 0.72, vUpN) * vTop.a);')
+    shader.fragmentShader = `varying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\nvarying float vCross;\n${shader.fragmentShader}`
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  // What stands right before the eye thins out instead of filling the picture.\n  float nearK = smoothstep(2.2, 4.8, length(vViewPosition));\n  float grainK = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));\n  if (nearK < 1.0 && grainK >= nearK) discard;\n  // Two stand-ins of one tree share the pixels while one gives way to the other.\n  if (vCross < 1.0 && (vCross > 0.0 ? grainK >= vCross : grainK < -vCross)) discard;\n  diffuseColor.rgb *= mix(vPaint, vTop.rgb, smoothstep(0.5, 0.72, vUpN) * vTop.a);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vGlowC;');
   };
-  m.customProgramCacheKey = () => 'aurelith-nature-8';
+  m.customProgramCacheKey = () => 'aurelith-nature-9';
   return m;
 }
 
@@ -309,7 +326,7 @@ export class ScatterField implements ScatterDamage {
       // Each bucket owns a shallow clone so its instanced tint can hang off it.
       const g = b === this.stumpBucket ? geos[b] : geos[b].clone();
       const cap = Math.max(1, Math.min(256, capacity[b]));
-      const tint = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+      const tint = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
       tint.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('aTint', tint);
       const mesh = new THREE.InstancedMesh(g, this.material, cap);
@@ -335,8 +352,10 @@ export class ScatterField implements ScatterDamage {
     this.reach = new Float32Array(n);
     this.hp = new Float32Array(n);
     this.state = new Uint8Array(n);
-    this.bucketOf = new Int16Array(n).fill(-1);
-    this.slotOf = new Int32Array(n).fill(-1);
+    // The second half: what a placement was drawn as until a moment ago.
+    this.bucketOf = new Int16Array(n * 2).fill(-1);
+    this.slotOf = new Int32Array(n * 2).fill(-1);
+    this.cross = new Float32Array(n * 2).fill(1);
     this.matrices = new Float32Array(n * 16);
     this.tints = new Float32Array(n * 3);
     this.sliceIndex = new Int32Array(n).fill(-1);
@@ -388,7 +407,7 @@ export class ScatterField implements ScatterDamage {
       trees.push({ x: p.x, y: this.host.heightAt(p.x, p.z) - 0.3, z: p.z, height: height * p.scale, width: radius * p.scale * (p.family.startsWith('pine') ? 3 : 2.1), reach: this.reach[i], shape: p.family.startsWith('pine') ? 1 : p.family === 'palm' ? 2 : 0, lo: c[0], mid: c[1], hi: c[2] });
     }
     this.woods = new FarWoods(trees);
-    this.woods.from = LOD.tree[2];
+    this.woods.from = LOD.tree[2] - 6;
     this.group.add(this.woods.mesh);
   }
 
@@ -454,7 +473,7 @@ export class ScatterField implements ScatterDamage {
     mesh.dispose();
     mesh.geometry.dispose();
     mesh.instanceMatrix = wider(mesh.instanceMatrix, 16);
-    bucket.tint = wider(bucket.tint, 3);
+    bucket.tint = wider(bucket.tint, 4);
     mesh.geometry.setAttribute('aTint', bucket.tint);
   }
 
@@ -462,7 +481,7 @@ export class ScatterField implements ScatterDamage {
   private place(i: number, b: number): void {
     const from = this.bucketOf[i];
     if (from === b) return;
-    if (b >= 0 && !this.seated[i]) this.seat(i);
+    if (b >= 0 && i < this.count && !this.seated[i]) this.seat(i);
     if (from >= 0) {
       const bucket = this.buckets[from];
       const slot = this.slotOf[i];
@@ -487,9 +506,45 @@ export class ScatterField implements ScatterDamage {
     bucket.dirty = true;
   }
 
-  private writeSlot(bucket: Bucket, slot: number, i: number): void {
+  private writeSlot(bucket: Bucket, slot: number, id: number): void {
+    const i = id % this.count;
     (bucket.mesh.instanceMatrix.array as Float32Array).set(this.matrices.subarray(i * 16, i * 16 + 16), slot * 16);
-    (bucket.tint.array as Float32Array).set(this.tints.subarray(i * 3, i * 3 + 3), slot * 3);
+    const tint = bucket.tint.array as Float32Array;
+    tint.set(this.tints.subarray(i * 3, i * 3 + 3), slot * 4);
+    tint[slot * 4 + 3] = this.cross[id];
+  }
+
+  /** Placement `i` goes over to bucket `b`: the old stand-in thins out while the new one fills in. */
+  private turnInto(i: number, b: number): void {
+    const from = this.bucketOf[i];
+    if (from === b) return;
+    const ghost = i + this.count;
+    this.place(ghost, -1);
+    this.cross[ghost] = -2 - this.now;
+    this.place(ghost, from);
+    this.cross[i] = 2 + this.now;
+    this.place(i, b);
+    this.crossing.push({ i, until: this.now + CROSS });
+  }
+
+  /** Those that have changed over are whole again. */
+  private settle(): void {
+    while (this.crossing.length > 0 && this.crossing[0].until <= this.now) {
+      const { i, until } = this.crossing.shift()!;
+      // Changed again in the meantime: its later entry counts.
+      if (this.cross[i] !== 1 && this.cross[i] - 2 + CROSS > until + 1e-3) continue;
+      this.place(i + this.count, -1);
+      this.whole(i);
+    }
+  }
+
+  private whole(i: number): void {
+    if (this.cross[i] === 1) return;
+    this.cross[i] = 1;
+    const b = this.bucketOf[i];
+    if (b < 0) return;
+    this.writeSlot(this.buckets[b], this.slotOf[i], i);
+    this.buckets[b].dirty = true;
   }
 
   /** Upload what changed this frame. */
@@ -504,7 +559,7 @@ export class ScatterField implements ScatterDamage {
       mesh.instanceMatrix.addUpdateRange(0, bucket.count * 16);
       mesh.instanceMatrix.needsUpdate = true;
       bucket.tint.clearUpdateRanges();
-      bucket.tint.addUpdateRange(0, bucket.count * 3);
+      bucket.tint.addUpdateRange(0, bucket.count * 4);
       bucket.tint.needsUpdate = true;
       if (bucket.count > 0) mesh.computeBoundingSphere();
     }
@@ -620,10 +675,18 @@ export class ScatterField implements ScatterDamage {
     }
   }
 
+  /** Its own clock, for the change from one stand-in to the next. */
+  private now = 0;
+  private readonly crossing: Array<{ i: number; until: number }> = [];
+  private readonly cross: Float32Array;
   private eyeX = 0;
   private eyeZ = 0;
 
-  update(eye: THREE.Vector3, dt = 0): void {
+  update(eye: THREE.Vector3, dt = 0, hero: THREE.Vector3 = eye): void {
+    this.now += dt;
+    scatterUniforms.uCross.value = this.now;
+    scatterUniforms.uHeroAt.value.set(hero.x, hero.y, hero.z, 0);
+    this.settle();
     this.eyeX = eye.x;
     this.eyeZ = eye.z;
     if (this.heals) this.heal(dt);
@@ -645,8 +708,12 @@ export class ScatterField implements ScatterDamage {
       const d = Math.sqrt(dx * dx + dz * dz) / (this.reach[i] * this.lodScale);
       const band = LOD[KINDS[this.kind[i]]];
       const lod = d < band[0] ? 0 : d < band[1] ? 1 : d < band[2] ? 2 : -1;
+      // On the line between two it does not go to and fro.
+      if (!jump && lod !== this.lodNow[i] && this.lodNow[i] >= 0 && Math.abs(d - band[lod < 0 ? 2 : Math.min(lod, this.lodNow[i])]) < 1.5) continue;
       if (lod === this.lodNow[i]) continue;
-      this.place(i, lod < 0 ? -1 : this.lodBucket[i * 3 + lod]);
+      const b = lod < 0 ? -1 : this.lodBucket[i * 3 + lod];
+      if (jump) this.place(i, b);
+      else this.turnInto(i, b);
       this.lodNow[i] = lod;
     }
     if (jump || this.cursor < LOD_SLICE) this.countLods();

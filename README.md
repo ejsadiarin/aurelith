@@ -95,6 +95,7 @@ npm run preview    # serve the production build
 | `Esc` | Journal / close |
 | `M` | Mute (also on the title screen) |
 | `Y` | Training panel (Training Grounds and sandbox runs) |
+| `F3` | Stats window: fps, frame times, resolution, graphics card |
 | `F10` / cog icon | Settings: graphics presets, audio buses, key rebinding, HUD, accessibility |
 | `Enter` / `Space` on title | Begin / continue |
 | Right-drag / wheel | Look around, from overhead to up at the sky / zoom, from 16 m to the hero's face (locked on too). Close up, an attack, cast or lock eases back and returns |

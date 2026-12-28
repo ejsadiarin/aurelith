@@ -33,6 +33,13 @@ export function skipUnseen(root: THREE.Object3D, tall: number): void {
   _hidden.push(root);
 }
 
+/** Can a ball round (x, y, z) be in the picture `lookFrom` was given? */
+export function inView(x: number, y: number, z: number, radius: number): boolean {
+  _sphere.center.set(x, y, z);
+  _sphere.radius = radius;
+  return _view.intersectsSphere(_sphere);
+}
+
 export function lookFrom(camera: THREE.PerspectiveCamera): void {
   camera.updateMatrixWorld();
   _view.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, _m.copy(camera.matrixWorld).invert()));

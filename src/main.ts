@@ -19,7 +19,7 @@ import { loadIcons } from './ui/icons';
 import { Game, type GameOptions, type QualityPreset } from './core/Game';
 import { setSeed } from './core/rng';
 import type { ClassId, HeroId } from './game/types';
-import { gpuName, isSoftware, noteSoftware } from './core/gpu';
+import { gpuName, isIntegrated, isSoftware, noteIntegrated, noteSoftware } from './core/gpu';
 import { initPhysics } from './physics/Physics';
 import { prefetchBoot, prefetchCode } from './assets/prefetch';
 import { heightsAhead } from './world/terrain/heightsAhead';
@@ -139,6 +139,7 @@ async function boot(): Promise<void> {
       console.info(`AURELITH: drawing on ${gpu}`);
       // Checks run without a card on purpose.
       if (isSoftware(gpu) && !flags.debug && !navigator.webdriver) noteSoftware();
+      else if (isIntegrated(gpu) && !flags.debug && !navigator.webdriver) noteIntegrated(gpu);
       install?.(game);
       if (flags.play) {
         game.startRun({

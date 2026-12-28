@@ -121,6 +121,8 @@ export const STRINGS = {
       fpsCap: 'Frame-rate cap',
       fpsOptions: { 0: 'Unlocked', 120: '120', 60: '60', 30: '30' },
       showFps: 'Show FPS',
+      stats: 'Stats window',
+      statsHint: 'Frame times, resolution and the graphics card in use. F3 shows and hides it while you play.',
     },
     audio: {
       master: 'Master',

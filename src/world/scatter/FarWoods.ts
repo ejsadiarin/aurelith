@@ -61,10 +61,13 @@ export class FarWoods {
         varying vec3 vMid;
         varying vec3 vHi;
         varying vec3 vKind;
+        varying float vIn;
         void main() {
           vec2 to = aAt.xz - cameraPosition.xz;
           float d = length(to);
-          if (d < uFrom * aSize.y) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          // They fill in over a few metres while the tree itself thins out (#238).
+          vIn = smoothstep(uFrom * aSize.y - 1.0, uFrom * aSize.y + 9.0, d);
+          if (vIn <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           vec2 side = vec2(-to.y, to.x) / d;
           vUv = vec2(position.x * 2.0, position.y);
           vec3 p = vec3(aAt.x + side.x * position.x * aSize.x, aAt.y + position.y * aAt.w, aAt.z + side.y * position.x * aSize.x);
@@ -83,7 +86,9 @@ export class FarWoods {
         varying vec3 vMid;
         varying vec3 vHi;
         varying vec3 vKind;
+        varying float vIn;
         void main() {
+          if (vIn < 1.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) >= vIn) discard;
           float s = vKind.y * 40.0;
           vec2 p = vUv;
           float lit;

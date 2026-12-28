@@ -274,7 +274,9 @@
   color: #fffaf0 !important;
   filter: drop-shadow(0 0 2px rgba(12, 13, 14, 0.9)) drop-shadow(0 1px 1px rgba(12, 13, 14, 0.7));
 }
-.icon-btn:hover { background: rgba(255, 250, 240, 0.9) !important; border-radius: 50% !important; color: #1c1a15 !important; }
+/* The pictures are drawn in light lines: a dark ground brings them out, a light one swallowed them (#238). */
+.icon-btn:is(:hover, :focus-visible) { background: rgba(14, 16, 17, 0.72) !important; border-radius: 50% !important; box-shadow: 0 0 0 1.5px var(--sunlit); color: #fffaf0 !important; }
+.icon-btn:is(:hover, :focus-visible) svg { stroke: #ffe9b8; }
 .utility-rail { gap: 7px; }
 .utility-rail .icon-btn svg { width: 19px; height: 19px; stroke-width: 1.7; }
 .interaction-prompt { background: linear-gradient(90deg, rgba(14, 16, 17, 0.85), rgba(14, 16, 17, 0.55) 70%, transparent); clip-path: none; border-left: 2px solid #f0ddb0; }

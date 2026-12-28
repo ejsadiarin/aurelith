@@ -221,7 +221,7 @@ const CASES: Case[] = [
   // WASD runs, Ctrl walks, Shift is the dash (#87): the evade cases have that.
   steady('run', ['KeyW']),
   steady('walk', ['ControlLeft', 'KeyW']),
-  // A key tapped fast (#235), at rhythms that threw the legs into a split.
+  // A key tapped as fast as a finger can, six times a second (#235): it threw the legs into a split.
   ...(['tap', 'tap-armed'] as const).map((id): Case => ({
     id,
     classId: 'warrior',
@@ -229,7 +229,7 @@ const CASES: Case[] = [
       await t.js(`__a.stance.force('${id === 'tap' ? 'rest' : 'ready'}', true)`);
       await t.settle(0.4);
       await t.begin();
-      for (const [key, on, off] of [['KeyA', 4, 4], ['KeyD', 5, 7], ['KeyW', 7, 5], ['KeyS', 3, 6], ['KeyA', 9, 12]] as const) {
+      for (const [key, on, off] of [['KeyA', 5, 5], ['KeyD', 5, 7], ['KeyW', 7, 5], ['KeyS', 3, 6], ['KeyA', 9, 12]] as const) {
         for (let n = 0; n < 90; n += on + off) {
           await t.down(key);
           await t.steps(on / HZ);
@@ -465,9 +465,9 @@ const LIMITS: Record<string, Partial<typeof LIMIT>> = {
   'evade-blades': { legs: 48 },
   // The same roll the Sunblade dodge had.
   'evade-bow': { legs: 48 },
-  // A held run reaches 155 cm; the split was 219.
-  tap: { apart: 175 },
-  'tap-armed': { apart: 175 },
+  // A held run reaches 155 cm; the split was 219. Before #235: body 34 and 11, legs 148 and 149.
+  tap: { apart: 175, body: 22, legs: 110 },
+  'tap-armed': { apart: 175, legs: 66 },
   // Skids from a full run now, and which foot is down when they start depends on the cases before.
   turn180: { legs: 36 },
   'lock-circle': { legs: 36 },

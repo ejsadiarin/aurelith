@@ -825,16 +825,20 @@ export class World {
     return spawned;
   }
 
-  /** Trampling (#20): the nearest grounded enemies bend the blade grass. */
-  trample(enemies: readonly { pos: THREE.Vector3; radius: number; alive: boolean }[], focus: THREE.Vector3): void {
-    let n = 1;
-    for (const enemy of enemies) {
-      if (n >= 6) break;
-      if (!enemy.alive || Math.abs(enemy.pos.x - focus.x) > 40 || Math.abs(enemy.pos.z - focus.z) > 40) continue;
-      this.grass.setPusher(n++, enemy.pos.x, enemy.pos.y, enemy.pos.z, enemy.radius * 1.25 + 0.3);
-    }
-    this.grass.clearPushers(n);
+  /** Right before a frame: the animals that are in it. */
+  drawCreatures(eye: THREE.Vector3): void {
+    this.creatures?.draw(eye);
   }
+
+  /** Trampling (#20): enemies near by part the grass. */
+  trample(enemies: readonly { pos: THREE.Vector3; radius: number; alive: boolean }[], focus: THREE.Vector3): void {
+    for (const { pos, radius, alive } of enemies) {
+      if (!alive || Math.abs(pos.x - focus.x) > 18 || Math.abs(pos.z - focus.z) > 18) continue;
+      this.grass.part(pos.x, pos.z, pos.y - this.heightAt(pos.x, pos.z), 0, 0, radius * 1.25 + 0.3);
+    }
+  }
+
+  private readonly partedAt = new THREE.Vector3();
 
   /** How much blade grass a 1 m cell carries (#20), before crater scars. */
   private grassDensity(x: number, z: number): number {
@@ -1578,8 +1582,11 @@ export class World {
       gustUniforms.uGustNow.value = this.flora.windUniforms.uTime.value;
       this.terrainField.scars?.update(dt, focus.x, focus.z);
       this.destruction.update(dt, elapsed);
-      this.scatterField?.update(this.viewCamera ? this.viewCamera.position : focus, dt);
-      this.grass.setPusher(0, focus.x, focus.y, focus.z, 0.95);
+      this.scatterField?.update(this.viewCamera ? this.viewCamera.position : focus, dt, focus);
+      const been = this.partedAt;
+      const went = dt > 0 && been.distanceToSquared(focus) < 9 ? 1 / dt : 0;
+      this.grass.part(focus.x, focus.z, focus.y - this.heightAt(focus.x, focus.z), (focus.x - been.x) * went, (focus.z - been.z) * went, 0.85);
+      been.copy(focus);
       // #51: while Dawnbringer gathers, the grass within GATHER_PULL_RADIUS leans in
       // toward the hero, harder as the charge grows, and springs back on release.
       const pull = this.grassPull;
@@ -1607,11 +1614,9 @@ export class World {
     this.followSun(focus);
   }
 
-  /** Fewer close-up vegetation instances when the adaptive renderer downsizes. */
+  /** Motes, dust and debris for the chosen preset. It stays as chosen while playing: what thins out by itself shows (#238). */
   setQuality(scale: number): void {
     this.qualityScale = scale;
-    this.flora.setQuality(scale * this.vegetation);
-    this.grass.setDensity(scale * this.vegetation);
     this.atmosphere.setQuality(scale);
     this.ambience.setQuality(scale);
     this.destruction.setQuality(scale);
@@ -1675,8 +1680,8 @@ export class World {
   /** Settings → Vegetation density (#9). */
   setVegetation(scale: number): void {
     this.vegetation = Math.max(0.25, Math.min(1, scale));
-    this.flora.setQuality(this.qualityScale * this.vegetation);
-    this.grass.setDensity(this.qualityScale * this.vegetation);
+    this.flora.setQuality(this.vegetation);
+    this.grass.setDensity(this.vegetation);
   }
 
   /** Settings → Time of day (#138). */

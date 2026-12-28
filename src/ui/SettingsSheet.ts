@@ -78,6 +78,7 @@ const TABS: Array<{ id: SettingsSection; label: string; controls: Control[] }> =
         options: (['0', '120', '60', '30'] as const).map((value) => [value, T.graphics.fpsOptions[value]]),
       },
       { kind: 'toggle', path: 'graphics.showFps', label: T.graphics.showFps },
+      { kind: 'toggle', path: 'graphics.stats', label: T.graphics.stats, hint: T.graphics.statsHint },
     ],
   },
   {

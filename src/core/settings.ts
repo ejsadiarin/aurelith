@@ -51,6 +51,8 @@ export interface GraphicsSettings {
   /** 0 = unlocked. */
   fpsCap: 0 | 30 | 60 | 120;
   showFps: boolean;
+  /** #238: the stats window (F3). */
+  stats: boolean;
 }
 
 export interface AudioSettings {
@@ -123,7 +125,7 @@ export type SettingsSection = Exclude<keyof Settings, 'version' | 'autoDetected'
 
 export const STORAGE_KEY = 'aurelith.settings.v1';
 
-type PresetValues = Omit<GraphicsSettings, 'preset' | 'showFps' | 'fpsCap' | 'terrainFacets' | 'timeOfDay'>;
+type PresetValues = Omit<GraphicsSettings, 'preset' | 'showFps' | 'stats' | 'fpsCap' | 'terrainFacets' | 'timeOfDay'>;
 
 export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetValues> = {
   low: {
@@ -192,7 +194,7 @@ export function defaultSettings(): Settings {
   return {
     version: 12,
     autoDetected: false,
-    graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, timeOfDay: 'flow', fpsCap: 0, showFps: false },
+    graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, timeOfDay: 'flow', fpsCap: 0, showFps: false, stats: false },
     audio: {
       master: 0.9,
       music: 0.8,
@@ -310,6 +312,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       particleBudget: num(g.particleBudget, d.graphics.particleBudget, 0.25, 1.5),
       fpsCap: oneOf(Number(g.fpsCap), [0, 30, 60, 120] as const, d.graphics.fpsCap),
       showFps: bool(g.showFps, d.graphics.showFps),
+      stats: bool(g.stats, d.graphics.stats),
     },
     audio: {
       master: num(a.master, d.audio.master, 0, 1),
@@ -501,7 +504,7 @@ export class SettingsStore {
       (block as Record<string, unknown>)[key] = value;
     }
     const sanitized = sanitizeSettings(next);
-    if (section === 'graphics' && key && key !== 'preset' && key !== 'fpsCap' && key !== 'showFps' && key !== 'terrainFacets' && key !== 'timeOfDay') {
+    if (section === 'graphics' && key && key !== 'preset' && key !== 'fpsCap' && key !== 'showFps' && key !== 'stats' && key !== 'terrainFacets' && key !== 'timeOfDay') {
       sanitized.graphics.preset = matchPreset(sanitized.graphics);
     }
     if (section === 'graphics' && key === 'preset' && sanitized.graphics.preset !== 'custom') {

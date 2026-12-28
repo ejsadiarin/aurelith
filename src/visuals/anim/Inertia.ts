@@ -132,9 +132,9 @@ export class PoseInertia {
   /**
    * Start a blend on joint `j` over `seconds`. `before` is the new target one
    * step (`dt`) ago and `now` the target this frame, so its own velocity is
-   * taken out of the carried one.
+   * taken out of the carried one. `caught` is for legs: arms so stopped short jerk.
    */
-  blendJoint(j: number, seconds: number, before: Float32Array, now: Float32Array, dt: number): void {
+  blendJoint(j: number, seconds: number, before: Float32Array, now: Float32Array, dt: number, caught = true): void {
     if (this.history === 0 || dt <= 0) return;
     const i = j * CHANNELS;
     const carried = this.span[j] > this.t[j];
@@ -162,7 +162,7 @@ export class PoseInertia {
     // the faster the limb still flies away from the new target, the sooner it is caught.
     const off = Math.sqrt(this.tmp[0] ** 2 + this.tmp[1] ** 2 + this.tmp[2] ** 2);
     const away = off > 1e-4 ? (vx * this.tmp[0] + vy * this.tmp[1] + vz * this.tmp[2]) / off : 0;
-    this.span[j] = carried && away > 0 ? Math.max(LEAST, Math.min(seconds, FLY / (away * 0.2))) : seconds;
+    this.span[j] = caught && carried && away > 0 ? Math.max(LEAST, Math.min(seconds, FLY / (away * 0.2))) : seconds;
     this.t[j] = 0;
   }
 

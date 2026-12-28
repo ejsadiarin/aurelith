@@ -1,6 +1,8 @@
 import { SCAR_GLSL, scarUniforms } from './terrain/Scars';
 import { GUST_GLSL, gustUniforms } from './anime/gust';
 import { GrassPress, PRESS_SIZE } from './GrassPress';
+import { Wake } from './Wake';
+import { AIR_GLSL, WAKE_GLSL, wakeUniforms } from './anime/breeze';
 import * as THREE from 'three';
 import { foliageUniforms } from './foliage';
 import type { WindUniforms } from './materials';
@@ -21,11 +23,14 @@ import type { RegionId } from './regions';
  *   until then they carry no grass.
  * - Scars: the vertex shader reads the terrain's damage field (#18), so
  *   craters and cuts leave bare earth at once.
- * - Discs: up to PUSHERS trample discs (the hero, nearby enemies) plus one
- *   attractor (#51), each with a signed strength: positive pushes blades away
- *   from the centre and flattens them (trample; anything airborne leaves the
- *   grass alone), negative pulls them in toward it (Dawnbringer's gather).
- * - Edge: blades shrink to nothing toward RADIUS, fading into the terrain.
+ * - Bodies part it (#238): `Wake`, springs that lean aside and along with who
+ *   runs and swing back. One attractor disc (#51) with a signed strength:
+ *   positive pushes blades away from the centre and flattens them, negative
+ *   pulls them in toward it (Dawnbringer's gather).
+ * - Nothing pops (#238): a blade the far patch does not hold sinks into the
+ *   ground before its tile turns far; toward RADIUS all shrink to nothing.
+ * - Calm (#238): broad blades in one colour family, bent by one wind that
+ *   rolls over the land (`anime/breeze.ts`); hair-thin ones read as grain.
  */
 
 const TILE = 12;
@@ -34,13 +39,9 @@ const TUFT = 0.62;
 const RADIUS = 84;
 const NEAR = 22;
 const WINDOW = 176;
-/** Blades per tile at full density (~105 per m² near, a third of that far, each broader). */
-const BLADES = 15120;
-const FAR_FRACTION = 0.3;
-const PUSHERS = 6;
-/** The attractor's slot, after the trample discs. */
-const ATTRACTOR = PUSHERS;
-const DISCS = PUSHERS + 1;
+/** Blades per tile at full density (~58 per m² near, two fifths of that far, each broader). */
+const BLADES = 8400;
+const FAR_FRACTION = 0.4;
 /** Cells (re)computed per frame, and the time cap on that work (ms). */
 const CELL_BUDGET = 1400;
 const CELL_MS = 1.5;
@@ -61,8 +62,8 @@ export interface GrassGround {
   damage: { texture: THREE.Texture; transform: THREE.Vector4 };
 }
 
-/** `position` = (side −1/1, how far up 0–1, 0); near blades have a waist, far ones are single triangles. */
-function makePatch(count: number, waist: boolean): THREE.BufferGeometry {
+/** `position` = (side −1/1, how far up 0–1, its place in the thinning 0–1); near blades have a waist, far ones are single triangles. */
+function makePatch(count: number, waist: boolean, of = count): THREE.BufferGeometry {
   const corners: Array<[number, number]> = waist ? [[-1, 0], [1, 0], [-1, 0.52], [1, 0.52], [0, 1]] : [[-1, 0], [1, 0], [0, 1]];
   const faces = waist ? [0, 1, 3, 0, 3, 2, 2, 3, 4] : [0, 1, 2];
   const c = corners.length;
@@ -85,6 +86,7 @@ function makePatch(count: number, waist: boolean): THREE.BufferGeometry {
       const v = b * c + k;
       pos[v * 3] = side;
       pos[v * 3 + 1] = up;
+      pos[v * 3 + 2] = b / of;
       blade.set([x, z, yaw, h], v * 4);
     });
     faces.forEach((f, k) => (index[b * faces.length + k] = b * c + f));
@@ -188,8 +190,9 @@ export class BladeGrass {
   private readonly uniforms = {
     uGrassData: { value: null as unknown as THREE.Texture },
     uFocus: { value: new THREE.Vector3() },
-    uPush: { value: [] as THREE.Vector4[] },
-    uPushS: { value: new Array<number>(DISCS).fill(1) },
+    uPull: { value: new THREE.Vector4(0, 0, 0, -1e4) },
+    uPullS: { value: 0 },
+    uKept: { value: 1 },
     uPress: { value: null as unknown as THREE.Texture },
     uDamage: { value: null as unknown as THREE.Texture },
     uDamageT: { value: new THREE.Vector4() },
@@ -198,6 +201,8 @@ export class BladeGrass {
   };
   /** #128: the grass lies down under skills. */
   private readonly press = new GrassPress();
+  /** #238: … and parts for bodies. */
+  private readonly wake = new Wake();
   private readonly pressTexture: THREE.DataTexture;
   private density = 1;
   private enabled = true;
@@ -224,21 +229,23 @@ export class BladeGrass {
     const paint = groundPaint();
     this.uniforms.uTurf.value = paint.turf;
     this.uniforms.uTurfT.value = paint.transform;
-    for (let i = 0; i < DISCS; i++) this.uniforms.uPush.value.push(new THREE.Vector4(0, 0, 0, -1e4));
+    wakeUniforms.uWake.value.image = { data: this.wake.bytes, width: wakeUniforms.uWake.value.image.width, height: wakeUniforms.uWake.value.image.height };
+    wakeUniforms.uWake.value.needsUpdate = true;
 
     this.material = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, dithering: true });
     // Lit as the ground it covers, deeper at the root, the sun showing through its tips.
     this.material.defines = { ...this.material.defines, ANIME_THROUGH: 'vGrassUp * 0.55', ANIME_OPEN: 'mix(0.7, 1.0, vGrassUp)' };
     const u = this.uniforms;
     this.material.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, u, scarUniforms, gustUniforms, { uTime: wind.uTime, uWindStrength: wind.uWindStrength });
+      Object.assign(shader.uniforms, u, scarUniforms, gustUniforms, wakeUniforms, { uTime: wind.uTime, uWindStrength: wind.uWindStrength });
       shader.vertexShader = `
         uniform float uTime;
         uniform float uWindStrength;
         uniform sampler2D uGrassData;
         uniform vec3 uFocus;
-        uniform vec4 uPush[${DISCS}];
-        uniform float uPushS[${DISCS}];
+        uniform vec4 uPull;
+        uniform float uPullS;
+        uniform float uKept;
         uniform sampler2D uPress;
         uniform sampler2D uDamage;
         uniform vec4 uDamageT;
@@ -246,6 +253,8 @@ export class BladeGrass {
         varying vec3 vGrass;
         varying float vGrassUp;
         ${GROUND_PAINT_GLSL}
+        ${AIR_GLSL}
+        ${WAKE_GLSL}
         ${SCAR_GLSL}
         ${GUST_GLSL}
         vec4 grassCell(vec2 g) {
@@ -277,45 +286,52 @@ export class BladeGrass {
         vec4 cell = mix(mix(c00, c10, ft.x), mix(c01, c11, ft.x), ft.y);
         // Toward a border the field thins and shortens, so it ends in low tufts, not a wall of spikes.
         float lush = smoothstep(0.0, 0.8, cell.g);
-        float width = (0.0075 + fract(lean * 13.7) * 0.0065) * mix(0.75, 1.0, lush);
-        width *= 1.0 + tuft * 0.55;
+        float width = (0.017 + fract(lean * 13.7) * 0.012) * mix(0.75, 1.0, lush);
+        width *= 1.0 + tuft * 0.3;
         // Nobody treads the rim of a road: tufts there stand tallest.
         float rim = smoothstep(0.98, 0.6, cell.g);
-        float bh = aBlade.w * mix(mix(0.82, 1.05, damp), (1.25 + 0.75 * tuftR.x) * (1.0 + 0.35 * rim), tuft);
+        float bh = aBlade.w * mix(mix(1.0, 1.35, damp), (1.25 + 0.75 * tuftR.x) * (1.0 + 0.35 * rim), tuft);
         lush = mix(lush, max(lush, 0.75), tuft);
         vec4 scar = scarAt(root);
         cell.r -= scar.x;
         float soil = texture(uDamage, (root - uDamageT.xy) * uDamageT.zw).g + scar.g;
         float dist = length(root - uFocus.xz);
         // Broader with distance, so thinner rows still cover.
-        width *= 1.0 + min(length(root - cameraPosition.xz), 84.0) * 0.12;
+        width *= 1.0 + min(length(root - cameraPosition.xz), 84.0) * 0.075;
+        // What only the near patch holds has sunk away before its tile turns far; the others spread to cover for it.
+        float rank = position.z / uKept;
+        float last = mix(${(NEAR - 1).toFixed(1)}, ${(NEAR * 0.5).toFixed(1)}, clamp((rank - ${FAR_FRACTION}) / ${(1 - FAR_FRACTION).toFixed(2)}, 0.0, 1.0));
+        float stays = rank < ${FAR_FRACTION} ? 1.0 : 1.0 - smoothstep(last - 6.0, last, dist);
+        width *= mix(1.0, 1.45, smoothstep(6.0, ${(NEAR - 1).toFixed(1)}, dist));
         float clump = 0.72 + 0.4 * gNoise(root * 0.9) + 0.22 * gNoise(root * 0.21 + 3.0);
         float keep = step(fract(lean * 7.31 + aBlade.x * 0.37), cell.g) * (1.0 - smoothstep(0.2, 0.55, soil));
         float fade = 1.0 - smoothstep(${(RADIUS * 0.72).toFixed(1)}, ${RADIUS.toFixed(1)}, dist);
-        float height = bh * mix(0.42, 1.0, lush) * max(clump, 0.25) * cell.b * keep * fade;
+        float height = bh * mix(0.42, 1.0, lush) * max(clump, 0.25) * cell.b * keep * fade * stays;
         float upAt = position.y;
         vec2 side = vec2(cos(aBlade.z), sin(aBlade.z));
         vec3 p = vec3(root.x, cell.r - 0.04, root.y);
-        p.xz += side * position.x * width * (upAt > 0.3 ? 0.74 : 1.0);
+        p.xz += side * position.x * width * (upAt > 0.3 ? mix(0.8, 0.48, smoothstep(12.0, 21.0, dist)) : 1.0);
+        vec3 air = airAt(root, uTime);
         if (upAt > 0.0) {
           // Blades bow out, so they are seen from above too.
-          vec2 leanDir = vec2(-side.y, side.x) * (lean - 0.5) * 2.1 + vec2(0.34, 0.16);
+          vec2 leanDir = vec2(-side.y, side.x) * (lean - 0.5) * 1.7 + vec2(0.26, 0.13);
           // A tuft opens like a fountain.
           leanDir = mix(leanDir, normalize(fromTuft + vec2(1e-4)) * (0.45 + 0.75 * fract(lean * 9.1)) + vec2(0.16, 0.08), tuft);
-          float phase = uTime * 1.8 + root.x * 0.34 + root.y * 0.27;
-          float gust = (sin(phase) * 0.7 + sin(phase * 1.73 + 1.7) * 0.3) * uWindStrength;
-          vec2 bend = leanDir * height + vec2(gust, cos(phase * 0.83 + 0.6) * 0.55 * uWindStrength) * height * 0.32;
+          // The wind's long waves, and a small tremble of each blade's own on top.
+          vec2 blow = air.xy + 0.045 * vec2(sin(uTime * 2.3 + lean * 6.3 + root.x), cos(uTime * 1.9 + lean * 9.0 + root.y)) * (0.4 + air.z);
+          vec2 bend = leanDir * height + blow * uWindStrength * height;
           bend += gustAt(root) * height * 1.3;
           float up = height;
-          for (int i = 0; i < ${DISCS}; i++) {
-            vec4 q = uPush[i];
-            float r = q.z;
-            if (r < 0.001) continue;
-            vec2 d = root - q.xy;
+          vec2 parted = wakeAt(root, uFocus.xz);
+          float aside = min(1.0, length(parted));
+          bend += parted * height * 1.15;
+          up *= 1.0 - 0.62 * aside * aside;
+          if (uPull.z > 0.001) {
+            vec2 d = root - uPull.xy;
             float dl = length(d);
-            float onGround = 1.0 - smoothstep(0.6, 2.4, q.w - cell.r);
-            // Signed: > 0 tramples (bend away, flatten), < 0 pulls toward the centre.
-            float k = (1.0 - smoothstep(r * 0.35, r, dl)) * onGround * uPushS[i];
+            float onGround = 1.0 - smoothstep(0.6, 2.4, uPull.w - cell.r);
+            // Signed: > 0 pushes (bend away, flatten), < 0 pulls toward the centre.
+            float k = (1.0 - smoothstep(uPull.z * 0.35, uPull.z, dl)) * onGround * uPullS;
             bend += (dl > 0.001 ? d / dl : side) * k * height * 0.9;
             up *= 1.0 - abs(k) * 0.7;
           }
@@ -337,19 +353,20 @@ export class BladeGrass {
         // Rooted in the ground's own colour, brightening to the tip; the far field stays close to it.
         vec4 turf = turfAt(root);
         vec3 tipC = turf.rgb * mix(vec3(1.5, 1.34, 1.02), vec3(0.86, 0.95, 1.08), turf.a);
-        tipC *= 0.86 + fract(lean * 5.7) * 0.32;
+        // Blade beside blade differs a little close by; from afar the field is one colour, or it sparkles.
+        float far = smoothstep(9.0, 46.0, dist);
+        tipC *= 1.0 + (fract(lean * 5.7) - 0.5) * 0.18 * (1.0 - far);
+        float tuftC_ = tuft * (1.0 - turf.a) * (1.0 - 0.8 * far);
         tipC *= 1.0 + gNoise(root * 0.33 + 11.0) * vec3(0.14, 0.03, -0.12);
         // Yellow where the sun gets through a tuft, blue-green down in it.
-        tipC *= mix(vec3(0.86, 0.95, 0.94), vec3(1.3, 1.12, 0.62), tuft * (1.0 - turf.a));
-        vec3 rootC = turf.rgb * mix(vec3(1.0), vec3(0.58, 0.88, 1.02), tuft * (1.0 - turf.a));
+        tipC *= mix(vec3(0.86, 0.95, 0.94), vec3(1.24, 1.1, 0.66), tuftC_);
+        vec3 rootC = turf.rgb * mix(vec3(1.0), vec3(0.62, 0.88, 1.0), tuftC_);
         // #233: where the Long Green has gone to seed: gold with pale tips, in long drifts.
         float seedy = step(abs(floor(cell4.a * 0.5) - ${REGIONS.indexOf('long-green').toFixed(1)}), 0.4) * smoothstep(0.08, 0.42, gNoise(root * vec2(0.017, 0.028) + 5.0) + 0.3 * gNoise(root * 0.09 + 2.0));
-        tipC = mix(tipC, mix(vec3(0.82, 0.55, 0.17), vec3(0.95, 0.86, 0.8), smoothstep(0.55, 0.95, fract(lean * 21.3))), seedy * 0.85);
+        tipC = mix(tipC, mix(vec3(0.82, 0.55, 0.17), vec3(0.95, 0.86, 0.8), mix(smoothstep(0.55, 0.95, fract(lean * 21.3)), 0.2, far)), seedy * 0.85);
         rootC = mix(rootC, vec3(0.36, 0.27, 0.07), seedy * 0.7);
-        float far = smoothstep(14.0, 52.0, dist);
-        // A gust silvers the tips in long bands.
-        float wave = smoothstep(0.35, 0.8, gNoise(vec2(root.x * 0.05 - uTime * 0.42, root.y * 0.13 - uTime * 0.12)));
-        vGrass = mix(rootC * mix(mix(0.82, 0.55, tuft), 0.95, far), tipC * (1.0 + wave * 0.2), upAt * mix(1.0, 0.6, far));
+        // Where the wind lays it over, its pale side shows.
+        vGrass = mix(rootC * mix(mix(1.0, 0.72, tuft), 1.0, far), tipC * (0.96 + air.z * air.z * 0.26), upAt * mix(1.0, 0.55, far));
         vGrassUp = upAt;
         vec3 transformed = p - vec3(tileO.x, 0.0, tileO.y);
         `,
@@ -362,10 +379,10 @@ export class BladeGrass {
         // Both faces stand in the same light.
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n  vec3 nonPerturbedNormal = normal;');
     };
-    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-6';
+    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-7';
 
     this.nearGeo = makePatch(BLADES, true);
-    this.farGeo = makePatch(Math.ceil(BLADES * FAR_FRACTION), false);
+    this.farGeo = makePatch(Math.ceil(BLADES * FAR_FRACTION), false, BLADES);
     this.near = this.makeMesh(this.nearGeo, 'blade-grass-near');
     this.far = this.makeMesh(this.farGeo, 'blade-grass-far');
     this.flowerGeo = makeFlowers();
@@ -380,14 +397,14 @@ export class BladeGrass {
     m.defines = { ...m.defines, ANIME_THROUGH: '0.6', ANIME_EDGE: 'vec2(-0.1, 0.35)' };
     const colors: THREE.Color[] = REGIONS.flatMap((id) => LANDS[id].flowers.map((hex) => new THREE.Color(hex)));
     m.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, this.uniforms, foliageUniforms, scarUniforms, gustUniforms, { uTime: wind.uTime, uWindStrength: wind.uWindStrength, uBloom: { value: colors } });
+      Object.assign(shader.uniforms, this.uniforms, foliageUniforms, scarUniforms, gustUniforms, wakeUniforms, { uTime: wind.uTime, uWindStrength: wind.uWindStrength, uBloom: { value: colors } });
       shader.vertexShader = `
         uniform float uTime;
         uniform float uWindStrength;
         uniform sampler2D uGrassData;
         uniform vec3 uFocus;
-        uniform vec4 uPush[${DISCS}];
-        uniform float uPushS[${DISCS}];
+        uniform vec4 uPull;
+        uniform float uPullS;
         uniform sampler2D uPress;
         uniform sampler2D uDamage;
         uniform vec4 uDamageT;
@@ -396,6 +413,8 @@ export class BladeGrass {
         varying vec3 vPetal;
         varying vec3 vHead;
         ${GROUND_PAINT_GLSL}
+        ${AIR_GLSL}
+        ${WAKE_GLSL}
         ${SCAR_GLSL}
         ${GUST_GLSL}
         ${shader.vertexShader}`
@@ -419,14 +438,15 @@ export class BladeGrass {
         float grows = step(0.02, cell.g) * step(r1, drift * bloom * smoothstep(0.25, 0.7, cell.g)) * (1.0 - smoothstep(0.2, 0.5, soil)) * (1.0 - smoothstep(${(FLOWER_RADIUS * 0.7).toFixed(1)}, ${FLOWER_RADIUS.toFixed(1)}, dist));
         float high = (0.17 + aBlade.w * 0.19) * grows;
         float size = (0.036 + r2 * 0.026) * grows * (1.0 + min(dist, 40.0) * 0.022);
-        float phase = uTime * 1.7 + root.x * 0.34 + root.y * 0.27;
-        vec2 lean = vec2(cos(aBlade.z), sin(aBlade.z)) * 0.06 + vec2(sin(phase), cos(phase * 0.83)) * 0.045 * uWindStrength;
+        vec3 air = airAt(root, uTime);
+        vec2 lean = vec2(cos(aBlade.z), sin(aBlade.z)) * 0.06 + (air.xy + 0.05 * vec2(sin(uTime * 2.1 + r1 * 6.3), cos(uTime * 1.7 + r2 * 6.3))) * 0.24 * uWindStrength;
         lean += gustAt(root) * 0.3;
-        for (int i = 0; i < ${DISCS}; i++) {
-          vec4 q = uPush[i];
-          if (q.z < 0.001) continue;
-          vec2 d = root - q.xy;
-          float k = (1.0 - smoothstep(q.z * 0.35, q.z, length(d))) * (1.0 - smoothstep(0.6, 2.4, q.w - cell.r)) * uPushS[i];
+        vec2 parted = wakeAt(root, uFocus.xz);
+        lean += parted * 0.3;
+        high *= 1.0 - 0.6 * min(1.0, dot(parted, parted));
+        if (uPull.z > 0.001) {
+          vec2 d = root - uPull.xy;
+          float k = (1.0 - smoothstep(uPull.z * 0.35, uPull.z, length(d))) * (1.0 - smoothstep(0.6, 2.4, uPull.w - cell.r)) * uPullS;
           lean += normalize(d + 1e-4) * k * 0.25;
           high *= 1.0 - abs(k) * 0.7;
         }
@@ -470,7 +490,7 @@ export class BladeGrass {
         )
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n  vec3 nonPerturbedNormal = normal;');
     };
-    m.customProgramCacheKey = () => 'aurelith-meadow-flowers-3';
+    m.customProgramCacheKey = () => 'aurelith-meadow-flowers-4';
     return m;
   }
 
@@ -490,6 +510,7 @@ export class BladeGrass {
   /** Settings → Vegetation × adaptive quality: 0 hides the field. */
   setDensity(scale: number): void {
     this.density = Math.max(0, Math.min(1, scale));
+    this.uniforms.uKept.value = Math.max(0.01, this.density);
     const near = Math.round(BLADES * this.density) * 9;
     this.nearGeo.setDrawRange(0, near);
     this.farGeo.setDrawRange(0, Math.round(BLADES * this.density * FAR_FRACTION) * 3);
@@ -510,10 +531,9 @@ export class BladeGrass {
     this.flowers.receiveShadow = on;
   }
 
-  /** Trampling discs for this frame (the hero first). */
-  setPusher(index: number, x: number, y: number, z: number, radius: number): void {
-    if (index >= PUSHERS) return;
-    this.uniforms.uPush.value[index].set(x, z, radius, y);
+  /** A body in the grass this frame: at (x, z), `above` the ground, going (vx, vz) m/s. */
+  part(x: number, z: number, above: number, vx: number, vz: number, radius: number): void {
+    this.wake.push(x, z, vx, vz, radius, 1 - Math.min(1, Math.max(0, (above - 0.3) / 0.9)));
   }
 
   /**
@@ -523,12 +543,8 @@ export class BladeGrass {
    */
   setAttractor(x: number, y: number, z: number, radius: number, strength: number): void {
     const off = Math.abs(strength) < 1e-3;
-    this.uniforms.uPush.value[ATTRACTOR].set(x, z, off ? 0 : radius, y);
-    this.uniforms.uPushS.value[ATTRACTOR] = strength;
-  }
-
-  clearPushers(from: number): void {
-    for (let i = from; i < PUSHERS; i++) this.uniforms.uPush.value[i].set(0, 0, 0, -1e4);
+    this.uniforms.uPull.value.set(x, z, off ? 0 : radius, y);
+    this.uniforms.uPullS.value = strength;
   }
 
   /** Terrain reshaped: recompute the cells in the box. */
@@ -558,6 +574,8 @@ export class BladeGrass {
     if (!this.group.visible) return;
     if (this.press.update(dt)) this.pressTexture.needsUpdate = true;
     this.uniforms.uFocus.value.copy(focus);
+    this.wake.centre(focus.x, focus.z);
+    if (this.wake.update(dt)) wakeUniforms.uWake.value.needsUpdate = true;
     this.recentre(focus);
     this.drain();
     this.framesSinceUpload++;

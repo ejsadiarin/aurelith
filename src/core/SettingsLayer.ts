@@ -134,6 +134,7 @@ export class SettingsLayer extends TrainingMode {
       this.applyQualityScale();
       this.world.setShadowQuality(g.shadows);
       this.world.setVegetation(g.vegetation);
+      this.world.setQuality(g.preset === 'low' ? 0.72 : g.preset === 'medium' ? 0.86 : 1);
       this.world.setViewDistance(g.viewDistance);
       this.camera.far = BASE_FAR * Math.max(1, g.viewDistance);
       this.camera.updateProjectionMatrix();
@@ -150,6 +151,7 @@ export class SettingsLayer extends TrainingMode {
       particleBudget.scale = Math.min(1, g.particleBudget);
       this.fpsCap = g.fpsCap;
       this.setFpsChip(g.showFps);
+      this.showStats(g.stats || Boolean(this.options.debugHud), g.preset);
     }
 
     if (touched('audio')) {

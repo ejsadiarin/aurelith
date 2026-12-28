@@ -187,7 +187,9 @@ export class Game extends SettingsLayer {
     const dt = Math.min(0.05, Math.max(0.0001, raw));
     this.elapsed += dt * this.timeScale;
 
+    const began = performance.now();
     try {
+      this.applyAdaptiveQuality();
       this.update(dt * this.timeScale);
       this.applyCameraOverride();
       this.renderFrame();
@@ -195,6 +197,7 @@ export class Game extends SettingsLayer {
     } catch (error) {
       console.error('AURELITH encountered an error in the render loop.', error);
     }
+    this.scriptMs += (performance.now() - began - this.scriptMs) * 0.08;
     this.recordFrame(raw);
   }
 

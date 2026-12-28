@@ -159,6 +159,38 @@ const FOG_FRAGMENT = /* glsl */ `
 #endif
 `;
 
+/**
+ * #238: shadows without grain. three turns its five samples by noise, pixel by pixel; the hard step of the drawn
+ * light makes speckles of that on every blade and wall. Nine fixed, weighted samples over 5 × 5 texels are smooth by
+ * themselves, and toward the end of the shadow map shadows fade in instead of popping up.
+ */
+const CALM_SHADOW = /* glsl */ `
+        vec2 at = shadowCoord.xy * shadowMapSize;
+        vec2 base = floor( at + 0.5 );
+        vec2 st = at + 0.5 - base;
+        base = ( base - 0.5 ) * texelSize;
+        vec3 wu = vec3( 4.0 - 3.0 * st.x, 7.0, 1.0 + 3.0 * st.x );
+        vec3 wv = vec3( 4.0 - 3.0 * st.y, 7.0, 1.0 + 3.0 * st.y );
+        vec3 ou = vec3( ( 3.0 - 2.0 * st.x ) / wu.x - 2.0, ( 3.0 + st.x ) / wu.y, st.x / wu.z + 2.0 ) * texelSize.x;
+        vec3 ov = vec3( ( 3.0 - 2.0 * st.y ) / wv.x - 2.0, ( 3.0 + st.y ) / wv.y, st.y / wv.z + 2.0 ) * texelSize.y;
+        shadow = (
+          wv.x * ( wu.x * texture( shadowMap, vec3( base + vec2( ou.x, ov.x ), shadowCoord.z ) ) + wu.y * texture( shadowMap, vec3( base + vec2( ou.y, ov.x ), shadowCoord.z ) ) + wu.z * texture( shadowMap, vec3( base + vec2( ou.z, ov.x ), shadowCoord.z ) ) ) +
+          wv.y * ( wu.x * texture( shadowMap, vec3( base + vec2( ou.x, ov.y ), shadowCoord.z ) ) + wu.y * texture( shadowMap, vec3( base + vec2( ou.y, ov.y ), shadowCoord.z ) ) + wu.z * texture( shadowMap, vec3( base + vec2( ou.z, ov.y ), shadowCoord.z ) ) ) +
+          wv.z * ( wu.x * texture( shadowMap, vec3( base + vec2( ou.x, ov.z ), shadowCoord.z ) ) + wu.y * texture( shadowMap, vec3( base + vec2( ou.y, ov.z ), shadowCoord.z ) ) + wu.z * texture( shadowMap, vec3( base + vec2( ou.z, ov.z ), shadowCoord.z ) ) )
+        ) / 144.0;
+        vec2 rim = abs( shadowCoord.xy - 0.5 ) * 2.0;
+        shadow = mix( shadow, 1.0, smoothstep( 0.82, 0.98, max( rim.x, rim.y ) ) );
+`;
+
+/** `shadowmap_pars_fragment` with the filter above in place of three's. */
+export function calmShadows(chunk: string): string {
+  const from = chunk.indexOf('float phi = interleavedGradientNoise(');
+  const end = ') * 0.2;';
+  const to = chunk.indexOf(end, from);
+  if (from < 0 || to < 0) throw new Error('three changed its shadow filter: see calmShadows');
+  return chunk.slice(0, from) + CALM_SHADOW + chunk.slice(to + end.length);
+}
+
 let installed = false;
 
 /** Before any material is made. */
@@ -170,6 +202,7 @@ export function installAnimeLight(): void {
   for (const shader of Object.values(THREE.ShaderLib)) Object.assign(shader.uniforms, uniforms);
   const C = THREE.ShaderChunk as Record<string, string>;
   C.common = `${C.common}\n${MOOD_GLSL}`;
+  C.shadowmap_pars_fragment = calmShadows(C.shadowmap_pars_fragment);
   C.fog_pars_vertex = '#ifdef USE_FOG\n  varying float vFogDepth;\n  varying vec3 vFogView;\n#endif\n';
   C.fog_vertex = '#ifdef USE_FOG\n  vFogDepth = - mvPosition.z;\n  vFogView = mvPosition.xyz;\n#endif\n';
   C.fog_pars_fragment = `${MOOD_GLSL}\n#ifdef USE_FOG\n  uniform vec3 fogColor;\n  uniform float fogDensity;\n  varying float vFogDepth;\n  varying vec3 vFogView;\n#endif\n`;

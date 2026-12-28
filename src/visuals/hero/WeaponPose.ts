@@ -474,7 +474,8 @@ export class WeaponPose {
     if (speed > STANCE_UNTIL || wanted > STANCE_UNTIL) this.running = true;
     else if (wanted > 0) this.running = false;
     this.stopped = speed < STANCE_AGAIN.speed ? this.stopped + dt : 0;
-    if (this.stopped > (stance ? STANCE_AGAIN.after : 0)) this.running = false;
+    // With empty hands too: let go and taken up at every tap of a key, the arms shook (#235).
+    if (this.stopped > STANCE_AGAIN.after) this.running = false;
     const ready = !swing && stance !== undefined && !this.running && !graph.upperActive && (graph.state === 'loco' || graph.state === 'fidget');
     const runs = !swing && !ready && !graph.upperActive && (this.running || speed > RUN_FROM || run?.still === true) && (graph.state === 'loco' || graph.state === 'fidget' || graph.state === 'air' || graph.state === 'land');
     const runR = runs ? run?.r : undefined;
