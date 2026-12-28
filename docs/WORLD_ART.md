@@ -42,6 +42,14 @@ Scenery comes before destruction. In the open world:
 - Blows bend trees and grass (`anime/gust.ts`).
 - The Training Grounds (and a later arena) keep real, lasting destruction. `?debug=1&lasting=1` gives it to the open world for the engine's checks. Check: `npm run heal:check`.
 
+## Stylised realism (#232, owner, 2026-12-28)
+The bar: cozy meadows and forests with real materials, and a backdrop that makes you stop. Still drawn (clear colours, blue shade), never plastic.
+- **Backdrop:** the Sunbearer (`anime/Bearer.ts`) stands over the start of the Halo Fields. Keep the view to it open.
+- **Crowns are heaps of clumps**, each lit by itself: pale on its crown, deep where it rests on the next (`plants.py`, `Crown.points`); leaves are small, only the rim reads as leaves.
+- **Plants grow by place:** tufts where it is damp and along rims, short turf in the open, firs as a dark wall behind the bright meadow (`forest-wall`, `forest-edge`). New layers go last in `BIOMES`: a layer's index is its seed and its ids.
+- **Greens are earthy**, yellow in the sun and blue-green in the shade; no neon.
+- **Stone has relief** (`rockGrain.ts`, scale ≥ 10): beds, joints, rain runs, moss on ledges. The valley's roads are worn slabs with ragged rims (`TerrainMaterial.ts`).
+
 ## Rules
 - Shadows are blue, violet or teal, never grey or black. No surface is one flat tone.
 - Leaves are lit as one crown (normals point out of it), not leaf by leaf.
