@@ -71,6 +71,7 @@ import { CharacterMover, LAYER, Physics, WALK_BLOCKERS, type Rapier } from '../p
 import { BatchObject, groupParts, type BatchPart } from '../destruction/Batches';
 import { LASTLIGHT, lastlightPlacements } from './village/Lastlight';
 import { TOWN, TOWN_START } from './town';
+import { Verge } from './anime/Verge';
 import { HighbellScene } from './anime/HighbellScene';
 import { BELL, bellGrass, bellPaved } from './highbell';
 import { EMBERWICK, emberwickPlacements, Villagers, type Threat } from './village/Emberwick';
@@ -642,6 +643,8 @@ export class World {
 
   /** #239: Highbell and the road to it. */
   private highbell: HighbellScene | null = null;
+  private verge: Verge | null = null;
+  private readonly vergeEye = { value: new THREE.Vector4() };
 
   raiseHighbell(gltf: GLTF | null): void {
     const places = this.places;
@@ -656,6 +659,10 @@ export class World {
     });
     this.group.add(this.highbell.group);
     this.valleyGroups.push(this.highbell.group);
+    const t = this.terrainField;
+    this.verge = new Verge({ ground: (x, z) => t.heightAt(x, z), road: (x, z) => t.pathEdge(x, z), water: (x, z) => t.waterMask(x, z, 0.3), wind: this.flora.windUniforms, focus: this.vergeEye });
+    this.group.add(this.verge.group);
+    this.valleyGroups.push(this.verge.group);
   }
 
   private creatures: Creatures | null = null;
@@ -882,6 +889,8 @@ export class World {
     // The spawn clearing grew green again (Terrain.buildMask), so its paths carry a lawn.
     // Laid slabs near the town stay clear: it is walked every day.
     const lawn = 0.12 * smoothstep(74, 104, Math.hypot(x - TOWN.x, z - TOWN.z)) + 0.6 * (1 - smoothstep(6, 13, Math.hypot(x, z - 10)));
+    // The big road of the Bell Coast is ridden bare.
+    if (path < 0.25 && Math.hypot(x + 380, z - 600) < 430) return 0;
     d *= path < 0 ? lawn : lawn + (1 - lawn) * smoothstep(0, 1.2, path);
     if (t.isProtected(x, z)) d *= 0.2;
     return d * court;
@@ -1635,7 +1644,12 @@ export class World {
       this.veil.update(elapsed, focus);
     }
 
-    if (this.zoneId === 'valley') this.court?.update(this.viewCamera ? this.viewCamera.position : focus);
+    if (this.zoneId === 'valley') {
+      const eye = this.viewCamera ? this.viewCamera.position : focus;
+      this.court?.update(eye);
+      this.vergeEye.value.set(focus.x, focus.y, focus.z, 0);
+      this.verge?.update(eye);
+    }
     this.places?.update(this.viewCamera ? this.viewCamera.position : focus, this.zoneId === 'valley');
     this.followSun(focus);
   }

@@ -12,7 +12,7 @@
 import { fbm2, noise2 } from '../noise';
 import { inland, landBox, landDistance, type LandId } from '../atlas';
 import { TOWN } from '../town';
-import { BELL } from '../highbell';
+import { BELL, bellPaved, bellView } from '../highbell';
 import { outerness, type RegionId } from '../regions';
 
 export interface ScatterSampler {
@@ -222,7 +222,7 @@ export const BIOMES: Biome[] = [
     // #239: flat-topped trees by themselves and in rows, dark bushes in drifts, dark woods where the land rises.
     region: 'flower-hills',
     layers: [
-      { name: 'bell-great-trees', kind: 'tree', families: ['oak'], spacing: 1, density: 0, scale: [1, 1], clearance: 1, radius: 6, destructible: true, fixed: [[BELL.hill.x, BELL.hill.z, 1.05], [-484, 566, 1.0], [-404, 640, 0.6]] },
+      { name: 'bell-great-trees', kind: 'tree', families: ['oak'], spacing: 1, density: 0, scale: [1, 1], clearance: 1, radius: 6, destructible: true, fixed: [[BELL.hill.x, BELL.hill.z, 1.05], [-484, 566, 1.0]] },
       { name: 'bell-parasols', kind: 'tree', families: ['parasol'], spacing: 19, density: 0.7, clump: { freq: 0.014, min: 0.42 }, scale: [0.75, 1.25], clearance: 1, radius: 2.4, maxSlope: 28, pathGap: 4, destructible: true },
       { name: 'bell-woods', kind: 'tree', families: ['parasol', 'oak', 'parasol', 'round', 'pine'], spacing: 9, density: 0.85, clump: { freq: 0.012, min: 0.6 }, scale: [0.55, 1.1], clearance: 1, radius: 2.4, maxSlope: 30, pathGap: 14, destructible: true },
       { name: 'bell-thickets', kind: 'bush', families: ['bush'], spacing: 3.4, density: 0.8, clump: { freq: 0.03, min: 0.6 }, scale: [1.1, 2.4], clearance: 0.6, radius: 1, pathGap: 3 },
@@ -362,6 +362,8 @@ export function scatter(seed: number, sampler: ScatterSampler, regions?: readonl
           if (keep > density) continue;
           const scale = layer.scale[0] + (layer.scale[1] - layer.scale[0]) * scaleR;
           const r = layer.radius * scale;
+          // #239: the Bell Coast has no palms, open views and clean paving.
+          if (x < -110 && z > 400 && ((layer.name === 'palms' && x > -760) || (layer.kind === 'tree' && bellView(x, z)) || bellPaved(x, z, 3))) continue;
           if (layer.island && (sampler.island?.(x, z) ?? 0) < 0.6) continue;
           if (layer.inland) {
             const d = inland(x, z);

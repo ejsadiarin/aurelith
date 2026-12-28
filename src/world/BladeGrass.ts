@@ -367,13 +367,13 @@ export class BladeGrass {
         tipC *= 1.0 + gNoise(root * 0.33 + 11.0) * vec3(0.14, 0.03, -0.12);
         // Yellow where the sun gets through a tuft, blue-green down in it.
         tipC *= mix(vec3(0.86, 0.95, 0.94), vec3(1.24, 1.1, 0.66), tuftC_);
-        vec3 rootC = turf.rgb * mix(vec3(1.0), vec3(0.62, 0.88, 1.0), tuftC_);
+        vec3 rootC = turf.rgb * mix(vec3(1.0), vec3(0.6, 0.84, 0.94), tuftC_);
         // #233: where the Long Green has gone to seed: gold with pale tips, in long drifts.
         float seedy = step(abs(floor(cell4.a * 0.5) - ${REGIONS.indexOf('long-green').toFixed(1)}), 0.4) * smoothstep(0.08, 0.42, gNoise(root * vec2(0.017, 0.028) + 5.0) + 0.3 * gNoise(root * 0.09 + 2.0));
         tipC = mix(tipC, mix(vec3(0.82, 0.55, 0.17), vec3(0.95, 0.86, 0.8), mix(smoothstep(0.55, 0.95, fract(lean * 21.3)), 0.2, far)), seedy * 0.85);
         rootC = mix(rootC, vec3(0.36, 0.27, 0.07), seedy * 0.7);
         // Where the wind lays it over, its pale side shows.
-        vGrass = mix(rootC * mix(mix(1.0, 0.72, tuft), 1.0, far), tipC * (0.96 + air.z * air.z * 0.26), upAt * mix(1.0, 0.55, far));
+        vGrass = mix(rootC * mix(mix(1.0, 0.6, tuft), 1.0, far), tipC * (0.96 + air.z * air.z * 0.26), upAt * mix(1.0, 0.55, far));
         vGrassUp = upAt;
         vec3 transformed = p - vec3(tileO.x, 0.0, tileO.y);
         `,

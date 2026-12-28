@@ -8,7 +8,7 @@ import { clamp, fbm2, lerp, noise2, smoothstep } from './noise';
  */
 export const BELL = {
   /** The hill the great tree stands on. */
-  hill: { x: -285, z: 625, top: 27 },
+  hill: { x: -285, z: 625, top: 28 },
   /** The paved court before the gate. */
   court: { x: -705, z: 560, r: 46, level: 7 },
   /** The bridge over the inlet, west to east, and half its width. */
@@ -31,8 +31,8 @@ export function inletAt(x: number, z: number): number {
   const dx = Math.abs(x - INLET.x);
   const d = z < INLET.head ? Math.hypot(dx, z - INLET.head) - INLET.narrow : dx - lerp(INLET.narrow, INLET.wide, smoothstep(600, 800, z));
   const w = d + (noise2(x * 0.045 + 2, z * 0.045 - 6) - 0.5) * 9 * smoothstep(20, 60, Math.abs(z - BELL.bridge.z));
-  // Its banks are steep and green: the strip of sand is narrower than on the open coast.
-  return w > 0 ? w * 2.4 : w;
+  // Its banks are steep and green: hardly any sand.
+  return w > 0 ? w * 6 : w;
 }
 
 /** The land as the coast wants it; `h` elsewhere. */
@@ -41,7 +41,7 @@ export function bellGround(x: number, z: number, h: number): number {
   const { hill, court, bridge, rock, headland } = BELL;
 
   const hd = Math.hypot(x - hill.x, z - hill.z);
-  if (hd < 70) h = lerp(h, hill.top - hd * 0.05 + (noise2(x * 0.09, z * 0.09) - 0.5) * 0.8, 1 - smoothstep(7, 66, hd));
+  if (hd < 78) h = lerp(h, hill.top - hd * 0.16 + (noise2(x * 0.09, z * 0.09) - 0.5) * 0.9, 1 - smoothstep(5, 76, hd));
 
   const q = Math.hypot((x - headland.x) / headland.rx, (z - headland.z) / headland.rz) + (fbm2(x * 0.03, z * 0.03 + 7, 3) - 0.5) * 0.5;
   if (q < 1) {
@@ -85,6 +85,25 @@ export function bellPaved(x: number, z: number, spare = 0): boolean {
   if (Math.hypot(x - court.x, z - court.z) < court.r + 1 + spare) return true;
   if (x > bridge.from - 4 && x < bridge.to + 5 && Math.abs(z - bridge.z) < bridge.half + spare) return true;
   return x < court.x && x > gate.x - 14 - spare && Math.abs(z - gate.z) < 62 + spare;
+}
+
+/** Lines of sight that stay open: from the hill, along the road, to the gate. Metres of plant may lean in, trunks may not. */
+const VIEWS: Array<[number, number, number, number, number]> = [
+  [-400, 664, -500, 648, 13],
+  [-450, 612, -560, 560, 15],
+  [-285, 625, -330, 800, 26],
+  [-285, 625, -470, 760, 20],
+  [-318, 704, -400, 712, 11],
+];
+
+/** Would a tree at (x, z) stand in one of the views? */
+export function bellView(x: number, z: number): boolean {
+  if (x < -620 || x > -240 || z < 520 || z > 820) return false;
+  return VIEWS.some(([ax, az, bx, bz, r]) => {
+    const [dx, dz] = [bx - ax, bz - az];
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+    return Math.hypot(x - ax - dx * t, z - az - dz * t) < r;
+  });
 }
 
 /** How freely grass grows (0 on the paving). */
