@@ -58,7 +58,8 @@ if (wants('cast') || wants('basic')) {
         let hand = __a.builds.state().casting;
         for (let i = 0; i < 14 && hand !== '${second}'; i++) { await __a.step(1, { render: false }); hand = __a.builds.state().casting; }
         await __a.step(20, { render: false });
-        const during = __a.builds.state().casting + '/' + __a.builds.state().hand;
+        // Elsewhere needs no pose, so its hand is back at the weapon by now: what counts is the one that was taken up.
+        const during = hand + '/' + __a.builds.state().hand;
         let back = 0;
         while (__a.builds.state().casting !== '${first}' && back++ < 40) await __a.step(15, { render: false });
         await __a.step(4, { render: false });
