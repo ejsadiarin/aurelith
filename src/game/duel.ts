@@ -48,6 +48,8 @@ export interface ArtTally {
   damage: number;
   hits: number;
   casts: number;
+  /** Seconds it held the other one. */
+  held: number;
 }
 
 /** What one fighter did over the whole duel. */
@@ -62,7 +64,7 @@ export class Ledger {
 
   private of(art: string): ArtTally {
     let tally = this.arts.get(art);
-    if (!tally) this.arts.set(art, (tally = { art, damage: 0, hits: 0, casts: 0 }));
+    if (!tally) this.arts.set(art, (tally = { art, damage: 0, hits: 0, casts: 0, held: 0 }));
     return tally;
   }
 
@@ -74,6 +76,11 @@ export class Ledger {
     const tally = this.of(artOf(source));
     tally.damage += damage;
     if (counts) tally.hits++;
+  }
+
+  /** The other one could do nothing (or not walk) for so long because of it (s). */
+  hold(source: string, seconds: number): void {
+    this.of(artOf(source)).held += seconds;
   }
 
   get damage(): number {

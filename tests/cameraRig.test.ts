@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CAMERA, boomOffset, clampPitch, collideBoom, farness, wantedDistance, wheelNotches, zoomDistance } from '../src/core/cameraRig';
+import { CAMERA, boomOffset, clampPitch, collideBoom, farness, wantedDistance, wheelNotches, zoomDistance, lockedDistance } from '../src/core/cameraRig';
 
 const deg = (r: number): number => (r * 180) / Math.PI;
 
@@ -61,5 +61,19 @@ describe('camera rig (#68)', () => {
     // Never closer to the pivot than the minimum, and zooming is not slowed.
     expect(10 - collideBoom(0, 10, 0, 1 / 60)).toBeCloseTo(CAMERA.minBoom);
     expect(collideBoom(0, 16, 1, 1 / 60)).toBe(0);
+  });
+});
+
+describe('#229 locked on, the game chooses the distance', () => {
+  it('goes back as they part, never past its bounds', () => {
+    let last = 0;
+    for (let d = 0; d < 40; d += 1) {
+      const back = lockedDistance(d);
+      expect(back).toBeGreaterThanOrEqual(last);
+      expect(back).toBeLessThanOrEqual(CAMERA.locked.most);
+      last = back;
+    }
+    expect(lockedDistance(0)).toBe(CAMERA.locked.least);
+    expect(last).toBe(CAMERA.locked.most);
   });
 });

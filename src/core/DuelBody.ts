@@ -86,7 +86,7 @@ export class DuelBody extends InputController {
       shielded: (ax, az, bx, bz, radius) => this.barrierAcross(ax, az, bx, bz, radius),
       moved: (dx, dz) => this.movedBy(dx, dz),
       lifted: (speed) => this.liftedBy(speed),
-      held: (seconds) => (this.duel?.phase === 'fight' && !this.steadyFooting() && !this.wasShielded && this.stunHero(Math.min(DUEL.heldMost, seconds)) ? this.mage.stunned : 0),
+      held: (seconds) => (this.duel?.phase === 'fight' && !this.steadyFooting() && !this.wasShielded && this.stunHero(Math.min(DUEL.heldMost, seconds)) ? this.heldFor(this.mage.stunned) : 0),
       rooted: (seconds) => this.rootedBy(seconds),
       slowed: (factor, onIce) => {
         this.duelSlow = factor * (onIce ? 0.92 : 1);
@@ -111,6 +111,7 @@ export class DuelBody extends InputController {
     _from.set(foe.pos.x, foe.pos.y + 1, foe.pos.z);
     const near = Math.hypot(foe.pos.x - this.playerPos.x, foe.pos.z - this.playerPos.z) < ARMS_LENGTH;
     this.taking = blow;
+    this.struckWith = blow.source;
     this.elements.struckBy = blow.attack;
     // A shot has a shooter, not somebody within reach.
     this.enemies.shooter = near ? null : foe;
@@ -135,6 +136,14 @@ export class DuelBody extends InputController {
       if (this.perfectCount + this.parryCount > timely) mine.perfect++;
     }
     return dealt;
+  }
+
+  /** What last struck: whatever holds this fighter now came with it. */
+  private struckWith = '';
+
+  private heldFor(seconds: number): number {
+    this.duel?.ledgers[otherSide(this.duelSide)].hold(this.struckWith, seconds);
+    return seconds;
   }
 
   private burnedBy(amount: number, source: string): number {
@@ -212,6 +221,7 @@ export class DuelBody extends InputController {
     this.moveTarget = null;
     this.stopChase('cast');
     this.loco.halt();
+    this.heldFor(seconds);
     this.rootFull = seconds;
     this.tellTrouble('rooted', seconds);
     return true;

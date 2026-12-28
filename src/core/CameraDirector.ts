@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { INTRO_DURATION, _vecA, _vecB, _vecC, _vecD, smoothstep, dampAngle } from './GameSupport';
 import { cameraSway, smoothDampVec3 } from './cameraMath';
 import { GameBase } from './GameBase';
-import { CAMERA, boomOffset, collideBoom, farness, wantedDistance } from './cameraRig';
+import { CAMERA, boomOffset, collideBoom, farness, lockedDistance, wantedDistance } from './cameraRig';
 import { LAYER, WALK_BLOCKERS } from '../physics/Physics';
 
 const _boom = new THREE.Vector3();
@@ -124,6 +124,10 @@ export class CameraDirector extends GameBase {
     return this.chargeState.active || this.cleave.armed || this.cleave.drawing || this.mage.action.id !== null;
   }
 
+  /** #229: how far the lock's own distance has taken over (0–1), and the metres between the two, eased so that a dash doesn't pump the view. */
+  private lockShare = 0;
+  private lockSpan = 0;
+
   /** #178: a dash went past the marked enemy, who now stands towards the camera: ease back until both are in view. */
   private passedPull(mark: THREE.Vector3, distance: number): number {
     const dx = mark.x - this.playerPos.x;
@@ -150,7 +154,7 @@ export class CameraDirector extends GameBase {
         ? 1.2 + Math.min(1.8, this.flightSpeed * 0.045)
         : 0;
     this.cameraEngaged = playing && this.cameraBusy() ? CAMERA.engagedLinger : Math.max(0, this.cameraEngaged - dt);
-    const wanted = wantedDistance(this.cameraDistanceTarget, this.cameraEngaged > 0);
+    const chosen = wantedDistance(this.cameraDistanceTarget, this.cameraEngaged > 0);
     const far = farness(this.cameraDistance);
     // The face's middle, not the head joint; smoothed so a stride doesn't bob it.
     if (this.mage.headPosition(_head)) {
@@ -161,12 +165,15 @@ export class CameraDirector extends GameBase {
     }
     this.cameraHead.lerp(_head, 1 - Math.exp(-14 * dt));
     this.flightCameraPull = THREE.MathUtils.damp(this.flightCameraPull, pullTarget, 3.4, dt);
-    // #15 lock-on: pull back with the separation so both stay in frame.
     const mark = playing ? this.lockFocus : null;
     // #219: a lock turns the camera with the target (a setting).
     const lockFocus = this.cameraFollowsMark ? mark : null;
     const separation = lockFocus ? Math.hypot(lockFocus.x - this.playerPos.x, lockFocus.z - this.playerPos.z) : 0;
-    this.lockPull = THREE.MathUtils.damp(this.lockPull, lockFocus ? Math.min(5, separation * 0.2) : mark ? this.passedPull(mark, wanted) : 0, 3, dt);
+    this.lockPull = THREE.MathUtils.damp(this.lockPull, !lockFocus && mark ? this.passedPull(mark, chosen) : 0, 3, dt);
+    // #229: the game chooses the distance while a lock turns the view; the player's own comes back after it.
+    this.lockSpan = lockFocus && this.lockShare > 0.02 ? THREE.MathUtils.damp(this.lockSpan, separation, 3, dt) : lockFocus ? separation : this.lockSpan;
+    this.lockShare = THREE.MathUtils.damp(this.lockShare, lockFocus ? 1 : 0, 5, dt);
+    const wanted = THREE.MathUtils.lerp(chosen, lockedDistance(this.lockSpan), this.lockShare);
     this.lookAtMark(mark, dt);
     this.giantPull = THREE.MathUtils.damp(this.giantPull, playing ? this.giantNear() : 0, 1.8, dt);
     if (lockFocus && separation > 0.5) {

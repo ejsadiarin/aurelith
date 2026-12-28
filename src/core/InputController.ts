@@ -448,7 +448,9 @@ export class InputController extends SkillShots {
     const wheel = (event: WheelEvent): void => {
       if (this.ui.hasOpenPanel()) return;
       event.preventDefault();
-      // #68: zoom, locked on or not. Each notch is a ratio, so steps are fine close up.
+      // #229: a lock that turns the view keeps its own distance.
+      if (this.lockTarget?.alive && this.cameraFollowsMark) return;
+      // #68: zoom. Each notch is a ratio, so steps are fine close up.
       this.cameraDistanceTarget = zoomDistance(this.cameraDistanceTarget, wheelNotches(event.deltaY, event.deltaMode));
       this.cameraInputTimer = 0;
       this.pointerDirty = true;

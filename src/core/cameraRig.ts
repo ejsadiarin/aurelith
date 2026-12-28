@@ -24,6 +24,8 @@ export const CAMERA = {
   usableDistance: 6,
   /** How long after the last attack the camera returns to the chosen distance, s. */
   engagedLinger: 1.5,
+  /** #229: locked on, `apart` metres from the other one: this far back, so that both are in view; nobody chooses it. */
+  locked: { least: 7.4, perMetre: 0.32, most: 13 },
   /** From here out the camera is the ordinary follow camera, m. */
   farFrom: 4,
   /** The pivot's height above the feet, far out. */
@@ -72,6 +74,12 @@ export function farness(distance: number): number {
 /** Where the camera wants to be: the chosen distance, or a usable one while fighting from a close-up. */
 export function wantedDistance(chosen: number, engaged: boolean): number {
   return engaged && chosen < CAMERA.lookingDistance ? CAMERA.usableDistance : chosen;
+}
+
+/** #229: how far back a lock puts the camera. */
+export function lockedDistance(apart: number): number {
+  const { least, perMetre, most } = CAMERA.locked;
+  return clamp(least + perMetre * apart, least, most);
 }
 
 /** The boom from the pivot to the camera. */

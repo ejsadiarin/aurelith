@@ -6,7 +6,7 @@
  *    angle stays while walking and click-to-moving;
  *  - the wheel zooms 16 m → 0.9 m, eased, finer close up; at the face the head
  *    fills about half the frame, unclipped;
- *  - locked on, the wheel still zooms;
+ *  - locked on, the wheel rests, both stay in view and the chosen distance comes back (#229);
  *  - from a close-up, a lock, an attack or a cast eases back and returns;
  *  - circling the slab, a house and a tree: never under the ground or behind a wall.
  *
@@ -125,6 +125,7 @@ async function pitch(page: Page): Promise<void> {
   await page.keyboard.up('w');
   const walked = await cam(page);
   check(walked.pitch === chosen.pitch && walked.yaw === chosen.yaw, 'walking keeps the angle');
+  await debug(page, "__a.settings.set('controls.clickToMove', true)");
   // Click-to-move for 4 s: the old 2 s re-centre stays away once the player has chosen a view.
   await page.mouse.click(1000, 420);
   await step(page, 240);
@@ -176,12 +177,28 @@ async function lock(page: Page): Promise<void> {
   await debug(page, '__a.verbs.lock()');
   await step(page, 30);
   const first = await lockId();
+  // #229: the game chooses the distance; the wheel rests, both stay in view, and the player's own comes back.
   const before = await cam(page);
   await wheel(page, -3);
   await step(page, 30);
-  const after = await cam(page);
-  check(first !== null && (await lockId()) === first && after.chosen < before.chosen - 1, `locked on, the wheel zooms (${before.chosen.toFixed(1)} → ${after.chosen.toFixed(1)} m) and keeps the target`);
+  check(first !== null && (await lockId()) === first && (await cam(page)).chosen === before.chosen, `locked on, the wheel rests (${before.chosen.toFixed(1)} m stays chosen) and the target stays`);
+  const seen: string[] = [];
+  let inView = true;
+  for (const d of [2, 8, 14, 20]) {
+    await debug(page, `(() => { const e = __a.state().enemies.find((f) => f.id === ${first}); __a.teleport(e.pos.x, e.pos.z + ${d}); })()`);
+    await step(page, 150);
+    const at = await cam(page);
+    const foe = await debug<{ clientX: number; clientY: number }>(page, `(() => { const e = __a.state().enemies.find((f) => f.id === ${first}); return __a.aim.project(e.pos.x, 1.2, e.pos.z); })()`);
+    const size = page.viewportSize()!;
+    const there = foe.clientX > size.width * 0.05 && foe.clientX < size.width * 0.95 && foe.clientY > size.height * 0.05 && foe.clientY < size.height * 0.9;
+    if (!there || Math.abs(at.headNdc[0]) > 0.9 || Math.abs(at.headNdc[1]) > 0.9 || (await lockId()) !== first) inView = false;
+    seen.push(`${d} m: ${at.distance.toFixed(1)}`);
+  }
+  check(inView, `both in view, the camera so far back (${seen.join(' · ')})`);
   await debug(page, '__a.verbs.unlock()');
+  await step(page, 150);
+  check(Math.abs((await cam(page)).distance - before.chosen) < 0.3, `unlocked, the chosen distance is back (${(await cam(page)).distance.toFixed(1)} m)`);
+  await debug(page, '__a.teleport(0, 20)');
   await wheel(page, -20);
   await step(page, 150);
 
