@@ -187,8 +187,9 @@ class Hand {
   readonly midRoot = new THREE.Vector3();
   /** The clip's arm, only moved aside: its own elbow stays. */
   loose = false;
-  /** The running blend began at the clip's own arm. */
+  /** The running blend began at the clip's own arm; the weapon arm's only when it was out straight, as at the end of a roll. */
   offClip = false;
+  stretched = false;
   /** The clip's own hand, this frame and last. */
   readonly clipP = new THREE.Vector3();
   readonly clipQ = new THREE.Quaternion();
@@ -223,7 +224,7 @@ class Hand {
       this.inertia.blendPosition(seconds, this.beforeP, this.p, dt);
       this.left = this.span = seconds;
       this.poleFrom.copy(this.pole);
-      this.offClip = this.source === 'clip' && (source === 'run' || source === 'past');
+      this.offClip = this.source === 'clip' && (source === 'run' || source === 'past') && (this.side === 'l' || this.stretched);
       this.source = source;
       this.key = key;
     } else this.left = Math.max(0, this.left - dt);
@@ -648,6 +649,7 @@ export class WeaponPose {
     hand.clipP.copy(hand.offset).applyMatrix4(hand.hand.matrixWorld).sub(_chest).applyQuaternion(_rootInv);
     hand.lastRoot.copy(hand.root);
     hand.upper.getWorldPosition(hand.root).sub(_chest).applyQuaternion(_rootInv);
+    hand.stretched = hand.upper.getWorldPosition(_s).distanceTo(hand.hand.getWorldPosition(_h)) > 0.99 * (_s.distanceTo(hand.lower.getWorldPosition(_e)) + _e.distanceTo(_h));
     hand.midRoot.lerp(hand.root, 1 - Math.exp(-2.5 * dt));
     hand.middle.lerp(hand.clipP, 1 - Math.exp(-2.5 * dt));
   }
@@ -688,7 +690,7 @@ export class WeaponPose {
     hand.pole.normalize();
     _pole.copy(hand.pole).applyQuaternion(_root);
     // Letting go, the clip's own arm comes in before the end, and it goes out as slowly when a hold on the run takes over: the reach never quite stretches an arm, and that last bit was a jerk.
-    const own = clip ? THREE.MathUtils.smoothstep(u, 0.25, 1) : hand.offClip && hand.side === 'l' ? 1 - THREE.MathUtils.smoothstep(u, 0, 0.7) : 0;
+    const own = clip ? THREE.MathUtils.smoothstep(u, 0.25, 1) : hand.offClip ? 1 - THREE.MathUtils.smoothstep(u, 0, hand.side === 'l' ? 0.7 : 0.6) : 0;
     if (own > 0) {
       _arm[0].copy(hand.upper.quaternion);
       _arm[1].copy(hand.lower.quaternion);

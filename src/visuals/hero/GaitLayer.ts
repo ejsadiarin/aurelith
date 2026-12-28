@@ -18,12 +18,15 @@ export interface GaitManner {
   arms: number;
   shoulders: number;
   hips: number;
+  /** The same at a walk, added to what the walk clip already does: below 0 calms the clip. */
+  walk: { arms: number; shoulders: number; hips: number };
 }
 
 export const GAIT_MANNER: Record<'seraphine' | 'elian', GaitManner> = {
   // Light: the hips and wrists carry it. Broad: the shoulders do (#124).
-  seraphine: { arms: 0.92, shoulders: 0.85, hips: 1.2 },
-  elian: { arms: 0.8, shoulders: 1.15, hips: 0.7 },
+  // A woman walks quietly (owner, 2026-12-29: "she's swinging too much"): less than her clip has.
+  seraphine: { arms: 0.92, shoulders: 0.85, hips: 1.2, walk: { arms: -0.35, shoulders: -0.24, hips: 0 } },
+  elian: { arms: 0.8, shoulders: 1.15, hips: 0.7, walk: { arms: 0.2, shoulders: 0.12, hips: 0.02 } },
 };
 
 /** Seconds of running until the body starts to settle into it, and until it has. */
@@ -86,8 +89,10 @@ export class GaitLayer {
     const on = free && graph.state === 'loco' && !graph.armsTaken;
     // Sidestepping and backing off the arms stay nearer the body.
     const ahead = on ? 0.4 + 0.6 * graph.ahead : 0;
-    const run = clamp(stepSpring(this.run, ahead * graph.runs, on ? 1.1 : 2.4, 1, dt), 0, 1);
-    const stroll = clamp(stepSpring(this.walk, ahead * graph.strolls, on ? 1.1 : 2.4, 1, dt), 0, 1);
+    // A brisk walk has a little of the jog in it: that is no run yet.
+    const runs = clamp((graph.runs - 0.35) / 0.5, 0, 1);
+    const run = clamp(stepSpring(this.run, ahead * runs, on ? 0.8 : 2.4, 1, dt), 0, 1);
+    const stroll = clamp(stepSpring(this.walk, ahead * graph.strolls, on ? 0.8 : 2.4, 1, dt), 0, 1);
     this.seconds = runFor(this.seconds, graph.state === 'loco' && graph.runs > 0.6, dt);
     if (run + stroll < 0.004) {
       this.swing.x = this.swing.v = 0;
@@ -98,14 +103,14 @@ export class GaitLayer {
     _inv.copy(_root).invert();
     const apart = clamp((this.forward('r') - this.forward('l')) / 2, -0.8, 0.8);
     const s = stepSpring(this.swing, apart, 5, 0.9, dt);
-    const { arms, shoulders, hips } = this.manner;
+    const { arms, shoulders, hips, walk } = this.manner;
     const long = ease(this.seconds) * run;
     this.clock += dt;
     const breath = Math.sin(this.clock * 3.4) * long;
 
     // Right leg ahead: the left shoulder comes forward, the hips sink over the leg behind.
-    const yaw = -s * shoulders * (0.42 * run + 0.2 * stroll);
-    const roll = s * hips * (0.05 * run + 0.07 * stroll);
+    const yaw = -s * shoulders * 0.42 * run - s * walk.shoulders * stroll;
+    const roll = s * (hips * 0.05 * run + walk.hips * stroll);
     this.turn('spine_01', Z, -roll * 0.6);
     this.turn('spine_02', Y, yaw * 0.4);
     this.turn('spine_03', Y, yaw * 0.6);
@@ -120,7 +125,7 @@ export class GaitLayer {
       const fore = side === 'l' ? s : -s;
       const out = side === 'l' ? 1 : -1;
       // Less far behind than ahead: a shoulder does not go further back.
-      const much = arms * ((fore > 0 ? 0.88 : 0.56) * run * (1 - 0.2 * long) + 0.42 * stroll);
+      const much = arms * ((fore > 0 ? 0.88 : 0.56) * run * (1 - 0.2 * long)) + walk.arms * stroll;
       this.turn(`clavicle_${side}`, X, -fore * 0.12 * run);
       // Swung about an axis a little inward: ahead the hand comes before the body, behind it goes out past the hip.
       _axis.set(1, -0.2 * out, 0).normalize();

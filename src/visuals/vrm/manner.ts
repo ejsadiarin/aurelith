@@ -125,6 +125,13 @@ export class PoseFrame {
     }
   }
 
+  /** The hips turn, roll and travel sideways less than the clip has them; what they carry stays as it is. */
+  calmHips(turn: number, side: number): void {
+    const rest = this.rest.get('pelvis') as RestBone;
+    this.world.get('pelvis')?.slerp(rest.rotation, turn);
+    this.pelvis.x += (rest.position.x - this.pelvis.x) * side;
+  }
+
   /** The back stood up out of a sprinter's crouch by `by` radians, the eyes staying where they look. */
   straighten(by: number): void {
     this.turn('pelvis', 'x', -by * 0.3);
@@ -269,6 +276,8 @@ const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 const wave = (u: number, turns = 1, phase = 0): number => Math.sin((u * turns + phase) * Math.PI * 2);
+/** How much of the walk clip's hips is taken back: their turning and rolling, and the way from side to side. */
+const CALM = { turn: 0.62, side: 0.6 } as const;
 const FORWARD_GAIT = /^(Walk|Jog_Fwd|Sprint|Walk_B|Jog_B)_Loop$/;
 const GAIT = /^(Walk|Jog|Sprint)_/;
 const STANDING = /^(Idle_Loop|Idle_Rest|Idle_Hair|Idle_Roll|Idle_Talking_Loop|Yes)$/;
@@ -296,6 +305,11 @@ const GRACE: Manner = {
       f.pelvis.x += [0.03, 0.02, 0.012][run] * k * f.load;
       f.turn('pelvis', 'z', roll);
       f.turn('pelvis', 'y', -twist);
+      // The walk she is taken from swings its hips 37° round: a catwalk. A quiet stroll has a third of that (owner, 2026-12-29).
+      if (run === 0 && ahead) {
+        f.calmHips(CALM.turn, CALM.side);
+        f.stance = 0.5;
+      }
       // The ribs answer the other way, the head stays quiet.
       f.turn('trunk', 'z', -roll * 0.45);
       f.turn('chest', 'y', twist * 0.6);
