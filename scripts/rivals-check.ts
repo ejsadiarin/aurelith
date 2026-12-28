@@ -111,13 +111,13 @@ try {
   if (runs('guards')) {
     console.log('guards');
     const w = await enter(5);
-    await begin(w, 'thunder', 'oath');
+    await begin(w, 'oath', 'oath');
     await setRival(w, 3);
     await w.step(2);
-    // The rival's Sunder; the player parries as it lands.
+    // #221: only a shield parries, so both carry one. The rival's Sunder; the player parries as it lands.
     let turned = false;
     for (let wait = 14; wait <= 34 && !turned; wait += 2) {
-      await begin(w, 'thunder', 'oath');
+      await begin(w, 'oath', 'oath');
       await setRival(w, 3);
       await w.step(2);
       const before = await w.state();
@@ -132,7 +132,7 @@ try {
     if (!turned) check(false, "the player's Parry turned none of the rival's Sunders");
     turned = false;
     for (let wait = 14; wait <= 34 && !turned; wait += 2) {
-      await begin(w, 'oath', 'thunder');
+      await begin(w, 'oath', 'oath');
       await setRival(w, 3);
       await w.step(2);
       const before = await w.state();

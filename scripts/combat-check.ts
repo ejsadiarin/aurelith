@@ -31,9 +31,11 @@
  *
  *   npm run combat:check     # previews dist/ (run `npm run build` first)
  */
-import { KEY } from './lib/keys';
+import { KEY, SLOT_CODES } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
+import { GUARDS } from '../src/combat/guards';
+import { isGuard } from '../src/game/loadout';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 import { wield } from './lib/wield';
 
@@ -710,8 +712,7 @@ async function main(): Promise<void> {
       void statsBefore;
     }
     /* ---- #97 guard skills ------------------------------------------------- */
-    const KEYS = ['q', 'e', 'r', 'f', 'z', 'x', 'c', '1', '2', '3'];
-    const keyOf = async (art: string): Promise<string> => KEYS[(await debug<Array<string | null>>(page, '__a.loadout.get()')).indexOf(art)] ?? '';
+    const keyOf = async (art: string): Promise<string> => SLOT_CODES[(await debug<Array<string | null>>(page, '__a.loadout.get()')).indexOf(art)] ?? '';
     const guards = (): Promise<Guards> => debug<Guards>(page, '__a.guards.state()');
     const vitals = (): Promise<{ hp: number; focus: number }> => debug(page, '__a.state().player');
     const cooldown = (art: string): Promise<number> => debug<number>(page, `__a.state().cooldowns.${art}`);
@@ -737,19 +738,22 @@ async function main(): Promise<void> {
     let guardArt: string | null = null;
     const yard = async (classId: string, family: string | null, godMode: boolean): Promise<V> => {
       await enter(classId, { cooldowns: true, frozen: false });
-      if (family) await arm(family);
+      // The longsword comes with its shield.
+      if (family) await debug(page, `__a.builds.wield('${family}')`);
       await debug(page, `(__a.training.toggle('infiniteFocus', false), __a.training.toggle('godMode', ${godMode}), __a.loadout.reset(), __a.verbs.unlock())`);
-      if (guardArt) await debug(page, `__a.loadout.set(6, '${guardArt}')`);
+      if (guardArt) await debug(page, `__a.loadout.set(${isGuard(guardArt) ? 6 : 1}, '${guardArt}')`);
       await step(30, false);
       await page.mouse.move(640, 250);
       return hero();
     };
-    const BLADES_ALL = ['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'bow'];
 
     if (want('parry')) {
       mkdirSync(GUARD_OUT, { recursive: true });
       const rows: Buffer[] = [];
-      for (const family of BLADES_ALL) {
+      const { parry } = GUARDS;
+      // #221: the shield's guard; every other weapon has one of its own.
+      guardArt = 'parry';
+      for (const family of ['longsword']) {
         const P = await yard('warrior', family, true);
         const id = await striker(P);
         const key = await keyOf('parry');
@@ -782,34 +786,29 @@ async function main(): Promise<void> {
         rows.push(await row(family, beats));
         const spent = before.p.focus - (after?.focus ?? 0);
         const linked = (await links()) - before.links;
-        const good = after !== null && fo.broken > 1.4 && fo.windup <= 0 && after.cd < 1.2 && after.cd > 0 && spent > 6 && spent < 10 && linked === 0;
-        if (good) ok(`${family} parry (key ${key}): the Striker breaks and staggers ${fo.stagger.toFixed(2)} s; ${spent.toFixed(1)} Focus spent net of the half given back, ${after!.cd.toFixed(2)} s of 4 s cooldown left, ${linked} shader links`);
+        const good = after !== null && fo.broken > 1.4 && fo.windup <= 0 && after.cd < parry.cooldown && Math.abs(spent - parry.cost * (1 - parry.focusBack)) < 1.5 && linked === 0;
+        if (good) ok(`${family} parry (key ${key}): the Striker breaks and staggers ${fo.stagger.toFixed(2)} s; ${spent.toFixed(1)} Focus spent net of the half given back, ${after!.cd.toFixed(2)} s of ${parry.cooldown} s cooldown left, ${linked} shader links`);
         else fail(`${family} parry: parried ${parried >= 0}, broken ${fo.broken.toFixed(2)}, stagger ${fo.stagger.toFixed(2)}, cooldown ${after?.cd}, spent ${spent.toFixed(1)}, links ${linked}`);
       }
       await sheet(rows, 'parry-sheet');
 
-      // Mistimed: open for 0.4 s, no evade, no attack; the full cost and cooldown.
-      const P = await yard('warrior', 'katana', true);
+      // Raised too early and held: the blow is stopped for some Focus, nobody is stunned, and it comes down by itself.
+      const P = await yard('warrior', 'longsword', false);
       const key = await keyOf('parry');
-      const p0 = await vitals();
-      await page.keyboard.press(key);
-      await step(1, false);
-      const spent = p0.focus - (await vitals()).focus;
-      await step(19, false);
-      const open = await guards();
-      const dodges0 = (await verbs()).dodge.dodges;
-      await page.keyboard.press('Shift');
-      await page.keyboard.press(await keyOf('flashcut'));
-      await step(2, false);
-      const blocked = (await verbs()).dodge.dodges === dodges0 && (await cooldown('flashcut')) === 0;
-      await shot('../97/parry-open');
-      await step(30, false);
-      await page.keyboard.press('Shift');
-      await step(2, false);
-      const freed = (await verbs()).dodge.dodges === dodges0 + 1;
-      const cd = await cooldown('parry');
-      if (open.open && blocked && freed && cd > 1.8 && spent > 12) ok(`a parry that meets nothing leaves the hero open (no evade, no skill), free again after 0.4 s; ${cd.toFixed(1)} s cooldown left`);
-      else fail(`mistimed parry: open ${open.open}, blocked ${blocked}, freed ${freed}, cooldown ${cd.toFixed(2)}, spent ${spent.toFixed(1)}`);
+      const early = await striker(P);
+      await untilWindup(early, parry.window + 0.2);
+      const hp0 = (await vitals()).hp;
+      await page.keyboard.down(key);
+      await step(Math.round((parry.window + 0.45) * 60), false);
+      const { tally } = await guards();
+      const kept = (await vitals()).hp;
+      const struck = await foe(early);
+      await shot('../97/parry-held');
+      await step(Math.round(parry.max * 60), false);
+      const down = (await guards()).up;
+      await page.keyboard.up(key);
+      if (tally.blocked >= 1 && tally.perfect === 0 && kept >= hp0 && struck.broken <= 0 && down === null) ok(`a parry raised too early still stops the blow, stuns nobody, and comes down by itself after ${parry.max} s`);
+      else fail(`held parry: ${JSON.stringify(tally)}, health ${hp0} → ${kept}, broken ${struck.broken.toFixed(2)}, up ${JSON.stringify(down)}`);
 
       // Right click in a fight: the camera's, nothing else.
       const Q = await yard('warrior', 'longsword', true);
@@ -829,9 +828,9 @@ async function main(): Promise<void> {
 
       // 50 parries leave the GPU resources flat.
       await enter('warrior', { cooldowns: false, frozen: true });
-      await arm('katana');
+      await debug(page, `__a.builds.wield('longsword')`);
       const res = (): Promise<{ geometries: number; textures: number; programs: number; materials: number }> => debug(page, '__a.vfx.stats()');
-      await debug(page, '(__a.training.clear(), __a.loadout.reset())');
+      await debug(page, `(__a.training.clear(), __a.loadout.reset(), __a.loadout.set(6, 'parry'))`);
       await step(240, false);
       await step(4);
       const r0 = await res();
@@ -849,10 +848,13 @@ async function main(): Promise<void> {
     if (want('mirror')) {
       mkdirSync(GUARD_OUT, { recursive: true });
       const rows: Buffer[] = [];
-      /** An archer 11 m ahead; wait for its arrow to leave. */
+      guardArt = 'mirror';
+      /** An archer 11 m ahead; wait until its arrow is about to arrive: only the first moment sends it back. */
       const loosed = async (): Promise<boolean> => {
         for (let i = 0; i < 900; i++) {
-          if ((await debug<{ arrows: number }>(page, '__a.hollow.fx()')).arrows > 0) return true;
+          const { shots } = await debug<{ shots: Array<{ team: string; x: number; z: number }> }>(page, '__a.elements.state()');
+          const p = await hero();
+          if (shots.some((shot) => shot.team === 'hollow' && Math.hypot(shot.x - p.x, shot.z - p.z) < 5)) return true;
           await step(1, false);
         }
         return false;
@@ -907,7 +909,7 @@ async function main(): Promise<void> {
 
     if (want('tower')) {
       mkdirSync(GUARD_OUT, { recursive: true });
-      // #215: off the default bar; it takes the guard's key.
+      // Off the default bar (#215), a skill like others (#221).
       guardArt = 'tower';
       const P = await yard('warrior', 'longsword', false);
       const key = await keyOf('tower');
@@ -1000,17 +1002,15 @@ async function main(): Promise<void> {
       if (slowly < freely * 0.55 && t2.broken >= 1 && blows > 3) ok(`behind the shield the hero walks ${slowly.toFixed(1)} m where ${freely.toFixed(1)} m is free; with the Focus gone (${blows} blows) the guard breaks`);
       else fail(`tower walk/drain: ${slowly.toFixed(2)} vs ${freely.toFixed(2)} m, broken ${t2.broken}, blows ${blows}, ${JSON.stringify(t2)} ${JSON.stringify((await debug<{ player: unknown }>(page, '__a.state()')).player)}`);
 
-      // No shield: refused, nothing spent.
+      // No shield: its key takes a skill of the sword's own (#215), and it cannot be cast.
       await yard('warrior', 'longsword', true);
       await debug(page, "__a.builds.unequip('offhand')");
       await step(20, false);
-      const f2 = (await vitals()).focus;
-      await page.keyboard.press(key);
+      const bar = await debug<Array<string | null>>(page, '__a.loadout.get()');
+      const cast = await debug<boolean>(page, "__a.cast('tower')");
       await step(4);
-      const status = await page.evaluate(() => document.body.innerText);
-      await shot('../97/tower-no-shield');
-      if ((await guards()).up === null && (await vitals()).focus >= f2 && (await cooldown('tower')) === 0 && /needs a shield/i.test(status)) ok('without a shield Tower Guard is refused with "needs a shield", nothing spent');
-      else fail(`no shield: up ${JSON.stringify((await guards()).up)}, cooldown ${await cooldown('tower')}, message ${/needs a shield/i.test(status)}`);
+      if (!bar.includes('tower') && bar[1] !== null && !cast && (await guards()).up === null && (await cooldown('tower')) === 0) ok(`without a shield Tower Guard leaves its key to ${bar[1]} and cannot be cast`);
+      else fail(`no shield: bar ${bar.join()}, cast ${cast}, up ${JSON.stringify((await guards()).up)}, cooldown ${await cooldown('tower')}`);
       guardArt = null;
     }
 

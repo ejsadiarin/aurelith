@@ -5,13 +5,14 @@
  *  - right-click on the canvas, the HUD and an open panel: context menu cancelled
  *  - Ctrl+S/D/F/P, F5, Alt+←, Backspace, Tab in play: cancelled, still playing, same URL
  *  - text inputs and the settings sheet keep normal browser behaviour
- *  - a Ctrl chord binding (Ctrl+Q → Cloister) casts
+ *  - a Ctrl chord binding (Ctrl+Q → the first buff) casts
  *
  * Browser-reserved shortcuts (Ctrl+W/T/N) never reach a page through CDP input,
  * so Keyboard Lock's effect on them is a manual check (see the close-out).
  *
  *   npm run input:check                 # previews dist/ (run `npm run build` first)
  */
+import { KEY } from './lib/keys';
 import { launchChromium, closeBrowser, captureErrors, debug, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 interface GuardState {
@@ -162,11 +163,12 @@ async function main(): Promise<void> {
     await page.mouse.move(640, 300);
     await page.keyboard.press('Control+KeyQ');
     await page.waitForTimeout(250);
-    const wardCd = await debug<number>(page, '__a.state().cooldowns.cloister');
-    const label = await page.evaluate(() => document.querySelector('.spell-slot[data-spell="cloister"] .slot-key')?.textContent ?? '');
-    await debug(page, `(() => { const b = { ...__a.settings.get().controls.bindings, buff1: 'Digit1' }; __a.settings.set('controls.bindings', b); })()`);
-    if (!(wardCd > 0)) fail(`Ctrl+Q chord (buff slot 1) did not cast Cloister (cooldown ${wardCd})`);
-    else ok(`Ctrl+Q chord on buff slot 1 casts Cloister over Q's skill (hotbar chip "${label}")`);
+    const buff = await debug<string>(page, '__a.loadout.get()[7]');
+    const wardCd = await debug<number>(page, `__a.state().cooldowns.${buff}`);
+    const label = await page.evaluate((id) => document.querySelector(`.spell-slot[data-spell="${id}"] .slot-key`)?.textContent ?? '', buff);
+    await debug(page, `(() => { const b = { ...__a.settings.get().controls.bindings, buff1: '${KEY.buff1}' }; __a.settings.set('controls.bindings', b); })()`);
+    if (!(wardCd > 0)) fail(`Ctrl+Q chord (buff slot 1) did not cast ${buff} (cooldown ${wardCd})`);
+    else ok(`Ctrl+Q chord on buff slot 1 casts ${buff} over Q's skill (hotbar chip "${label}")`);
 
     // ---- back to the title: guard and fullscreen released ------------------------------------
     await page.getByRole('button', { name: /leave the grounds/i }).click();
