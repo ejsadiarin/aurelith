@@ -99,7 +99,7 @@ def tree(id_, shape, height, spread, seed, count, size, **kw):
     rnd = np.random.default_rng(seed)
     sway = lambda y: (np.maximum(y, 0) / height) ** 1.5 * 0.55
     levels = []
-    for coarse, twigs, lv, k, n, s in ((0.72, 1, 1, 0.8, count, size), (0.42, 0, 1, 0.84, int(count * 0.38), size * 1.5), (0.3, 0, 0, 0.98, int(count * 0.1), size * 2.6)):
+    for coarse, twigs, lv, k, n, s in ((0.72, 1, 1, 0.8, int(count * 1.9), size * 0.68), (0.42, 0, 1, 0.84, int(count * 0.6), size * 1.16), (0.3, 0, 0, 0.98, int(count * 0.14), size * 2.2)):
         wood, crown = plants.tree_parts(shape, height, spread, seed, bark=GREY, coarse=coarse, twigs=twigs, **kw)
         P, A = solid([(wood, BARK, sway, None), (core(crown, lv, k), FOLIAGE, sway, 0.92)])
         levels.append((P, A, crown_leaves(crown, n, s, np.random.default_rng(seed + 5))))
@@ -346,6 +346,10 @@ def main():
     tree("giant-a", "cloud", 17.0, 8.6, 71, 900, 1.15, trunk=1.15, split=0.55, lean=(0.8, 0.4))
     tree("giant-b", "round", 19.0, 8.0, 83, 900, 1.2, trunk=1.3, split=0.6, lean=(-0.6, 0.5))
     elder("elder-a")
+    tree("umbrella-a", "umbrella", 13.5, 4.4, 91, 560, 0.55, trunk=0.36, split=0.86, lean=(0.5, 0.2))
+    tree("umbrella-b", "umbrella", 11.0, 3.9, 97, 500, 0.52, trunk=0.32, split=0.84, lean=(-0.7, 0.3))
+    tree("birch-a", "birch", 11.5, 3.0, 101, 520, 0.48, trunk=0.2, split=0.9, lean=(0.4, 0.0))
+    tree("birch-b", "birch", 9.4, 2.7, 107, 440, 0.46, trunk=0.17, split=0.9, lean=(-0.4, 0.3))
     conifer("pine-a", 11.5, 3.1, 5, 15)
     conifer("pine-b", 8.6, 2.5, 9, 12)
     conifer("pine-c", 14.0, 3.4, 13, 17)

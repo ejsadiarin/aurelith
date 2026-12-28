@@ -105,7 +105,7 @@ class Crown:
     def points(self, density):
         """Where leaves sit: positions, soft normals, tone (0 low … 1 lit top), depth (0 inside … 1 skin)."""
         rnd = self.rnd
-        at, nor, depth, lobe_t = [], [], [], []
+        at, nor, depth, lobe_t, puff = [], [], [], [], []
         for k, (c, r) in enumerate(self.lobes):
             area = 4 * math.pi * ((r[0] * r[1]) ** 1.6 / 3 + (r[0] * r[2]) ** 1.6 / 3 + (r[1] * r[2]) ** 1.6 / 3) ** (1 / 1.6)
             n = max(12, int(area * density))
@@ -120,14 +120,16 @@ class Crown:
                     keep &= np.linalg.norm((p - c2) / r2, axis=1) > 0.72
             keep &= ~((d[:, 2] < -0.55) & (rnd.random(n) < 0.6))
             o = unit(d / r * r.mean())
-            nor.append(unit(o * 0.75 + unit(p - self.mid) * 0.55 + UP * 0.12)[keep])
+            nor.append(unit(o * 1.0 + unit(p - self.mid) * 0.3 + UP * 0.12)[keep])
+            # Each clump is lit by itself: pale on its crown, deep where it sits on the one below.
+            puff.append(smooth(d[:, 2] + 0.35 * noise(d * 2.6 + k * 3.1, 1.0, self.seed + 9), -0.35, 0.6)[keep])
             at.append(p[keep])
             depth.append(np.clip(shell * 1.25 - 0.25, 0, 1)[keep])
             lobe_t.append(np.full(keep.sum(), (k * 0.618) % 1.0))
-        at, nor, depth, lt = map(np.concatenate, (at, nor, depth, lobe_t))
+        at, nor, depth, lt, puff = map(np.concatenate, (at, nor, depth, lobe_t, puff))
         n = len(at)
         h = (at[:, 2] - self.lo) / max(self.hi - self.lo, 1e-3)
-        t = np.clip(h * 0.62 + nor[:, 2] * 0.3 + 0.1 + (lt - 0.5) * 0.18 + 0.16 * noise(at, 0.55, self.seed + 3) + rnd.normal(size=n) * 0.05, 0, 1)
+        t = np.clip(h * 0.3 + puff * 0.62 + 0.02 + (lt - 0.5) * 0.2 + 0.16 * noise(at, 0.55, self.seed + 3) + rnd.normal(size=n) * 0.05, 0, 1)
         return at, nor, t, depth
 
     def fill(self, density, size, droop=0.0, casters=0.22):
@@ -224,6 +226,20 @@ def lobes_for(shape, height, spread, seed):
             a = i * math.tau / 6 + rnd.uniform(-0.3, 0.3)
             q = spread * rnd.uniform(0.34, 0.45)
             out.append(((math.cos(a) * spread * 0.52, math.sin(a) * spread * 0.52, height * rnd.uniform(0.5, 0.78)), (q, q, q * 0.85)))
+    elif shape == "umbrella":  # a tall bare trunk under flat clouds of needles
+        for i in range(7):
+            a = i * 2.4 + rnd.uniform(-0.3, 0.3)
+            d = spread * (0.16 + 0.5 * (i % 3) / 2)
+            r = spread * rnd.uniform(0.4, 0.54)
+            out.append(((math.cos(a) * d, math.sin(a) * d, height * (0.8 + 0.17 * (1 - d / spread) + rnd.uniform(-0.03, 0.02))), (r, r, r * 0.42)))
+        out.append(((spread * 0.5, -spread * 0.2, height * 0.6), (spread * 0.3, spread * 0.3, spread * 0.13)))
+    elif shape == "birch":  # slender, its leaves in loose separate clouds up the stem
+        for i in range(8):
+            t = i / 7
+            a = i * 2.2 + rnd.uniform(-0.4, 0.4)
+            d = spread * (0.62 - 0.6 * t) * rnd.uniform(0.7, 1.1)
+            r = spread * (0.46 - 0.16 * t) * rnd.uniform(0.85, 1.15)
+            out.append(((math.cos(a) * d, math.sin(a) * d, height * (0.44 + 0.51 * t)), (r, r, r * 0.8)))
     elif shape == "layers":  # flat clouds of leaf on bare limbs (cliff pines, bonsai maples)
         n = 5
         for i in range(n):

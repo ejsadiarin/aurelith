@@ -16,6 +16,10 @@ execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts',
 const COVE = resolve('.cache/assets-src/blender/cove.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/cove.py', '--', COVE], { stdio: ['ignore', 'ignore', 'inherit'] });
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', COVE, 'public/assets/world/cove.glb'], { stdio: 'inherit' });
+// The Sunbearer on the horizon (#232).
+const BEARER = resolve('.cache/assets-src/blender/bearer.glb');
+execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/bearer.py', '--', BEARER], { stdio: ['ignore', 'ignore', 'inherit'] });
+execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', BEARER, 'public/assets/world/bearer.glb'], { stdio: 'inherit' });
 // The Hollow Court (#152).
 const COURT = resolve('.cache/assets-src/blender/court.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/court.py', '--', COURT], { stdio: ['ignore', 'ignore', 'inherit'] });

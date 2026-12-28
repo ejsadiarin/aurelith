@@ -677,7 +677,7 @@ export class GameBase {
     this.startCompile();
     // #20: the landscape grows before the compile so its material is warm.
     await this.world.growScatter(import.meta.env.BASE_URL ?? '/');
-    this.world.raisePlaces(...(await Promise.all([this.assets.load<GLTF>('world-places'), this.assets.load<GLTF>('world-village'), this.assets.load<GLTF>('world-cove')])));
+    this.world.raisePlaces(...(await Promise.all([this.assets.load<GLTF>('world-places'), this.assets.load<GLTF>('world-village'), this.assets.load<GLTF>('world-cove'), this.assets.load<GLTF>('world-bearer')])));
     this.world.raiseCourt(await this.assets.load<GLTF>('world-court'));
     this.world.buildArena();
     this.startCompile();

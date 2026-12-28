@@ -118,6 +118,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'creature-whale', url: 'assets/models/creatures/whale.glb', kind: 'gltf', group: 'lazy', bytes: 230648 },
   // #128 set-pieces of the anime world: assets-src/blender/world/export_places.py, scripts/assets/build-places.ts.
   { id: 'world-places', url: 'assets/world/places.glb', kind: 'gltf', group: 'boot', bytes: 1426264 },
+  // The Sunbearer on the horizon (#232): assets-src/blender/world/bearer.py.
+  { id: 'world-bearer', url: 'assets/world/bearer.glb', kind: 'gltf', group: 'boot', bytes: 530_000 },
   // The Fallen Halo's cove (#153): assets-src/blender/world/cove.py.
   { id: 'world-cove', url: 'assets/world/cove.glb', kind: 'gltf', group: 'boot', bytes: 1_440_000 },
   // The Hollow Court (#152): assets-src/blender/world/court.py.

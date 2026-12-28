@@ -184,6 +184,20 @@ export const BIOMES: Biome[] = [
       { name: 'boulders', kind: 'rock', families: ['boulder'], spacing: 15, density: 0.55, scale: [1.2, 3], clearance: 1, radius: 2, maxSlope: 40, destructible: true },
     ],
   },
+  // #232, last so that no earlier layer's index (its seed and its ids) moves: a dark forest wall round the bright
+  // meadow, and tall single trees standing in it.
+  {
+    region: 'sundered-spires',
+    layers: [
+      { name: 'forest-wall', kind: 'tree', families: ['pine', 'pine', 'pine', 'umbrella'], spacing: 6.2, density: 0.9, clump: { freq: 0.02, min: 0.34 }, scale: [0.85, 1.45], clearance: 0.9, radius: 1.5, maxSlope: 34, pathGap: 5, destructible: true },
+    ],
+  },
+  {
+    region: 'halo-fields',
+    layers: [
+      { name: 'tall-trees', kind: 'tree', families: ['umbrella', 'birch', 'birch', 'pine'], spacing: 13, density: 0.62, clump: { freq: 0.026, min: 0.4 }, scale: [0.8, 1.2], clearance: 1, radius: 1.7, maxSlope: 28, pathGap: 4, destructible: true },
+    ],
+  },
 ];
 
 /** Scatter limits: the walk bounds plus a margin of mountain foothills. */

@@ -26,9 +26,9 @@ const BARK_NIGHT: [number, number] = [0x3c6e8a, 0x16304e];
 const STEM: [number, number] = [0xbfe0f6, 0x5a86c8];
 
 export const LOOKS = {
-  green: { spray: 0, lo: 0x1f6b45, mid: 0x4fa63c, hi: 0xa8d94a, bark: BARK },
-  deep: { spray: 0, lo: 0x17584a, mid: 0x2f8a4b, hi: 0x7dc24b, bark: BARK },
-  lime: { spray: 0, lo: 0x2f7d3c, mid: 0x74b93a, hi: 0xc9e65a, bark: BARK },
+  green: { spray: 0, lo: 0x143f30, mid: 0x3d7433, hi: 0x9db84a, bark: BARK },
+  deep: { spray: 0, lo: 0x10352f, mid: 0x285a37, hi: 0x6e9a45, bark: BARK },
+  lime: { spray: 0, lo: 0x1f5232, mid: 0x5f8d35, hi: 0xbccb5e, bark: BARK },
   cherry: { spray: 1, lo: 0xf08db4, mid: 0xffbdd3, hi: 0xffeaf1, bark: BARK_CHERRY },
   'cherry-pale': { spray: 1, lo: 0xf5a6c6, mid: 0xffd6e3, hi: 0xfff8f9, bark: BARK_CHERRY },
   'cherry-deep': { spray: 1, lo: 0xe06a9c, mid: 0xfb9abf, hi: 0xffd3e2, bark: BARK_CHERRY },
@@ -39,8 +39,10 @@ export const LOOKS = {
   elder: { spray: 0, lo: 0xb8641c, mid: 0xf4b636, hi: 0xffe98e, bark: [0xb08a68, 0x5a3f42], top: [0x86b84a, 0.7] },
   mystic: { spray: 0, lo: 0x0e3e60, mid: 0x1c7a86, hi: 0x55d6b8, bark: BARK_NIGHT },
   'mystic-blue': { spray: 0, lo: 0x123a6e, mid: 0x1f6aa0, hi: 0x4fc3d6, bark: BARK_NIGHT },
+  umbrella: { spray: 0, lo: 0x0f3330, mid: 0x27573a, hi: 0x6c9446, bark: [0xb0765a, 0x5a3434] },
+  birch: { spray: 0, lo: 0x2a5230, mid: 0x6c8c38, hi: 0xc2c75c, bark: [0xe9e4da, 0x8c8a94] },
   pine: { spray: 3, lo: 0x12323f, mid: 0x1f5a5c, hi: 0x4f9c86, bark: BARK },
-  'pine-green': { spray: 3, lo: 0x1d5a4a, mid: 0x35865a, hi: 0x8cc46a, bark: BARK },
+  'pine-green': { spray: 3, lo: 0x0f3532, mid: 0x25593f, hi: 0x6a944e, bark: BARK },
   'pine-snow': { spray: 3, lo: 0x123064, mid: 0x3a6fa4, hi: 0xeaf4ff, top: [0xffffff, 0.75], bark: [0x5a5f7c, 0x2a2f4e] },
   'bush-snow': { spray: 0, lo: 0x2c4f86, mid: 0x86b0da, hi: 0xf4f9ff, top: [0xffffff, 0.6], bark: BARK },
   // Stone: creases, body, worn edges, and what grows on top.

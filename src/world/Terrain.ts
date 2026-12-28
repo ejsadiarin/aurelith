@@ -71,7 +71,7 @@ export const LAKE: WaterBody = {
 export const MERE: WaterBody = { x: 216 + MOVED.steppe.x, z: -66 + MOVED.steppe.z, radius: 21, level: 0.5, phase: 1.9, squash: 1.12, kind: 'pond', depth: 2.2 };
 
 /** Where the falls of the sky isles land, north of the valley. */
-export const ISLE_POOL: WaterBody = { x: 4, z: -178, radius: 17, level: 1.3, phase: 0.6, squash: 1.25, kind: 'pond', depth: 2.4 };
+export const ISLE_POOL: WaterBody = { x: -92, z: -178, radius: 17, level: 2.9, phase: 0.6, squash: 1.25, kind: 'pond', depth: 2.4 };
 
 export const WATER_BODIES: WaterBody[] = [
   { x: 49, z: -13, radius: 9.8, level: 0.72, phase: 0.8, squash: 0.86, kind: 'pond' },

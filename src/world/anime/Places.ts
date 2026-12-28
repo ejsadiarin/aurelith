@@ -11,6 +11,7 @@ import { EMBERWICK } from '../village/Emberwick';
 import { MOVED } from '../atlas';
 import { inland } from '../atlas';
 import { LIGHTHOUSE, PIER, PILLARS, SKY_TEMPLE } from './sites';
+import { Bearer } from './Bearer';
 import { CloudSea, FarRanges } from './Far';
 import { MOOD_GLSL } from './light';
 import { hang, withMarks, withSwing } from './made';
@@ -116,6 +117,7 @@ export class Places {
   private readonly farIsles: THREE.Object3D[] = [];
   private readonly towers = new CloudTowers();
   private far: FarRanges | null = null;
+  private bearer: Bearer | null = null;
   private readonly pieces: Map<string, Piece>;
   readonly made: THREE.MeshStandardMaterial;
   private readonly cliff: THREE.MeshStandardMaterial;
@@ -157,6 +159,11 @@ export class Places {
     if (alps && peak) {
       this.far = new FarRanges({ alps: alps.geometry, peak: peak.geometry });
       this.group.add(this.far.group);
+    }
+    const [stone, sun, falls] = ['bearer', 'bearer-sun', 'bearer-falls'].map((name) => this.pieces.get(name)?.geometry);
+    if (stone && sun && falls) {
+      this.bearer = new Bearer({ stone, sun, falls });
+      this.group.add(this.bearer.group);
     }
   }
 
@@ -340,10 +347,10 @@ export class Places {
   private skyIsles(): void {
     // kind, x, y, z, yaw, scale
     const list: Array<[string, number, number, number, number, number]> = [
-      ['isle-a', 2, 64, -206, 0.3, 1],
+      ['isle-a', -94, 64, -206, 0.3, 1],
       ['isle-b', 52, 84, -196, 1.2, 1],
       ['isle-c', -36, 58, -176, 2.1, 1],
-      ['isle-b', -74, 78, -132, 4.0, 0.9],
+      ['isle-b', -156, 80, -140, 4.0, 0.9],
       ['isle-c', 34, 52, -160, 0.4, 0.8],
       ['isle-b', 128, 72, -58, 2.6, 1.15],
       ['isle-c', 150, 58, 44, 5.0, 1.1],
@@ -376,11 +383,11 @@ export class Places {
       this.farIsles.push(...this.group.children.slice(from));
     }
     const top = Number(this.pieces.get('isle-a')?.extras.top ?? 2);
-    this.stand('tower', 4, 64 + top - 0.8, -212, 0.6);
+    this.stand('tower', -92, 64 + top - 0.8, -212, 0.6);
     const falls: THREE.BufferGeometry[] = [];
     const surf = ISLE_POOL.level;
-    falls.push(ribbon(-8, 64.6, -182.6, 63.4 - surf, 4, [-0.12, 1], 5.5));
-    falls.push(ribbon(13, 64.2, -183.6, 63 - surf, 2, [0.2, 1], 4.5));
+    falls.push(ribbon(-104, 64.6, -182.6, 63.4 - surf, 4, [-0.12, 1], 5.5));
+    falls.push(ribbon(-83, 64.2, -183.6, 63 - surf, 2, [0.2, 1], 4.5));
     falls.push(ribbon(50, 84.6, -184.4, 82, 2.2, [0, 1], 3));
     for (const g of falls) {
       const mesh = new THREE.Mesh(g, this.fallMaterial());
@@ -869,6 +876,7 @@ export class Places {
       this.float();
     }
     this.far?.update(eye);
+    this.bearer?.update(eye);
     this.sea.update(eye, valley);
     this.towers.update(eye, valley);
     // The sea of clouds closes over them on the way down.

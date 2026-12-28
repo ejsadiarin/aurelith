@@ -76,10 +76,11 @@ def ring_points(rnd, n, size, inner=0.0, outer=0.86):
 
 
 def broadleaf(d, rnd, n):
-    shape = blade(0.27, 0.92)
-    for x, y, a, r in ring_points(rnd, 46, n, 0, 0.72):
-        s = n * rnd.uniform(0.155, 0.215)
-        leaf(d, x - math.cos(a) * s * 0.3, y - math.sin(a) * s * 0.3, a + rnd.uniform(-0.7, 0.7), s, int(225 - 85 * r + rnd.uniform(-26, 26)), rnd, shape)
+    """Many small leaves in little heaps, so a crown reads as mass and only its rim as leaves (#232)."""
+    shape = blade(0.3, 0.92)
+    for x, y, a, r in ring_points(rnd, 150, n, 0, 0.8):
+        s = n * rnd.uniform(0.085, 0.125)
+        leaf(d, x - math.cos(a) * s * 0.3, y - math.sin(a) * s * 0.3, a + rnd.uniform(-1.0, 1.0), s, int(214 - 60 * r + rnd.uniform(-20, 20)), rnd, shape)
 
 
 def blossom(d, rnd, n):
