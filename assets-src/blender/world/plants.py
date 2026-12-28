@@ -241,6 +241,14 @@ def lobes_for(shape, height, spread, seed):
             r = spread * rnd.uniform(0.4, 0.54)
             out.append(((math.cos(a) * d, math.sin(a) * d, height * (0.8 + 0.17 * (1 - d / spread) + rnd.uniform(-0.03, 0.02))), (r, r, r * 0.42)))
         out.append(((spread * 0.5, -spread * 0.2, height * 0.6), (spread * 0.3, spread * 0.3, spread * 0.13)))
+    elif shape == "parasol":  # the coast's own (#239): a leaning trunk, long bare limbs, a crown as flat as a table
+        for i in range(12):
+            a = i * 2.4 + rnd.uniform(-0.3, 0.3)
+            d = spread * 0.8 * math.sqrt((i + 0.4) / 12)
+            r = spread * rnd.uniform(0.26, 0.36)
+            out.append(((math.cos(a) * d, math.sin(a) * d, height * (0.9 - 0.13 * (d / spread) + rnd.uniform(-0.035, 0.035))), (r, r, r * 0.4)))
+        out.append(((spread * 0.62, -spread * 0.3, height * 0.66), (spread * 0.26, spread * 0.26, spread * 0.1)))
+        out.append(((-spread * 0.6, spread * 0.36, height * 0.7), (spread * 0.24, spread * 0.24, spread * 0.09)))
     elif shape == "birch":  # slender, its leaves in loose separate clouds up the stem
         for i in range(8):
             t = i / 7

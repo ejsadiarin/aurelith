@@ -124,6 +124,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'world-cove', url: 'assets/world/cove.glb', kind: 'gltf', group: 'boot', bytes: 1_440_000 },
   // The Hollow Court (#152): assets-src/blender/world/court.py.
   { id: 'world-court', url: 'assets/world/court.glb', kind: 'gltf', group: 'boot', bytes: 1_300_000 },
+  // Highbell (#239): assets-src/blender/world/highbell.py.
+  { id: 'world-highbell', url: 'assets/world/highbell.glb', kind: 'gltf', group: 'boot', bytes: 1_100_000 },
   // Emberwick's houses: assets-src/blender/world/houses.py.
   { id: 'world-village', url: 'assets/world/village.glb', kind: 'gltf', group: 'boot', bytes: 1_962_000 },
   // Props modelled in Blender: assets-src/blender/props, `npm run assets:blender`;

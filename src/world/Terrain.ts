@@ -1,4 +1,5 @@
 import { courtGround } from './court';
+import { bellGround } from './highbell';
 import { YARD_PATHS } from './village/yards';
 import * as THREE from 'three';
 import { rand } from '../core/rng';
@@ -576,7 +577,7 @@ export const PATH_SPECS: PathSpec[] = [
     points: ([[95, 166], [110, 166], [124, 166], [140, 166], [156, 166], [172, 167]] as Array<[number, number]>).map(([x, z]) => [x + MOVED.ember.x, z + MOVED.ember.z]),
   },
   // From land to land (#136).
-  ...ROADS.map((r): PathSpec => ({ name: r.name, width: r.minor ? 1.1 : 1.6, points: r.points, shoulder: r.minor ? 6 : 9, smooth: true })),
+  ...ROADS.map((r): PathSpec => ({ name: r.name, width: r.wide ?? (r.minor ? 1.1 : 1.6), points: r.points, shoulder: r.minor ? 6 : 9, smooth: true })),
 ];
 
 /* ------------------------------------------------------------------ */
@@ -972,7 +973,7 @@ function rawHeight(x: number, z: number): number {
   h = shoreHeight(x, z, h);
   // Rivers end at the sea: no banks run on under it.
   const d = z > 300 ? inland(x, z) : 100;
-  return d < -16 ? h : lerp(h, waterside(x, z, h), smoothstep(-16, 6, d));
+  return bellGround(x, z, d < -16 ? h : lerp(h, waterside(x, z, h), smoothstep(-16, 6, d)));
 }
 
 /** Emberwick's shelf, and the beds and banks of brooks, rivers and lakes. */

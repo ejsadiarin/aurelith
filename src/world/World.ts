@@ -71,6 +71,8 @@ import { CharacterMover, LAYER, Physics, WALK_BLOCKERS, type Rapier } from '../p
 import { BatchObject, groupParts, type BatchPart } from '../destruction/Batches';
 import { LASTLIGHT, lastlightPlacements } from './village/Lastlight';
 import { TOWN, TOWN_START } from './town';
+import { HighbellScene } from './anime/HighbellScene';
+import { BELL, bellGrass, bellPaved } from './highbell';
 import { EMBERWICK, emberwickPlacements, Villagers, type Threat } from './village/Emberwick';
 import type { CutBlade } from '../destruction/cutBlade';
 import type { VillageKind } from './village/prefabs';
@@ -112,6 +114,12 @@ export const WORLD_SEED = 20;
 const RESERVED_SITES = [
   { x: SITES.emberwick.x, z: SITES.emberwick.z, r: 46 },
   { x: TOWN.x, z: TOWN.z, r: 64 },
+  // #239: the great tree's hilltop, Highbell's court and the ground before its rock.
+  { x: BELL.hill.x, z: BELL.hill.z, r: 13 },
+  { x: BELL.court.x, z: BELL.court.z, r: BELL.court.r + 10 },
+  { x: BELL.gate.x + 8, z: BELL.gate.z - 62, r: 30 },
+  { x: BELL.gate.x + 8, z: BELL.gate.z + 62, r: 30 },
+  { x: BELL.bridge.to + 4, z: BELL.bridge.z, r: 13 },
   { x: ISLE_POOL.x, z: ISLE_POOL.z, r: 20 },
   { x: SITES.steppeStones.x, z: SITES.steppeStones.z, r: 17 },
   { ...LIGHTHOUSE, r: 9 },
@@ -632,6 +640,24 @@ export class World {
     this.valleyGroups.push(this.court.group);
   }
 
+  /** #239: Highbell and the road to it. */
+  private highbell: HighbellScene | null = null;
+
+  raiseHighbell(gltf: GLTF | null): void {
+    const places = this.places;
+    if (!gltf || this.highbell || !places) return;
+    this.highbell = new HighbellScene(unpack(gltf), {
+      ground: (x, z) => this.terrainField.heightAt(x, z),
+      physics: this.valleyPhysics,
+      glow: places.glow,
+      fall: places.fallMaterial(),
+      waterScene,
+      stand: (name, x, y, z, yaw, scale) => void places.stand(name, x, y, z, yaw, scale),
+    });
+    this.group.add(this.highbell.group);
+    this.valleyGroups.push(this.highbell.group);
+  }
+
   private creatures: Creatures | null = null;
   /** #140: butterflies, moths, dragonflies, koi and drifting lights, round the viewer. */
   private small: SmallLife | null = null;
@@ -845,7 +871,7 @@ export class World {
     const t = this.terrainField;
     if (t.waterMask(x, z, 0.15) > 0.02) return 0;
     if (Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.plaza + 0.2) return 0;
-    const court = courtGrass(x, z);
+    const court = courtGrass(x, z) * bellGrass(x, z);
     if (court <= 0) return 0;
     const e = 0.7;
     const gx = t.heightAt(x + e, z) - t.heightAt(x - e, z);
@@ -1224,7 +1250,7 @@ export class World {
    */
   deepWater(x: number, z: number): number {
     if (this.zoneId !== 'valley') return 0;
-    if (z > 400 && inland(x, z) < 0) return onPier(x, z) ? 0 : Math.max(0, -this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
+    if (z > 400 && inland(x, z) < 0) return onPier(x, z) || bellPaved(x, z) ? 0 : Math.max(0, -this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
     if (pondNorm(x, z, LAKE) > 1.05) return 0;
     return Math.max(0, LAKE.level - this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
   }

@@ -1,0 +1,96 @@
+import { clamp, fbm2, lerp, noise2, smoothstep } from './noise';
+
+/**
+ * The Bell Coast (#239): a hill under one great tree, a bay on one side of it,
+ * and on the other a big road that runs to Highbell, a white castle across an
+ * arm of the sea. Pure numbers: land, sea, roads, plants, set-pieces and the
+ * map all read them here. x east, z south.
+ */
+export const BELL = {
+  /** The hill the great tree stands on. */
+  hill: { x: -285, z: 625, top: 27 },
+  /** The paved court before the gate. */
+  court: { x: -705, z: 560, r: 46, level: 7 },
+  /** The bridge over the inlet, west to east, and half its width. */
+  bridge: { from: -660, to: -553, z: 560, half: 6.2 },
+  /** The gate stands on the west side of the court and looks east. */
+  gate: { x: -762, z: 560 },
+  /** The rock the castle leans on. */
+  rock: { x0: -858, x1: -776, z0: 415, z1: 705, top: 36 },
+  /** Between bay and beach. */
+  headland: { x: -168, z: 842, rx: 50, rz: 66, top: 37 },
+  /** The crossroads with the tent. */
+  cross: { x: -450, z: 612 },
+} as const;
+
+const INLET = { x: -605, head: 502, narrow: 42, wide: 64 } as const;
+
+/** Metres from the arm of the sea that reaches up to the bridge (negative on it); Infinity far from it. */
+export function inletAt(x: number, z: number): number {
+  if (x < -790 || x > -420 || z < 380) return Infinity;
+  const dx = Math.abs(x - INLET.x);
+  const d = z < INLET.head ? Math.hypot(dx, z - INLET.head) - INLET.narrow : dx - lerp(INLET.narrow, INLET.wide, smoothstep(600, 800, z));
+  const w = d + (noise2(x * 0.045 + 2, z * 0.045 - 6) - 0.5) * 9 * smoothstep(20, 60, Math.abs(z - BELL.bridge.z));
+  // Its banks are steep and green: the strip of sand is narrower than on the open coast.
+  return w > 0 ? w * 2.4 : w;
+}
+
+/** The land as the coast wants it; `h` elsewhere. */
+export function bellGround(x: number, z: number, h: number): number {
+  if (x < -900 || x > -90 || z < 380 || z > 930) return h;
+  const { hill, court, bridge, rock, headland } = BELL;
+
+  const hd = Math.hypot(x - hill.x, z - hill.z);
+  if (hd < 70) h = lerp(h, hill.top - hd * 0.05 + (noise2(x * 0.09, z * 0.09) - 0.5) * 0.8, 1 - smoothstep(7, 66, hd));
+
+  const q = Math.hypot((x - headland.x) / headland.rx, (z - headland.z) / headland.rz) + (fbm2(x * 0.03, z * 0.03 + 7, 3) - 0.5) * 0.5;
+  if (q < 1) {
+    // Ledges: it goes up in steps, grass on each.
+    const up = 1 - smoothstep(0.35, 1, q);
+    const steps = 5;
+    const s = up * steps;
+    const ledge = (Math.floor(s) + smoothstep(0.25, 0.8, s - Math.floor(s))) / steps;
+    h = Math.max(h, headland.top * lerp(up, ledge, 0.75) + (noise2(x * 0.11, z * 0.11) - 0.5) * 1.5);
+  }
+
+  // The rock behind the castle: a cliff toward the court, a long back toward the brook.
+  if (x < rock.x1 + 12 && z > rock.z0 - 60 && z < rock.z1 + 60) {
+    const wob = (fbm2(x * 0.05 + 9, z * 0.05, 3) - 0.5) * 16;
+    const face = 1 - smoothstep(rock.x1 - 16, rock.x1, x + wob * 0.35);
+    const back = smoothstep(rock.x0 - 34, rock.x0 + 14, x + wob);
+    const ends = smoothstep(rock.z0 - 50, rock.z0 + 22, z + wob) * (1 - smoothstep(rock.z1 - 22, rock.z1 + 50, z + wob));
+    const top = rock.top + (fbm2(x * 0.021, z * 0.021 + 4, 2) - 0.5) * 16;
+    h = lerp(h, Math.max(h, top), face * back * ends);
+  }
+
+  // The court, and level ground from it to the foot of the rock; its edge over the water is a wall.
+  const cd = Math.hypot(x - court.x, z - court.z);
+  const seaward = x > court.x ? 1 : 0;
+  let level = 1 - smoothstep(court.r + 3, court.r + (seaward ? 8 : 34), cd);
+  if (x < court.x && x > rock.x1 - 4) level = Math.max(level, 1 - smoothstep(118, 150, Math.abs(z - court.z)));
+  if (level > 0) h = lerp(h, court.level - 0.12, level);
+
+  // Where the bridge lands on the near side.
+  const bx = x - (bridge.to + 7);
+  if (bx > -9 && bx < 60) {
+    const at = (1 - smoothstep(8, 34, Math.abs(z - bridge.z))) * smoothstep(-9, -3, bx) * (1 - smoothstep(12, 60, bx));
+    h = lerp(h, court.level - 0.12, at);
+  }
+  return h;
+}
+
+/** On the deck of the bridge or the floor of the court (m to spare)? Nothing grows there. */
+export function bellPaved(x: number, z: number, spare = 0): boolean {
+  const { court, bridge, gate } = BELL;
+  if (Math.hypot(x - court.x, z - court.z) < court.r + 1 + spare) return true;
+  if (x > bridge.from - 4 && x < bridge.to + 5 && Math.abs(z - bridge.z) < bridge.half + spare) return true;
+  return x < court.x && x > gate.x - 14 - spare && Math.abs(z - gate.z) < 62 + spare;
+}
+
+/** How freely grass grows (0 on the paving). */
+export function bellGrass(x: number, z: number): number {
+  if (x < -800 || x > -530 || z < 480 || z > 640) return 1;
+  const { court } = BELL;
+  if (bellPaved(x, z)) return 0;
+  return clamp((Math.hypot(x - court.x, z - court.z) - court.r - 1) / 3, 0, 1);
+}

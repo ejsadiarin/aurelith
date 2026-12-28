@@ -224,7 +224,7 @@ export class Places {
   }
 
   /** One standing copy, with its lit part and a collider of its own triangles. */
-  private stand(name: string, x: number, y: number, z: number, yaw = 0, scale = 1, solid = true): THREE.Group | null {
+  stand(name: string, x: number, y: number, z: number, yaw = 0, scale = 1, solid = true): THREE.Group | null {
     const group = new THREE.Group();
     group.name = `place-${name}`;
     for (const part of [name, `${name}-glow`]) {
@@ -428,7 +428,7 @@ export class Places {
 
   private fallCache: THREE.ShaderMaterial | null = null;
 
-  private fallMaterial(): THREE.ShaderMaterial {
+  fallMaterial(): THREE.ShaderMaterial {
     return (this.fallCache ??= new THREE.ShaderMaterial({
       name: 'isle-fall',
       uniforms: this.fallUniforms,

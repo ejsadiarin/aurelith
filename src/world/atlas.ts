@@ -3,6 +3,7 @@
  * plan.json, the file the painted plan is drawn from. Pure. Everything that
  * asks "where am I" or "how far is the sea" asks here.
  */
+import { inletAt } from './highbell';
 import { clamp, fbm2, noise2, smoothstep } from './noise';
 import plan from './plan.json';
 
@@ -98,7 +99,7 @@ const SEA_NORTH = Math.min(...COAST) - 60;
 /** Metres inland of the waterline; negative out at sea. Islands count as land. */
 export function inland(x: number, z: number): number {
   const far = coastZ(x) - z;
-  if (z < SEA_NORTH - 300 || far > 300) return far;
+  if (z < SEA_NORTH - 300 || far > 300) return Math.min(far, inletAt(x, z));
   let d = far + (fbm2(x * 0.009 + 4.7, z * 0.009 - 2.1, 3) - 0.5) * 44;
   if (far < 0) {
     for (const i of ISLANDS) {
@@ -106,7 +107,7 @@ export function inland(x: number, z: number): number {
       if (r < i.r * 1.9 + 200) d = Math.max(d, i.r - r + (noise2(x * 0.03 + 7, z * 0.03) - 0.5) * i.r * 0.5);
     }
   }
-  return d;
+  return Math.min(d, inletAt(x, z));
 }
 
 /** How deep the strip of sand is (m inland). */
@@ -155,6 +156,8 @@ export function nearestLand(x: number, z: number): LandId {
 export interface Road {
   name: string;
   minor: boolean;
+  /** Half its width, m. */
+  wide?: number;
   points: Point[];
 }
 
@@ -162,6 +165,7 @@ export interface Road {
 export const ROADS: Road[] = plan.roads.map((r) => ({
   name: `${r.a} to ${r.b}`,
   minor: 'minor' in r && Boolean(r.minor),
+  wide: 'wide' in r ? r.wide : undefined,
   points: resample(smoothLine(('gate' in r && r.gate ? r.pts.slice(r.gate) : r.pts) as Point[]), 11),
 }));
 

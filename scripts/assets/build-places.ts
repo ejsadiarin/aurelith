@@ -24,6 +24,10 @@ execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts',
 const COURT = resolve('.cache/assets-src/blender/court.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/court.py', '--', COURT], { stdio: ['ignore', 'ignore', 'inherit'] });
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', COURT, 'public/assets/world/court.glb'], { stdio: 'inherit' });
+// Highbell (#239).
+const HIGHBELL = resolve('.cache/assets-src/blender/highbell.glb');
+execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/highbell.py', '--', HIGHBELL], { stdio: ['ignore', 'ignore', 'inherit'] });
+execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', HIGHBELL, 'public/assets/world/highbell.glb'], { stdio: 'inherit' });
 // Emberwick's houses, the same way.
 const HOUSES = resolve('.cache/assets-src/blender/village.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/export_village.py', '--', HOUSES], { stdio: ['ignore', 'ignore', 'inherit'] });

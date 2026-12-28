@@ -12,6 +12,7 @@
 import { fbm2, noise2 } from '../noise';
 import { inland, landBox, landDistance, type LandId } from '../atlas';
 import { TOWN } from '../town';
+import { BELL } from '../highbell';
 import { outerness, type RegionId } from '../regions';
 
 export interface ScatterSampler {
@@ -77,6 +78,8 @@ interface Layer {
   ring?: [number, number, number, number];
   /** Only this far from the valley's middle and beyond (m). */
   beyond?: number;
+  /** Not grown but set: x, z, scale. */
+  fixed?: Array<[number, number, number]>;
   /** Small things only grow thick in the heart of their land: share kept elsewhere. */
   edge?: number;
 }
@@ -215,6 +218,17 @@ export const BIOMES: Biome[] = [
       { name: 'green-stones', kind: 'rock', families: ['boulder'], spacing: 34, density: 0.45, scale: [0.6, 2.1], clearance: 1, radius: 1.3, pathGap: 3, destructible: true },
     ],
   },
+  {
+    // #239: flat-topped trees by themselves and in rows, dark bushes in drifts, dark woods where the land rises.
+    region: 'flower-hills',
+    layers: [
+      { name: 'bell-great-trees', kind: 'tree', families: ['oak'], spacing: 1, density: 0, scale: [1, 1], clearance: 1, radius: 6, destructible: true, fixed: [[BELL.hill.x, BELL.hill.z, 1.05], [-484, 566, 1.0], [-404, 640, 0.6]] },
+      { name: 'bell-parasols', kind: 'tree', families: ['parasol'], spacing: 19, density: 0.7, clump: { freq: 0.014, min: 0.42 }, scale: [0.75, 1.25], clearance: 1, radius: 2.4, maxSlope: 28, pathGap: 4, destructible: true },
+      { name: 'bell-woods', kind: 'tree', families: ['parasol', 'oak', 'parasol', 'round', 'pine'], spacing: 9, density: 0.85, clump: { freq: 0.012, min: 0.6 }, scale: [0.55, 1.1], clearance: 1, radius: 2.4, maxSlope: 30, pathGap: 14, destructible: true },
+      { name: 'bell-thickets', kind: 'bush', families: ['bush'], spacing: 3.4, density: 0.8, clump: { freq: 0.03, min: 0.6 }, scale: [1.1, 2.4], clearance: 0.6, radius: 1, pathGap: 3 },
+      { name: 'bell-stones', kind: 'rock', families: ['boulder'], spacing: 26, density: 0.5, clump: { freq: 0.02, min: 0.4 }, scale: [0.6, 2.8], clearance: 1, radius: 1.5, pathGap: 2, destructible: true },
+    ],
+  },
 ];
 
 /** Scatter limits: the walk bounds plus a margin of mountain foothills. */
@@ -303,6 +317,14 @@ export function scatter(seed: number, sampler: ScatterSampler, regions?: readonl
     for (const layer of biome.layers) {
       const index = layerIndex++;
       if (regions && !regions.includes(biome.region)) continue;
+      if (layer.fixed) {
+        layer.fixed.forEach(([x, z, scale], i) => {
+          if (Math.abs(x) > extent || Math.abs(z) > extent) return;
+          spatialAdd(spatial, x, z, layer.radius * scale);
+          out.push({ id: placementId(index, i, 0), family: layer.families[i % layer.families.length], kind: layer.kind, x, z, yaw: i * 2.1 + 0.6, scale, tint: i * 137, region: biome.region, destructible: Boolean(layer.destructible) });
+        });
+        continue;
+      }
       const stream = Math.imul(seed, 0x9e3779b1) + Math.imul(index, 0x85ebca6b);
       const ox = (index * 13.37) % 97;
       const [x0, x1, z0, z1] = boxOf(biome.region, extent);

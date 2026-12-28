@@ -51,7 +51,7 @@ export const REGIONS: Record<RegionId, Region> = {
   'pale-steppe': { id: 'pale-steppe', name: 'Pale Steppe', title: 'The Pale Steppe', sub: 'Snow, crystal and northern lights', minimap: '#7b7448' },
   emberwick: { id: 'emberwick', name: 'Emberwick', title: 'Emberwick', sub: 'A village that kept its hearths lit', minimap: '#7a5338' },
   beach: { id: 'beach', name: 'The Beach', title: 'The Long Beach', sub: 'White sand and a warm sea', minimap: '#d9c28c' },
-  'flower-hills': { id: 'flower-hills', name: 'Flower Hills', title: 'The Flower Hills', sub: 'Violet to the edge of the sky', minimap: '#7a68a8' },
+  'flower-hills': { id: 'flower-hills', name: 'The Bell Coast', title: 'The Bell Coast', sub: 'White stone over a blue bay', minimap: '#54803c' },
   'hot-springs': { id: 'hot-springs', name: 'Hot Springs', title: 'The Hot Springs', sub: 'Warm water among the bamboo', minimap: '#4f7f58' },
   'cloudsea-peaks': { id: 'cloudsea-peaks', name: 'Cloudsea Peaks', title: 'The Cloudsea Peaks', sub: 'Where the road climbs out of the clouds', minimap: '#7d6a58' },
   mountains: { id: 'mountains', name: 'The Crownwall', title: 'The Crownwall', sub: 'The mountains at the edge of the light', minimap: '#4b4652' },

@@ -17,7 +17,7 @@ const ROWS = [-60, ...Array.from({ length: 82 }, (_, i) => -44 + i * 1.3), 70, 8
 export function buildSea(): THREE.Mesh {
   const xs = [-OPEN, -3000, -2200];
   // Finer where the beach is.
-  for (let x = -REACH; x <= REACH; x += Math.abs(x) < 640 ? 2 : 5) xs.push(x);
+  for (let x = -REACH; x <= REACH; x += Math.abs(x) < 640 || (x < 0 && x > -740) ? 2 : 5) xs.push(x);
   xs.push(2200, 3000, OPEN);
   const pos: number[] = [];
   const flow: number[] = [];
@@ -51,10 +51,32 @@ export function buildSea(): THREE.Mesh {
       shore[(i * wide + j) * 2 + 1] = gx === 0 && gz === 0 ? -1 : -gz / l;
     }
   }
+  // #239: the arm of the sea at Highbell, from its head down to the sheet's first row.
+  const way = Array.from(shore);
+  const e = 1.5;
+  const rows = 170;
+  const arm = xs.filter((x) => x > -700 && x < -510);
+  const first = pos.length / 3;
+  arm.forEach((x, i) => {
+    const end = coastZ(x) + ROWS[0];
+    for (let j = 0; j <= rows; j++) {
+      const z = 440 + ((end - 440) * j) / rows;
+      pos.push(x, 0, z);
+      flow.push(0.35, -0.94, Math.min(400, -inland(x, z)), 2.6);
+      const gx = inland(x + e, z) - inland(x - e, z);
+      const gz = inland(x, z + e) - inland(x, z - e);
+      const l = Math.hypot(gx, gz) || 1;
+      way.push(gx / l, gz / l);
+      if (i === 0 || j === 0) continue;
+      const n = rows + 1;
+      const [a, b, c, d] = [first + (i - 1) * n + j - 1, first + i * n + j - 1, first + (i - 1) * n + j, first + i * n + j];
+      index.push(a, c, b, b, c, d);
+    }
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 4));
-  g.setAttribute('aShore', new THREE.BufferAttribute(shore, 2));
+  g.setAttribute('aShore', new THREE.Float32BufferAttribute(way, 2));
   g.setIndex(index);
   g.computeBoundingSphere();
   const mesh = new THREE.Mesh(g, waterMaterial('sea'));
