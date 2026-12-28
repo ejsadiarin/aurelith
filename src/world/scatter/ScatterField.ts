@@ -192,6 +192,31 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
   return m;
 }
 
+/**
+ * #238: crowns are layer over layer of leaves, and lighting each of them was half of a frame in the woods. Everything
+ * is drawn twice instead: `first` lays down only its shape in the depth, `then` lights the one leaf per pixel that is
+ * seen. Both run the very same vertex code, so the depths agree to the bit.
+ */
+function depthFirst(make: () => THREE.MeshStandardMaterial): { first: THREE.MeshStandardMaterial; then: THREE.MeshStandardMaterial } {
+  const turn = (material: THREE.MeshStandardMaterial, name: string, change: (fragment: string) => string): THREE.MeshStandardMaterial => {
+    const before = material.onBeforeCompile;
+    const key = material.customProgramCacheKey();
+    material.onBeforeCompile = (shader, renderer) => {
+      before.call(material, shader, renderer);
+      shader.vertexShader = `invariant gl_Position;\n${shader.vertexShader}`;
+      shader.fragmentShader = change(shader.fragmentShader);
+    };
+    material.customProgramCacheKey = () => `${key}|${name}`;
+    return material;
+  };
+  const first = turn(make(), 'first', (f) => f.replace('#include <roughnessmap_fragment>', 'gl_FragColor = vec4(0.0);\n  return;\n  #include <roughnessmap_fragment>'));
+  first.colorWrite = false;
+  const then = turn(make(), 'then', (f) => f.replaceAll('discard;', '{}'));
+  then.depthFunc = THREE.EqualDepth;
+  then.depthWrite = false;
+  return { first, then };
+}
+
 /** A stump for felled trees on reload (bark, 0.7 m, unit radius ≈ 0.3 m). */
 function stumpGeometry(): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(0.26, 0.34, 0.7, 7, 1).toNonIndexed();
@@ -209,11 +234,16 @@ function stumpGeometry(): THREE.BufferGeometry {
 /** One geometry's instances: a dense array of slots, swap-removed. */
 interface Bucket {
   mesh: THREE.InstancedMesh;
+  /** The same, drawn before it into the depth alone. */
+  first: THREE.InstancedMesh;
   /** Slot → placement index. */
   owner: Int32Array;
   tint: THREE.InstancedBufferAttribute;
   count: number;
   dirty: boolean;
+  /** Slots written since the last upload. */
+  from: number;
+  to: number;
 }
 
 /** The healing world: small growth is back after this long (s); trees and rocks follow the slice field's clock. */
@@ -231,6 +261,8 @@ export class ScatterField implements ScatterDamage {
   readonly group = new THREE.Group();
   readonly placements: readonly Placement[];
   readonly material: THREE.MeshStandardMaterial;
+  /** Shape first, then light (`depthFirst`). */
+  private readonly passes: THREE.MeshStandardMaterial[];
   readonly stats = { instances: 0, visible: 0, lod: [0, 0, 0], broken: 0, colliders: 0, sources: 0, buildMs: 0, buckets: 0 };
 
   private readonly count: number;
@@ -278,7 +310,10 @@ export class ScatterField implements ScatterDamage {
   ) {
     const t0 = performance.now();
     this.group.name = 'scatter-field';
-    this.material = withLeaves(withSoftEdges(natureMaterial(wind), { radius: 0.05, wear: 0.1, foot: 0.75, climb: 0.5 }));
+    const make = (): THREE.MeshStandardMaterial => withLeaves(withSoftEdges(natureMaterial(wind), { radius: 0.05, wear: 0.1, foot: 0.75, climb: 0.5 }));
+    this.material = make();
+    const { first, then } = depthFirst(make);
+    this.passes = [first, then];
     // Pick a model per placement; count how many placements can use each geometry.
     const models: KitModel[] = [];
     const kept: Placement[] = [];
@@ -329,17 +364,26 @@ export class ScatterField implements ScatterDamage {
       const tint = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
       tint.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('aTint', tint);
-      const mesh = new THREE.InstancedMesh(g, this.material, cap);
+      const mesh = new THREE.InstancedMesh(g, then, cap);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const ahead = new THREE.InstancedMesh(g, first, 0);
+      ahead.instanceMatrix = mesh.instanceMatrix;
+      ahead.renderOrder = -2;
+      ahead.name = 'scatter-first';
+      mesh.renderOrder = -1;
       mesh.name = 'scatter';
-      mesh.count = 0;
-      mesh.visible = false;
       mesh.castShadow = !lodOnly[b];
       mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false;
+      for (const m of [ahead, mesh]) {
+        m.count = 0;
+        m.visible = false;
+        m.matrixAutoUpdate = false;
+        // Every kind stands all round the viewer: nothing to cull, and a sphere over all of them cost more than it saved.
+        m.frustumCulled = false;
+        this.group.add(m);
+      }
       if (lodOnly[b]) this.lod2Buckets.add(b);
-      this.group.add(mesh);
-      this.buckets.push({ mesh, owner: new Int32Array(cap), tint, count: 0, dirty: false });
+      this.buckets.push({ mesh, first: ahead, owner: new Int32Array(cap), tint, count: 0, dirty: false, from: Infinity, to: 0 });
     }
     this.stats.buckets = this.buckets.length;
 
@@ -472,7 +516,9 @@ export class ScatterField implements ScatterDamage {
     bucket.owner = owner;
     mesh.dispose();
     mesh.geometry.dispose();
-    mesh.instanceMatrix = wider(mesh.instanceMatrix, 16);
+    mesh.instanceMatrix = bucket.first.instanceMatrix = wider(mesh.instanceMatrix, 16);
+    bucket.from = 0;
+    bucket.to = bucket.count;
     bucket.tint = wider(bucket.tint, 4);
     mesh.geometry.setAttribute('aTint', bucket.tint);
   }
@@ -512,6 +558,8 @@ export class ScatterField implements ScatterDamage {
     const tint = bucket.tint.array as Float32Array;
     tint.set(this.tints.subarray(i * 3, i * 3 + 3), slot * 4);
     tint[slot * 4 + 3] = this.cross[id];
+    bucket.from = Math.min(bucket.from, slot);
+    bucket.to = Math.max(bucket.to, slot + 1);
   }
 
   /** Placement `i` goes over to bucket `b`: the old stand-in thins out while the new one fills in. */
@@ -553,15 +601,18 @@ export class ScatterField implements ScatterDamage {
       if (!bucket.dirty) continue;
       bucket.dirty = false;
       const mesh = bucket.mesh;
-      mesh.count = bucket.count;
-      mesh.visible = bucket.count > 0;
-      mesh.instanceMatrix.clearUpdateRanges();
-      mesh.instanceMatrix.addUpdateRange(0, bucket.count * 16);
+      mesh.count = bucket.first.count = bucket.count;
+      mesh.visible = bucket.first.visible = bucket.count > 0;
+      const { from } = bucket;
+      const many = Math.min(bucket.to, bucket.count) - from;
+      bucket.from = Infinity;
+      bucket.to = 0;
+      if (many <= 0) continue;
+      // Added to what a frame that was not drawn left behind; three clears the ranges once they are sent.
+      mesh.instanceMatrix.addUpdateRange(from * 16, many * 16);
       mesh.instanceMatrix.needsUpdate = true;
-      bucket.tint.clearUpdateRanges();
-      bucket.tint.addUpdateRange(0, bucket.count * 4);
+      bucket.tint.addUpdateRange(from * 4, many * 4);
       bucket.tint.needsUpdate = true;
-      if (bucket.count > 0) mesh.computeBoundingSphere();
     }
   }
 
@@ -1049,6 +1100,7 @@ export class ScatterField implements ScatterDamage {
     }
     this.group.clear();
     this.material.dispose();
+    for (const m of this.passes) m.dispose();
   }
 }
 

@@ -184,7 +184,7 @@ class GlowMap {
     const power = MOOD[51];
     const put = (l: Glow, k: number): void => {
       const half = SPAN / 2 + l.reach;
-      if (n >= MAX || Math.abs(l.x - hero.x) > half || Math.abs(l.z - hero.z) > half) return;
+      if (n >= MAX || !Number.isFinite(l.y) || Math.abs(l.x - hero.x) > half || Math.abs(l.z - hero.z) > half) return;
       this.spot.setXYZW(n, l.x, l.z, l.reach, l.y);
       this.tint.setXYZW(n, l.color.r * k, l.color.g * k, l.color.b * k, (l.x * 0.37 + l.z * 0.71) % 1);
       n++;
@@ -230,45 +230,8 @@ export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
 
 const _clear = new THREE.Color();
 
-export class AirPass extends Pass {
-  private readonly material: THREE.ShaderMaterial;
-  /** Settings: beams and mist walked in this many strides (0: only the light on surfaces). */
-  private strides = 14;
-
-  constructor(private readonly view: THREE.PerspectiveCamera) {
-    super('AirPass');
-    this.needsDepthTexture = true;
-    this.material = new THREE.ShaderMaterial({
-      name: 'air',
-      uniforms: {
-        uBase: { value: null },
-        uDepth: { value: null },
-        uGlow: { value: glowMap.target.texture },
-        uAt: { value: glowMap.at },
-        uMood: { value: MOOD },
-        uLamp: { value: LAMPS },
-        uNear: { value: new THREE.Vector2(0.1, 900) },
-        uUnproject: { value: new THREE.Matrix4() },
-        uEye: { value: new THREE.Vector3() },
-        uFront: { value: new THREE.Vector3() },
-        uAir: { value: new THREE.Vector4() },
-        uSky: { value: new THREE.Vector4() },
-        uStrides: { value: 14 },
-      },
-      vertexShader: /* glsl */ `
-        uniform mat4 uUnproject;
-        uniform vec3 uEye;
-        varying vec2 vUv;
-        varying vec3 vRay;
-        void main() {
-          vUv = position.xy * 0.5 + 0.5;
-          vec4 far_ = uUnproject * vec4(position.xy, 1.0, 1.0);
-          vRay = far_.xyz / far_.w - uEye;
-          gl_Position = vec4(position.xy, 1.0, 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        ${MOOD_GLSL}
-        uniform sampler2D uBase;
+/** What both steps of the pass know: where a pixel lies, noise, and the light of small lamps. */
+const AIR_COMMON = /* glsl */ `
         uniform highp sampler2D uDepth;
         uniform sampler2D uGlow;
         uniform vec4 uAt;
@@ -296,6 +259,53 @@ export class AirPass extends Pass {
           vec2 rim = smoothstep(0.5, 0.42, abs(q));
           return g.rgb * exp(-off * off) * rim.x * rim.y;
         }
+`;
+
+export class AirPass extends Pass {
+  private readonly material: THREE.ShaderMaterial;
+  /** #238: the walk through the mist, at half size: a quarter of the work, and no grain is left of it. */
+  private readonly walk: THREE.ShaderMaterial;
+  private readonly half = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+  /** Settings: beams and mist walked in this many strides (0: only the light on surfaces). */
+  private strides = 14;
+
+  constructor(private readonly view: THREE.PerspectiveCamera) {
+    super('AirPass');
+    this.needsDepthTexture = true;
+    this.material = new THREE.ShaderMaterial({
+      name: 'air',
+      uniforms: {
+        uBase: { value: null },
+        uLit: { value: this.half.texture },
+        uDepth: { value: null },
+        uGlow: { value: glowMap.target.texture },
+        uAt: { value: glowMap.at },
+        uMood: { value: MOOD },
+        uLamp: { value: LAMPS },
+        uNear: { value: new THREE.Vector2(0.1, 900) },
+        uUnproject: { value: new THREE.Matrix4() },
+        uEye: { value: new THREE.Vector3() },
+        uFront: { value: new THREE.Vector3() },
+        uAir: { value: new THREE.Vector4() },
+        uSky: { value: new THREE.Vector4() },
+        uStrides: { value: 14 },
+      },
+      vertexShader: /* glsl */ `
+        uniform mat4 uUnproject;
+        uniform vec3 uEye;
+        varying vec2 vUv;
+        varying vec3 vRay;
+        void main() {
+          vUv = position.xy * 0.5 + 0.5;
+          vec4 far_ = uUnproject * vec4(position.xy, 1.0, 1.0);
+          vRay = far_.xyz / far_.w - uEye;
+          gl_Position = vec4(position.xy, 1.0, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        ${MOOD_GLSL}
+        uniform sampler2D uBase;
+        uniform sampler2D uLit;
+        ${AIR_COMMON}
         void main() {
           vec4 base = texture2D(uBase, vUv);
           vec3 col = base.rgb;
@@ -333,36 +343,65 @@ export class AirPass extends Pass {
             }
           }
           if (uStrides > 0) {
-            float end = min(dist, 72.0);
-            float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-            vec3 lit = vec3(0.0);
-            float n = float(uStrides);
-            vec2 slope = M_SUN_DIR.xz / max(M_SUN_DIR.y, 0.22);
-            float forward = 0.45 + 0.9 * pow(max(dot(dir, M_SUN_DIR), 0.0), 3.0);
-            float from = 0.4;
-            for (int i = 0; i < 24; i++) {
-              if (i >= uStrides) break;
-              // Short strides near the eye, long ones far off.
-              float a = (float(i) + 1.0) / n;
-              float to = 0.4 + (end - 0.4) * a * a;
-              float s = mix(from, to, grain);
-              float len = to - from;
-              from = to;
-              vec3 p = uEye + dir * s;
-              float above = max(p.y - uAt.z, 0.0);
-              float mist = (0.35 + 0.65 * exp(-above * 0.22)) * (0.55 + 0.9 * vnoise(p.xz * 0.16 + vec2(t * 0.13, -t * 0.07) + p.y * 0.12));
-              vec3 here = glowAt(p, 2.7) * uAir.y;
-              if (uAir.z > 0.01) {
-                vec2 q = (p.xz - slope * (p.y - uAt.z)) * uAir.w;
-                float b = vnoise(q + t * 0.012) * 0.6 + vnoise(q * 2.7 + 3.0 - t * 0.02) * 0.4;
-                here += M_SUN * smoothstep(0.56, 0.74, b) * uAir.z * forward * smoothstep(1.0, 9.0, s);
-              }
-              lit += here * mist * len * exp(-s * 0.024);
+            // The walked mist was made at half size: four soft reads, each trusted as far as it lies at this depth.
+            vec2 px = 1.0 / vec2(textureSize(uLit, 0));
+            vec4 sum = vec4(0.0);
+            for (int i = 0; i < 4; i++) {
+              vec4 l = texture2D(uLit, vUv + (vec2(i & 1, i >> 1) * 2.0 - 1.0) * px);
+              float w = 1.0 / (0.02 + abs(l.a - min(z, 400.0)) / min(z, 400.0));
+              sum += vec4(l.rgb, 1.0) * w;
             }
-            lit *= 0.052;
+            vec3 lit = sum.rgb / sum.a;
             col += lit / (1.0 + 1.25 * max(lit.r, max(lit.g, lit.b)));
           }
-          gl_FragColor = vec4(col, base.a);
+          // One broken pixel here, and the sun's rays draw it across the screen (#238).
+          gl_FragColor = vec4(any(isnan(col)) || any(isinf(col)) ? max(base.rgb, 0.0) : col, base.a);
+        }`,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.walk = new THREE.ShaderMaterial({
+      name: 'air-walk',
+      uniforms: this.material.uniforms,
+      vertexShader: this.material.vertexShader,
+      fragmentShader: /* glsl */ `
+        ${MOOD_GLSL}
+        ${AIR_COMMON}
+        void main() {
+          float raw = texture2D(uDepth, vUv).x;
+          vec3 dir = normalize(vRay);
+          float z = (uNear.x * uNear.y) / (uNear.y - raw * (uNear.y - uNear.x));
+          float dist = z / max(dot(dir, uFront), 1e-3);
+          float t = M_TIME;
+          float end = min(dist, 72.0);
+          float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          vec3 lit = vec3(0.0);
+          float n = float(uStrides);
+          vec2 slope = M_SUN_DIR.xz / max(M_SUN_DIR.y, 0.22);
+          float forward = 0.45 + 0.9 * pow(max(dot(dir, M_SUN_DIR), 0.0), 3.0);
+          float from = 0.4;
+          for (int i = 0; i < 24; i++) {
+            if (i >= uStrides) break;
+            // Short strides near the eye, long ones far off.
+            float a = (float(i) + 1.0) / n;
+            float to = 0.4 + (end - 0.4) * a * a;
+            float s = mix(from, to, grain);
+            float len = to - from;
+            from = to;
+            vec3 p = uEye + dir * s;
+            float above = max(p.y - uAt.z, 0.0);
+            float mist = (0.35 + 0.65 * exp(-above * 0.22)) * (0.55 + 0.9 * vnoise(p.xz * 0.16 + vec2(t * 0.13, -t * 0.07) + p.y * 0.12));
+            vec3 here = glowAt(p, 2.7) * uAir.y;
+            if (uAir.z > 0.01) {
+              vec2 q = (p.xz - slope * (p.y - uAt.z)) * uAir.w;
+              float b = vnoise(q + t * 0.012) * 0.6 + vnoise(q * 2.7 + 3.0 - t * 0.02) * 0.4;
+              here += M_SUN * smoothstep(0.56, 0.74, b) * uAir.z * forward * smoothstep(1.0, 9.0, s);
+            }
+            lit += here * mist * len * exp(-s * 0.024);
+          }
+          lit *= 0.052;
+          gl_FragColor = vec4(lit, min(z, 400.0));
         }`,
       depthTest: false,
       depthWrite: false,
@@ -402,6 +441,15 @@ export class AirPass extends Pass {
     u.uAir.value.set(now.surface, now.mist, now.shafts, now.beam);
     u.uSky.value.set(now.clouds, now.aurora, 0, 0);
     u.uStrides.value = now.mist + now.shafts > 0.02 ? this.strides : 0;
+    if (u.uStrides.value > 0) {
+      const w = Math.max(2, Math.ceil(input.width / 2));
+      const h = Math.max(2, Math.ceil(input.height / 2));
+      if (this.half.width !== w || this.half.height !== h) this.half.setSize(w, h);
+      this.fullscreenMaterial = this.walk;
+      renderer.setRenderTarget(this.half);
+      renderer.render(this.scene, this.camera);
+      this.fullscreenMaterial = this.material;
+    }
     renderer.setRenderTarget(this.renderToScreen ? null : output);
     renderer.render(this.scene, this.camera);
     renderer.autoClear = auto;
@@ -410,6 +458,8 @@ export class AirPass extends Pass {
 
   override dispose(): void {
     this.material.dispose();
+    this.walk.dispose();
+    this.half.dispose();
     super.dispose();
   }
 }
