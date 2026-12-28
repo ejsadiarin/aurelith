@@ -31,16 +31,16 @@ export interface PerfSample {
 const STYLE = `
 #aurelith-perf {
   position: fixed; z-index: 9999; top: 92px; left: 8px;
-  width: 232px; padding: 8px 10px;
+  width: 264px; padding: 8px 10px;
   font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color: #f3efe4; background: rgba(12, 14, 15, .78);
   border-radius: 6px; pointer-events: none; white-space: pre-wrap;
 }
 #aurelith-perf b { color: #f4cd7d; font-weight: 600; font-size: 15px; }
-#aurelith-perf canvas { display: block; width: 212px; height: 40px; margin: 5px 0 4px; }
+#aurelith-perf canvas { display: block; width: 244px; height: 40px; margin: 5px 0 4px; }
 #aurelith-perf small { font-size: 10px; opacity: .75; }
 `;
-const [W, H] = [212, 40];
+const [W, H] = [244, 40];
 /** The graph's height in ms. */
 const TOP = 50;
 

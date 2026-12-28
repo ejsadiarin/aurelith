@@ -157,6 +157,14 @@ async function main(): Promise<void> {
     if (sheetKeys['Ctrl+KeyS']) fail('settings sheet open: Ctrl+S was still captured');
     else ok('settings sheet open: keys go back to the browser');
 
+    // ---- F3 shows and hides the stats window while playing (#238) ---------------------------
+    const stats = (): Promise<boolean> => debug<boolean>(page, '__a.settings.get().graphics.stats');
+    await page.keyboard.press('F3');
+    const shown = await stats();
+    await page.keyboard.press('F3');
+    if (shown && !(await stats())) ok('F3 turns the stats window on and off while playing');
+    else fail(`F3 while playing: stats window ${shown ? 'stays on' : 'does not come'}`);
+
     // ---- a Ctrl chord binding casts -------------------------------------------------------
     await debug(page, `(() => { const b = { ...__a.settings.get().controls.bindings, buff1: 'Ctrl+KeyQ' }; __a.settings.set('controls.bindings', b); })()`);
     await debug(page, `__a.training.toggle('noCooldowns', false)`);

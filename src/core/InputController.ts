@@ -244,6 +244,12 @@ export class InputController extends SkillShots {
         this.inputGuards?.toggleImmersive();
         return;
       }
+      // #238: the stats window, while playing and over a panel alike.
+      if (action === 'stats') {
+        event.preventDefault();
+        if (!event.repeat) this.settings.set('graphics.stats', !this.settings.get().graphics.stats);
+        return;
+      }
       if (this.ui.hasOpenPanel()) {
         if (this.ui.isConfirmOpen()) return;
         // #58: I (Reliquary) and B (Backpack) open the same sheet.
@@ -251,7 +257,6 @@ export class InputController extends SkillShots {
         else if (action === 'skills') this.ui.togglePanel('skills');
         else if (action === 'mute') this.toggleMute();
         else if (action === 'map' && !event.repeat) this.toggleMap();
-        else if (action === 'stats' && !event.repeat) this.settings.set('graphics.stats', !this.settings.get().graphics.stats);
         return;
       }
       if (this.mode === 'title') {
