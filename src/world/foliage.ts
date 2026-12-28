@@ -132,12 +132,12 @@ varying vec3 vLeafN;`)
     vec2 px = fwidth(vLeaf.xy) * 256.0;
     float cover = leafT.a * (1.0 + 0.32 * max(0.0, log2(max(max(px.x, px.y), 1.0))));
     if (cover < 0.42) discard;
-    vec3 leafC = diffuseColor.rgb * (0.64 + leafT.r * 0.52 + (leafT.g - 0.5) * 0.16);
+    vec3 leafC = diffuseColor.rgb * (0.7 + leafT.r * 0.5 + (leafT.g - 0.5) * 0.16);
     float hue = kind == 1.0 ? 0.1 : 0.34;
     leafC = mix(leafC, leafC * vec3(1.25, 1.02, 0.7), max(leafT.b * 2.0 - 1.0, 0.0) * hue);
     diffuseColor.rgb = mix(leafC, leafC * vec3(0.82, 0.98, 1.2), max(1.0 - leafT.b * 2.0, 0.0) * hue);
     leafWarm = kind == 1.0 ? 1.0 : 0.0;
-    leafOpen = 0.8 + 0.2 * smoothstep(-0.7, 0.5, leafN.y);
+    leafOpen = 0.9 + 0.12 * smoothstep(-0.7, 0.5, leafN.y);
   } else {
     diffuseColor.rgb *= LEAF_CORE;
   }`)

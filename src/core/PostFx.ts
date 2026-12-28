@@ -47,6 +47,27 @@ export type ToneMapping = 'agx' | 'aces' | 'neutral';
 const SUN_DISTANCE = 620;
 
 /**
+ * #232: greens as painters mix them. Leaves and grass lit by a blue sky never lose their blue: pure green reads as
+ * plastic, and in the shade as black. Only what is plainly green changes; skin, gold, water and spells keep theirs.
+ */
+export function softGreens(c: number[]): void {
+  const [r, g, b] = c;
+  const t = Math.min(1, Math.max(0, (Math.min(g - b, (g - r) * 4 + 0.12) - 0.02) / 0.2));
+  // Not the glowing greens of magic: those are green at full strength.
+  const w = t * t * (3 - 2 * t) * (1 - Math.min(1, Math.max(0, (g - r - 0.42) / 0.25)));
+  if (w <= 0) return;
+  c[2] = b + Math.max(0, 0.46 * g - b) * w * 0.85;
+  // Deep shade is a cool dark green, not a hole; what is darker still is the night, and stays.
+  const deep = Math.max(0, 1 - g / 0.45) * Math.min(1, Math.max(0, (g - 0.08) / 0.12));
+  // … and the sun on it is yellow.
+  const lit = Math.min(1, Math.max(0, (g - 0.5) / 0.28));
+  c[0] = r + (0.62 * g - r) * w * Math.min(1, deep) + Math.max(0, 0.95 * g - r) * w * lit * 0.62;
+  c[1] = g + (0.12 * deep + 0.03 * lit) * w;
+  c[2] += 0.06 * deep * w;
+  c[0] += 0.05 * deep * w;
+}
+
+/**
  * The anime grade (assets-src/blender/world/post.py): a gentle S-curve and a
  * little more colour. The moods bring the warmth and the cold themselves.
  * Applied in sRGB after tone mapping.
@@ -62,7 +83,9 @@ export function animeLut(size = 32): LookupTexture {
       return v + (v * v * (3 - 2 * v) - v) * 0.22;
     });
     const g = c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114;
-    for (let k = 0; k < 3; k++) data[o + k] = Math.min(1, Math.max(0, g + (c[k] - g) * 1.09)) * scale;
+    for (let k = 0; k < 3; k++) c[k] = Math.min(1, Math.max(0, g + (c[k] - g) * 1.09));
+    softGreens(c);
+    for (let k = 0; k < 3; k++) data[o + k] = c[k] * scale;
   }
   lut.needsUpdate = true;
   return lut;
@@ -206,7 +229,7 @@ export class PostFx {
     // Neutral: colours stay as painted up to the shoulder; only what is brighter than white rolls off.
     this.toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
     this.lut = new LUT3DEffect(animeLut(), { tetrahedralInterpolation: false });
-    this.vignette = new VignetteEffect({ offset: 0.32, darkness: 0.36 });
+    this.vignette = new VignetteEffect({ offset: 0.32, darkness: 0.16 });
     this.mainPass = new EffectPass(camera, this.bloom, this.godRays, this.toneMapping, this.lut, this.vignette);
     this.mainPass.dithering = true;
     this.composer.addPass(this.mainPass);

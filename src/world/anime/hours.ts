@@ -121,7 +121,7 @@ export const HOURS: Record<MoodId, Partial<Record<Phase, Shift>>> = {
       hazeFar: 640, hazeStart: 30, cloud: [0x8660ae, 0xf08f7c, 0xffdc98], cirrus: 0.9, glow: 1, waterBody: 0x4a78a0, caustic: 0.3, lamps: 0.75,
     },
     night: {
-      sun: 0xa8c4ff, sunPower: 0.45, shade: 0x263675, bounce: 0x2c5879, bouncePower: 0.24, zenith: 0x060d31, sky: 0x0f2259, horizon: 0x274c76, haze: 0x1a305b, hazeSun: 0x587cb0,
+      sun: 0x7ca6ff, sunPower: 0.47, shade: 0x263675, bounce: 0x2c5879, bouncePower: 0.24, zenith: 0x060d31, sky: 0x0f2259, horizon: 0x274c76, haze: 0x1a305b, hazeSun: 0x587cb0,
       hazeFar: 620, hazeStart: 30, hazeMax: 0.9, low: 0.002, lowHeight: 3, cloud: [0x101c4b, 0x23386d, 0x5d759e], cloudAmount: 0.55, cirrus: 0.12, stars: 1, glow: 0.3, waterBody: 0x092e60, waterClear: 3.6, caustic: 0.25, lamps: 1.2,
     },
   },

@@ -147,6 +147,8 @@ export class Game extends SettingsLayer {
     this.talkView(dt);
     this.updateChargeVisual(dt);
     this.world.trample(this.enemies.all, this.playerPos);
+    // What the world culls, it culls for the eye that will see it: a filming camera too.
+    this.applyCameraOverride();
     this.world.update(worldDt, this.elapsed, this.playerPos);
     if (this.pilgrim) this.pilgrim.hour = mood.hour;
     this.applyDestructionFeedback();

@@ -50,6 +50,7 @@ export class CameraDirector extends GameBase {
     if (!this.cameraOverride) return;
     this.camera.position.copy(this.cameraOverride.pos);
     this.camera.lookAt(this.cameraOverride.look);
+    this.camera.updateMatrixWorld();
   }
 
   protected updateTitleCamera(dt: number, immediate: boolean): void {
