@@ -919,6 +919,8 @@ async function main(): Promise<void> {
       await untilWindup(id, 0.5);
       const hp0 = (await vitals()).hp;
       const links0 = await links();
+      // The cases before leave their own blocks in the tally.
+      const blocked0 = (await guards()).tally.blocked;
       await page.keyboard.down(key);
       await step(4);
       const raised = await tile();
@@ -933,14 +935,15 @@ async function main(): Promise<void> {
         await step(1);
         if (f % 2 === 0) frames.push(await frame());
         const now = (await vitals()).focus;
-        if (!blowTile && (await guards()).tally.blocked > 0) {
+        if (!blowTile && (await guards()).tally.blocked > blocked0) {
           lost = f0 - now;
           await step(3);
           blowTile = await tile();
         }
         f0 = now;
       }
-      const t = (await guards()).tally;
+      const after = (await guards()).tally;
+      const t = { ...after, blocked: after.blocked - blocked0 };
       const linkedFront = (await links()) - links0;
       const front = hp0 - (await vitals()).hp;
       // From behind: straight through.
