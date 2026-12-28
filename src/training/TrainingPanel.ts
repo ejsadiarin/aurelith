@@ -2,11 +2,13 @@ import { COMBOS } from './combos';
 import { CUE_IDS } from '../audio/cues';
 import { pictured } from '../ui/icons';
 import type { PickSlot } from '../ui/SkillPicker';
+import { DEFAULT_BINDINGS, keyLabel, type ActionId } from '../core/bindings';
 import { weaponIcon } from '../ui/weapons';
 import { GEAR_SLOT, LOADOUT_ARTS, SLOT_ACTIONS, SLOT_NAME, fitsSlot, slotKind } from '../game/loadout';
 
 /** #57: slot key chips in the picker (7 skills, 3 buffs). */
-const TP_SLOT_KEYS = ['Q', 'E', 'R', '1', '2', 'X', 'F', '3', '4', '5'];
+const defaultKey = (action: ActionId): string => keyLabel(DEFAULT_BINDINGS[action]);
+const TP_SLOT_KEYS = SLOT_ACTIONS.map(defaultKey);
 import { DUMMY_ORDER, DUMMY_TYPES, type DummyType } from '../game/Dummy';
 import { SPELLS, TIDAL_FORMS } from '../game/content';
 import { FAMILY, WEAPON_FAMILIES, WEAPON_INFO, besideName, difficultyMark, canBeSecond, pairAllows, weaponAllows, type Beside, type WeaponFamily } from '../game/builds';
@@ -14,7 +16,7 @@ import { OUTFIT_NAMES, OUTFITS, type OutfitId } from '../game/looks';
 import { ATTIRES, DYES, PARTS, partColours, WARDROBE } from '../game/attire';
 import { HEROES } from '../game/heroes';
 import type { Attire, HeroId, SpellId } from '../game/types';
-import { PAIRS, PLAYSTYLES, barOf, type Playstyle } from './presets';
+import { PAIRS, PLAYSTYLES, barOf, toldKeys, type Playstyle } from './presets';
 import type { RivalLevel } from '../game/ai/rival';
 import { STRINGS } from '../ui/strings';
 import type { TrainingSnapshot } from './TrainingStats';
@@ -137,7 +139,7 @@ function styleCard(s: Playstyle): string {
               ${difficultyMark(s.difficulty)}
               <span class="tp-style-more">
                 <span class="tp-keys">${keys.join('')}</span>
-                ${combos || `<span class="tp-combo">${s.combo}</span>`}
+                ${combos || `<span class="tp-combo">${toldKeys(s.combo, defaultKey)}</span>`}
               </span>
             </button>`;
 }

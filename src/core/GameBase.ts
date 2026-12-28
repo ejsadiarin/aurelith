@@ -241,6 +241,10 @@ export class GameBase {
     return code ? keyLabel(code) : '?';
   }
 
+  protected keysOf(...actions: ActionId[]): string {
+    return actions.map((action) => this.keyOf(action)).join(' ');
+  }
+
   /** #57: the key of the loadout slot holding `art`, or a phrase when it is not slotted. */
   protected artKeyOf(art: SpellId): string {
     const action = this.pilgrim ? slotActionFor(this.pilgrim.loadout, art) : null;

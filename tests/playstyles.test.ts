@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ARCANE, barrageOrder, barragePlace, barrageTurn, besideBeam, shareCircles, skyfallPlace, writeRune } from '../src/combat/arcane';
 import { HANDS, stonePull } from '../src/combat/hands';
 import { pairAllows, weaponAllows } from '../src/game/builds';
-import { SLOT_CATEGORY, isGuard, isLent } from '../src/game/loadout';
-import { PLAYSTYLES } from '../src/training/presets';
+import { ACTION_INFO, type ActionId } from '../src/core/bindings';
+import { SPELLS } from '../src/game/content';
+import { SLOT_ACTIONS, SLOT_CATEGORY, isGuard, isLent } from '../src/game/loadout';
+import { PAIRS, PLAYSTYLES, barOf, toldKeys } from '../src/training/presets';
 
 describe('playstyles (#112)', () => {
   it('each fills five keys and the guard with different skills its weapon can use, and an Ultimate', () => {
@@ -17,6 +19,20 @@ describe('playstyles (#112)', () => {
       for (const art of s.buffs) expect([SLOT_CATEGORY[art], weaponAllows(art, s.family)], `${s.id} ${art}`).toEqual(['buff', true]);
       expect([SLOT_CATEGORY[s.ultimate], weaponAllows(s.ultimate, s.family)], s.id).toEqual(['ultimate', true]);
     }
+  });
+
+  it('their texts name keys by action, each the one its skill lies on', () => {
+    for (const s of [...PLAYSTYLES, ...PAIRS]) {
+      const named = [...s.combo.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+      expect(named.length, s.id).toBeGreaterThan(2);
+      for (const action of named) expect(ACTION_INFO[action as ActionId], `${s.id} ${action}`).toBeDefined();
+      expect(s.combo, s.id).not.toMatch(/\([A-Z0-9][,)]/);
+      barOf(s).forEach((art, i) => {
+        const at = art && s.combo.split(`${SPELLS[art].name} ({`)[1];
+        if (at) expect(at.slice(0, at.indexOf('}')), `${s.id} ${art}`).toBe(SLOT_ACTIONS[i]);
+      });
+    }
+    expect(toldKeys('Parry ({skill7}), {skill1} again', (action) => (action === 'skill7' ? 'F' : 'Q'))).toBe('Parry (F), Q again');
   });
 });
 

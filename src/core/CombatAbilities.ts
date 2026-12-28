@@ -1128,7 +1128,7 @@ export class CombatAbilities extends ElementalCombat {
     this.pilgrim.startCooldown(spell, meta.cooldown);
     this.combatTimer = 6;
     this.ui.pulseSpell(spell);
-    this.fireHint('spell', 'Magic answers intention. Q E R F Z hold your skills, C your guard, 1 2 3 your buffs.', 3800);
+    this.fireHint('spell', `Magic answers intention. ${this.keysOf('skill1', 'skill2', 'skill3', 'skill4', 'skill5')} hold your skills, ${this.keyOf('skill7')} your guard, ${this.keysOf('buff1', 'buff2', 'buff3')} your buffs.`, 3800);
   }
 
   protected getAimTarget(spell: Exclude<SpellId, 'bolt'>, maxRange = 22): THREE.Vector3 {

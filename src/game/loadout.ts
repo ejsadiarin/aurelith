@@ -1,5 +1,5 @@
 /**
- * Loadout (#25, #57, #215). Every hero carries **5 skills** on Q E R F Z, the
+ * Loadout (#25, #57, #215). Every hero carries **5 skills** on Q E R 1 2, the
  * weapon's (or the shield's, #221) **guard** on F and **3 buffs** on 3 4 5 (X waits for the skills that
  * armour will bring). At most one of the five belongs to the second weapon, two to a shield; each slot holding one entry of its pool, chosen in the
  * Constellation's Loadout tab or the Training Grounds picker and saved with the
@@ -8,7 +8,7 @@
 import { ART_REQUIREMENT, FAMILY, pairAllows, weaponAllows, type Beside, type WeaponFamily } from './builds';
 import type { SpellId } from './types';
 
-/** Ability categories: skills on Q–C, buffs on 1–3, the dash step, the Ultimate. */
+/** Ability categories: skills on Q–2, buffs on 3–5, the dash step, the Ultimate. */
 export type SlotCategory = 'basic' | 'skill' | 'buff' | 'utility' | 'ultimate';
 
 export const SLOT_CATEGORY = {
@@ -439,7 +439,7 @@ function was(skills: (string | null)[], buffs: string[]): readonly (string | nul
   ];
 }
 
-/** #85: the bar a weapon starts with: its skills (Q E R F Z), its guard (C), then its buffs (1 2 3). */
+/** #85: the bar a weapon starts with: its skills (Q E R 1 2), its guard (F), then its buffs (3 4 5). */
 export function bar(skills: readonly SkillArt[], guard: SkillArt | null, buffs: readonly BuffArt[]): LoadoutSlot[] {
   return [
     ...Array.from({ length: OPEN_SKILLS }, (_, i) => skills[i] ?? null),

@@ -1,5 +1,5 @@
 import { type UltimateId } from '../game/loadout';
-import { PAIRS, PLAYSTYLES, barOf, pairStyle, type Playstyle } from '../training/presets';
+import { PAIRS, PLAYSTYLES, barOf, pairStyle, toldKeys, type Playstyle } from '../training/presets';
 import { DuelMode } from './DuelMode';
 import { TrainingDirector, type TrainingToggle } from '../training/TrainingDirector';
 import { isDummyType } from '../game/Dummy';
@@ -223,7 +223,7 @@ export class TrainingMode extends DuelMode {
     this.ui.setLoadout(pilgrim.loadout);
     this.ui.renderLoadout();
     this.training?.syncBuild();
-    if (style.combo) this.ui.showTutorial(style.combo, 12000);
+    if (style.combo) this.ui.showTutorial(toldKeys(style.combo, (action) => this.keyOf(action)), 12000);
     return true;
   }
 
