@@ -60,21 +60,22 @@ describe('inertial blending (#76)', () => {
     }
   });
 
-  it('a blend interrupted over and over stays between its two poses (#235)', () => {
+  it('a swing tapped on and off never flies further than the swing itself (#235)', () => {
     const dt = 1 / 60;
-    for (const every of [3, 4, 5, 7, 9]) {
-      const inertia = new PoseInertia(1);
-      const hips = new Float32Array(3);
-      let far = 0;
-      for (let i = 0; i < 240; i++) {
-        // A leg thrown forward and called back, again and again, never given the time to arrive.
-        const target = quat(Math.floor(i / every) % 2 ? 40 : -40);
-        if (i > 0 && i % every === 0) inertia.blendJoint(0, 0.2, target, target, dt);
-        inertia.apply(target, hips, dt);
-        far = Math.max(far, Math.abs(degrees(target)));
-      }
-      expect(far, `every ${every} frames`).toBeLessThan(60);
+    const inertia = new PoseInertia(1);
+    const hips = new Float32Array(3);
+    // A leg's stride, 40° either way, begun for 7 frames and called back to standing for 5, again and again.
+    const stride = (t: number): Float32Array => quat(40 * Math.cos(2 * Math.PI * 2.5 * t));
+    let far = 0;
+    for (let i = 0; i < 300; i++) {
+      const k = i % 12;
+      const target = k < 7 ? stride(k * dt) : quat(0);
+      if (i > 0 && k === 0) inertia.blendJoint(0, 0.3, stride(-dt), target, dt);
+      if (k === 7) inertia.blendJoint(0, 0.3, quat(0), target, dt);
+      inertia.apply(target, hips, dt);
+      far = Math.max(far, Math.abs(degrees(target)));
     }
+    expect(far).toBeLessThan(46);
   });
 
   it('shows the first pose as is and forgets on reset', () => {
