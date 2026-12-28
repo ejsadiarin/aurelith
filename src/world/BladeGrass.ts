@@ -352,7 +352,7 @@ export class BladeGrass {
         }
         // Rooted in the ground's own colour, brightening to the tip; the far field stays close to it.
         vec4 turf = turfAt(root);
-        vec3 tipC = turf.rgb * mix(vec3(1.5, 1.34, 1.02), vec3(0.86, 0.95, 1.08), turf.a);
+        vec3 tipC = turf.rgb * mix(vec3(1.78, 1.5, 1.0), vec3(0.86, 0.95, 1.08), turf.a);
         // Blade beside blade differs a little close by; from afar the field is one colour, or it sparkles.
         float far = smoothstep(9.0, 46.0, dist);
         tipC *= 1.0 + (fract(lean * 5.7) - 0.5) * 0.18 * (1.0 - far);

@@ -52,8 +52,8 @@ export type MoodId = 'skyfall' | 'beach' | 'sakura' | 'hearth' | 'glowcap' | 'au
 export const MOODS: Record<MoodId, Mood> = {
   /** Halo Fields: a bright morning over the valley. */
   skyfall: {
-    sunDir: [-0.58, 0.62, 0.42], sun: 0xfff6dd, sunPower: 1.06, shade: 0x7698d2, bounce: 0xb6cc84, bouncePower: 0.18,
-    zenith: 0x1650b4, sky: 0x4a93dc, horizon: 0xcbe6f6, haze: 0xa2cbee, hazeSun: 0xf6f6e6, hazeFar: 950, hazeStart: 40, hazeMax: 0.94, low: 0, lowHeight: 20,
+    sunDir: [-0.58, 0.62, 0.42], sun: 0xfff6dd, sunPower: 1.2, shade: 0x9ab6e6, bounce: 0xb6cc84, bouncePower: 0.3,
+    zenith: 0x1650b4, sky: 0x4a93dc, horizon: 0xcbe6f6, haze: 0xa2cbee, hazeSun: 0xf6f6e6, hazeFar: 720, hazeStart: 40, hazeMax: 0.94, low: 0, lowHeight: 20,
     cloud: [0x8a94d8, 0xc6cff2, 0xfffdf6], cloudAmount: 1, cirrus: 0.4, stars: 0, aurora: 0, glow: 0.4, waterBody: 0x1b86b8, waterClear: 4.5, caustic: 0.5, lamps: 0.35,
   },
   /** The Beach: high noon over white sand and a clear turquoise sea. */
