@@ -33,6 +33,8 @@ export interface CaseMetrics {
   /** Largest and mean planted toe-ball travel per stance, cm. */
   slide: number;
   slideMean: number;
+  /** Furthest the toe balls get from each other, cm. */
+  apart: number;
 }
 
 /** Degrees per frame per frame that read as a pop at 60 Hz. */
@@ -164,6 +166,7 @@ export function analyse(samples: readonly MotionSample[], windup: (id: string) =
     strike,
     head,
     slide: slides.length ? Math.max(...slides) * 100 : 0,
+    apart: samples.reduce((far, s) => Math.max(far, Math.hypot(...point(s, 'ballL').map((v, i) => v - point(s, 'ballR')[i]))), 0) * 100,
     slideMean: slides.length ? (slides.reduce((x, y) => x + y, 0) / slides.length) * 100 : 0,
   };
 }

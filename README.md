@@ -65,6 +65,7 @@ npm run preview    # serve the production build
 | --- | --- |
 | Art key, then left click | **Casting (default):** the key shows the art's preview, which drapes over the ground and rock and lies level at your altitude in flight; left click casts there. For hold arts, hold left click to charge and release to fire. Self arts (Ward, Mend, Nova, Breath) fire on the key. Press the key again, right-click or Esc to put it away. Settings → Controls → Cast mode also offers *Release key to cast* and *Quick cast*. |
 | `WASD` / click ground | Run (eases in and out; reversing skids into a pivot) |
+| Left click, weapon away | With nobody marked and no fight on, it does what the prompt says, like `G`: talk, pet, use. While talking it goes on to the next line; a step or `Esc` ends the talk |
 | Hold `Ctrl` | Walk |
 | Hold `Shift` | Sprint (after the evade) |
 | Click / double-click a Hollow | One click marks it (name and health). A double click locks on, runs into reach and keeps attacking: one plain swing per blow. Every swing of a weapon hits the same; blades swing faster than ranged weapons, the greataxe slow and hard |

@@ -922,10 +922,11 @@ body.hud-editing .toast-stack {
   bottom: 15%;
   transform: translateX(-50%);
   width: min(720px, 86vw);
-  padding: 34px 40px 22px;
+  padding: 44px 64px 40px;
   text-align: center;
   color: #fff;
-  background: radial-gradient(ellipse at 50% 55%, rgb(12 14 20 / 0.62), rgb(12 14 20 / 0.34) 55%, transparent 74%);
+  /* Gone well before the box ends, on every side. */
+  background: radial-gradient(closest-side, rgb(12 14 20 / 0.6), rgb(12 14 20 / 0.5) 40%, rgb(12 14 20 / 0.2) 75%, transparent);
   text-shadow: 0 1px 3px rgb(0 0 0 / 0.85), 0 0 14px rgb(0 0 0 / 0.5);
   pointer-events: none;
 }

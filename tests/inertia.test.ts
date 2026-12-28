@@ -60,6 +60,23 @@ describe('inertial blending (#76)', () => {
     }
   });
 
+  it('a blend interrupted over and over stays between its two poses (#235)', () => {
+    const dt = 1 / 60;
+    for (const every of [3, 4, 5, 7, 9]) {
+      const inertia = new PoseInertia(1);
+      const hips = new Float32Array(3);
+      let far = 0;
+      for (let i = 0; i < 240; i++) {
+        // A leg thrown forward and called back, again and again, never given the time to arrive.
+        const target = quat(Math.floor(i / every) % 2 ? 40 : -40);
+        if (i > 0 && i % every === 0) inertia.blendJoint(0, 0.2, target, target, dt);
+        inertia.apply(target, hips, dt);
+        far = Math.max(far, Math.abs(degrees(target)));
+      }
+      expect(far, `every ${every} frames`).toBeLessThan(60);
+    }
+  });
+
   it('shows the first pose as is and forgets on reset', () => {
     const inertia = new PoseInertia(1);
     const q = quat(40);

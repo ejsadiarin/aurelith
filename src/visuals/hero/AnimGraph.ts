@@ -217,9 +217,9 @@ const BLEND = {
 /** Standing still below this speed; moving above MOVE_ON. */
 const MOVE_OFF = 0.2;
 const MOVE_ON = 0.35;
-/** Slowing hard below this speed is a stop, not a change of gait. */
 /** A run shorter than this (s) was a tap. */
 const RUN_FOR = 0.3;
+/** Slowing hard below this speed is a stop, not a change of gait. */
 const BRAKE_BELOW = GAIT_ANCHORS.jog * 0.92;
 /** Above this speed an action leaves the legs to the gait; below LEGS_ON it takes them back. */
 const LEGS_OFF = 1.3;

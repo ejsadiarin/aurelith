@@ -221,6 +221,25 @@ const CASES: Case[] = [
   // WASD runs, Ctrl walks, Shift is the dash (#87): the evade cases have that.
   steady('run', ['KeyW']),
   steady('walk', ['ControlLeft', 'KeyW']),
+  // A key tapped fast (#235), at rhythms that threw the legs into a split.
+  ...(['tap', 'tap-armed'] as const).map((id): Case => ({
+    id,
+    classId: 'warrior',
+    run: async (t) => {
+      await t.js(`__a.stance.force('${id === 'tap' ? 'rest' : 'ready'}', true)`);
+      await t.settle(0.4);
+      await t.begin();
+      for (const [key, on, off] of [['KeyA', 4, 4], ['KeyD', 5, 7], ['KeyW', 7, 5], ['KeyS', 3, 6], ['KeyA', 9, 12]] as const) {
+        for (let n = 0; n < 90; n += on + off) {
+          await t.down(key);
+          await t.steps(on / HZ);
+          await t.up(key);
+          await t.steps(off / HZ);
+        }
+        await t.steps(0.5);
+      }
+    },
+  })),
   {
     id: 'start',
     classId: 'mage',
@@ -441,11 +460,14 @@ const CASES: Case[] = [
  * What each case holds (measured 2026-12-22 plus headroom): `body` = jolt of the
  * hips and upper body outside strikes, ° per frame²; `legs` the same for the legs.
  */
-const LIMIT = { body: 9, legs: 30 };
+const LIMIT = { body: 9, legs: 30, apart: Infinity };
 const LIMITS: Record<string, Partial<typeof LIMIT>> = {
   'evade-blades': { legs: 48 },
   // The same roll the Sunblade dodge had.
   'evade-bow': { legs: 48 },
+  // A held run reaches 155 cm; the split was 219.
+  tap: { apart: 175 },
+  'tap-armed': { apart: 175 },
   // Skids from a full run now, and which foot is down when they start depends on the cases before.
   turn180: { legs: 36 },
   'lock-circle': { legs: 36 },
@@ -539,7 +561,7 @@ async function main(): Promise<void> {
           .toFile(join(OUT, `${TAG}-${c.id}.webp`));
       }
       console.log(
-        `${c.id.padEnd(16)} body ${m.jolt.toFixed(1).padStart(5)} (pops ${String(m.pops).padStart(2)}) · legs ${m.legs.toFixed(1).padStart(5)} · mean ${m.joltMean.toFixed(2).padStart(5)} · strike ${m.strike.toFixed(1).padStart(5)} · head ${m.head.toFixed(2)} m/s · slide ${m.slide.toFixed(1)} cm (mean ${m.slideMean.toFixed(1)}) · ${m.joltAt} · ${m.legsAt}`,
+        `${c.id.padEnd(16)} body ${m.jolt.toFixed(1).padStart(5)} (pops ${String(m.pops).padStart(2)}) · legs ${m.legs.toFixed(1).padStart(5)} · mean ${m.joltMean.toFixed(2).padStart(5)} · strike ${m.strike.toFixed(1).padStart(5)} · head ${m.head.toFixed(2)} m/s · slide ${m.slide.toFixed(1)} cm (mean ${m.slideMean.toFixed(1)}) · apart ${m.apart.toFixed(0)} cm · ${m.joltAt} · ${m.legsAt}`,
       );
     }
     if (HZ === 60) {
@@ -548,6 +570,7 @@ async function main(): Promise<void> {
         const over: string[] = [];
         if (m.jolt > limit.body) over.push(`body ${m.jolt.toFixed(1)} > ${limit.body} (${m.joltAt})`);
         if (m.legs > limit.legs) over.push(`legs ${m.legs.toFixed(1)} > ${limit.legs} (${m.legsAt})`);
+        if (m.apart > limit.apart) over.push(`feet ${m.apart.toFixed(0)} cm apart > ${limit.apart}`);
         if (over.length) {
           console.log(`FAIL ${id}: ${over.join(', ')}`);
           process.exitCode = 1;
