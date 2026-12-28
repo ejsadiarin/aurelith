@@ -29,7 +29,7 @@ export const RIVALS = {
   }`,
   weave: `(seed) => {
     const GUARDS = new Set(['parry', 'mirror', 'tower', 'oath', 'stillwater', 'ebb', 'unbowed', 'breakwater', 'featherstep']);
-    const KEEP = new Set([...GUARDS, 'cloister', 'mend', 'veil', 'lattice', 'corona', 'rally', 'emberbrand', 'breath', 'noon', 'hallow', 'elsewhere', 'recoil', 'unbowed']);
+    const KEEP = new Set([...GUARDS, 'cloister', 'mend', 'veil', 'lattice', 'corona', 'rally', 'emberbrand', 'breath', 'noon', 'hallow', 'elsewhere', 'unbowed']);
     const BUFFS = new Set(['cloister', 'corona', 'rally', 'emberbrand', 'breath', 'noon']);
     const seen = [];
     let t = 0, basics = 2, answered = -1, side = 1, n = seed, swung = -1, last = null, vx = 0, vz = 0;
@@ -64,7 +64,7 @@ export const RIVALS = {
       if (v.hp < 0.5 && v.ready.includes('mend')) return { ...want, press: 'mend', hold: 0.05 };
       const buff = s.phase !== 'windup' && v.ready.find((a) => BUFFS.has(a));
       if (buff) return { ...want, press: buff, hold: 0.05 };
-      const REACH = { thunderstep: 8, flashcut: 11, silence: 9, skyclap: 15, crescendo: 3.5, swallow: 8, reed: 4, galedraw: 16 };
+      const REACH = { recoil: 5, thunderstep: 8, flashcut: 11, silence: 9, skyclap: 15, crescendo: 3.5, swallow: 8, reed: 4, galedraw: 16 };
       const art = v.ready.filter((a) => !KEEP.has(a) && far < (REACH[a] ?? 99));
       const open = s.phase === 'recovery' || s.phase === 'reel';
       if (art.length && (v.aloft || (melee && v.landed) || basics >= (melee ? 2 : 1) || open || far > v.basicReach) && far < (melee ? 9 : 20)) { basics = 0; return { ...want, press: art[n++ % art.length], hold: 0.05 }; }

@@ -110,6 +110,8 @@ interface Glimpse {
 
 /** Frames of sight kept: 0.35 s at 144 Hz and some. */
 const SIGHTS = 96;
+/** Whoever likes at least this distance (m) keeps the other one off; nearer, one wants to be close. */
+export const KEEPS_OFF = 6;
 /** A wind-up lets go of something this far at most that is worth answering (m), and seen from this near a plain attack too. */
 const DANGER = 26;
 const SWORD = 6.5;
@@ -236,7 +238,7 @@ export class RivalMind {
     if (mend) return this.press(mend);
 
     // Up close one thing leads to the next; from afar there is no hurry.
-    const follow = view.landed && this.liked < 6;
+    const follow = view.landed && this.liked < KEEPS_OFF;
     const due = view.aloft || follow || this.t >= this.nextArt;
     if (this.punishing || due) {
       const art = this.choose(view, far);
@@ -339,16 +341,16 @@ export class RivalMind {
 
   private choose(view: RivalView, far: number): RivalArt | null {
     if (view.aloft) return this.pick(view, far, 'close') ?? this.pick(view, far, 'strike');
-    if (view.landed && this.liked < 6) return this.pick(view, far, 'strike') ?? this.pick(view, far, 'close');
+    if (view.landed && this.liked < KEEPS_OFF) return this.pick(view, far, 'strike') ?? this.pick(view, far, 'close');
     // Not everything at once: some Focus stays for a guard, unless there is an opening.
     if (!this.punishing && view.focus < this.skill.reserve) return null;
     const buff = this.random() < BUFFS ? this.pick(view, far, 'buff') : null;
     if (buff) return buff;
-    if (far > view.basicReach + 1.5 && this.liked < 6) {
+    if (far > view.basicReach + 1.5 && this.liked < KEEPS_OFF) {
       const close = this.pick(view, far, 'close');
       if (close) return close;
     }
-    if (far < this.liked * 0.45 && this.liked >= 6) {
+    if (far < this.liked * 0.45 && this.liked >= KEEPS_OFF) {
       const away = this.pick(view, far, 'escape');
       if (away) return away;
     }

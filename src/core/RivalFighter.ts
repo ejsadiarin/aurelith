@@ -9,12 +9,12 @@ import type { Duel } from '../game/duel';
 import { EnemyManager, type Enemy } from '../game/Enemies';
 import type { Fighter } from '../game/fighter';
 import { AIM_SHAPES, CHARGE_MAX, isAimSpell, isChargeSpell, type ChargeSpell } from '../game/aimShapes';
-import { FAMILY } from '../game/builds';
+import { FAMILY, type WeaponFamily } from '../game/builds';
 import { SPELLS } from '../game/content';
 import { isGuardSkill } from '../combat/guards';
 import { SKILL_ROLE, SLOT_CATEGORY, type LoadoutArt, isGuard } from '../game/loadout';
 import { Pilgrim } from '../game/Pilgrim';
-import { RIVAL_SKILL, RivalMind, type Intent, type RivalArt, type RivalLevel, type RivalUse, type RivalView } from '../game/ai/rival';
+import { KEEPS_OFF, RIVAL_SKILL, RivalMind, type Intent, type RivalArt, type RivalLevel, type RivalUse, type RivalView } from '../game/ai/rival';
 import type { HeroId } from '../game/types';
 import { barOf, type Playstyle } from '../training/presets';
 import type { UI } from '../ui/UI';
@@ -79,6 +79,11 @@ const FLIGHT: Partial<Record<LoadoutArt, number>> = { starfall: 0.75, zolrain: 0
 /** Share of a full charge a rival holds (default: a tap). The cannon does not fire from less. */
 const CHARGED: Partial<Record<ChargeSpell, number>> = { cannon: 0.42, rasengan: 0.45, moonfang: 0.3 };
 const ESCAPES: ReadonlySet<string> = new Set(['elsewhere', 'recoil', 'partingshot', 'step']);
+/** Metres at which a weapon likes to fight. */
+const likedDistance = (family: WeaponFamily): number => {
+  const { basicRange } = FAMILY[family];
+  return basicRange > 7 ? Math.min(10, basicRange * 0.75) : basicRange * 0.66;
+};
 const HEALS: ReadonlySet<string> = new Set(['mend']);
 /** Zones and holds whose shape says nothing about where they are good. */
 const REACH: Partial<Record<LoadoutArt, number>> = { hundredfold: 12, cinderquake: 6, unbowed: 4, reed: 4, tower: 0, hallow: 4.5, crescendo: 4, nova: 5.4, recoil: 5.5, silence: 5, /** Up first, then down on them. */ skyward: 11, toll: 3.8, stormpoints: 5.5, zolring: 22, /** Straight home through whoever is between: far enough for some to stand behind them. */ homeward: 14 };
@@ -280,8 +285,7 @@ export class RivalFighter extends DuelBody {
     this.mage.setHero(hero);
     this.mage.setWeapon(pilgrim.family, pilgrim.shieldWorn, pilgrim.second);
     this.kit = pilgrim.loadout.flatMap((art) => (art ? [this.know(art)] : []));
-    const reach = FAMILY[pilgrim.family].basicRange;
-    this.mind = new RivalMind(RIVAL_SKILL[level], this.kit, reach > 7 ? Math.min(10, reach * 0.75) : reach * 0.66, this.host.random);
+    this.mind = new RivalMind(RIVAL_SKILL[level], this.kit, likedDistance(pilgrim.family), this.host.random);
     this.view = this.makeView();
     return true;
   }
@@ -294,7 +298,8 @@ export class RivalFighter extends DuelBody {
     else if (HEALS.has(art)) use = 'heal';
     else if (SLOT_CATEGORY[art] === 'buff') use = 'buff';
     else if (role === 'defence') use = 'ward';
-    else if (ESCAPES.has(art)) use = 'escape';
+    // Bare hands fight up close: what drives others off is a blow there, what carries off leads to them.
+    else if (ESCAPES.has(art) && likedDistance(this.pilgrim!.family) >= KEEPS_OFF) use = 'escape';
     let reach = 4;
     let near = 0;
     if (isAimSpell(art)) {
