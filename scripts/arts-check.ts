@@ -23,7 +23,7 @@ import { KEY, SLOT_CODES } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { REPEATS } from '../src/game/content';
-import { defaultLoadout } from '../src/game/loadout';
+import { defaultLoadout, isGuard } from '../src/game/loadout';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 import { wield } from './lib/wield';
 
@@ -519,7 +519,8 @@ async function main(): Promise<void> {
         const old = rows.filter((r) => !NEW_ARTS.includes(r.id as (typeof NEW_ARTS)[number]) && !BLADE_ARTS[r.id] && r.dpf > 0).map((r) => r.dpf).sort((a, b) => a - b);
         return old.length % 2 ? old[(old.length - 1) / 2] : (old[old.length / 2 - 1] + old[old.length / 2]) / 2;
       };
-      const judged = (id: string): boolean => NEW_ARTS.includes(id as (typeof NEW_ARTS)[number]) || Boolean(BLADE_ARTS[id]);
+      // #221: a guard (Oath's Answer) is paid as a guard, whatever its answer does.
+      const judged = (id: string): boolean => !isGuard(id) && (NEW_ARTS.includes(id as (typeof NEW_ARTS)[number]) || Boolean(BLADE_ARTS[id]));
       // One cast is one roll of the dice (±10 %): when something falls outside, everything is weighed twice more and averaged.
       if (rows.some((r) => judged(r.id) && Math.abs(r.dpf / middle() - 1) > 0.25)) {
         for (const r of rows) r.dpf = (r.dpf + (await weigh(r.id)) + (await weigh(r.id))) / 3;

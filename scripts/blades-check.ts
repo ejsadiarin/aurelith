@@ -29,7 +29,7 @@
  *
  *   npm run blades:check   (BLADES_ONLY=keys,flashcut,…; BLADES_SHOTS=0; SMOKE_URL to test a deploy)
  */
-import { KEY } from './lib/keys';
+import { KEY, SLOT_CODES, slotLabel } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { BLADES } from '../src/combat/blades';
@@ -58,8 +58,8 @@ const handsOf = (id: SpellId): readonly string[] => {
   const need = ART_REQUIREMENT[id];
   return need.kind === 'blade' ? (need.families ?? WEAPON_FAMILIES) : [];
 };
-/** #97: the guard skills and who may slot them (lock only). */
-const GUARD_HANDS: Record<string, string[]> = { parry: ['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'bow'], mirror: ['staff', 'wand', 'runehands'], tower: ['longsword'] };
+/** #97, #221: the guard skills and who may slot them (lock only); the longsword comes with its shield, which parries. */
+const GUARD_HANDS: Record<string, string[]> = { parry: ['longsword'], mirror: ['staff', 'wand', 'runehands'], tower: ['longsword'] };
 let failed = false;
 const check = (pass: boolean, m: string, detail = ''): void => {
   if (!pass) failed = true;
@@ -135,20 +135,20 @@ async function main(): Promise<void> {
 
     if (want('keys')) {
       for (const [weapon, keys] of [
-        ['katana', [['q', 'flashcut', true], ['z', 'petal', true], ['e', 'stillwater', false], ['f', 'reed', false]]],
-        ['longsword', [['q', 'shieldrush', true], ['e', 'oath', false], ['r', 'sunder', true], ['1', 'rally', false]]],
+        ['katana', [[0, 'flashcut', true], [4, 'petal', true], [1, 'stillwater', false], [3, 'reed', false]]],
+        ['longsword', [[0, 'shieldrush', true], [6, 'oath', false], [2, 'sunder', true], [7, 'rally', false]]],
       ] as const) {
         await reset(weapon);
         await run('__a.loadout.reset()');
-        // Off the default bar since #111; still in the pool.
-        if (weapon === 'katana') await run("(__a.loadout.set(1, 'stillwater'), __a.loadout.set(3, 'reed'), __a.loadout.set(4, 'petal'))");
+        // Not all of them are on the default bar; still in the pool.
+        for (const [slot, id] of keys) await run(`__a.loadout.set(${slot}, '${id}')`);
         const cast: string[] = [];
         const previewed: string[] = [];
-        for (const [key, id, aimed] of keys) {
+        for (const [slot, id, aimed] of keys) {
           await run('(__a.teleport(0, 30), __a.arts.face(Math.PI))');
           await step(30, true);
           await cursor(0, 24);
-          await page.keyboard.press(key);
+          await page.keyboard.press(SLOT_CODES[slot]);
           await step(2, true);
           if (aimed) {
             const aim = await run<{ aiming: string | null; visible: boolean }>('__a.aim.state()');
@@ -162,7 +162,7 @@ async function main(): Promise<void> {
           await step(70);
         }
         const all = keys.map((k) => k[1]);
-        check(cast.join() === all.join(), `${weapon}: the real keys ${keys.map((k) => k[0].toUpperCase()).join(' ')} cast ${all.join(', ')}`, cast.join());
+        check(cast.join() === all.join(), `${weapon}: the real keys ${keys.map((k) => slotLabel(k[0])).join(' ')} cast ${all.join(', ')}`, cast.join());
         check(previewed.length === keys.filter((k) => k[2]).length, `${weapon}: the aimed ones show their reach first`, previewed.join());
       }
       const late = (await run<number>('window.__links')) - links0;
@@ -234,11 +234,11 @@ async function main(): Promise<void> {
       const hit = await striker(0.4);
       await shot('stillwater');
       check(hit.hp <= 0.5 && hit.b.last?.taken === 1 && hit.foe.broken > 1 && hit.total > 0, "Stillwater: a Striker's blow in the window does nothing and is answered", `lost ${hit.hp.toFixed(1)} hp, broken ${hit.foe.broken.toFixed(1)} s, ${Math.round(hit.total)} damage`);
-      const late = await striker(0.8);
+      const late = await striker(BLADES.stillwater.window + 0.2);
       check(late.hp > 1 && late.b.last?.taken === 0 && late.total === 0, 'the same blow 0.2 s after the window hurts and gets no answer', `lost ${late.hp.toFixed(1)} hp`);
       await reset('katana');
       await cast('stillwater');
-      await step(37);
+      await step(Math.round(BLADES.stillwater.window * 60) + 1);
       const idle = await blades();
       check(idle.running === null && idle.last?.hits === 0 && idle.last.power === 0, 'nothing taken: it just ends');
       // An archer's bolt.
@@ -308,7 +308,7 @@ async function main(): Promise<void> {
       await page.keyboard.up(KEY.skill4);
     }
 
-    const bolts = async (shield: boolean): Promise<{ lost: number; last: Last | null }> => {
+    const bolts = async (shield: boolean): Promise<{ began: boolean; lost: number; last: Last | null }> => {
       await reset('longsword', { god: false });
       if (!shield) await run(`__a.builds.unequip('offhand')`);
       const archer = await run<number>(`__a.spawnEnemy('archer', 0, 14)`);
@@ -317,13 +317,13 @@ async function main(): Promise<void> {
       const near = async (): Promise<boolean> => (await run<{ shots: Array<{ team: string; z: number }> }>('__a.elements.state()')).shots.some((s) => s.team === 'hollow' && s.z > 17);
       for (let i = 0; i < 140 && !(await near()); i++) await step(1);
       const hp0 = (await state()).player.hp;
-      await cast('shieldrush', 0, 14);
+      const began = await cast('shieldrush', 0, 14);
       let low = hp0;
       for (let i = 0; i < 50; i++) {
         await step(1);
         low = Math.min(low, (await state()).player.hp);
       }
-      return { lost: hp0 - low, last: (await blades()).last };
+      return { began, lost: hp0 - low, last: (await blades()).last };
     };
 
     if (want('shieldrush')) {
@@ -335,16 +335,12 @@ async function main(): Promise<void> {
       const covered = await bolts(true);
       check(covered.lost <= 0.5 && (covered.last?.taken ?? 0) >= 1, "it stops an archer's bolt", `lost ${covered.lost.toFixed(1)} hp, ${covered.last?.taken} stopped`);
       const bare = await bolts(false);
-      check(bare.lost > 0.5 && bare.last?.taken === 0, 'without a shield the bolt goes through', `lost ${bare.lost.toFixed(1)} hp`);
-      for (const shield of [true, false]) {
-        await reset('longsword');
-        if (!shield) await run(`__a.builds.unequip('offhand')`);
-        const id = await spawn('bulwark', 0, 26);
-        await cast('shieldrush');
-        await until((b) => (b.last?.hits ?? 0) > 0);
-        const broken = (await foe(id)).guardBroken > 0;
-        check(broken === shield, shield ? "it breaks a Bulwark's guard" : 'a shoulder charge does not');
-      }
+      check(bare.lost > 0.5 && !bare.began, 'without a shield it cannot be cast, and the bolt goes through', `lost ${bare.lost.toFixed(1)} hp`);
+      await reset('longsword');
+      const bulwark = await spawn('bulwark', 0, 26);
+      await cast('shieldrush');
+      await until((b) => (b.last?.hits ?? 0) > 0);
+      check((await foe(bulwark)).guardBroken > 0, "it breaks a Bulwark's guard");
       await reset('longsword');
       const open = await spawn('striker', 0, 26);
       const z0 = (await state()).enemies.find((e) => e.id === open)!.pos.z;
@@ -402,11 +398,11 @@ async function main(): Promise<void> {
       const late = await oath(0.08, 0.92);
       check(late.lost > 0.5 && late.last.taken === 0, 'after it, a blow lands', `lost ${late.lost.toFixed(1)} hp`);
       await reset('longsword');
-      await run('__a.loadout.reset()');
+      await run("(__a.loadout.reset(), __a.loadout.set(6, 'oath'))");
       await cursor(0, 24);
-      await page.keyboard.press('e');
+      await page.keyboard.press(KEY.skill7);
       await step(12);
-      await page.keyboard.press('e');
+      await page.keyboard.press(KEY.skill7);
       const n = await until((b) => b.running === null);
       check(n < 20, 'pressing it again answers early', `${((n + 12) / 60).toFixed(2)} s`);
     }
@@ -430,7 +426,7 @@ async function main(): Promise<void> {
       }
       const b = await blades();
       const p = await hero();
-      check(early === 0, `Sunder: nothing lands during its ${BLADES.sunder.windup} s windup`);
+      check(early === 0, `Sunder: nothing lands during its ${BLADES.sunder.windup} s windup`, `${Math.round(early)} damage`);
       check(b.last?.hits === 3 && line.every((id) => (most.get(id) ?? 0) > 0.2) && (most.get(beyond) ?? 0) < 0.1, 'everything on its 15 m is struck and thrown up, nothing past it', `${b.last?.hits} hit`);
       check(g0[1] - (await ground(24)) > 0.25 && Math.abs(g0[0] - (await ground(30))) < 0.06 && Math.abs(p.z - 30) < 0.3, "the ground splits ahead, not under the hero's feet", `${(g0[1] - (await ground(24))).toFixed(2)} m ahead, ${(g0[0] - (await ground(30))).toFixed(2)} m under the feet`);
       await reset('longsword');

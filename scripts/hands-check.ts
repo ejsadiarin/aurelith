@@ -4,6 +4,7 @@
  * skill rests; the bar: Dash answers a hover, nothing square round a slot.
  * Usage: npm run hands:check   (SMOKE_URL: a preview that is up; HANDS_SHOTS=0) → docs/shots/hands/
  */
+import { SLOT_CODES } from './lib/keys';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
@@ -144,7 +145,7 @@ try {
   // Lent to a katana: the stone hangs just the same.
   await d(`__a.training.pair('katana', 'runehands')`);
   await place(ring);
-  const keyOf = (id: string): Promise<string> => page.evaluate((q) => `Key${document.querySelector(`.spell-slot[data-spell="${q}"] .slot-key`)?.textContent}`, id);
+  const keyOf = (id: string): Promise<string> => d<(string | null)[]>('__a.builds.state().loadout').then((bar) => SLOT_CODES[bar.indexOf(id)]);
   const lentKey = await keyOf('lodestone');
   await at(0, 8);
   await page.keyboard.press(lentKey);

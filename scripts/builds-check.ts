@@ -169,7 +169,7 @@ async function main(): Promise<void> {
     check(s.needs.starfall === null && s.attunement.includes('frost') && s.needs.rasengan !== null, 'v9 save: the raiment keeps its kindled spells; unkindled ones add no school', JSON.stringify(s.needs));
     check(s.shrinesLit.verdant === true && !s.shrinesLit.tide, 'v9 save: the lit Halo Stone stays lit', JSON.stringify(s.shrinesLit));
     // #215: Q E and F Z stay, Hollow Purple's key takes the next skill, nothing that was on X or C finds a gap.
-    check(['starfall', 'zoltraak', null, 'rasengan', 'moonfang', null, null, 'cloister', 'mend', 'breath'].every((art, i) => (i === 2 ? Boolean(s.loadout[2]) && s.loadout[2] !== 'purple' : s.loadout[i] === art)), 'v9 save: five skills stay on their keys, and the one that held Hollow Purple takes the next skill', s.loadout.join(','));
+    check(['starfall', 'zoltraak', null, 'rasengan', 'moonfang', null, null, null, 'mend', 'breath'].every((art, i) => (i === 2 ? Boolean(s.loadout[2]) && s.loadout[2] !== 'purple' : s.loadout[i] === art)), 'v9 save: five skills stay on their keys, and the one that held Hollow Purple takes the next skill', s.loadout.join(','));
     const draughts = await debug<number>(page, `__a.inventory.state().entries.reduce((n, e) => n + (e.kind === 'consumable' ? e.count : 0), 0)`);
     check(draughts === 2, 'v9 save: the draughts survive', String(draughts));
 
@@ -367,7 +367,7 @@ async function main(): Promise<void> {
     for (const art of Object.keys((await build(yard)).cooldowns)) if (!weaponAllows(art as SpellId, 'bow') && (await casts(yard, art))) foreign.push(art);
     check(foreign.length === 0, 'bow: nothing of another weapon casts', foreign.join(', '));
     const shown = await yard.$$eval('.hotbar-wrap .spell-slot', (els) => els.filter((el) => el.getClientRects().length > 0).map((el) => (el as HTMLElement).dataset.spell ?? el.id));
-    check(['bolt', 'longshot', 'fivefold', 'arrowfall', 'partingshot', 'homeward', 'parry', 'tailwind'].every((art) => shown.includes(art)), 'bow: the HUD shows its skills', shown.join());
+    check(['bolt', ...defaultLoadout('bow').filter((art) => art !== null)].every((art) => shown.includes(art)), 'bow: the HUD shows its skills', shown.join());
     await openLoadout(yard);
     check((await yard.locator('#loadout-body [data-loadout-art="longshot"]').count()) === 1, 'bow: the Loadout tab offers them');
     await press(yard, 'Escape');

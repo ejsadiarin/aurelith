@@ -74,7 +74,7 @@ await page.click('[data-tab="styles"]');
 await page.click('[data-style="oath"]');
 await page.waitForTimeout(250);
 s = await state();
-check(s.second === null && s.loadout.includes('tower'), `a playstyle puts the second weapon down (${s.second}, ${s.loadout.join(', ')})`);
+check(s.second === null && s.loadout.includes('shieldrush') && s.loadout.includes('parry'), `a playstyle puts the second weapon down (${s.second}, ${s.loadout.join(', ')})`);
 
 // Click a key, take another skill for it: in the panel, then on the bar.
 await page.click('[data-tab="pairs"]');
