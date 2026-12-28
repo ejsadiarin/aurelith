@@ -16,7 +16,8 @@ export const DUEL = {
   share: {
     basic: 0.5, zoltraak: 0.35, zolring: 0.6, zoltrain: 0.65, zolrain: 0.65, wardshock: 0.5,
     faultline: 0.5, cinderquake: 0.65, sunrend: 0.8,
-    tidal9: 0.6, tidal6: 0.8, tidal7: 0.8,
+    // #225: the water forms did twice what any other style did in measured duels. `tidal0` is the first form.
+    tidal0: 0.55, tidal5: 0.55, tidal6: 0.45, tidal7: 0.6, tidal9: 0.45,
     stormpoints: 0.35, undertow: 0.85, skybolt: 0.94, icicle: 0.94, sunder: 0.85, verdict: 0.9,
     cyclone: 0.33, firestorm: 0.33, wildfire: 0.65, starfall: 0.8,
     waterprison: 0.6, frostbreak: 0.7, icespears: 0.75,
