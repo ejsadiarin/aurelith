@@ -34,6 +34,9 @@ interface Place {
 }
 
 const PLACES: Place[] = [
+  { id: 'bearer', caption: 'The Sunbearer', hero: [2, 4], seconds: 10, eye: [[1.5, 1.1, 24], [-1, 2.6, 6]], look: [[-1, 3.4, -10], [-3, 9.5, -24]] },
+  { id: 'meadow', caption: 'Grass by place · tufts, turf and a slab road', hero: [4, 0], seconds: 7, eye: [[5, 0.9, 12], [-3, 1.3, 8]], look: [[-2, 0.8, -4], [-4, 2.2, -10]] },
+  { id: 'cliffs', caption: 'Weathered stone and firs', hero: [-30, -36], seconds: 7, eye: [[0, 1.4, 4], [5, 2.6, 1]], look: [[-14, 9, -18], [-10, 15, -24]] },
   { id: 'halo', caption: 'Halo Fields', hero: [-6, 26], eye: [[5, 1.9, 9], [-1, 3.0, 10]], look: [[1, 4, -20], [3, 11, -30]] },
   { id: 'elder', caption: 'The great golden tree', hero: [-47, 44], eye: [[8, 2.0, 13], [2, 3.4, 11]], look: [[-6, 8, -16], [-5, 9.5, -16]] },
   { id: 'glasswater', caption: 'Glasswater · the lake shrine', hero: [-69.4, -552], eye: [[4.6, 1.7, 8.6], [1.6, 2.6, 7.0]], look: [[-2.6, 2.0, -14], [-3.4, 3.0, -20]] },
