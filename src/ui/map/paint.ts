@@ -31,6 +31,7 @@ const MEADOW = hex(0xaecb78);
 const LANDS: ReadonlyArray<readonly [LandId, Rgb, Rgb]> = [
   // land, its ground, its second wash
   ['halo', hex(0xa9c972), hex(0xc7d684)],
+  ['green', hex(0xa4cc6a), hex(0xd3cf7e)],
   ['glasswater', hex(0x98c487), hex(0xb9d595)],
   ['peaks', hex(0xc4ad8b), hex(0xaf9779)],
   ['steppe', hex(0xe7ecea), hex(0xc6d0c2)],

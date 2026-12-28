@@ -6,7 +6,7 @@
 import { clamp, fbm2, noise2, smoothstep } from './noise';
 import plan from './plan.json';
 
-export type LandId = 'halo' | 'glasswater' | 'peaks' | 'steppe' | 'whisper' | 'ember' | 'coast' | 'springs' | 'flowers';
+export type LandId = 'halo' | 'green' | 'glasswater' | 'peaks' | 'steppe' | 'whisper' | 'ember' | 'coast' | 'springs' | 'flowers';
 
 interface Land {
   id: LandId;

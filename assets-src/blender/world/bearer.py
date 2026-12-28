@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import numpy as np
 
+import build
 import kit
 from kit import Soup, fbm, noise, place, ridged, smooth
 
@@ -411,6 +412,30 @@ def sun_ball():
     return s
 
 
+def monument():
+    """What stands in the middle of Lastlight: the broken Halo in bronze on three steps, a small sun alight in it (true size, m)."""
+    build.DETAIL = 0.0
+    s, g = Soup(), Soup()
+    pale, grey, bronze, gold = (kit.srgb(c) for c in (0xD8CCB8, 0xA9A3A2, 0x9A6B35, 0xE3B458))
+    for r, z0, z1, c in ((4.1, -0.3, 0.26, grey), (3.3, 0.2, 0.52, pale), (2.5, 0.45, 0.8, pale)):
+        build.lathe(s, [(r, z0), (r, z1 - 0.05), (r - 0.06, z1), (0.0, z1)], 40, c, smooth_=False)
+    build.lathe(s, [(1.05, 0.75), (0.95, 0.95), (0.62, 1.15), (0.5, 1.7), (0.66, 1.95), (0.0, 2.0)], 24, pale, smooth_=False)
+    R, cz, n = 2.35, 4.25, 44
+    for i in range(n):
+        a = (i + 0.5) / n * math.tau
+        if math.radians(24) < a < math.radians(78):
+            continue
+        x, z = math.sin(a), math.cos(a)
+        wide = R * math.tau / n
+        build.block(s, (x * R, 0, cz + z * R), (wide * 1.03, 0.34, 0.3), bronze, bevel=0.0, tilt=(0, a), wob=0.01, seed=i)
+        build.block(s, (x * (R + 0.17), 0, cz + z * (R + 0.17)), (wide * 1.05, 0.2, 0.06), gold, bevel=0.0, tilt=(0, a), seed=i)
+        if i % 4 == 0:
+            long = 0.62 if i % 8 == 0 else 0.36
+            build.block(s, (x * (R + 0.18 + long / 2), 0, cz + z * (R + 0.18 + long / 2)), (0.13, 0.13, long), gold, bevel=0.0, tilt=(0, a), taper=0.35, seed=i)
+    build.lathe(g, [(0.0, -0.5), (0.3, -0.4), (0.47, -0.17), (0.47, 0.17), (0.3, 0.4), (0.0, 0.5)], 20, (1.0, 0.72, 0.32), (0, 0, cz))
+    return s, g
+
+
 def look(where):
     """Two quick pictures in plain daylight, to judge the sculpture."""
     sc = bpy.context.scene
@@ -477,6 +502,9 @@ def main():
         return
     place(sun_ball().mesh("bearer-sun"), name="bearer-sun")
     place(falls().mesh("bearer-falls"), name="bearer-falls")
+    stone_, sun_ = monument()
+    place(stone_.mesh("monument"), name="monument")
+    place(sun_.mesh("monument-glow"), name="monument-glow")
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=ARGS[0], export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=False, export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_lights=False)
 

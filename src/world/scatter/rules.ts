@@ -11,6 +11,7 @@
  */
 import { fbm2, noise2 } from '../noise';
 import { inland, landBox, landDistance, type LandId } from '../atlas';
+import { TOWN } from '../town';
 import { outerness, type RegionId } from '../regions';
 
 export interface ScatterSampler {
@@ -72,6 +73,8 @@ interface Layer {
   destructible?: boolean;
   /** Only this far from the sea (m from, to). */
   inland?: [number, number];
+  /** Only in a ring round a point: x, z, from, to (m). */
+  ring?: [number, number, number, number];
   /** Only this far from the valley's middle and beyond (m). */
   beyond?: number;
   /** Small things only grow thick in the heart of their land: share kept elsewhere. */
@@ -201,12 +204,23 @@ export const BIOMES: Biome[] = [
       { name: 'tall-trees', kind: 'tree', families: ['umbrella', 'birch', 'birch', 'pine'], spacing: 13, density: 0.62, clump: { freq: 0.026, min: 0.4 }, scale: [0.8, 1.2], clearance: 1, radius: 1.7, maxSlope: 28, pathGap: 4, destructible: true },
     ],
   },
+  {
+    // #233: giant oaks round the town, then open grass with a copse here and there, dark woods at its edge.
+    region: 'long-green',
+    layers: [
+      { name: 'great-oaks', kind: 'tree', families: ['oak'], spacing: 25, density: 0.85, scale: [0.85, 1.2], clearance: 1, radius: 5.5, maxSlope: 24, pathGap: 5, ring: [TOWN.x, TOWN.z, 74, 118], destructible: true },
+      { name: 'lone-oaks', kind: 'tree', families: ['oak'], spacing: 74, density: 0.42, scale: [0.9, 1.3], clearance: 1, radius: 5.5, maxSlope: 24, pathGap: 8, ring: [TOWN.x, TOWN.z, 118, 400], destructible: true },
+      { name: 'copses', kind: 'tree', families: ['birch', 'umbrella', 'pine', 'round', 'cloud'], spacing: 8.5, density: 0.9, clump: { freq: 0.011, min: 0.585 }, scale: [0.9, 1.45], clearance: 1, radius: 1.8, maxSlope: 28, pathGap: 9, ring: [TOWN.x, TOWN.z, 96, 400], destructible: true },
+      { name: 'green-bushes', kind: 'bush', families: ['bush'], spacing: 11, density: 0.5, clump: { freq: 0.03, min: 0.5 }, scale: [0.9, 1.7], clearance: 0.8, radius: 0.9, pathGap: 2 },
+      { name: 'green-stones', kind: 'rock', families: ['boulder'], spacing: 34, density: 0.45, scale: [0.6, 2.1], clearance: 1, radius: 1.3, pathGap: 3, destructible: true },
+    ],
+  },
 ];
 
 /** Scatter limits: the walk bounds plus a margin of mountain foothills. */
 export const SCATTER_HALF = 1310;
 
-const LAND_OF: Partial<Record<RegionId, LandId>> = { glasswater: 'glasswater', whisperwood: 'whisper', 'pale-steppe': 'steppe', emberwick: 'ember', 'hot-springs': 'springs', 'flower-hills': 'flowers', 'cloudsea-peaks': 'peaks' };
+const LAND_OF: Partial<Record<RegionId, LandId>> = { glasswater: 'glasswater', whisperwood: 'whisper', 'pale-steppe': 'steppe', emberwick: 'ember', 'hot-springs': 'springs', 'flower-hills': 'flowers', 'cloudsea-peaks': 'peaks', 'long-green': 'green' };
 
 /** No tree stands higher than this on the mountains (m). */
 const TREE_LINE = 118;
@@ -308,6 +322,10 @@ export function scatter(seed: number, sampler: ScatterSampler, regions?: readonl
           const famR = draw();
           if (Math.abs(x) > extent || Math.abs(z) > extent) continue;
           if (layer.beyond !== undefined && Math.hypot(x, z) < layer.beyond) continue;
+          if (layer.ring) {
+            const d = Math.hypot(x - layer.ring[0], z - layer.ring[1]);
+            if (d < layer.ring[2] || d > layer.ring[3]) continue;
+          }
           if (sampler.region(x, z) !== biome.region) continue;
           let density = layer.density;
           if (layer.clump) {

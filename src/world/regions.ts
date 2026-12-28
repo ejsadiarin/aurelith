@@ -12,6 +12,7 @@ import { inland, MOVED, nearestLand, rimAt, SAND, type LandId } from './atlas';
 
 export type RegionId =
   | 'halo-fields'
+  | 'long-green'
   | 'sundered-spires'
   | 'whisperwood'
   | 'glasswater'
@@ -37,6 +38,7 @@ export interface Region {
 
 export const REGIONS: Record<RegionId, Region> = {
   'halo-fields': { id: 'halo-fields', name: 'Halo Fields', title: 'The Halo Fields', sub: 'The valley in the last light', minimap: '#2d5640' },
+  'long-green': { id: 'long-green', name: 'The Long Green', title: 'The Long Green', sub: 'Grass to the edge of the sky', minimap: '#54803c' },
   'sundered-spires': {
     id: 'sundered-spires',
     name: 'Sundered Spires',
@@ -59,6 +61,7 @@ export const REGIONS: Record<RegionId, Region> = {
 const RING = 110;
 const REGION_OF: Record<LandId, RegionId> = {
   halo: 'halo-fields',
+  green: 'long-green',
   glasswater: 'glasswater',
   peaks: 'cloudsea-peaks',
   steppe: 'pale-steppe',

@@ -10,6 +10,7 @@ import { MaskWindow } from './terrain/MaskWindow';
 import { TerrainMaterial } from './terrain/TerrainMaterial';
 import { WorldField, emptyField } from './terrain/TerrainTextures';
 import { loadTerrainLayers } from './terrain/TerrainLayers';
+import { MIRROR, TOWN, TOWN_LANES } from './town';
 import { inland, landDistance, MOVED, rimAt, RIVERS, ROADS, type RiverNode } from './atlas';
 
 /** The whole map (#136): 3 km, a multiple of the largest chunk (512 m); the old 220 m valley is its heart. */
@@ -73,6 +74,9 @@ export const MERE: WaterBody = { x: 216 + MOVED.steppe.x, z: -66 + MOVED.steppe.
 /** Where the falls of the sky isles land, north of the valley. */
 export const ISLE_POOL: WaterBody = { x: -92, z: -178, radius: 17, level: 2.9, phase: 0.6, squash: 1.25, kind: 'pond', depth: 2.4 };
 
+/** #233: still water north-west of Lastlight, with the Sunbearer in it. */
+export const MIRROR_LAKE: WaterBody = { ...MIRROR, phase: 2.2, squash: 1.35, kind: 'pond', depth: 2.6 };
+
 export const WATER_BODIES: WaterBody[] = [
   { x: 49, z: -13, radius: 9.8, level: 0.72, phase: 0.8, squash: 0.86, kind: 'pond' },
   { x: 12.4, z: 57, radius: 5.2, level: 0.18, phase: 2.6, squash: 0.74, kind: 'marsh' },
@@ -80,9 +84,10 @@ export const WATER_BODIES: WaterBody[] = [
   LAKE,
   MERE,
   ISLE_POOL,
+  MIRROR_LAKE,
 ];
 
-const LAKES = [LAKE, MERE, ISLE_POOL];
+const LAKES = [LAKE, MERE, ISLE_POOL, MIRROR_LAKE];
 
 /** 1 on an island's dry crown or the causeway, 0 in open water (#20). */
 export function islandness(x: number, z: number, body: WaterBody): number {
@@ -904,6 +909,9 @@ function openLand(x: number, z: number): number {
   if (h < 4) h = 1.4 + 2.6 * Math.exp((h - 4) / 2.6);
   if (h > 18) h = 26 - 8 * Math.exp((18 - h) / 8);
 
+  // The Long Green: wide shallow swells, so the grass runs on to the horizon.
+  const green = 1 - smoothstep(0.7, 1.15, landDistance('green', x, z));
+  if (green > 0) h = lerp(h, TOWN.level - 0.6 + broad * 11 + mid * 4.5 + small * 0.7, green * 0.85);
   const steppe = 1 - smoothstep(0.72, 1.12, landDistance('steppe', x, z));
   if (steppe > 0) h = lerp(h, 6 + broad * 14 + Math.sin(x * 0.021 + z * 0.008) * 1.5 + mid * 4, steppe * 0.8);
   const flowers = 1 - smoothstep(0.62, 1.1, landDistance('flowers', x, z));
@@ -974,6 +982,8 @@ function waterside(x: number, z: number, h: number): number {
     const [fx, fz] = [x - MOVED.ember.x, z - MOVED.ember.z];
     h = lerp(h, EMBER_SHELF.level + (noise2(fx * 0.05, fz * 0.05) - 0.5) * 0.4, 1 - smoothstep(EMBER_SHELF.inner, EMBER_SHELF.outer, ember));
   }
+  const town = Math.hypot(x - TOWN.x, z - TOWN.z);
+  if (town < TOWN.outer) h = lerp(h, TOWN.level + (noise2(x * 0.05, z * 0.05) - 0.5) * 0.35 * smoothstep(TOWN.plaza, TOWN.plaza + 12, town), 1 - smoothstep(TOWN.inner, TOWN.outer, town));
   // Lakes: the land around them stands above their level.
   for (const lake of LAKES) {
     const reach = lake.radius * 2.8;
@@ -1052,7 +1062,7 @@ export const VALLEY_LAYOUT: TerrainLayout = {
   ringHalf: RING_HALF,
   farMask: true,
   rawHeight,
-  paths: [...PATH_SPECS, ...YARD_PATHS.map((line, i): PathSpec => ({ name: `Emberwick yard ${i}`, width: 0.45, points: line.map(([x, z]): [number, number] => [EMBER_SHELF.x + x, EMBER_SHELF.z + z]) }))],
+  paths: [...PATH_SPECS, ...TOWN_LANES.map((l): PathSpec => ({ name: l.name, width: l.width, points: l.points.map(([x, z]): [number, number] => [TOWN.x + x, TOWN.z + z]) })), ...YARD_PATHS.map((line, i): PathSpec => ({ name: `Emberwick yard ${i}`, width: 0.45, points: line.map(([x, z]): [number, number] => [EMBER_SHELF.x + x, EMBER_SHELF.z + z]) }))],
   stream: STREAM_NODES,
   water: WATER_BODIES,
   pads: [
@@ -1060,6 +1070,7 @@ export const VALLEY_LAYOUT: TerrainLayout = {
     [SHRINE_POS.tide.x, SHRINE_POS.tide.z, 3.2, 9],
     [SHRINE_POS.sun.x, SHRINE_POS.sun.z, 3.5, 9.5],
     [CROWN_POS.x, CROWN_POS.z, 13, 24],
+    [TOWN.x, TOWN.z, TOWN.plaza, TOWN.plaza + 4],
     [TREE_POS.x, TREE_POS.z, 3.5, 10],
     [-36, -9, 6.5, 11],
     [31, 30, 6, 12],

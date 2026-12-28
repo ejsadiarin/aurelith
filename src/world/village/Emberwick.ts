@@ -137,6 +137,18 @@ const STREET: Array<[number, number]> = [
 ];
 /** Where they run to: the ends of the street, away from trouble. */
 const REFUGES: Array<[number, number]> = [[-31, 0], [47, 0]];
+
+/** Where a village's folk live: the middle, the points they walk between, where they run to (both from the middle). */
+export interface Site {
+  name: string;
+  x: number;
+  z: number;
+  radius: number;
+  street: Array<[number, number]>;
+  refuges: Array<[number, number]>;
+  seed: number;
+}
+const EMBERWICK_SITE: Site = { name: 'EmberwickVillagers', x: EMBERWICK.x, z: EMBERWICK.z, radius: EMBERWICK.radius, street: STREET, refuges: REFUGES, seed: 9100 };
 const CALM_AFTER = 9;
 const ALARM_RADIUS = 34;
 
@@ -162,13 +174,14 @@ export class Villagers {
   constructor(
     private readonly heightAt: (x: number, z: number) => number,
     count = 8,
+    readonly site: Site = EMBERWICK_SITE,
   ) {
-    this.group.name = 'EmberwickVillagers';
+    this.group.name = site.name;
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
     const legGeo = new THREE.BoxGeometry(0.16, 0.72, 0.18).translate(0, -0.36, 0);
     const armGeo = new THREE.BoxGeometry(0.13, 0.62, 0.14).translate(0, -0.31, 0);
     for (let i = 0; i < count; i++) {
-      const rnd = mulberry32(9100 + i * 31);
+      const rnd = mulberry32(site.seed + i * 31);
       const pick = <T>(xs: T[]): T => xs[Math.floor(rnd() * xs.length)];
       const skin = pick(SKIN);
       const tunic = pick(TUNIC);
@@ -204,15 +217,15 @@ export class Villagers {
       this.colour(arms, tunic);
       root.scale.setScalar(tall);
       this.group.add(root);
-      const [sx, sz] = STREET[(i * 3) % STREET.length];
+      const [sx, sz] = this.site.street[(i * 3) % this.site.street.length];
       const v: Villager = {
         id: i,
         root,
         body: null,
         legs,
         arms,
-        x: EMBERWICK.x + sx,
-        z: EMBERWICK.z + sz,
+        x: this.site.x + sx,
+        z: this.site.z + sz,
         yaw: rnd() * TAU,
         tx: 0,
         tz: 0,
@@ -261,32 +274,32 @@ export class Villagers {
   /** Something loud happened here (a break, a crater, a Hollow): everyone near runs. */
   alarm(threats: readonly Threat[]): void {
     for (const t of threats) {
-      if (Math.hypot(t.x - EMBERWICK.x, t.z - EMBERWICK.z) > EMBERWICK.radius + 12) continue;
+      if (Math.hypot(t.x - this.site.x, t.z - this.site.z) > this.site.radius + 12) continue;
       this.calm = 0;
       this.alarmed = true;
       for (const v of this.list) {
         if (Math.hypot(v.x - t.x, v.z - t.z) > ALARM_RADIUS && v.mode !== 'flee' && v.mode !== 'hide') continue;
         if (v.mode === 'flee' || v.mode === 'hide') continue;
         // Run to the refuge on the far side from the trouble.
-        let best = REFUGES[0];
+        let best = this.site.refuges[0];
         let far = -1;
-        for (const r of REFUGES) {
-          const d = Math.hypot(EMBERWICK.x + r[0] - t.x, EMBERWICK.z + r[1] - t.z);
+        for (const r of this.site.refuges) {
+          const d = Math.hypot(this.site.x + r[0] - t.x, this.site.z + r[1] - t.z);
           if (d > far) {
             far = d;
             best = r;
           }
         }
         v.mode = 'flee';
-        v.tx = EMBERWICK.x + best[0] + (v.rnd() - 0.5) * 3;
-        v.tz = EMBERWICK.z + best[1] + (v.rnd() - 0.5) * 5;
+        v.tx = this.site.x + best[0] + (v.rnd() - 0.5) * 3;
+        v.tz = this.site.z + best[1] + (v.rnd() - 0.5) * 5;
       }
     }
   }
 
   update(dt: number, elapsed: number, focus: THREE.Vector3): void {
     // Far away: nothing to animate.
-    const near = Math.hypot(focus.x - EMBERWICK.x, focus.z - EMBERWICK.z) < 150;
+    const near = Math.hypot(focus.x - this.site.x, focus.z - this.site.z) < 150;
     this.group.visible = near;
     if (!near) return;
     if (this.alarmed) {
@@ -305,9 +318,9 @@ export class Villagers {
   }
 
   private pickStreet(v: Villager): void {
-    const [sx, sz] = STREET[Math.floor(v.rnd() * STREET.length)];
-    v.tx = EMBERWICK.x + sx + (v.rnd() - 0.5) * 2;
-    v.tz = EMBERWICK.z + sz + (v.rnd() - 0.5) * 2;
+    const [sx, sz] = this.site.street[Math.floor(v.rnd() * this.site.street.length)];
+    v.tx = this.site.x + sx + (v.rnd() - 0.5) * 2;
+    v.tz = this.site.z + sz + (v.rnd() - 0.5) * 2;
   }
 
   private step(v: Villager, dt: number, elapsed: number): void {
@@ -364,13 +377,33 @@ export class Villagers {
     this.alarmed = false;
     this.calm = CALM_AFTER;
     this.list.forEach((v, i) => {
-      const [sx, sz] = STREET[(i * 3) % STREET.length];
-      v.x = EMBERWICK.x + sx;
-      v.z = EMBERWICK.z + sz;
+      const [sx, sz] = this.site.street[(i * 3) % this.site.street.length];
+      v.x = this.site.x + sx;
+      v.z = this.site.z + sz;
       v.mode = 'idle';
       v.timer = v.rnd() * 3;
       this.place(v, 0);
     });
+  }
+
+  /** Who stands nearest within `reach` and is at ease. */
+  nearest(x: number, z: number, reach: number): { id: number; distance: number } | null {
+    let best: { id: number; distance: number } | null = null;
+    for (const v of this.list) {
+      if (v.mode === 'flee' || v.mode === 'hide') continue;
+      const distance = Math.hypot(v.x - x, v.z - z);
+      if (distance < (best?.distance ?? reach)) best = { id: v.id, distance };
+    }
+    return best;
+  }
+
+  /** Spoken to: they stop, turn to whoever it is, and stay a while. */
+  greet(id: number, x: number, z: number): void {
+    const v = this.list[id];
+    if (!v || v.mode === 'flee' || v.mode === 'hide') return;
+    v.mode = 'idle';
+    v.timer = 7;
+    v.yaw = Math.atan2(x - v.x, z - v.z);
   }
 
   /** Debug/test view: where everyone is and how they are. */

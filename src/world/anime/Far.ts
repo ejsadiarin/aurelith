@@ -44,8 +44,8 @@ export class FarRanges {
           vec3 col = base * mix(M_SHADE * 1.05, M_SUN, sun);
           vec3 dir = normalize(vP);
           float toward = pow(max(dot(dir, M_SUN_DIR), 0.0), 5.0);
-          vec3 air = mix(mix(M_HAZE, M_HORIZON, 0.35), M_HAZE_SUN, toward * 0.8);
-          float k = mix(0.94, 0.42, smoothstep(0.02, 0.75, vUp));
+          vec3 air = mix(mix(M_HAZE, M_SKY, 0.4), M_HAZE_SUN, toward * 0.8);
+          float k = mix(0.88, 0.34, smoothstep(0.02, 0.75, vUp));
           gl_FragColor = vec4(mix(col, air, k), 1.0);
         }`,
       vertexColors: true,
@@ -56,6 +56,10 @@ export class FarRanges {
     const k = 2.3;
     const stand: Array<[THREE.BufferGeometry, number, number, number, number]> = [
       [pieces.peak, 27, 700, 980, -44],
+      // #232: at the Sunbearer's feet, so its size can be read.
+      [pieces.alps, 339, 672, 560, -30],
+      [pieces.alps, 15, 664, 470, -30],
+      [pieces.alps, 180, 720, 700, -70],
       [pieces.alps, 62, 670, 940, -38],
       [pieces.alps, 262, 670, 900, -36],
       [pieces.alps, 316, 690, 820, -46],

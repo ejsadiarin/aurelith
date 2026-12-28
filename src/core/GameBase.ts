@@ -571,10 +571,13 @@ export class GameBase {
       const template = kit.templates[kind === 'husk' && seed % 2 === 1 ? 'huskf' : kind] ?? kit.templates[kind];
       return template ? new AnimeHollow(this.scene, template, seed) : null;
     };
-    this.world.villagers.adopt((id) => {
+    const folk = (id: number): InstanceType<typeof AnimeHollow> | null => {
       const template = kit.templates[(['man', 'woman', 'man2', 'woman2'] as const)[id % 4]];
       return template ? new AnimeHollow(this.scene, template, id + 1) : null;
-    });
+    };
+    this.world.villagers.adopt(folk);
+    // By their names in `FOLK`: Maren, Tobin, Ysolde, Corin, Hale, Wren, Oswin, Lys.
+    this.world.townsfolk.adopt((id) => folk([1, 0, 3, 2, 4, 5, 6, 7][id]));
     return kit;
   }
 
@@ -879,6 +882,7 @@ export class GameBase {
     lookFrom(this.camera);
     for (const enemy of this.enemies.all) skipUnseen(enemy.model.root, enemy.model.height + 1);
     for (const folk of this.world.villagers.group.children) skipUnseen(folk, 3);
+    for (const folk of this.world.townsfolk.group.children) skipUnseen(folk, 3);
     drawFrame(this.drawPost);
     this.captureRenderInfo();
   }

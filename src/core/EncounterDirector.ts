@@ -12,6 +12,7 @@ import type { Beast } from '../world/creatures/brain';
 import type { CreatureKind } from '../world/creatures/Creatures';
 import { stalls } from '../world/village/Emberwick';
 import { CompanionKeeper } from './CompanionKeeper';
+import { FOLK } from '../world/town';
 import { EMBERWICK } from '../world/village/Emberwick';
 import { CAMERA } from './cameraRig';
 import * as THREE from 'three';
@@ -264,11 +265,19 @@ export class EncounterDirector extends TidalStance {
       second = this.companions.offer(friend ?? null);
       if (friend) target = { kind: 'pet', label: mine ? `${friend.kind === 'horse' ? 'Stroke' : 'Pet'} ${mine.name}` : (PET_LABEL[friend.kind] ?? 'Pet it'), distance: distanceXZ(this.playerPos, _vecA.set(friend.x, 0, friend.z)) };
     }
+    // #233: the folk of Lastlight have a word for whoever stops by.
+    if (!target && !this.inCombat && !this.flight.active) {
+      const near = this.world.townsfolk.nearest(this.playerPos.x, this.playerPos.z, 2.8);
+      if (near) target = { kind: 'talk', label: `Talk to ${FOLK[near.id].name}`, distance: near.distance, folk: near.id };
+    }
     this.setInteractPrompt(target, second);
     if (target?.kind === 'shrine') {
       this.fireHint('shrine', `Press ${this.keyOf('interact')} at the Halo Stone. The Hollow will come to stop you.`, 4500);
     }
   }
+
+  /** How often each of them has been spoken to: the next line follows the last. */
+  private readonly heard = new Map<number, number>();
 
   protected setInteractPrompt(target: InteractTarget | null, second: string | null = null): void {
     this.currentInteractTarget = target;
@@ -288,6 +297,12 @@ export class EncounterDirector extends TidalStance {
       this.pickUpLoot(target.lootId);
     } else if (target.kind === 'stall') {
       this.companions.stock();
+    } else if (target.kind === 'talk' && target.folk !== undefined) {
+      const who = FOLK[target.folk];
+      this.world.townsfolk.greet(target.folk, this.playerPos.x, this.playerPos.z);
+      const said = this.heard.get(target.folk) ?? 0;
+      this.heard.set(target.folk, said + 1);
+      this.ui.toast('common', who.trade, who.name, who.lines[said % who.lines.length], 6500);
     } else if (target.kind === 'pet') {
       this.petAnimal();
     } else if (target.kind === 'restore') {

@@ -1,3 +1,4 @@
+import { MIRROR, TOWN } from '../town';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mulberry32 } from '../noise';
@@ -209,6 +210,14 @@ export const GROUPS: Group[] = [
   { name: 'wood-stag', kind: 'deer', coat: 'deer', count: 1, at: { x: -84, z: 62, reach: 190 }, size: 0.84, brain: beasts(deer(-88, 66, 16)) },
   { name: 'pond-ducks', kind: 'duck', coat: 'duck', count: 3, at: { x: 49, z: -13, reach: 100 }, size: 0.42, brain: beasts(swimmers(49, -13, 9)) },
   { name: 'pond-drake', kind: 'duck', coat: 'mallard', count: 2, at: { x: 49, z: -13, reach: 100 }, size: 0.44, brain: beasts(swimmers(49, -13, 9)) },
+  // Lastlight and the Long Green (#233)
+  { name: 'town-cats', kind: 'cat', coat: 'tabby', count: 2, at: { x: TOWN.x - 14, z: TOWN.z + 8, reach: 120 }, size: 0.23, brain: beasts(pets(TOWN.x - 14, TOWN.z + 8, 12, 2.4, 0.64)) },
+  { name: 'town-cat', kind: 'cat', coat: 'smoke', count: 2, at: { x: TOWN.x + 15, z: TOWN.z - 6, reach: 120 }, size: 0.23, brain: beasts(pets(TOWN.x + 15, TOWN.z - 6, 12, 2.4, 0.64)) },
+  { name: 'town-dogs', kind: 'dog', coat: 'shiba', count: 2, at: { x: TOWN.x + 4, z: TOWN.z + 13, reach: 120 }, size: 0.31, brain: beasts(pets(TOWN.x + 4, TOWN.z + 13, 16, 2.9, 0.8)) },
+  { name: 'town-birds', kind: 'songbird', coat: 'bluebird', count: 9, at: { x: TOWN.x, z: TOWN.z - 30, reach: 110 }, size: 0.27, brain: singers({ x: TOWN.x, z: TOWN.z - 30, r: 22, y: 9 }, 51) },
+  { name: 'green-does', kind: 'doe', coat: 'deer', count: 5, at: { x: 62, z: 372, reach: 230 }, size: 0.72, brain: beasts(deer(62, 372, 26)) },
+  { name: 'green-stag', kind: 'deer', coat: 'deer', count: 1, at: { x: 66, z: 368, reach: 230 }, size: 0.84, brain: beasts(deer(66, 368, 20)) },
+  { name: 'mirror-ducks', kind: 'duck', coat: 'mallard', count: 4, at: { x: MIRROR.x, z: MIRROR.z, reach: 130 }, size: 0.44, brain: beasts(swimmers(MIRROR.x, MIRROR.z, 18)) },
   // Flower Hills
   { name: 'flower-rabbits', kind: 'rabbit', coat: 'hare', count: 6, at: { x: -470, z: 520, reach: 95 }, size: 0.42, brain: beasts(hares(-470, 520, 24)) },
   { name: 'flower-birds', kind: 'songbird', coat: 'finch', count: 9, at: { x: -452, z: 508, reach: 100 }, size: 0.26, brain: singers({ x: -452, z: 508, r: 22, y: 7 }, 22) },

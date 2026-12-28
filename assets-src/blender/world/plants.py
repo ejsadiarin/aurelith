@@ -226,6 +226,14 @@ def lobes_for(shape, height, spread, seed):
             a = i * math.tau / 6 + rnd.uniform(-0.3, 0.3)
             q = spread * rnd.uniform(0.34, 0.45)
             out.append(((math.cos(a) * spread * 0.52, math.sin(a) * spread * 0.52, height * rnd.uniform(0.5, 0.78)), (q, q, q * 0.85)))
+    elif shape == "oak":  # a giant: many heaped clouds on long level limbs, wider than it is high
+        for ring, (n, d0, z, r0) in enumerate(((10, 0.72, 0.5, 0.27), (8, 0.5, 0.66, 0.3), (5, 0.26, 0.8, 0.3))):
+            for i in range(n):
+                a = (i + 0.5 * (ring % 2)) * math.tau / n + rnd.uniform(-0.2, 0.2)
+                d = spread * d0 * rnd.uniform(0.86, 1.14)
+                r = spread * r0 * rnd.uniform(0.82, 1.18)
+                out.append(((math.cos(a) * d, math.sin(a) * d, height * (z + rnd.uniform(-0.06, 0.05))), (r, r, r * 0.66)))
+        out.append(((0, 0, height * 0.9), (spread * 0.26, spread * 0.26, spread * 0.17)))
     elif shape == "umbrella":  # a tall bare trunk under flat clouds of needles
         for i in range(7):
             a = i * 2.4 + rnd.uniform(-0.3, 0.3)

@@ -7,6 +7,8 @@ import { LAYER, type MeshShape, type Physics } from '../../physics/Physics';
 import { withRockGrain } from '../rockGrain';
 import { CloudTowers, RingBreath } from './Wonders';
 import { GLOW_BROOK, ISLE_POOL, LAKE, MERE, TREE_POS } from '../Terrain';
+import { TOWN } from '../town';
+import { TOWN_LAMPS } from '../village/Lastlight';
 import { EMBERWICK } from '../village/Emberwick';
 import { MOVED } from '../atlas';
 import { inland } from '../atlas';
@@ -149,6 +151,7 @@ export class Places {
     this.steppe();
     this.whisperwood();
     this.emberwick();
+    this.lastlight();
     this.elder();
     this.heights();
     this.seaside();
@@ -636,6 +639,18 @@ export class Places {
       if (name === 'laundry') this.many('laundry-cloth', spots);
       if (name === 'hay') for (const [x, y, z] of spots) this.host.physics.addCylinder(x, y, z, 0.95, 1.35, LAYER.STATIC);
     }
+  }
+
+  /** #233: the monument on the stone circle, and the lamps of the town. */
+  private lastlight(): void {
+    const g = this.host.ground;
+    const y = g(TOWN.x, TOWN.z);
+    this.stand('monument', TOWN.x, y, TOWN.z);
+    this.lamp(TOWN.x, y + 4.2, TOWN.z, 16, 0xffbf6a, 1.5);
+    const light = (this.pieces.get('lamp')?.extras.light as number[] | undefined) ?? [0.72, 0, 2.3];
+    const k = 1.15;
+    this.many('lamp', TOWN_LAMPS.map(([x, z, yaw]) => [TOWN.x + x, g(TOWN.x + x, TOWN.z + z), TOWN.z + z, yaw, k]));
+    for (const [x, z, yaw] of TOWN_LAMPS) this.lamp(TOWN.x + x + Math.cos(yaw) * light[0] * k, g(TOWN.x + x, TOWN.z + z) + light[2] * k, TOWN.z + z - Math.sin(yaw) * light[0] * k, 11, 0xffb868, 1.1);
   }
 
   /** The great golden tree: its rope, its lanterns, the ring of stone lights round its knoll. */

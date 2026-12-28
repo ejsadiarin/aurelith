@@ -31,9 +31,9 @@ import type { RegionId } from './regions';
 const TILE = 12;
 /** Ground one tuft may gather its blades from (m a side). */
 const TUFT = 0.62;
-const RADIUS = 60;
+const RADIUS = 84;
 const NEAR = 22;
-const WINDOW = 128;
+const WINDOW = 176;
 /** Blades per tile at full density (~105 per m² near, a third of that far, each broader). */
 const BLADES = 15120;
 const FAR_FRACTION = 0.3;
@@ -273,6 +273,7 @@ export class BladeGrass {
         vec4 c10 = grassCell(g0 + vec2(1.0, 0.0));
         vec4 c01 = grassCell(g0 + vec2(0.0, 1.0));
         vec4 c11 = grassCell(g0 + vec2(1.0, 1.0));
+        vec4 cell4 = grassCell(floor(root));
         vec4 cell = mix(mix(c00, c10, ft.x), mix(c01, c11, ft.x), ft.y);
         // Toward a border the field thins and shortens, so it ends in low tufts, not a wall of spikes.
         float lush = smoothstep(0.0, 0.8, cell.g);
@@ -280,14 +281,14 @@ export class BladeGrass {
         width *= 1.0 + tuft * 0.55;
         // Nobody treads the rim of a road: tufts there stand tallest.
         float rim = smoothstep(0.98, 0.6, cell.g);
-        float bh = aBlade.w * mix(mix(0.62, 0.86, damp), (1.25 + 0.75 * tuftR.x) * (1.0 + 0.35 * rim), tuft);
+        float bh = aBlade.w * mix(mix(0.82, 1.05, damp), (1.25 + 0.75 * tuftR.x) * (1.0 + 0.35 * rim), tuft);
         lush = mix(lush, max(lush, 0.75), tuft);
         vec4 scar = scarAt(root);
         cell.r -= scar.x;
         float soil = texture(uDamage, (root - uDamageT.xy) * uDamageT.zw).g + scar.g;
         float dist = length(root - uFocus.xz);
         // Broader with distance, so thinner rows still cover.
-        width *= 1.0 + min(length(root - cameraPosition.xz), 60.0) * 0.12;
+        width *= 1.0 + min(length(root - cameraPosition.xz), 84.0) * 0.12;
         float clump = 0.72 + 0.4 * gNoise(root * 0.9) + 0.22 * gNoise(root * 0.21 + 3.0);
         float keep = step(fract(lean * 7.31 + aBlade.x * 0.37), cell.g) * (1.0 - smoothstep(0.2, 0.55, soil));
         float fade = 1.0 - smoothstep(${(RADIUS * 0.72).toFixed(1)}, ${RADIUS.toFixed(1)}, dist);
@@ -341,6 +342,10 @@ export class BladeGrass {
         // Yellow where the sun gets through a tuft, blue-green down in it.
         tipC *= mix(vec3(0.86, 0.95, 0.94), vec3(1.3, 1.12, 0.62), tuft * (1.0 - turf.a));
         vec3 rootC = turf.rgb * mix(vec3(1.0), vec3(0.58, 0.88, 1.02), tuft * (1.0 - turf.a));
+        // #233: where the Long Green has gone to seed: gold with pale tips, in long drifts.
+        float seedy = step(abs(floor(cell4.a * 0.5) - ${REGIONS.indexOf('long-green').toFixed(1)}), 0.4) * smoothstep(0.08, 0.42, gNoise(root * vec2(0.017, 0.028) + 5.0) + 0.3 * gNoise(root * 0.09 + 2.0));
+        tipC = mix(tipC, mix(vec3(0.82, 0.55, 0.17), vec3(0.95, 0.86, 0.8), smoothstep(0.55, 0.95, fract(lean * 21.3))), seedy * 0.85);
+        rootC = mix(rootC, vec3(0.36, 0.27, 0.07), seedy * 0.7);
         float far = smoothstep(14.0, 52.0, dist);
         // A gust silvers the tips in long bands.
         float wave = smoothstep(0.35, 0.8, gNoise(vec2(root.x * 0.05 - uTime * 0.42, root.y * 0.13 - uTime * 0.12)));
@@ -357,7 +362,7 @@ export class BladeGrass {
         // Both faces stand in the same light.
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n  vec3 nonPerturbedNormal = normal;');
     };
-    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-5';
+    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-6';
 
     this.nearGeo = makePatch(BLADES, true);
     this.farGeo = makePatch(Math.ceil(BLADES * FAR_FRACTION), false);

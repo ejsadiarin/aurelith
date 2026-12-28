@@ -2,6 +2,7 @@
  * What the world map names (#137). Every position is read from the code that
  * stands the place in the world, so the map follows when a place moves.
  */
+import { TOWN } from '../../world/town';
 import { WORLD_HALF, coastZ, inland, landBox } from '../../world/atlas';
 import { PLACE_SITES, COVE } from '../../world/anime/Places';
 import { LIGHTHOUSE, PIER, SKY_TEMPLE } from '../../world/anime/sites';
@@ -59,6 +60,7 @@ export const PLACES: readonly Place[] = [
   { id: 'sun', shrine: 'sun', icon: 'shrine', ...SHRINE_POS.sun, rank: 98, from: 0.45, named: 1.5, name: 'Stone of Embers', line: 'North-west, upon the broken ridge.' },
   { id: 'arch', icon: 'arch', ...CROWN_POS, rank: 90, from: 0.75, named: 1.1, name: 'Crownless Arch', line: 'Walk beneath it once the three Halo Stones burn.' },
   { id: 'court', icon: 'court', x: COURT.x, z: COURT.z, rank: 92, from: 0, named: 0.2, name: 'Hollow Court', line: 'Every champion sent to the Arch is still here.' },
+  { id: 'lastlight', icon: 'village', x: TOWN.x, z: TOWN.z, rank: 95, from: 0, named: 0.5, name: 'Lastlight', line: 'The town round the great circle, where the road begins.' },
   { id: 'emberwick', icon: 'village', ...SITES.emberwick, rank: 85, from: 0, named: 0.8, name: 'Emberwick Village', line: 'A village that kept its hearths lit: inn, chapel, watchtower and mill.' },
   { id: 'lighthouse', icon: 'lighthouse', ...LIGHTHOUSE, rank: 76, from: 0, named: 0.21, name: 'Lighthouse', line: 'Its lamp still turns over the Warm Sea.' },
   { id: 'temple', icon: 'temple', ...SKY_TEMPLE, rank: 74, from: 0, named: 0.2, name: 'Sky Temple', line: 'Where the mountain road ends, above the sea of clouds.' },
@@ -92,6 +94,7 @@ function area(id: RegionId, x: number, z: number, rank: number, from = 0, to = 2
 
 export const AREAS: readonly AreaName[] = [
   area('halo-fields', 0, 175, 80, 0, 1.5),
+  area('long-green', ...landLabel('green'), 72),
   area('glasswater', ...landLabel('glasswater'), 70),
   area('cloudsea-peaks', ...landLabel('peaks'), 69),
   area('pale-steppe', ...landLabel('steppe'), 68),

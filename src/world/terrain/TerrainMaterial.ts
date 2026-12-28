@@ -1,3 +1,4 @@
+import { TOWN } from '../town';
 import { SCAR_GLSL, scarUniforms } from './Scars';
 import * as THREE from 'three';
 import { COURT, COURT_COLOR, COURT_GLOW, COURT_PARS } from '../court';
@@ -218,6 +219,43 @@ ${COURT_PARS}
 ${SCAR_GLSL}
 float tDetailFade;
 vec3 tPerturb;
+/** Lastlight's great circle (#233): courses of slabs, the broken Halo inlaid in brass. rgb and how much. */
+vec4 tCircle(vec2 p, float dist, float fine, out vec3 bend) {
+  float r = length(p);
+  bend = vec3(0.0);
+  if (r > ${(TOWN.plaza + 1).toFixed(1)}) return vec4(0.0);
+  float a = atan(p.x, -p.y);
+  float course = floor(r / 1.42);
+  float n = max(6.0, floor(6.2832 * (course + 0.5)));
+  float turn = tHash(vec2(course, 3.0));
+  float at = fract(a / 6.2832 + turn) * n;
+  float stone = floor(at);
+  float inR = fract(r / 1.42) * 1.42;
+  float inA = fract(at) / n * 6.2832 * r;
+  float wide = 6.2832 * r / n;
+  float edgeR = min(inR, 1.42 - inR), edgeA = min(inA, wide - inA);
+  float edge = min(edgeR, edgeA);
+  float id = tHash(vec2(course, stone) + 5.0);
+  float joint = smoothstep(0.018, 0.05, edge + (fine - 0.5) * 0.02);
+  vec3 c = mix(vec3(0.36, 0.35, 0.37), vec3(0.64, 0.56, 0.45), 0.2 + 0.7 * id) * (0.86 + 0.28 * fine);
+  c *= 0.93 + 0.14 * smoothstep(0.14, 0.05, edge);
+  // Rays of darker stone between the two bands.
+  float ray = fract(a / 6.2832 * 16.0 + 0.5) - 0.5;
+  float gone = step(0.42, a) * step(a, 1.36);
+  float rayW = abs(ray) / 16.0 * 6.2832 * r;
+  float ta = smoothstep(6.6, 11.2, r);
+  c = mix(c, vec3(0.2, 0.22, 0.29) * (0.85 + 0.3 * fine), smoothstep(0.05, 0.0, rayW - mix(0.62, 0.08, ta)) * step(6.6, r) * step(r, 11.2) * (1.0 - gone) * 0.85);
+  // Brass, worn bright; the piece that is missing from the sky is missing here.
+  float brass = max(smoothstep(0.17, 0.13, abs(r - 6.3)), smoothstep(0.12, 0.08, abs(r - 11.5))) * (1.0 - gone);
+  c = mix(c, vec3(0.72, 0.47, 0.17) * (0.75 + 0.5 * fine), brass * 0.92);
+  c = mix(vec3(0.13, 0.13, 0.09), c, max(joint, brass));
+  vec2 out_ = p / max(r, 0.01);
+  vec2 side = vec2(-out_.y, out_.x);
+  float soft = smoothstep(0.12, 0.03, edge) * joint * exp(-dist * 0.04);
+  vec2 b = edgeR < edgeA ? out_ * (inR < 0.71 ? -1.0 : 1.0) : side * (inA < wide * 0.5 ? -1.0 : 1.0);
+  bend = vec3(b.x, 0.0, b.y) * soft * 0.9;
+  return vec4(c, smoothstep(${TOWN.plaza.toFixed(1)}, ${(TOWN.plaza - 0.35).toFixed(2)}, r + (fine - 0.5) * 0.7));
+}
 vec3 tLayer(vec3 base, int layer, vec2 xz, float weight) {
   if (weight < 0.004) return base;
   vec4 s = texture(uLayers, vec3(xz / uLayerScale[layer], float(layer)));
@@ -296,7 +334,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     vec3 pc = bareC * (0.88 + 0.24 * fineN);
     col = mix(col, tLayer(pc, 2, xz, pathW), pathW);
     // The old road of the valley: worn slabs, sunk and grown over in places.
-    float laid = uRing.y * smoothstep(135.0, 105.0, length(xz)) * smoothstep(0.62, 0.8, tMask.r + (ragged - 0.5) * 0.3) * smoothstep(0.24, 0.34, tNoise(xz * 0.21 + 3.0) + 0.25 * tMask.r) * smoothstep(0.8, 0.9, ny);
+    float laid = uRing.y * max(smoothstep(135.0, 105.0, length(xz)), smoothstep(100.0, 74.0, distance(xz, vec2(${TOWN.x.toFixed(1)}, ${TOWN.z.toFixed(1)})))) * smoothstep(0.62, 0.8, tMask.r + (ragged - 0.5) * 0.3) * smoothstep(0.24, 0.34, tNoise(xz * 0.21 + 3.0) + 0.25 * tMask.r) * smoothstep(0.8, 0.9, ny);
     if (laid > 0.01) {
       vec4 slab = tSlabs(xz * vec2(0.98, 1.12));
       float joint = smoothstep(0.03, 0.075, slab.x + (ragged - 0.5) * 0.035);
@@ -307,6 +345,14 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
       vec3 seamC = mix(bareC * 0.34, turf.rgb * 0.42, smoothstep(0.35, 0.65, fineN));
       col = mix(col, mix(seamC, stoneC, joint), laid);
       tPerturb += vec3(slab.z, 0.0, slab.w) * smoothstep(0.15, 0.04, slab.x) * joint * laid * 1.1 * exp(-tDist * 0.03);
+    }
+  }
+  if (uRing.y > 0.5) {
+    vec3 bend;
+    vec4 circle = tCircle(xz - vec2(${TOWN.x.toFixed(1)}, ${TOWN.z.toFixed(1)}), tDist, fineN * 0.6 + ragged * 0.4, bend);
+    if (circle.a > 0.004) {
+      col = mix(col, tLayer(circle.rgb, 3, xz * 1.4, circle.a), circle.a);
+      tPerturb += bend * circle.a;
     }
   }
   if (tMask.g > 0.004) {

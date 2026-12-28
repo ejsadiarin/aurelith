@@ -63,6 +63,7 @@ export type LookId = keyof typeof LOOKS;
 /** Which looks grow where; repeats make one commoner. */
 export const REGION_LOOKS: Record<RegionId, Record<ScatterKind, LookId[]>> = {
   'halo-fields': { tree: ['green', 'lime', 'deep'], bush: ['green', 'lime', 'cherry-pale', 'deep'], rock: ['granite', 'sandstone'], mushroom: ['cap-red'] },
+  'long-green': { tree: ['green', 'lime', 'green', 'deep'], bush: ['green', 'lime', 'deep'], rock: ['granite', 'sandstone'], mushroom: ['cap-red'] },
   'sundered-spires': { tree: ['green', 'amber', 'deep'], bush: ['lime', 'green'], rock: ['sandstone', 'granite'], mushroom: ['cap-red'] },
   whisperwood: { tree: ['mystic', 'mystic', 'mystic-blue'], bush: ['mystic-blue', 'mystic'], rock: ['stone-night'], mushroom: ['cap-blue', 'cap-teal', 'cap-violet', 'cap-teal'] },
   glasswater: { tree: ['cherry', 'cherry-pale', 'cherry', 'cherry-deep', 'cherry-pale', 'green'], bush: ['cherry', 'green', 'cherry-pale', 'lime'], rock: ['granite'], mushroom: ['cap-red'] },

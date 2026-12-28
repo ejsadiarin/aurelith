@@ -27,7 +27,9 @@ interface Land {
 }
 
 export const LANDS: Record<RegionId, Land> = {
-  'halo-fields': { turf: 0x7d9f4a, bare: 0xd9bf95, rock: 0xc9b49c, tip: [1.32, 1.2, 0.85], tall: 1, thick: 1, snow: 0, flowers: [0xffffff, 0xffe486, 0xffffff, 0xff9c80], bloom: 0.62 },
+  'halo-fields': { turf: 0x7d9f4a, bare: 0xd9bf95, rock: 0xc9b49c, tip: [1.32, 1.2, 0.85], tall: 1.28, thick: 1, snow: 0, flowers: [0xffffff, 0xffe486, 0xffffff, 0xff9c80], bloom: 0.62 },
+  // #233: tall grass in the wind, golden where it has gone to seed.
+  'long-green': { turf: 0x86a549, bare: 0xd2bb92, rock: 0xb9ab98, tip: [1.32, 1.2, 0.85], tall: 1.6, thick: 1, snow: 0, flowers: [0xffffff, 0xffe486, 0xffffff, 0xff9c80], bloom: 0.42 },
   'sundered-spires': { turf: 0x88b04c, bare: 0xd2b48c, rock: 0xcdb096, tip: [1.32, 1.15, 0.82], tall: 0.85, thick: 0.75, snow: 0, flowers: [0xffffff, 0xffc94f, 0xffa27a, 0xffe9a0], bloom: 0.35 },
   glasswater: { turf: 0x80bd52, bare: 0xe6d8c6, rock: 0xa9afd8, tip: [1.3, 1.2, 0.9], tall: 0.9, thick: 1, snow: 0, flowers: [0xffffff, 0xffe27a, 0xffb7d2, 0xc9b8ff], bloom: 0.55 },
   emberwick: { turf: 0xd2a566, bare: 0xc9a274, rock: 0xa89290, tip: [1.32, 1.12, 0.8], tall: 1.1, thick: 0.95, snow: 0, flowers: [0xfff4ee, 0xffffff, 0xd8b8ff, 0xffb08a], bloom: 0.6 },

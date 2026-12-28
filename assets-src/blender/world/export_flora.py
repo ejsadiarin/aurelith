@@ -346,6 +346,8 @@ def main():
     tree("giant-a", "cloud", 17.0, 8.6, 71, 900, 1.15, trunk=1.15, split=0.55, lean=(0.8, 0.4))
     tree("giant-b", "round", 19.0, 8.0, 83, 900, 1.2, trunk=1.3, split=0.6, lean=(-0.6, 0.5))
     elder("elder-a")
+    tree("oak-a", "oak", 21.0, 13.5, 131, 2100, 1.0, trunk=1.35, split=0.42, lean=(0.8, 0.3))
+    tree("oak-b", "oak", 18.0, 12.0, 139, 1800, 0.95, trunk=1.2, split=0.4, lean=(-0.9, 0.5))
     tree("umbrella-a", "umbrella", 13.5, 4.4, 91, 560, 0.55, trunk=0.36, split=0.86, lean=(0.5, 0.2))
     tree("umbrella-b", "umbrella", 11.0, 3.9, 97, 500, 0.52, trunk=0.32, split=0.84, lean=(-0.7, 0.3))
     tree("birch-a", "birch", 11.5, 3.0, 101, 520, 0.48, trunk=0.2, split=0.9, lean=(0.4, 0.0))

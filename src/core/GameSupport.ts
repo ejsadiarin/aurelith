@@ -170,12 +170,14 @@ export interface PendingNova {
 }
 
 export interface InteractTarget {
-  kind: 'shrine' | 'crown' | 'restore' | 'loot' | 'pet' | 'stall';
+  kind: 'shrine' | 'crown' | 'restore' | 'loot' | 'pet' | 'stall' | 'talk';
   shrine?: ShrineId;
   /** #58: the ground pile to take. */
   lootId?: number;
   label: string;
   distance: number;
+  /** #233: who of Lastlight's folk (`FOLK`). */
+  folk?: number;
 }
 
 export const INTRO_DURATION = 3.25;

@@ -102,6 +102,7 @@ export const MOODS: Record<MoodId, Mood> = {
 
 export const REGION_MOOD: Record<RegionId, MoodId> = {
   'halo-fields': 'skyfall',
+  'long-green': 'skyfall',
   'sundered-spires': 'skyfall',
   glasswater: 'sakura',
   emberwick: 'hearth',

@@ -69,6 +69,8 @@ const TERRAIN_FACETS = 0.35;
 import type { SavedTerrainEdit, SavedWorld } from '../game/types';
 import { CharacterMover, LAYER, Physics, WALK_BLOCKERS, type Rapier } from '../physics/Physics';
 import { BatchObject, groupParts, type BatchPart } from '../destruction/Batches';
+import { LASTLIGHT, lastlightPlacements } from './village/Lastlight';
+import { TOWN, TOWN_START } from './town';
 import { EMBERWICK, emberwickPlacements, Villagers, type Threat } from './village/Emberwick';
 import type { CutBlade } from '../destruction/cutBlade';
 import type { VillageKind } from './village/prefabs';
@@ -109,6 +111,7 @@ export const WORLD_SEED = 20;
 /** Set-piece sites the scatter leaves open (#20; Emberwick's village is #24). */
 const RESERVED_SITES = [
   { x: SITES.emberwick.x, z: SITES.emberwick.z, r: 46 },
+  { x: TOWN.x, z: TOWN.z, r: 64 },
   { x: ISLE_POOL.x, z: ISLE_POOL.z, r: 20 },
   { x: SITES.steppeStones.x, z: SITES.steppeStones.z, r: 17 },
   { ...LIGHTHOUSE, r: 9 },
@@ -188,6 +191,8 @@ export class World {
   private readonly valleyGroups: THREE.Object3D[];
   /** Emberwick's folk (#24): never harmed, flee from trouble. */
   readonly villagers: Villagers;
+  /** #233: the folk of Lastlight. */
+  readonly townsfolk: Villagers;
   /** Fallen lanterns' small fires (#24). */
   readonly fires = new Fires();
   /** Times Emberwick's chapel bell came down tolling (#24, debug). */
@@ -303,11 +308,13 @@ export class World {
     this.group.add(this.crags.group);
 
     // #24: Emberwick's buildings and street props join the valley's props.
-    this.destruction = new Destruction(this.terrainField, this.valleyPhysics, this.flora, [...VALLEY_PLACEMENTS, ...emberwickPlacements()], !LASTING);
+    this.destruction = new Destruction(this.terrainField, this.valleyPhysics, this.flora, [...VALLEY_PLACEMENTS, ...emberwickPlacements(), ...lastlightPlacements()], !LASTING);
     this.destruction.occupied = (x, z, r) => this.standingAt(x, z, r);
     this.group.add(this.destruction.group);
     this.villagers = new Villagers((x, z) => this.terrainField.heightAt(x, z));
     this.group.add(this.villagers.group);
+    this.townsfolk = new Villagers((x, z) => this.terrainField.heightAt(x, z), 8, LASTLIGHT);
+    this.group.add(this.townsfolk.group);
     this.group.add(this.fires.group);
     // #23: three spires stand as voxel volumes (carve, bore, slice).
     this.voxels = new VoxelTerrain(this.valleyPhysics);
@@ -347,6 +354,7 @@ export class World {
       this.scatterGroup,
       this.grass.group,
       this.villagers.group,
+      this.townsfolk.group,
       this.fires.group,
     ];
 
@@ -360,7 +368,7 @@ export class World {
     /* Locations ----------------------------------------------------- */
     const ground = (x: number, z: number): number => this.terrainField.heightAt(x, z);
     this.locations = {
-      start: new THREE.Vector3(START_POS.x, ground(START_POS.x, START_POS.z), START_POS.z),
+      start: new THREE.Vector3(TOWN_START.x, ground(TOWN_START.x, TOWN_START.z), TOWN_START.z),
       shrines: {
         verdant: new THREE.Vector3(SHRINE_POS.verdant.x, ground(SHRINE_POS.verdant.x, SHRINE_POS.verdant.z), SHRINE_POS.verdant.z),
         tide: new THREE.Vector3(SHRINE_POS.tide.x, ground(SHRINE_POS.tide.x, SHRINE_POS.tide.z), SHRINE_POS.tide.z),
@@ -826,6 +834,7 @@ export class World {
   private grassDensity(x: number, z: number): number {
     const t = this.terrainField;
     if (t.waterMask(x, z, 0.15) > 0.02) return 0;
+    if (Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.plaza + 0.2) return 0;
     const court = courtGrass(x, z);
     if (court <= 0) return 0;
     const e = 0.7;
@@ -1409,7 +1418,10 @@ export class World {
         if (ev.bell) this.bellsRung++;
         if (!ev.quiet && ev.kind !== 'propHit') _threats.push({ x: ev.x, z: ev.z });
       }
-      if (_threats.length > 0) this.villagers.alarm(_threats);
+      if (_threats.length > 0) {
+        this.villagers.alarm(_threats);
+        this.townsfolk.alarm(_threats);
+      }
       if (_threats.length > 0) {
         this.creatures?.scare(_threats[0].x, _threats[0].z);
         this.smallStir.bang = { x: _threats[0].x, z: _threats[0].z, age: 0 };
@@ -1452,7 +1464,10 @@ export class World {
 
   /** Hollows near Emberwick are trouble too (#24). */
   alarmVillage(threats: readonly Threat[]): void {
-    if (this.zoneId === 'valley' && threats.length > 0) this.villagers.alarm(threats);
+    if (this.zoneId === 'valley' && threats.length > 0) {
+      this.villagers.alarm(threats);
+      this.townsfolk.alarm(threats);
+    }
   }
 
   /**
@@ -1463,6 +1478,7 @@ export class World {
     void id;
     const n = this.destruction.restoreWithin(EMBERWICK.x, EMBERWICK.z, EMBERWICK.radius);
     this.villagers.reset();
+    this.townsfolk.reset();
     this.fires.reset();
     return n;
   }
@@ -1476,6 +1492,7 @@ export class World {
     if (this.zoneId === 'valley') {
       this.scatterField?.reset();
       this.villagers.reset();
+    this.townsfolk.reset();
       this.fires.reset();
       this.pendingBroken = null;
     }
@@ -1564,6 +1581,7 @@ export class World {
       this.grass.setAttractor(focus.x, this.heightAt(focus.x, focus.z), focus.z, GATHER_PULL_RADIUS, pull.x);
       this.grass.update(focus, this.viewCamera, dt);
       this.villagers.update(dt, elapsed, focus);
+      this.townsfolk.update(dt, elapsed, focus);
       this.creatures?.update(dt, focus, this.viewCamera?.position, mood.night);
       if (this.small) {
         const s = this.smallStir;
