@@ -146,23 +146,26 @@ async function main(): Promise<void> {
         await step(10);
         await debug(page, `__a.hollow.drive(${id}, ${S.x + 14}, ${S.z}, ${speed})`);
         await debug(page, '__a.pause()');
-        const frames: Array<{ feet: V[]; speed: number }> = [];
-        const n = Math.min(360, Math.round((22 / speed) * 60));
+        const frames: Array<{ feet: V[]; speed: number; x: number; z: number }> = [];
+        const n = Math.min(480, Math.round((22 / speed) * 60));
         for (let i = 0; i < n; i++) {
           await step(1);
           const feet = await debug<V[]>(page, `__a.hollow.feet(${id})`);
           const h = await one(id);
-          frames.push({ feet, speed: h?.speed ?? 0 });
+          frames.push({ feet, speed: h?.speed ?? 0, x: h?.x ?? 0, z: h?.z ?? 0 });
         }
         await debug(page, '__a.resume()');
         // Stances: runs of frames where a foot is in ground contact (within
         // 2.5 cm of its lowest height); drift = its travel over the stance's
         // middle 60 % (heel-strike and toe-off trimmed, as in #11).
+        // It starts against the rim of the circle and has to come off it (#256): the feet count from its first metre on; one that stays stuck has none.
+        const free = frames.findIndex((fr) => Math.hypot(fr.x - frames[0].x, fr.z - frames[0].z) > 1);
+        const from = free < 0 ? frames.length : Math.max(20, free);
         const drifts: number[] = [];
         for (let f = 0; f < 2; f++) {
-          const low = Math.min(...frames.slice(20).map((fr) => fr.feet[f].y));
+          const low = Math.min(...frames.slice(from).map((fr) => fr.feet[f].y));
           let start = -1;
-          for (let i = 20; i <= frames.length; i++) {
+          for (let i = from; i <= frames.length; i++) {
             const down = i < frames.length && frames[i].feet[f].y < low + 0.025 && frames[i].speed > 0.1;
             if (down && start < 0) start = i;
             if (!down && start >= 0) {
