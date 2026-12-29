@@ -1,0 +1,109 @@
+/**
+ * #255: a dash ends where its arrow says, and goes straight through what is slight (`LAYER.SLIGHT`).
+ * Real keys, fixed steps. Every dash (`STEERED`): in Emberwick at a street lantern and a fence, in Lastlight over open ground and at a house.
+ *
+ *   npm run dash:check      (production preview, ~40 s; SMOKE_URL=http://… for one that runs)
+ */
+import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+import { STEERED } from '../src/combat/lastStep';
+import { TOWN } from '../src/world/town';
+import { wield } from './lib/wield';
+
+type Spot = { x: number; z: number; yaw: number };
+type At = { x: number; y: number; z: number };
+const preview = process.env.SMOKE_URL ? null : await startPreview(Number(process.env.DASH_PORT ?? 4198));
+const browser = await launchChromium();
+let failed = 0;
+const check = (ok: boolean, text: string): void => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${text}`);
+};
+try {
+  const page = await browser.newPage({ viewport: { width: 1000, height: 640 } });
+  const errors = captureErrors(page);
+  await openGame(page, process.env.SMOKE_URL ?? preview!.url, 'play=1&sandbox=1&seed=5&debug=1&mute=1&quality=low');
+  await waitForPlaying(page, { timeout: 90_000 });
+  const step = (n: number, render = false): Promise<unknown> => debug(page, `__a.step(${n}, { render: ${render} })`);
+  const hero = (): Promise<At> => debug<At>(page, '__a.state().player.pos');
+  await debug(page, "(() => { __a.pause(); __a.settings.set('controls.castMode', 'click'); __a.teleport(660, 195); })()");
+  await step(60);
+
+  // Where to stand: some metres before the thing, with free ground on both sides of it, or before a wall.
+  const find = (what: 'fence' | 'lantern' | 'open' | 'house'): Promise<Spot | null> => debug<Spot | null>(page, `(() => {
+    const ray = (x, z, yaw, far) => __a.physics.raycast({ x, y: __a.terrain.heightAt(x, z) + 0.9, z }, { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) }, far);
+    const free = (x, z, yaw, far) => [-0.7, 0, 0.7].every((s) => !ray(x + Math.cos(yaw) * s, z - Math.sin(yaw) * s, yaw, far));
+    const flat = (x, z, yaw, far) => [0.25, 0.5, 0.75, 1].every((u) => Math.abs(__a.terrain.heightAt(x + Math.sin(yaw) * far * u, z + Math.cos(yaw) * far * u) - __a.terrain.heightAt(x, z)) < 0.8);
+    const beyond = (things, room) => {
+      for (const p of things) for (let k = 0; k < 24; k++) {
+        const yaw = k * 0.2618, x = p.x - Math.sin(yaw) * 3, z = p.z - Math.cos(yaw) * 3;
+        if (free(x, z, yaw, Math.max(0.5, 2.5 - p.r)) && ray(x, z, yaw, 4) && free(p.x + Math.sin(yaw) * (p.r + 0.4), p.z + Math.cos(yaw) * (p.r + 0.4), yaw, room) && flat(x, z, yaw, 10)) return { x, z, yaw };
+      }
+      return null;
+    };
+    const props = (kind) => __a.physics.props().filter((p) => p.alive && p.kind === kind).map((p) => ({ x: (p.min[0] + p.max[0]) / 2, z: (p.min[2] + p.max[2]) / 2, r: Math.max(p.max[0] - p.min[0], p.max[2] - p.min[2]) / 2 }));
+    if ('${what}' === 'fence' || '${what}' === 'lantern') return (() => {
+      // A lantern hangs to one side of its post: the post is somewhere about the middle.
+      const all = props('${what}').flatMap((p) => ('${what}' === 'fence' ? [0] : [0, -0.4, 0.4]).flatMap((i) => ('${what}' === 'fence' ? [0] : [0, -0.4, 0.4]).map((j) => ({ x: p.x + i, z: p.z + j, r: '${what}' === 'fence' ? p.r : 0.3 }))));
+      return beyond(all, 9) ?? beyond(all, 6) ?? beyond(all, 4);
+    })();
+    for (let r = 8; r < 60; r += 2) for (let k = 0; k < 24; k++) for (let j = 0; j < 12; j++) {
+      const a = k * 0.2618, yaw = j * 0.5236, x = ${TOWN.x} + Math.sin(a) * r, z = ${TOWN.z} + Math.cos(a) * r;
+      if ('${what}' === 'open') { if (free(x, z, yaw, 17) && flat(x, z, yaw, 17)) return { x, z, yaw }; continue; }
+      const hits = [-1.2, -0.6, 0, 0.6, 1.2].map((s) => { const h = ray(x + Math.cos(yaw) * s, z - Math.sin(yaw) * s, yaw, 6); return h ? Math.hypot(h[0] - x - Math.cos(yaw) * s, h[2] - z + Math.sin(yaw) * s) : 99; });
+      if (Math.min(...hits) > 3 && Math.max(...hits) - Math.min(...hits) < 0.5 && ray(x, z, yaw, 6)) return { x, z, yaw };
+    }
+    return null;
+  })()`);
+  const spots: Record<string, Spot | null> = { lantern: await find('lantern'), fence: await find('fence') };
+  await debug(page, `__a.teleport(${TOWN.x}, ${TOWN.z + 20})`);
+  await step(90);
+  for (const place of ['open', 'house'] as const) spots[place] = await find(place);
+  for (const [place, spot] of Object.entries(spots)) check(spot !== null, `there is a place to try: ${place}`);
+
+  for (const [art, goes] of Object.entries(STEERED)) {
+    await wield(page, art);
+    const said: string[] = [];
+    let good = true;
+    for (const [place, spot] of Object.entries(spots)) {
+      if (!spot) continue;
+      const [sin, cos] = [Math.sin(spot.yaw), Math.cos(spot.yaw)];
+      await debug(page, `(async () => { __a.village.restore(); __a.loadout.set(0, '${art}'); __a.teleport(${spot.x}, ${spot.z}); __a.view({ yaw: ${spot.yaw + Math.PI} }); await __a.step(${place === 'open' || place === 'house' ? 900 : 60}, { render: false }); })()`);
+      // The first use of a weapon fetches its moves.
+      if (place === Object.keys(spots).find((k) => spots[k])) await page.waitForTimeout(1500);
+      const from = await hero();
+      const mark = await debug<{ clientX: number; clientY: number }>(page, `__a.aim.project(${spot.x + sin * 6}, __a.terrain.heightAt(${spot.x + sin * 6}, ${spot.z + cos * 6}), ${spot.z + cos * 6})`);
+      await page.mouse.move(mark.clientX, mark.clientY);
+      await step(2, true);
+      await page.keyboard.press('KeyQ');
+      await step(3, true);
+      const arrow = (await debug<{ dash: At | null }>(page, '__a.aim.path()')).dash;
+      await page.mouse.down();
+      await step(1);
+      await page.mouse.up();
+      // The end of the dash itself: the last step in which the hero moved faster than anybody runs.
+      let [last, end, peak] = [from, from, 0];
+      for (let i = 0; i < 70; i++) {
+        await step(1);
+        const at = await hero();
+        const pace = Math.hypot(at.x - last.x, at.z - last.z) * 60;
+        peak = Math.max(peak, pace);
+        if (pace > 14) end = at;
+        last = at;
+      }
+      const went = Math.hypot(end.x - from.x, end.z - from.z);
+      const gap = arrow ? Math.hypot(arrow.x - end.x, arrow.z - end.z) : NaN;
+      // Into a house: never through its wall. Everywhere else: past the thing, not up to it.
+      const wall = await debug<number[] | null>(page, `__a.physics.raycast({ x: ${from.x}, y: ${from.y + 0.9}, z: ${from.z} }, { x: ${(end.x - from.x) / Math.max(went, 0.01)}, y: 0, z: ${(end.z - from.z) / Math.max(went, 0.01)} }, ${went})`);
+      const passes = place === 'house' ? went > 0.5 && wall === null : went > Math.min(goes * 0.7, 4);
+      if (!(gap < 0.45) || !passes) good = false;
+      said.push(`${place} ${went.toFixed(1)} m (${gap.toFixed(2)} off)`);
+    }
+    check(good, `${art}: ${said.join(', ')}`);
+  }
+  check(errors.length === 0, `no console errors${errors.length ? `: ${errors[0]}` : ''}`);
+} finally {
+  await closeBrowser(browser);
+  await preview?.stop();
+}
+console.log(failed ? `DASH FAIL (${failed})` : 'DASH OK');
+process.exit(failed ? 1 : 0);

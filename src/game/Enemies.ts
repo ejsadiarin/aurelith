@@ -70,6 +70,9 @@ export interface EnemyVisual {
 const FAR_OFF = 90;
 /** Metres from the hero within which walls are felt every frame. */
 const FEELS_ALWAYS = 14;
+/** #256: frames for which the room somebody has round them is taken as known (a wall may be raised meanwhile), and for which one stopped by a wall some way off stands. */
+const ROOM_KNOWN = 30;
+const STANDS = 12;
 
 /** #14 AI phases: per-kind state machines over approach/circle/kite → windup → attack → recover. */
 export type AiPhase = 'idle' | 'approach' | 'circle' | 'kite' | 'windup' | 'attack' | 'recover';
@@ -1100,6 +1103,7 @@ export class EnemyManager {
    */
   /** Where each one last stood clear of every wall, and the frame's number. */
   private readonly felt = new WeakMap<Enemy, THREE.Vector3>();
+  private readonly free = new WeakMap<Enemy, { x: number; z: number; room: number; until: number; stands: boolean }>();
   private frameCount = 0;
   /** Where the hero is. */
   private readonly near = new THREE.Vector3();
@@ -1139,6 +1143,19 @@ export class EnemyManager {
       enemy.pos.z = from.z;
       return;
     }
+    // #256: with room round it there is nothing to feel for until it has walked that far.
+    const free = this.free.get(enemy);
+    if (free && enemy.knockTimer <= 0 && this.frameCount < free.until) {
+      if (free.stands) {
+        enemy.pos.x = from.x;
+        enemy.pos.z = from.z;
+        return;
+      }
+      if (Math.hypot(enemy.pos.x - free.x, enemy.pos.z - free.z) < free.room) {
+        this.felt.get(enemy)?.set(enemy.pos.x, from.y, enemy.pos.z);
+        return;
+      }
+    }
     // Some way off it feels for walls every third frame, over the ground it has covered since (#217).
     const felt = (this.felt.get(enemy) ?? new THREE.Vector3(Infinity, 0, 0)) as THREE.Vector3;
     this.felt.set(enemy, felt);
@@ -1149,6 +1166,17 @@ export class EnemyManager {
     const mover = this.world.enemyMover(enemy.radius);
     mover.move(start, enemy.pos.x - start.x, enemy.pos.z - start.z, _resolved);
     felt.copy(_resolved);
+    const wanted = Math.hypot(enemy.pos.x - start.x, enemy.pos.z - start.z);
+    const got = Math.hypot(_resolved.x - start.x, _resolved.z - start.z);
+    const stands = far && got < wanted * 0.3;
+    const room = stands || mover.blocked ? 0 : mover.room(_resolved);
+    const mine = free ?? { x: 0, z: 0, room: 0, until: 0, stands: false };
+    mine.x = _resolved.x;
+    mine.z = _resolved.z;
+    mine.room = room;
+    mine.stands = stands;
+    mine.until = stands ? this.frameCount + STANDS : room > 0 ? this.frameCount + ROOM_KNOWN : 0;
+    this.free.set(enemy, mine);
     enemy.pos.x = _resolved.x;
     enemy.pos.z = _resolved.z;
     if (mover.blocked && enemy.knockTimer > 0) {

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { BLADES, SKILL_BUFFER, HeldGuard, ReedFlurry, fromFront, oathDamage, petalLanding, reedRoll, stillwaterDamage, type BladeSkillId } from '../combat/blades';
 import type { ActionId } from '../combat/abilityAnims';
 import { enemiesInCone } from '../combat/HitResolver';
-import { LAYER } from '../physics/Physics';
+import { FIRM, LAYER, WAY_POINTS } from '../physics/Physics';
 import type { Shot } from '../combat/elements/clash';
 import type { EdgeElement } from '../combat/elements/table';
 import type { Enemy, HitWeight } from '../game/Enemies';
@@ -60,6 +60,7 @@ export interface BladeRecord {
   interrupted: boolean;
 }
 
+const _way = new THREE.Vector3();
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _dir = new THREE.Vector3();
@@ -448,6 +449,8 @@ export class BladeArts extends ArcaneArts {
     last.power = power;
   }
 
+  private readonly dashWay = new Float32Array(WAY_POINTS * 2);
+
   /** Straight ahead at one speed; walls stop it. */
   protected rush(length: number, seconds: number, yaw: number): void {
     const p = this.playerPos;
@@ -455,8 +458,13 @@ export class BladeArts extends ArcaneArts {
     const x = THREE.MathUtils.clamp(p.x + Math.sin(yaw) * length, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
     const z = THREE.MathUtils.clamp(p.z + Math.cos(yaw) * length, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
     this.from.copy(p);
-    this.dash = { from: p.clone(), to: new THREE.Vector3(x, 0, z), t: 0, dur: seconds, keepFacing: true, quiet: true, skill: true };
-    if (!this.struckDown) return;
+    this.dash = { from: p.clone(), to: new THREE.Vector3(x, 0, z), t: 0, dur: seconds, keepFacing: true, quiet: true, skill: true, through: true };
+    if (!this.struckDown) {
+      if (this.airborne || this.flight.active) return;
+      this.world.playerMover.trace(p, x - p.x, z - p.z, (gx, gz, gy) => this.world.groundAt(gx, gz, gy), _way, this.dashWay);
+      this.dash.way = this.dashWay;
+      return;
+    }
     this.hang = null;
     this.jumpFromY = -Infinity;
     this.leap = { t: 0, dur: seconds, height: 0, from: this.airY, to: this.world.groundAt(x, z, p.y + 0.6) };
@@ -545,7 +553,7 @@ export class BladeArts extends ArcaneArts {
       _dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw));
       _a.copy(p).setY(p.y + 0.9);
       _b.copy(_a).addScaledVector(_dir, Math.min(length, this.airReach));
-      const clear = this.world.physics.sphereCast(_a, _b, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER);
+      const clear = this.world.physics.sphereCast(_a, _b, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, FIRM);
       _a.copy(p);
       _b.copy(p).addScaledVector(_dir, Math.min(length, this.airReach) * Math.min(1, clear));
       _b.y = this.world.heightAt(_b.x, _b.z);

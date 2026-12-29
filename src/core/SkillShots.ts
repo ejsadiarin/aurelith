@@ -20,7 +20,7 @@ import { isUltimate, type UltimateId } from '../game/loadout';
 import type { SpellId } from '../game/types';
 import type { AimPath } from '../visuals/AimPreview';
 import { PATH_POINTS, copyShotPath, createShotPath, isTravelSpell, pathEnd, pathHalfWidth, type TravelSpell } from '../game/aimPath';
-import { LAYER } from '../physics/Physics';
+import { FIRM, LAYER } from '../physics/Physics';
 import { FROST } from '../combat/frost';
 import { COVER } from '../combat/elements/CoverField';
 import { WARDS, wallFace } from '../combat/wards';
@@ -91,6 +91,11 @@ export class SkillShots extends SecondHand {
   private readonly committedPoint = new THREE.Vector3();
   protected lastSkillShot: SkillShotRecord | null = null;
   /** #242: the strip's height at the hero and at its end this frame, or the height a disc lies at. */
+  /** #255: where the dash being aimed will really end, sliding along walls and through posts; `dashEnds`: it is known. */
+  private readonly dashEnd = new THREE.Vector3();
+  private dashEnds = false;
+  private readonly dashAim = {} as AimResult;
+  private readonly stand = (x: number, z: number, y: number): number => this.world.groundAt(x, z, y);
   private lineFrom = 0;
   private lineTo = 0;
   /** #96: the aimed art's flight, the charge ghost, and the strip handed to the preview. */
@@ -321,6 +326,7 @@ export class SkillShots extends SecondHand {
     const blocked = !charging && (pilgrim.resting(aiming.spell) || pilgrim.mana < this.costOf(aiming.spell));
     const spell = aiming.spell;
     this.layLine(spell, aim);
+    const drawn = this.drawnDash(spell, aim);
     let path: AimPath | null = null;
     if (isTravelSpell(spell)) path = this.flightStrip(spell, aim, ratio, charging);
     else if (spell === 'bastion' || spell === 'lattice' || spell === 'veil' || spell === 'glacier') {
@@ -330,7 +336,7 @@ export class SkillShots extends SecondHand {
     }
     const cam = this.camera.position;
     this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
-    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[spell].color, blocked, dt, this.elapsed, this.lineFrom, this.lineTo, path);
+    this.ensureAimPreview().show(drawn, this.playerPos.x, this.playerPos.z, AIM_SHAPES[spell].color, blocked, dt, this.elapsed, this.lineFrom, this.lineTo, path);
   }
 
   /**
@@ -351,6 +357,23 @@ export class SkillShots extends SecondHand {
     }
     if (this.flight.active || (this.airborne && spell === 'step')) this.lineTo = y;
     else this.lineTo = this.lineEnd(aim, x, z, y, this.airborne);
+  }
+
+  /** #255: the arrow of a dash as it is drawn: from the feet to where they will stand. */
+  private drawnDash(spell: AimSpell, aim: AimResult): AimResult {
+    if (!this.dashEnds || !DASHES.has(spell)) return aim;
+    const out = Object.assign(this.dashAim, aim);
+    const [x, z] = [this.dashEnd.x - this.playerPos.x, this.dashEnd.z - this.playerPos.z];
+    const far = Math.hypot(x, z);
+    if (far > 0.05) {
+      out.dirX = x / far;
+      out.dirZ = z / far;
+    }
+    out.length = out.reach = Math.max(0.05, far);
+    out.pointX = this.dashEnd.x;
+    out.pointZ = this.dashEnd.z;
+    this.lineTo = this.dashEnd.y;
+    return out;
   }
 
   /** The ground a line from (x, y, z) comes to; off a cliff or into one it goes level. */
@@ -377,7 +400,7 @@ export class SkillShots extends SecondHand {
     const cam = this.camera.position;
     this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
     this.layLine('swallow', aim);
-    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES.swallow.color, false, dt, this.elapsed, this.lineFrom, this.lineTo, null);
+    this.ensureAimPreview().show(this.drawnDash('swallow', aim), this.playerPos.x, this.playerPos.z, AIM_SHAPES.swallow.color, false, dt, this.elapsed, this.lineFrom, this.lineTo, null);
     return true;
   }
 
@@ -497,7 +520,15 @@ export class SkillShots extends SecondHand {
       if (goes < aim.length) clipAim(aim, p.x, p.z, goes / aim.length);
       _from.set(p.x, p.y + 0.9, p.z);
       _to.set(aim.pointX, (strikes ? this.world.groundAt(aim.pointX, aim.pointZ, p.y + 0.6, 60) : p.y) + 0.9, aim.pointZ);
-      const toi = this.world.physics.sphereCast(_from, _to, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER);
+      this.dashEnds = !this.airborne && !this.flight.active;
+      if (this.dashEnds) {
+        // #255: the way the body will take, by its own steps; the cast keeps the direction it was aimed in.
+        const end = this.world.playerMover.trace(p, aim.dirX * aim.length, aim.dirZ * aim.length, this.stand, this.dashEnd);
+        const along = (end.x - p.x) * aim.dirX + (end.z - p.z) * aim.dirZ;
+        clipAim(aim, p.x, p.z, Math.max(0.02, along / aim.length));
+        return aim;
+      }
+      const toi = this.world.physics.sphereCast(_from, _to, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, FIRM);
       if (toi < 1) clipAim(aim, this.playerPos.x, this.playerPos.z, Math.max(0, toi - 0.4 / Math.max(0.01, aim.length)));
     }
     if (isTravelSpell(spell)) {
@@ -555,6 +586,7 @@ export class SkillShots extends SecondHand {
     /** #62: the preview strip's centreline, the last Zoltraak hit path. */
     path: () => {
       preview: { path: boolean; points: Array<[number, number, number]> } | null;
+      dash: { x: number; y: number; z: number } | null;
       zoltraak: Array<{ x: number; y: number; z: number }>;
       /** #96: the aimed art's path (what the preview draws), and where its live effects are. */
       flight: { end: string; length: number; points: Array<[number, number, number]> } | null;
@@ -580,6 +612,8 @@ export class SkillShots extends SecondHand {
       },
       path: () => ({
         preview: this.aimPreview ? this.aimPreview.centreline() : null,
+        /** #255: where the arrow of the dash being aimed points to. */
+        dash: this.aiming && this.dashEnds && DASHES.has(this.aiming.spell) ? { x: this.dashAim.pointX, y: this.lineTo, z: this.dashAim.pointZ } : null,
         zoltraak: this.lastZoltraakPath,
         flight: this.aiming && isTravelSpell(this.aiming.spell) ? xyz(this.previewPath, this.pathPoints(this.previewPath, 49)) : null,
         effects: this.liveEffects(),

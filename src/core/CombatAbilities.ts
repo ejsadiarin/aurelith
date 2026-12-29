@@ -2188,7 +2188,7 @@ export class CombatAbilities extends ElementalCombat {
     this.playerFacing = Math.atan2(dx, dz);
     this.moveTarget = null;
     this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 0.5);
-    this.dash = { from, to, t: 0, dur: 0.16 };
+    this.dash = { from, to, t: 0, dur: 0.16, through: true };
     this.dashColor = 0x9ff6e7;
     this.dashEmit = 0;
     this.vfx.aetherstep(

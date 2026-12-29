@@ -876,6 +876,8 @@ const _met = new THREE.Vector3();
 const _c = new THREE.Color();
 
 const MORTAL = new Set<DestructibleKind>(['tree', 'boulder', 'barrel', 'crate', 'cart', 'stall', 'lantern', 'fence'] as DestructibleKind[]);
+/** #255: a dash goes straight through these. */
+const SLIGHT = new Set<DestructibleKind>(['barrel', 'crate', 'lantern', 'fence'] as DestructibleKind[]);
 /** Seconds until a felled tree, a boulder or a crate is back. */
 const REGROW = 90;
 
@@ -1566,7 +1568,7 @@ export class Destruction {
       return;
     }
     for (const points of prop.solids) {
-      const collider = this.physics.addHull(points, LAYER.PROP);
+      const collider = this.physics.addHull(points, SLIGHT.has(prop.kind) ? LAYER.PROP | LAYER.SLIGHT : LAYER.PROP);
       if (collider) prop.colliders.push(collider);
     }
   }

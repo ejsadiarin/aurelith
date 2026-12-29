@@ -42,6 +42,14 @@ export const GATES: readonly Gate[] = [
     parallel: true,
   },
   {
+    // #255: every dash ends where its arrow says, through lanterns and fences, not through houses.
+    id: 'dash',
+    script: 'dash:check',
+    triggers: ['src/core/SkillShots.ts', 'src/core/BladeArts.ts', 'src/core/PathArts.ts', 'src/core/PlayerController.ts', 'src/physics/Physics.ts', 'src/combat/lastStep.ts', 'src/combat/blades.ts', 'src/combat/families.ts', 'src/game/aimShapes.ts', 'src/visuals/AimPreview.ts', 'src/world/Destruction.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
     // #137: the world map opens and closes, marks the hero right at five places and never hitches.
     id: 'map',
     script: 'map:check',
