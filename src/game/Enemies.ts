@@ -23,7 +23,7 @@ import { ProceduralHollow } from '../visuals/hollow/ProceduralHollow';
 import { DeathFx } from '../visuals/hollow/DeathFx';
 import { bakeBody } from '../visuals/hollow/bakeBody';
 import { CutScars } from '../visuals/hollow/CutScars';
-import { EnemySigns, SIGN, signScale, signShare } from '../visuals/hollow/EnemySigns';
+import { EnemySigns, SEEN, SIGN, signScale, signShare } from '../visuals/hollow/EnemySigns';
 import { HollowProjectiles } from './ai/Projectiles';
 import { assignTokens, circlePoint, separation, type Body2, type TokenCandidate } from './ai/tokens';
 import type { EnemyVisualState } from '../visuals/EnemyModels';
@@ -2566,7 +2566,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       const strong = enemy.elite || enemy.kind === 'golem';
       // A dummy is no enemy: its bar comes with the first blow, as ever.
       if (ratio > 0.001 && (fight || named)) {
-        this.signs.bar(enemy.pos.x, top, enemy.pos.z, scale, ratio, strong ? 1.15 : 0.92, named ? enemyName(enemy) : null, enemy.dummy ? 'dummy' : strong ? 'strong' : 'plain', share, fight);
+        this.signs.bar(enemy.pos.x, top, enemy.pos.z, scale, ratio, strong ? 1.15 : 0.92, named ? enemyName(enemy) : null, enemy.dummy ? 'dummy' : strong ? 'strong' : 'plain', share, this.selected === enemy || (fight && distance < SEEN.through));
       }
       if (named && share > 0) {
         sign.fight = THREE.MathUtils.damp(sign.fight, fight ? 1 : 0, 5, dt);

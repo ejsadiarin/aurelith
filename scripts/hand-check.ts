@@ -107,12 +107,28 @@ try {
     await step(10);
   }
   await page.keyboard.up('KeyA');
+  await step(30);
   const zooming = Math.abs((await yaw()) - from);
   check(Math.abs(locked - own) > 2 && Math.abs(there - locked) < 0.4, `the locked view comes to its own distance (${own.toFixed(1)} m chosen, ${there.toFixed(1)} m locked)`);
   check(out > locked + 1 && near < locked - 1, `the wheel zooms in a locked view (${near.toFixed(1)} to ${out.toFixed(1)} m)`);
   check(zooming > 0.6, `zooming does not hold up the turn (${zooming.toFixed(2)} rad)`);
   check(loose < 0.02 && held > 0.6, `middle click with nobody there: the view turns with the hero (${loose.toFixed(2)} rad free, ${held.toFixed(2)} locked)`);
   check(back < 0.5, `running at the camera does not swing it about (${back.toFixed(2)} rad)`);
+  // #249: a dash toward the camera brings the view round behind it, and S held goes on the same way.
+  await step(80);
+  const was = { yaw: await yaw(), at: await pos() };
+  await page.keyboard.down('KeyS');
+  await page.keyboard.press('ShiftLeft');
+  await step(60);
+  const one = { yaw: await yaw(), at: await pos() };
+  await step(60);
+  const two = await pos();
+  await page.keyboard.up('KeyS');
+  const swung = Math.abs(Math.atan2(Math.sin(one.yaw - was.yaw), Math.cos(one.yaw - was.yaw)));
+  const on = ((one.at.x - was.at.x) * (two.x - one.at.x) + (one.at.z - was.at.z) * (two.z - one.at.z)) / (Math.hypot(one.at.x - was.at.x, one.at.z - was.at.z) * Math.hypot(two.x - one.at.x, two.z - one.at.z) || 1);
+  check(swung > 2.8, `a dash back swings the locked view round within a second (${swung.toFixed(2)} rad)`);
+  check(on > 0.95, `and the key held keeps its way (${on.toFixed(2)})`);
+  await step(20);
   await click('middle');
   await step(60);
   check((await run('KeyA')) < 0.02, 'a second middle click lets the view go');

@@ -1,7 +1,7 @@
 /**
  * What tells an enemy from the grass (#250): a red health bar with its name over the head and a thin red ring at its feet.
  * One instanced draw for all bars, one for all rings. An idle one's bar goes behind hills and houses like the body does; that of
- * one that hunts the hero is always seen. From afar the bar grows, so that the name stays readable, and then fades.
+ * one that fights close by, or is marked, is always seen. From afar the bar grows, so that the name stays readable, and then fades.
  */
 import * as THREE from 'three';
 
@@ -13,8 +13,8 @@ const ROW = { width: 512, height: 64 } as const;
 export const SIGN = { width: 2.2, height: 0.36, bar: 0.075, name: 0.26 } as const;
 /** Metres from the camera: up to `near` as drawn, then growing with the distance up to `most` times. */
 const GROW = { near: 9, most: 2.6 } as const;
-/** From where to where a sign fades out, m: nobody has noticed the hero, or a fight is on. */
-export const SEEN = { idle: [30, 38], fight: [60, 75] } as const;
+/** From where to where a sign fades out, m: nobody has noticed the hero, or a fight is on. `through`: this near the camera, one that fights is seen through things. */
+export const SEEN = { idle: [30, 38], fight: [60, 75], through: 22 } as const;
 
 export type SignLook = 'plain' | 'strong' | 'dummy';
 /** Fill of the bar, colour of the name. */
