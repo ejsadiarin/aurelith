@@ -674,7 +674,15 @@ export class ScatterField implements ScatterDamage {
           shaded ||= cast;
           this.swap(bucket, k++, seen++);
         } else if (cast) k++;
-        else this.swap(bucket, k, --end);
+        else {
+          // One from the back that is needed takes its place. Those that are not stay where they are: with a still
+          // camera nothing moves and nothing is sent (#245: 80 uploads a frame before).
+          while (--end > k) {
+            this.sphereOf(owner[end] % this.count, _ball);
+            if (view.intersectsSphere(_ball) || (casts && sun.intersectsSphere(_ball))) break;
+          }
+          this.swap(bucket, k, end);
+        }
       }
       // Of those in view the ones that cast come first, so a wood far off is not sent to the shadow map.
       let lit = 0;
