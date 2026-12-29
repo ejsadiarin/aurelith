@@ -28,6 +28,10 @@ execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts',
 const HIGHBELL = resolve('.cache/assets-src/blender/highbell.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/highbell.py', '--', HIGHBELL], { stdio: ['ignore', 'ignore', 'inherit'] });
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', HIGHBELL, 'public/assets/world/highbell.glb'], { stdio: 'inherit' });
+// The house one can walk into (#236).
+const HOME = resolve('.cache/assets-src/blender/home.glb');
+execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/home.py', '--', HOME], { stdio: ['ignore', 'ignore', 'inherit'] });
+execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', HOME, 'public/assets/world/home.glb'], { stdio: 'inherit' });
 // Emberwick's houses, the same way.
 const HOUSES = resolve('.cache/assets-src/blender/village.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/export_village.py', '--', HOUSES], { stdio: ['ignore', 'ignore', 'inherit'] });

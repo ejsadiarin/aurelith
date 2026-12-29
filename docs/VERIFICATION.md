@@ -38,6 +38,8 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   is stable over 5 resets. `tests/physics.test.ts` covers the heightfield convention, the crater ball
   drop (≤ 5 cm), wall sliding, piling and the budget. `?debug=1` → **P** draws every collider; the perf
   HUD shows `phys` step ms and bodies. `__aurelith.physics.{stats,toggle,props,raycast,groundAt,walkTo,shove,spawnDebris,reset}`.
+- The house one can walk into (#236): `npm run home:check` (preview, real keys, 30 s): shut it keeps the hero out, G opens it, the walls hold, the camera stays in the room, couch and bed take the hero and a step gets them up,
+  out again and shut. `__a.village.home()`: door, floor's ground, who sits or lies. Set somebody down inside with a height: `__a.teleport(x, z, level + 2)`.
 - Weather (#139): `npm run weather:check` (preview, fixed steps): the first shower comes when its seed says and wets the world; open rain in the open, a dry spot and the drumming roof under a roof of Emberwick;
   none on snow, in the Training Grounds, with the Warden up or on "always dry"; dry, nothing is drawn. `__a.weather.{state,set(0…1 | null, wet?),seek(s)}`. Film with sound: `scripts/sound-reel.ts rain`.
 - Terrain (#18): `npm run terrain:check` (production preview; `TERRAIN_SHOTS=0` skips shots): in-view terrain draw

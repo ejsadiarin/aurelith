@@ -6,6 +6,7 @@
 import { inland, RIVERS } from '../../world/atlas';
 import { emberwickPlacements } from '../../world/village/Emberwick';
 import { lastlightPlacements } from '../../world/village/Lastlight';
+import { HOME } from '../../world/village/home';
 import { PIER } from '../../world/anime/sites';
 import { COURT } from '../../world/court';
 import { EMBER_BROOK, LAKE, PATH_SPECS, pondRadiusAt, STREAM_NODES, STREAM_WIDTH, WATER_BODIES, type WaterBody } from '../../world/Terrain';
@@ -54,7 +55,7 @@ export function shapes(): { rivers: Line[]; lakes: Array<{ shore: Path2D; inner:
     lakes: WATER_BODIES.map((body) => ({ shore: pond(body), inner: pond(body, 0.82), body })),
     paths: PATH_SPECS.slice(0, OPEN_ROAD).map((p) => ({ path: poly(p.points), width: p.width * 2 })),
     roads: PATH_SPECS.slice(OPEN_ROAD).map((p) => ({ path: poly(p.points), width: p.width * 2 })),
-    houses: [...emberwickPlacements(), ...lastlightPlacements()],
+    houses: [...emberwickPlacements(), ...lastlightPlacements(), { kind: 'cottage', variant: 0, x: HOME.x, z: HOME.z, scale: 1.42, yaw: HOME.yaw, seed: 0 }],
   };
 }
 

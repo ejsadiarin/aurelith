@@ -10,6 +10,7 @@
  * Origin at the feet, facing +Z.
  */
 import { SaddlePose } from '../hero/SaddlePose';
+import { RestPose } from '../hero/RestPose';
 import { BodyLook } from './bodyLook';
 import { DizzyPose } from '../anim/Dizzy';
 import { PetHand } from '../hero/PetHand';
@@ -248,10 +249,11 @@ export class VrmHeroRig implements HeroBody {
     this.graph.relaxed = input.stance?.relaxed ?? false;
     this.graph.update(dt, input);
     this.weaponPose.body(dt, swing, this.graph, this.root);
-    const rides = input.saddle?.weight ?? 0;
+    const rests = input.rest?.weight ?? 0;
+    const rides = Math.max(input.saddle?.weight ?? 0, rests);
     this.gait.scabbard = !this.graph.relaxed && this.carry.atHip(this.family, this.other);
     this.gait.update(dt, this.graph, this.root, !swing && !input.stroke?.on && input.swim === undefined && rides < 0.01);
-    const atEase = this.hasEye && !swing && !input.stroke?.on && !swims && !this.graph.upperActive && this.graph.state === 'loco' && this.graph.runs < 0.3;
+    const atEase = !(rests > 0 && input.rest?.kind === 'lie') && this.hasEye && !swing && !input.stroke?.on && !swims && !this.graph.upperActive && this.graph.state === 'loco' && this.graph.runs < 0.3;
     this.viewer.update(dt, atEase ? this.eye : null, this.root);
     this.petHand?.lean(this.root);
     this.footIk.update(dt, {
@@ -267,7 +269,8 @@ export class VrmHeroRig implements HeroBody {
     if (!swims) this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, input.saddle?.mounted ? 1 : this.weaponPose.weight);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
     // #247: seated first, so that whatever is worn or on its way home finds the body where it is.
-    if (rides > 0.004 && input.saddle) (this.saddlePose ??= new SaddlePose(this.bones)).lay(input.saddle, this.root, this.carry.hipSword(this.family, this.other));
+    if (input.saddle && input.saddle.weight > 0.004) (this.saddlePose ??= new SaddlePose(this.bones)).lay(input.saddle, this.root, this.carry.hipSword(this.family, this.other));
+    if (rests > 0.004 && input.rest) (this.restPose ??= new RestPose(this.bones)).lay(input.rest, this.root);
     this.carry.mounted = input.saddle?.mounted ?? false;
     if (input.stance) this.carry.update(dt, input.stance, this.family, this.graph, this.root, this.other, swing, this.weaponPose.weight);
     const strolls = rides < 0.01 && this.graph.relaxed && !swing && !this.graph.upperActive && this.graph.state === 'loco' && this.graph.strolls > 0.5 && !input.stroke?.on;
@@ -277,7 +280,8 @@ export class VrmHeroRig implements HeroBody {
     this.grip.update(dt, this.family === 'twinblades' ? arm.held[1] : undefined, swing);
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
-    if (this.emptyHands) for (const object of arm.objects) object.visible = false;
+    // #236: nobody sits down on a scabbard: what they carry is laid aside.
+    if (this.emptyHands || rests > 0.3) for (const object of arm.objects) object.visible = false;
     (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);
     const reeling = (input.stunned ?? 0) > 0;
     if (reeling || this.dizzy) (this.dizzy ??= new DizzyPose((name) => this.bones.get(name))).lay(dt, reeling, input.elapsed);
@@ -304,6 +308,7 @@ export class VrmHeroRig implements HeroBody {
 
   private petHand: PetHand | null = null;
   private saddlePose: SaddlePose | null = null;
+  private restPose: RestPose | null = null;
 
   resetSprings(): void {
     this.weaponPose.reset();

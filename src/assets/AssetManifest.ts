@@ -124,6 +124,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'world-cove', url: 'assets/world/cove.glb', kind: 'gltf', group: 'boot', bytes: 1_440_000 },
   // The Hollow Court (#152): assets-src/blender/world/court.py.
   { id: 'world-court', url: 'assets/world/court.glb', kind: 'gltf', group: 'boot', bytes: 1_300_000 },
+  // The house one can walk into (#236): assets-src/blender/world/home.py.
+  { id: 'world-home', url: 'assets/world/home.glb', kind: 'gltf', group: 'boot', bytes: 306_000 },
   // Highbell (#239): assets-src/blender/world/highbell.py.
   { id: 'world-highbell', url: 'assets/world/highbell.glb', kind: 'gltf', group: 'boot', bytes: 1663600 },
   // Emberwick's houses: assets-src/blender/world/houses.py.

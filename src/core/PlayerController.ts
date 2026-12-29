@@ -122,7 +122,7 @@ export class PlayerController extends CameraDirector {
     const { ride, mage } = this;
     ride.seat(dt);
     const steed = this.world.steed;
-    if (ride.mounted && (!steed || this.pilgrim?.dead || this.flight.active || this.swim.active || this.fight.on)) this.getOff();
+    if (ride.mounted && (!steed || this.indoors() || this.pilgrim?.dead || this.flight.active || this.swim.active || this.fight.on)) this.getOff();
     if (steed?.update(dt, (x, z, y) => this.world.groundAt(x, z, y))) this.vfx.flightBurst(_airJumpAt.set(steed.at.x, steed.at.y + 0.9, steed.at.z), 0xd9ccff, 0.6);
     this.rideShare = ride.seated;
     this.ridePace = Math.min(1, ride.speed / RIDE.gallop);

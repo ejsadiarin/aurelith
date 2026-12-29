@@ -48,6 +48,8 @@ export const CAMERA = {
    * rises over it. `from` … `full`: the pitch where it begins and where it has arrived, radians.
    */
   low: { from: -0.06, full: -0.31, distance: 2.15, drop: 0.6, floor: 0.34 },
+  /** #236: between four walls the camera stands no further off than this, m. */
+  room: 3.3,
   /** Radius swept along the boom, m. */
   radius: 0.22,
   /** Never pulled closer to the pivot than this, m. */

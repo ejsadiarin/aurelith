@@ -72,6 +72,9 @@ import type { SavedTerrainEdit, SavedWorld } from '../game/types';
 import { CharacterMover, LAYER, Physics, WALK_BLOCKERS, type Rapier } from '../physics/Physics';
 import { BatchObject, groupParts, type BatchPart } from '../destruction/Batches';
 import { LASTLIGHT, lastlightPlacements } from './village/Lastlight';
+import { HOME, homeGrass, insideHome } from './village/home';
+import { HomeScene } from './village/HomeScene';
+import { damp } from '../visuals/characters/ProceduralKit';
 import { TOWN, TOWN_START } from './town';
 import { inView } from '../core/frameMatrices';
 import { Steed } from './creatures/Steed';
@@ -166,6 +169,14 @@ const LASTING = typeof location !== 'undefined' && /[?&]debug=1/.test(location.s
 
 /** What goes through a world that does not break. */
 const UNTOUCHED: Erasure = { step: () => false };
+
+/** As bright as it was, a little more, in the colour of lamps; `k` of the way there. */
+function lamplit(c: THREE.Color, k: number): void {
+  const l = 1.15 * (0.3 * c.r + 0.55 * c.g + 0.15 * c.b);
+  c.r += (l * 1.3 - c.r) * k;
+  c.g += (l * 0.98 - c.g) * k;
+  c.b += (l * 0.68 - c.b) * k;
+}
 
 export class World {
   readonly group: THREE.Group;
@@ -445,6 +456,8 @@ export class World {
       // Roots hold the ground: craters can't undercut a tree (#18).
       this.terrainField.protect(base.x, base.z, base.r * 1.2, base.r * 1.2 + 3);
     }
+    // #236: nothing grows through the house one walks into, and no paw goes through its walls.
+    this.terrainField.protect(HOME.x, HOME.z, HOME.radius, HOME.radius + 2);
     this.staticHulls = hulls;
     // Ground cover follows craters and cuts instead of floating (#18).
     this.groundSnap = new GroundSnap((x, z) => this.terrainField.heightAt(x, z));
@@ -612,7 +625,7 @@ export class World {
   }
 
   /** The set-pieces of #128; without their pack the land simply stands without them. */
-  raisePlaces(gltf: GLTF | null, village: GLTF | null = null, cove: GLTF | null = null, bearer: GLTF | null = null): void {
+  raisePlaces(gltf: GLTF | null, village: GLTF | null = null, cove: GLTF | null = null, bearer: GLTF | null = null, home: GLTF | null = null): void {
     if (!gltf || this.places) return;
     const physics = this.valleyPhysics;
     const from = new THREE.Vector3();
@@ -639,8 +652,21 @@ export class World {
         return m ? { solid: m.geometry, glow: models.get(`${kind}-${variant}-glow`)?.geometry ?? models.get(`${kind}-0-glow`)?.geometry ?? null, chimneys: list(m.extras.chimneys), lamps: list(m.extras.lamps) } : null;
       }, places.made, places.glow);
     }
-    places.smoke(this.destruction.marks('chimney'));
+    if (home) this.raiseHome(unpack(home), places);
+    places.smoke([...this.destruction.marks('chimney'), ...(this.home ? [this.home.chimney] : [])]);
     for (const w of this.destruction.marks('window')) mood.lamps.push({ x: w.x, y: w.y, z: w.z, reach: 4.6, color: new THREE.Color(0xffa648), power: 1.0 });
+  }
+
+  /** #236: 0 out of doors … 1 in the room. */
+  private roomLight = 0;
+  /** #236: the house in Lastlight one can walk into. */
+  home: HomeScene | null = null;
+
+  private raiseHome(pieces: ReadonlyMap<string, Piece>, places: Places): void {
+    if (!pieces.has('home')) return;
+    this.home = new HomeScene(pieces, { ground: (x, z) => this.terrainField.heightAt(x, z), physics: this.valleyPhysics, made: places.made, glow: places.glow });
+    this.group.add(this.home.group);
+    this.valleyGroups.push(this.home.group);
   }
 
   /** #152: what stands round the Hollow Court. */
@@ -708,6 +734,7 @@ export class World {
   }
 
   private suits(kind: SmallKind, x: number, z: number): number {
+    if (insideHome(x, z)) return 0;
     const region = outerness(x, z) > 0.5 ? sectorAt(x, z) : 'halo-fields';
     const dark = mood.night;
     const day = (1 - Math.min(1, dark * 2)) * (1 - mood.rain);
@@ -818,6 +845,7 @@ export class World {
       for (let i = 0, n = Math.min(24, 8 + r * 2); i < n; i++) {
         const a = (i / n) * Math.PI * 2 + r * 0.7;
         const [px, pz] = [x + Math.sin(a) * r, z + Math.cos(a) * r];
+        if (insideHome(px, pz)) continue;
         const y = this.terrainField.heightAt(px, pz);
         const over = physics.raycast(_vecRay.set(px, y + 0.6, pz), _up, 7, WALK_BLOCKERS);
         if (!over || over.distance < 1.5) continue;
@@ -954,7 +982,7 @@ export class World {
   private grassDensity(x: number, z: number): number {
     const t = this.terrainField;
     if (t.waterMask(x, z, 0.15) > 0.02) return 0;
-    if (Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.plaza + 0.2) return 0;
+    if (Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.plaza + 0.2 || homeGrass(x, z) === 0) return 0;
     const court = courtGrass(x, z) * bellGrass(x, z);
     if (court <= 0) return 0;
     const e = 0.7;
@@ -1301,7 +1329,7 @@ export class World {
     // A floor above the terrain: a pier or a house is wood, a rock's top is rock.
     const raised = this.groundAt(x, z, y) > ground + 0.12;
     const prop = raised ? this.activeDestruction.matterAt(x, z) : null;
-    const deck = raised && (onPier(x, z) || (prop !== null && prop !== 'stone'));
+    const deck = raised && (onPier(x, z) || insideHome(x, z) || (prop !== null && prop !== 'stone'));
     if (raised && !deck) return 'stone';
     if (!raised && this.zoneId === 'valley') {
       const sea = z > 400 && inland(x, z) < 0 ? 0 : -Infinity;
@@ -1680,6 +1708,14 @@ export class World {
     this.sun.shadow.intensity = 1 - 0.62 * mood.rain;
     this.hemi.color.copy(mood.shade).multiplyScalar(1 + 0.9 * mood.night);
     this.hemi.groundColor.copy(mood.shade).multiplyScalar(0.55);
+    // #236: under a roof with a fire the hero stands in lamplight, not in the blue of the night.
+    this.roomLight = damp(this.roomLight, this.home && this.zoneId === 'valley' && insideHome(focus.x, focus.z) ? 1 : 0, 3, dt);
+    if (this.roomLight > 0.01) {
+      const k = this.roomLight * (0.3 + 0.6 * mood.night);
+      lamplit(this.sun.color, k);
+      lamplit(this.hemi.color, k);
+      lamplit(this.hemi.groundColor, k);
+    }
     this.sceneRef.environmentIntensity = ENVIRONMENT_INTENSITY * (1 - 0.55 * this.gloom) * (1 - 0.45 * mood.night);
     this.ambience.update();
     this.rain.update(dt, this.viewCamera, focus);
@@ -1732,6 +1768,7 @@ export class World {
     if (this.zoneId === 'valley') {
       const eye = this.viewCamera ? this.viewCamera.position : focus;
       this.court?.update(eye);
+      this.home?.update(dt, elapsed, eye);
       this.vergeEye.value.set(focus.x, focus.y, focus.z, 0);
       this.verge?.update(eye);
     }

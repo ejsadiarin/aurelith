@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { HOME } from '../village/home';
 import { GUST_GLSL, gustUniforms } from './gust';
 
 /**
@@ -90,6 +91,30 @@ float mkNoise(vec3 p) {
     mkGlow += vec3(2.6, 0.75, 0.14) * rim * smoothstep(0.45, 0.72, n) * hot * exp(-age * 0.7) * 1.6;
   }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += mkGlow;');
+  });
+}
+
+/** #236: the room of the house in Lastlight: its floor and its ceiling (y); far below the world while it does not stand. */
+export const roomUniforms = { uRoom: { value: new THREE.Vector2(-1e5, -1e5) } };
+/** 1 between its walls (to their middle), under its ceiling. */
+export const ROOM_GLSL = /* glsl */ `
+uniform vec2 uRoom;
+float roomIn(vec3 p) {
+  vec2 d = p.xz - vec2(${HOME.x.toFixed(3)}, ${HOME.z.toFixed(3)});
+  vec2 a = abs(vec2(d.x * ${Math.cos(HOME.yaw).toFixed(5)} - d.y * ${Math.sin(HOME.yaw).toFixed(5)}, d.x * ${Math.sin(HOME.yaw).toFixed(5)} + d.y * ${Math.cos(HOME.yaw).toFixed(5)}));
+  return step(a.x, ${(HOME.halfX - HOME.wall / 2).toFixed(3)}) * step(a.y, ${(HOME.halfZ - HOME.wall / 2).toFixed(3)}) * step(uRoom.x, p.y) * step(p.y, uRoom.y);
+}
+`;
+
+/** Indoors nothing is wet. Over `withMarks`: it reads its `vMarkP`. */
+export function withRoom<T extends THREE.Material>(material: T): T {
+  material.defines = { ...material.defines, ANIME_REACH: 'rmDry' };
+  return patch(material, 'room-1', (shader) => {
+    Object.assign(shader.uniforms, roomUniforms);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${ROOM_GLSL}`)
+      .replace('#include <normal_fragment_maps>', `float rmDry = 1.0 - roomIn(vMarkP);
+#include <normal_fragment_maps>`);
   });
 }
 

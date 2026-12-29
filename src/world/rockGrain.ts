@@ -186,6 +186,8 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     // Tiles, thatch, paint: no two alike, mossy where the weather lies.
     float rest = (1.0 - pale) * (1.0 - wood);
     diffuseColor.rgb *= 1.0 + rest * ((u.r - 0.5) * 0.5 + (u.g - 0.5) * 0.36) * bMid;
+    // Paint brighter than white is a light (anime/light.ts): a stroke on pale plaster is none, or walls get glowing flakes by night.
+    if (bMax <= 1.0) diffuseColor.rgb = min(diffuseColor.rgb, vec3(1.0));
     float bUp = normalize(vGrainN).y;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.17, 0.06) * (0.7 + 0.7 * u.a), rest * smoothstep(0.6, 0.72, s.a * 0.65 + u.a * 0.35) * smoothstep(0.35, 0.7, bUp) * 0.5);
     grainH = (wood * fibre * 0.05 + pale * ((u.a - 0.5) * 0.05 + (u.r - 0.5) * 0.02) + rest * ((u.r - 0.5) * 0.06 + (u.g - 0.5) * 0.03)) * bNear;
@@ -218,6 +220,6 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
   }`);
     }
   };
-  material.customProgramCacheKey = () => `${key}|strokes6-${o.scale}-${o.strength}-${hew}-${built}`;
+  material.customProgramCacheKey = () => `${key}|strokes7-${o.scale}-${o.strength}-${hew}-${built}`;
   return material;
 }
