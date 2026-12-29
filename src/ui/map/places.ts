@@ -7,6 +7,7 @@ import { WORLD_HALF, coastZ, inland, landBox } from '../../world/atlas';
 import { PLACE_SITES, COVE } from '../../world/anime/Places';
 import { LIGHTHOUSE, PIER, SKY_TEMPLE } from '../../world/anime/sites';
 import { COURT } from '../../world/court';
+import { BELL } from '../../world/highbell';
 import plan from '../../world/plan.json';
 import { REGIONS, SITES, type RegionId } from '../../world/regions';
 import { CROWN_POS, SHRINE_POS, TREE_POS, WATERFALL_POS } from '../../world/Terrain';
@@ -16,6 +17,7 @@ export type PlaceIcon =
   | 'shrine'
   | 'arch'
   | 'court'
+  | 'castle'
   | 'village'
   | 'lighthouse'
   | 'pier'
@@ -62,6 +64,8 @@ export const PLACES: readonly Place[] = [
   { id: 'court', icon: 'court', x: COURT.x, z: COURT.z, rank: 92, from: 0, named: 0.2, name: 'Hollow Court', line: 'Every champion sent to the Arch is still here.' },
   { id: 'lastlight', icon: 'village', x: TOWN.x, z: TOWN.z, rank: 95, from: 0, named: 0.5, name: 'Lastlight', line: 'The town round the great circle, where the road begins.' },
   { id: 'emberwick', icon: 'village', ...SITES.emberwick, rank: 85, from: 0, named: 0.8, name: 'Emberwick Village', line: 'A village that kept its hearths lit: inn, chapel, watchtower and mill.' },
+  { id: 'highbell', icon: 'castle', x: BELL.gate.x, z: BELL.gate.z, rank: 88, from: 0, named: 0.3, name: 'Highbell', line: 'The white castle across the arm of the sea. The big road ends on its bridge.' },
+  { id: 'belltree', icon: 'tree', x: BELL.hill.x, z: BELL.hill.z, rank: 54, from: 0.45, named: 0.7, name: 'The Bell Tree', line: 'A hill with one great tree: the sea on one side, the castle on the other.' },
   { id: 'lighthouse', icon: 'lighthouse', ...LIGHTHOUSE, rank: 76, from: 0, named: 0.21, name: 'Lighthouse', line: 'Its lamp still turns over the Warm Sea.' },
   { id: 'temple', icon: 'temple', ...SKY_TEMPLE, rank: 74, from: 0, named: 0.2, name: 'Sky Temple', line: 'Where the mountain road ends, above the sea of clouds.' },
   { id: 'pier', icon: 'pier', x: PIER.x, z: PIER.z + PIER.length * 0.6, rank: 66, from: 0, named: 0.42, name: 'The Pier', line: 'Old boards running out over clear water.' },

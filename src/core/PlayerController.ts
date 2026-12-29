@@ -139,6 +139,7 @@ export class PlayerController extends CameraDirector {
       this.seatSwing = THREE.MathUtils.damp(this.seatSwing, THREE.MathUtils.clamp(v * 0.7, -1, 1), 14, dt);
       this.hoofbeats(dt);
     }
+    else if (this.mode === 'playing' && !this.fight.on && Math.hypot(this.playerPos.x + 400, this.playerPos.z - 640) < 170) this.fireHint('ride-here', `A road made for riding. ${this.keyOf('ride')} calls your horse.`, 5200);
     const { share, hop } = ride.rise;
     mage.root.position.x += this.seatOff.x * share;
     mage.root.position.z += this.seatOff.y * share;

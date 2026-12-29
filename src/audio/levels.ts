@@ -362,6 +362,8 @@ export const CUE_TRIM: Readonly<Record<string, readonly [release: number, impact
   'step:grass': [2.1, 0],
   'step:stone': [3.5, 0],
   'step:dirt': [-4, 0],
+  'hoof:soft': [-11.4, 0],
+  'hoof:hard': [-6, 0],
   'step:wood': [-1.7, 0],
   'step:water': [-8.9, 0],
   'water:splash': [-7.6, 0],
