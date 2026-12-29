@@ -8,7 +8,7 @@
  * along borders that wander, the sand along the sea, the mountains at the rim.
  */
 import { COURT, courtDistance } from './court';
-import { inland, MOVED, nearestLand, rimAt, SAND, type LandId } from './atlas';
+import { inland, MOVED, nearestLand, rimAt, sandAt, type LandId } from './atlas';
 
 export type RegionId =
   | 'halo-fields'
@@ -82,7 +82,7 @@ export const SITES = {
 
 /** Whose land a point is, sand and sea included (ignores the ring and the mountains). */
 export function sectorAt(x: number, z: number): RegionId {
-  if (inland(x, z) < SAND) return 'beach';
+  if (inland(x, z) < sandAt(x)) return 'beach';
   return REGION_OF[nearestLand(x, z)];
 }
 

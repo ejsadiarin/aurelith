@@ -14,6 +14,7 @@ varying vec3 vWe;
 varying vec3 vWeN;
 varying float vWeA;
 float weWet;
+vec3 weLean;
 float weMetal;
 float weHash(vec3 p) { p = fract(p * vec3(0.1031, 0.103, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float weNoise(vec3 p) {
@@ -35,6 +36,19 @@ float weCrack(vec3 p, float w) {
     if (d < a) { b = a; a = d; } else if (d < b) b = d;
   }
   return (1.0 - smoothstep(0.0, w, sqrt(b) - sqrt(a))) * smoothstep(0.42, 0.62, weNoise(p * 0.8 + 31.0));
+}
+/** Hewn faces (#240): the plane this point lies on (xyz: how it leans, world space) and how near its edge is (0…1). */
+vec4 weHewn(vec3 p, float edge) {
+  p += (vec3(weNoise(p * 0.9), weNoise(p * 0.9 + 11.0), weNoise(p * 0.9 + 23.0)) - 0.5) * 0.5;
+  vec3 i = floor(p), f = fract(p), who = vec3(0.0);
+  float a = 9.0, b = 9.0;
+  for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec3 g = vec3(x, y, z);
+    vec3 o = g + vec3(weHash(i + g), weHash(i + g + 7.1), weHash(i + g + 13.7)) - f;
+    float d = dot(o, o);
+    if (d < a) { b = a; a = d; who = i + g; } else if (d < b) b = d;
+  }
+  return vec4(vec3(weHash(who + 3.3), weHash(who + 5.9), weHash(who + 9.1)) - 0.5, 1.0 - smoothstep(0.0, edge, sqrt(b) - sqrt(a)));
 }
 /** Turn a height, in metres, into a bent normal (view space). */
 vec3 weBump(vec3 n, vec3 view, float h) {
@@ -140,7 +154,19 @@ const COAST = ROCK.replace('c * vec3(1.12, 0.92, 0.78)', 'c * vec3(1.05, 0.98, 0
   .replace('0.34 * smoothstep(0.55, 0.85, streak)', '0.2 * smoothstep(0.55, 0.85, streak)')
   .replace('0.62 * crack', '0.24 * crack')
   .replace('vec3(0.7, 0.56, 0.38) * (0.88 + 0.24 * weNoise(p * 9.0)), dust * 0.72', 'mix(vec3(0.1, 0.2, 0.045), vec3(0.24, 0.36, 0.09), weNoise(p * 2.2)) * (0.8 + 0.4 * weNoise(p * 9.0)), smoothstep(0.4, 0.75, dust + (weFbm(p * 0.35 + 5.0) - 0.5) * 0.9) * smoothstep(2.0, 5.0, p.y) * 0.92')
-  .replace('mix(vec3(0.52, 0.54, 0.4), vec3(0.72, 0.5, 0.16), step(0.6, weNoise(p * 0.7)))', 'mix(vec3(0.42, 0.47, 0.36), vec3(0.6, 0.56, 0.42), step(0.6, weNoise(p * 0.7)))');
+  .replace('mix(vec3(0.52, 0.54, 0.4), vec3(0.72, 0.5, 0.16), step(0.6, weNoise(p * 0.7)))', 'mix(vec3(0.42, 0.47, 0.36), vec3(0.6, 0.56, 0.42), step(0.6, weNoise(p * 0.7)))')
+  // Slabs as big as a door, smaller chips on them, and grain: each keeps its edge until it is thinner than a pixel.
+  .replace('vec3 c = diffuseColor.rgb;', `vec3 c = diffuseColor.rgb;
+    float slabs_ = exp(-far_ * 0.0035), chips_ = exp(-far_ * 0.016);
+    vec4 big = weHewn(p * vec3(0.42, 0.13, 0.42), 0.05 + far_ * 0.0007);
+    vec4 small = chips_ > 0.05 ? weHewn(p * vec3(1.7, 0.6, 1.7) + 40.0, 0.07 + far_ * 0.002) : vec4(0.0);
+    weLean = big.xyz * 0.72 * slabs_ + small.xyz * 0.55 * chips_;
+    c *= 1.0 + (big.x + big.y) * 0.22 * slabs_ + (small.x + small.z) * 0.2 * chips_;
+    float lip = weNoise(p * 0.7 + 3.0);
+    // Only here and there is an edge open or worn pale: drawn all round, they make a net.
+    c *= 1.0 + big.w * slabs_ * (0.16 * smoothstep(0.52, 0.7, lip) - 0.4 * smoothstep(0.4, 0.24, lip)) + small.w * chips_ * 0.1 * smoothstep(0.5, 0.7, lip);
+    c *= 0.84 + 0.32 * mix(0.5, weFbm(p * vec3(3.2, 1.6, 3.2)), chips_);`)
+  .replace('grit * 0.004 + weNoise(p * 9.0) * 0.014', 'grit * 0.006 + weNoise(p * 9.0) * 0.03 + weNoise(p * 3.1) * 0.05');
 
 export function weathered(kind: 'rock' | 'ring' | 'basalt' | 'coast'): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: kind === 'ring' ? 0.6 : 0.95, metalness: 0, dithering: true });
@@ -162,12 +188,12 @@ export function weathered(kind: 'rock' | 'ring' | 'basalt' | 'coast'): THREE.Mes
   }`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${MOOD_GLSL}\n${SWASH_GLSL}\n${PARS}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n  float weHeight = 0.0;${{ rock: ROCK, ring: RING, basalt: BASALT, coast: COAST }[kind].replace('WE_SEA', SEA_BELT)}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n  float weHeight = 0.0; weLean = vec3(0.0);${{ rock: ROCK, ring: RING, basalt: BASALT, coast: COAST }[kind].replace('WE_SEA', SEA_BELT)}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.32, max(weWet, weMetal * 0.8));')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = max(metalnessFactor, weMetal * 0.9);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = weBump(normal, -vViewPosition, weHeight);');
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + (viewMatrix * vec4(weLean, 0.0)).xyz);\n  normal = weBump(normal, -vViewPosition, weHeight);');
   };
-  material.customProgramCacheKey = () => `aurelith-weathered-2-${kind}`;
+  material.customProgramCacheKey = () => `aurelith-weathered-3-${kind}`;
   return material;
 }
 

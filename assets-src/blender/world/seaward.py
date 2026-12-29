@@ -1,8 +1,7 @@
 """What one sees from the Bell Tree out to sea (#240): called by highbell.py with its helpers.
 
 A garden on a natural arch, a causeway over the inlet's mouth, spires in the
-surf, pale ledged cliffs, isles for the horizon, and broken arches and columns
-for the land. Names ending in -rock wear the weathered stone of the coast
+surf, pale cliffs and isles for the horizon. Names ending in -rock wear the weathered stone of the coast
 (src/world/anime/weathered.ts), the others Highbell's masonry.
 """
 import math
@@ -58,20 +57,18 @@ def garden(H, put):
     top = 16.6
     box(s, -20.5, 19.5, -6.2, 6.2, top - 1.4, top, H.STONE, 0.08)
     H.bands(s, -20.5, 19.5, -6.2, 6.2, top, 0.55, 0.16)
-    # A rail, gone in places.
+    # A rail all round.
     rnd = np.random.default_rng(4)
     for y in (-6.1, 6.1):
         for i in range(26):
             x = -20 + i * 1.55
-            if rnd.random() < 0.24:
-                continue
             H.spin(s, [(0.2, top + 0.4), (0.12, top + 0.6), (0.24, top + 0.95), (0.12, top + 1.3)], 7, H.PALE, (x, y, 0))
-        for x0, x1 in ((-20.4, -11), (-9.4, 3.2), (6, 19.4)):
+        for x0, x1 in ((-20.4, 19.4),):
             box(s, x0, x1, y - 0.28, y + 0.28, top + 1.3, top + 1.55, H.PALE, 0.04)
     for x in (-20.2, -10.2, 4.6, 19.2):
         for y in (-6.0, 6.0):
             box(s, x - 0.45, x + 0.45, y - 0.45, y + 0.45, top, top + 1.9, H.STONE, 0.05)
-    # The gate that is left of a temple, and columns broken at different heights.
+    # The gate that is left of a temple, and two pairs of columns under their beams.
     t = Soup()
     H.arch_wall(t, -3.6, 3.6, 0, 7.6, -0.9, 0.9, [(0, 2.1, 3.7)], H.STONE, 16)
     for y in (-0.9, 0.9):
@@ -79,9 +76,10 @@ def garden(H, put):
         H.arc(t, 0, 3.7, 2.1, 2.7, min(y, y + g * 0.14), max(y, y + g * 0.14), H.PALE, n=16)
     H.bands(t, -3.6, 3.6, -0.9, 0.9, 7.6, 0.4)
     s.merge(t, np.array([[1, 0, 0, 1.5], [0, 1, 0, 1.0], [0, 0, 1, top], [0, 0, 0, 1.0]]))
-    for x, y, h in ((-15.5, 3.4, 5.2), (-15.5, -3.4, 3.1), (-11, 3.4, 5.2), (-11, -3.4, 1.6), (9.5, 3.4, 4.4), (13.5, 3.4, 2.2), (13.5, -3.4, 5.2)):
+    for x, y, h in ((-15.5, 3.4, 5.2), (-11, 3.4, 5.2), (9.5, 3.4, 5.2), (14, 3.4, 5.2)):
         H.column(s, x, y, top, top + h, 0.42)
     box(s, -16.2, -10.3, 2.8, 4.0, top + 5.2, top + 5.9, H.STONE, 0.06)
+    box(s, 8.8, 14.7, 2.8, 4.0, top + 5.2, top + 5.9, H.STONE, 0.06)
     for x, y, h, k in ((-18, 0.5, 6.4, 1), (-7.6, -3.2, 7.6, 2), (-6, 4, 5.6, 3), (7, -3.6, 8.2, 4), (11.2, 0, 6.6, 5), (17, 2.6, 7.2, 6), (17.6, -3.4, 5.2, 7)):
         cypress(H, s, x, y, top, h, k)
     # Broad crowns between them, on bent stems.
@@ -147,65 +145,24 @@ def isle(put):
     put("hb-isle-rock", r)
 
 
-def broken(H, put):
-    """An arch whose crown has fallen, block by block, its stones in the grass; and three columns with their beam."""
-    s = Soup()
-    rnd = np.random.default_rng(12)
-    for x, h in ((-4.6, 7.2), (4.6, 4.3)):
-        z = -1.5
-        while z < h:
-            d = rnd.uniform(0.7, 1.0)
-            jut = rnd.uniform(-0.07, 0.07)
-            H.box(s, x - 1.15 + jut, x + 1.15 + jut, -1.1 + jut, 1.1, z, z + d - 0.03, H.STONE, 0.09)
-            z += d
-        if x < 0:
-            H.box(s, x - 1.4, x + 1.4, -1.35, 1.35, 5.4, 5.9, H.BLUE, 0.04)
-            H.box(s, x - 1.5, x + 1.5, -1.45, 1.45, 5.9, 6.3, H.PALE, 0.06)
-    for i in range(6):
-        # Wedge stones, still up on the taller side.
-        a0, a1 = math.pi - i * 0.23, math.pi - (i + 1) * 0.23 + 0.012
-        v = []
-        for y in (-0.95, 0.95):
-            for a, r in ((a0, 3.45), (a0, 4.75), (a1, 4.75), (a1, 3.45)):
-                v.append((math.cos(a) * r, y, 6.6 + math.sin(a) * r))
-        v = np.array(v)
-        mid = v.mean(0)
-        for q in ((0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
-            H.quad(s, *[v[j] for j in q], H.STONE if i % 2 else H.STONE_D, v[list(q)].mean(0) - mid)
-    for i in range(11):
-        a, d = rnd.uniform(0, math.tau), rnd.uniform(1.5, 6.5)
-        w = rnd.uniform(0.5, 1.15, 3)
-        t = Soup()
-        H.box(t, -w[0], w[0], -w[1] * 0.7, w[1] * 0.7, -w[2] * 0.5, w[2] * 0.5, H.STONE, 0.1)
-        c, k = math.cos(a * 2), math.sin(a * 2)
-        q = rnd.uniform(-0.35, 0.35)
-        m = np.array([[c, -k, 0, math.cos(a) * d], [k, c, 0, math.sin(a) * d - 1], [0, 0, 1, 0.12], [0, 0, 0, 1.0]]) @ np.array([[1, 0, 0, 0], [0, math.cos(q), -math.sin(q), 0], [0, math.sin(q), math.cos(q), 0], [0, 0, 0, 1.0]])
-        s.merge(t, m)
-    H.greens(s, [(-4.6, 0, 8.3), (4.7, 0, 4.9), (-6.2, -1.2, 0.3), (3.2, -1.6, 0.3), (0.4, 1.4, 0.2)], 0.9, 21)
-    H.ivy(s, -4.6, -1.2, 2.0, 1.9, 5.4, 22)
-    H.ivy(s, 4.6, -1.2, 0.6, 1.8, 3.6, 23)
-    put("hb-broken", s)
-    s = Soup()
-    H.box(s, -7.4, 7.4, -1.7, 1.7, -1.6, 0.35, H.STONE, 0.12)
-    H.box(s, -7.0, 7.0, -1.3, 1.3, 0.35, 0.7, H.PALE, 0.08)
-    for x, h in ((-5.6, 6.4), (-2.2, 6.4), (1.4, 3.4), (5.2, 1.7)):
-        H.column(s, x, 0, 0.7, 0.7 + h, 0.56, 16)
-    H.box(s, -6.7, -1.2, -0.8, 0.8, 7.1, 8.0, H.STONE, 0.08)
-    H.box(s, -6.9, -1.4, -0.95, 0.95, 8.0, 8.35, H.PALE, 0.06)
-    # The fallen one, in drums.
-    for i in range(3):
-        t = Soup()
-        H.spin(t, [(0.001, 0), (0.54, 0), (0.54, 1.5), (0.001, 1.5)], 16, H.PALE)
-        s.merge(t, np.array([[0.2, 0, 0.98, 1.6 + i * 1.9], [0, 1, 0, -3.1 - 0.35 * i], [-0.98, 0, 0.2, 0.45], [0, 0, 0, 1.0]]))
-    H.greens(s, [(-6.2, -1.6, 0.6), (3.4, -1.7, 0.5), (6.8, 1, 0.6), (-3.8, 0, 8.6)], 0.8, 31)
-    H.ivy(s, -5.6, -0.62, 2.2, 1.0, 4.2, 32)
-    put("hb-columns", s)
+def outcrops(put):
+    """The big rocks beside the road, about 1.7 units across: scaled where they stand. One leaning wall with slabs at its foot, one tumble, one low table."""
+    kinds = {
+        "a": [(0, 0, 1.2, 0.9, 1.6, 0.12, (0.05, 0.4)), (0.95, 0.35, 0.75, 0.62, 0.85, 0.3, (0.1, 0.6)), (-0.95, -0.3, 0.62, 0.55, 0.62, 0.2, (0.2, 0.7)), (0.35, -0.95, 0.46, 0.38, 0.42, 0.3, (0.2, 0.7))],
+        "b": [(0, 0, 0.85, 0.75, 1.0, 0.25, (0.1, 0.5)), (0.8, -0.45, 0.45, 0.42, 0.5, 0.2, (0.2, 0.6)), (-0.7, 0.5, 0.4, 0.36, 0.36, 0.2, (0.2, 0.6))],
+        "c": [(0, 0, 1.35, 1.0, 0.7, 0.75, (0.1, 0.5)), (-0.4, 0.25, 0.8, 0.6, 1.0, 0.4, (0.1, 0.5)), (1.1, 0.5, 0.4, 0.36, 0.4, 0.2, (0.2, 0.6))],
+    }
+    for n, (k, bodies) in enumerate(kinds.items()):
+        r = Soup()
+        f = [crag(701 + n * 20 + i, (x, y, -0.5), rx, ry, h + 0.5, top=top, slope=(slope[0] - 0.12, slope[1]), m=6, soft=0.015, crown=(0.5, 2.2), lean=((0.34, -0.18, 0.2, -0.1)[i], (0.1, 0.16, -0.14, 0)[i])) for i, (x, y, rx, ry, h, top, slope) in enumerate(bodies)]
+        skin(r, join(f, 0.05), (-2.2, -2.0, -0.5), (2.2, 2.0, 1.9), 0.075, PALE_ROCK, 80 + n, flutes=0.05, rough=0.05, grain=0.8)
+        put(f"hb-outcrop-{k}-rock", r)
 
 
 def make(H, put):
+    outcrops(put)
     garden(H, put)
     causeway(H, put)
     spires(put)
     cliff(put)
     isle(put)
-    broken(H, put)

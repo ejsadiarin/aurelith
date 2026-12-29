@@ -31,7 +31,7 @@ def crag(seed, at, rx, ry, h, top=0.3, slope=(0.03, 0.16), m=8, lean=(0.0, 0.0),
         s = rnd.uniform(*crown)
         walls.append((a, s, s * h * rnd.uniform(0.94, 1.1) + r * top))
     tilt = rnd.uniform(-0.12, 0.12, 2)
-    k = soft * r + 0.05
+    k = soft * r + min(0.05, 0.03 * r)
 
     def f(p):
         z = p[:, 2] - at[2]

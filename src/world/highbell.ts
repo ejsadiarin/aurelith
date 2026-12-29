@@ -19,6 +19,10 @@ export const BELL = {
   rock: { x0: -854, x1: -776, z0: 462, z1: 664, top: 36 },
   /** Between bay and beach. */
   headland: { x: -168, z: 842, rx: 50, rz: 66, top: 30 },
+  /** Green dunes between the road and the bay: from the hill one sees the sea over them, not the sand (#240). */
+  ridge: { x0: -452, x1: -238, z: 741, half: 27 },
+  /** Where the path comes down to the long causeway, and the height of its deck. */
+  landing: { x: -526, z: 798, level: 3.05 },
   /** The crossroads with the tent. */
   cross: { x: -450, z: 612 },
 } as const;
@@ -46,10 +50,19 @@ export function inletAt(x: number, z: number): number {
 /** The land as the coast wants it; `h` elsewhere. `sea`: metres inland of the waterline. */
 export function bellGround(x: number, z: number, h: number, sea = 100): number {
   if (x < -900 || x > -90 || z < 380 || z > 930) return h;
-  const { hill, court, bridge, rock, headland } = BELL;
+  const { hill, court, bridge, rock, headland, ridge, landing } = BELL;
 
   const hd = Math.hypot(x - hill.x, z - hill.z);
   if (hd < 78) h = lerp(h, hill.top - hd * 0.16 + (noise2(x * 0.09, z * 0.09) - 0.5) * 0.9, 1 - smoothstep(5, 76, hd));
+
+  if (x > ridge.x0 && x < ridge.x1 && z > 700 && z < 780) {
+    const off = Math.abs(z - ridge.z - (noise2(x * 0.03, 5) - 0.5) * 12);
+    const along = smoothstep(ridge.x0, ridge.x0 + 60, x) * (1 - smoothstep(ridge.x1 - 48, ridge.x1, x));
+    const top = lerp(13.5, 5.5, smoothstep(-335, -385, x)) + (fbm2(x * 0.03 + 3, z * 0.03, 2) - 0.5) * 6;
+    h = lerp(h, Math.max(h, top), along * (1 - smoothstep(2, ridge.half, off)) * smoothstep(8, 24, sea));
+  }
+  const ld = Math.hypot(x - landing.x, z - landing.z);
+  if (ld < 22) h = lerp(h, landing.level, 1 - smoothstep(8, 22, ld));
 
   const q = Math.hypot((x - headland.x) / headland.rx, (z - headland.z) / headland.rz) + (fbm2(x * 0.03, z * 0.03 + 7, 3) - 0.5) * 0.5;
   if (q < 1 && sea > 0) {
@@ -102,8 +115,8 @@ export function bellPaved(x: number, z: number, spare = 0): boolean {
 const VIEWS: Array<[number, number, number, number, number]> = [
   [-400, 664, -500, 648, 13],
   [-450, 612, -560, 560, 15],
-  [-285, 625, -330, 800, 26],
-  [-285, 625, -470, 760, 20],
+  [-285, 625, -345, 735, 12],
+  [-285, 625, -470, 760, 14],
   [-318, 704, -400, 712, 11],
 ];
 

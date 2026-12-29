@@ -27,7 +27,7 @@ interface Scene {
 const SCENES: Scene[] = [
   { name: 'hill', t: 3, at: [-281, 617], look: [0.28, 1], down: 0.24, dist: 6 },
   { name: 'bay', t: 9, at: [-292, 640], look: [-0.25, 1], down: 0.2, dist: 5.4 },
-  { name: 'coast', t: 12.5, at: [-300, 634], look: [-0.8, 0.7], down: 0.22, dist: 5.8 },
+  { name: 'coast', t: 12.5, at: [-300, 634], look: [-0.72, 0.8], down: 0.24, dist: 5.8 },
   { name: 'ruin', t: 21, at: [-425, 641], look: [-0.98, 0.12], down: 0.03, dist: 5 },
   { name: 'lavender', t: 33, at: [-318, 704], look: [-1, 0.1], down: 0.03, dist: 5 },
   { name: 'road', t: 45, at: [-400, 664], look: [-0.9, -0.3], down: 0.06, dist: 5 },

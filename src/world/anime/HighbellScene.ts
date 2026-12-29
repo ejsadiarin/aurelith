@@ -110,12 +110,13 @@ export class HighbellScene {
     // The castle's long wall, north and south of the gate.
     for (let i = 0; i < 4; i++) high.push([-771, 24, 494 - i * 13 + 4, Math.PI / 2]);
     for (let i = 0; i < 6; i++) high.push([-771, 24, 624 + i * 13, Math.PI / 2]);
-    // The old one that runs down to the bay.
-    const [ax, az] = [-0.82, 0.572];
-    for (let i = 0; i < 5; i++) high.push([-382 + ax * 13 * (i + 0.5), 16.5, 724 + az * 13 * (i + 0.5), Math.atan2(-az, ax)]);
+    // The one behind the dunes, broadside to the hill, closed at both ends.
+    const [ax, az] = [0.9, 0.436];
+    const from_ = { x: -428, z: 752 };
+    for (let i = 0; i < 4; i++) high.push([from_.x + ax * 13 * (i + 0.5), 16.5, from_.z + az * 13 * (i + 0.5), Math.atan2(-az, ax)]);
     this.many('hb-aqueduct', high);
     const along = Math.atan2(-az, ax);
-    this.many('hb-aqueduct-end', [[-382 + ax * 65, 16.5, 724 + az * 65, along], [-382, 16.5, 724, along + Math.PI], [-515 - 19.5 * 13, 24, 452, Math.PI]]);
+    this.many('hb-aqueduct-end', [[from_.x + ax * 52, 16.5, from_.z + az * 52, along], [from_.x, 16.5, from_.z, along + Math.PI], [-515 - 19.5 * 13, 24, 452, Math.PI]]);
     this.many('hb-tower', [[-506, 24 - 18.6, 452, 0], [-771, 24 - 12, 452, 0.4, 1.1], [-771, 24 - 12, 704, 1, 1.1]]);
   }
 
@@ -187,24 +188,19 @@ export class HighbellScene {
     this.many('hb-lamp', lamps);
     this.many('hb-tent', [[-428, g(-428, 586), 586, facing(-0.5, 0.85), 1.15]]);
     this.many('hb-millstone', [[-431, g(-431, 648) - 0.1, 648, 0]]);
-    OUTCROPS.forEach(([x, z, k, kind], i) => this.host.stand(`cove-rock-${kind}`, x, g(x, z) - 0.25 * k, z, i * 2.3, k));
+    for (const kind of ['a', 'b', 'c'] as const) this.many(`hb-outcrop-${kind}`, OUTCROPS.flatMap(([x, z, k, is], i): At[] => (is === kind ? [[x, g(x, z) - 0.12 * k, z, i * 2.3, k]] : [])));
   }
 
   /**
    * #240: what one sees from the Bell Tree out to sea: a garden on an arch of rock, a causeway over the inlet's mouth
-   * to pale cliffs, spires in the surf, isles on the horizon; and broken arches and columns about the land.
+   * to pale cliffs, spires in the surf, isles on the horizon. Nothing broken about the land.
    */
   private seaward(): void {
-    const g = this.host.ground;
-    this.many('hb-garden', [[-520, -0.6, 824, -0.88, 1.25]]);
-    // It broke off once, in the middle, and nobody mended it.
-    this.many('hb-causeway', Array.from({ length: 11 }, (_, i): At => [-541 - i * 15, 3.2, 802 + Math.sin(i * 0.5) * 1.2, 0]).filter((_, i) => i !== 6));
+    this.many('hb-garden', [[-494, -0.6, 836, -0.88, 1.25]]);
+    this.many('hb-causeway', Array.from({ length: 11 }, (_, i): At => [-541 - i * 15, 3.2, 802 + Math.sin(i * 0.5) * 1.2, 0]));
     this.many('hb-spires', [[-604, -1, 900, 0.4, 1.05], [-430, -1, 950, 2.2, 0.8], [-330, -1.5, 1010, 4.1, 0.62]]);
     this.many('hb-cliff', [[-200, 5, 850, 1.5, 1], [-176, 4, 806, 0.4, 0.62], [-738, -1.5, 806, 0.5, 1.05], [-140, -2, 905, -0.5, 0.95], [-560, -1, 1010, 2.8, 0.7]]);
     this.many('hb-isle', [[-1000, -3, 1650, 0.3, 1.2], [-520, -3, 1900, -0.1, 1.5], [-40, -3, 1720, 0.1, 1.1], [420, -3, 1880, -0.2, 1.4], [900, -3, 1650, -0.4, 1.1]], false, false);
-    const on = (x: number, z: number, yaw: number, k = 1): At => [x, g(x, z) - 0.15, z, yaw, k];
-    this.many('hb-broken', [on(-352, 748, 0.5), on(-244, 668, -0.7, 0.8), on(-505, 690, 1.1, 1.15), on(-560, 612, 1.9, 0.9), on(-470, 520, 0.4, 1.05)]);
-    this.many('hb-columns', [on(-330, 590, 0.9, 0.9), on(-462, 742, -0.4, 1.1), on(-392, 612, 2.3), on(-600 + 86, 470, 0.2, 1.1)]);
   }
 
   /** Water off the rock beside the gate and from the aqueduct into the inlet. */

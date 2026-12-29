@@ -74,7 +74,7 @@ export const REGION_LOOKS: Record<RegionId, Record<ScatterKind, LookId[]>> = {
   'pale-steppe': { tree: ['pine-snow'], bush: ['bush-snow'], rock: ['stone-snow'], mushroom: ['cap-blue'] },
   emberwick: { tree: ['maple', 'amber', 'gold', 'maple', 'amber'], bush: ['maple', 'amber', 'gold', 'deep'], rock: ['stone-autumn'], mushroom: ['cap-red'] },
   beach: { tree: ['palm'], bush: ['lime', 'green'], rock: ['sandstone'], mushroom: ['cap-red'] },
-  'flower-hills': { tree: ['coast-green', 'coast-deep'], bush: ['coast-deep', 'coast-green', 'coast-deep'], rock: ['granite', 'sandstone'], mushroom: ['cap-red'] },
+  'flower-hills': { tree: ['coast-green', 'coast-deep'], bush: ['coast-deep', 'coast-green', 'coast-deep'], rock: ['granite'], mushroom: ['cap-red'] },
   'hot-springs': { tree: ['green', 'cherry-pale', 'lime'], bush: ['green', 'cherry-pale'], rock: ['granite'], mushroom: ['cap-red'] },
   'cloudsea-peaks': { tree: ['amber', 'maple', 'gold'], bush: ['amber', 'gold', 'lime'], rock: ['sandstone'], mushroom: ['cap-red'] },
   mountains: { tree: ['pine-green', 'pine', 'pine-green'], bush: ['deep'], rock: ['granite'], mushroom: ['cap-red'] },

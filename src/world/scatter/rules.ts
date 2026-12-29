@@ -224,10 +224,13 @@ export const BIOMES: Biome[] = [
     region: 'flower-hills',
     layers: [
       { name: 'bell-great-trees', kind: 'tree', families: ['elder'], spacing: 1, density: 0, scale: [1, 1], clearance: 1, radius: 6, destructible: true, fixed: [[BELL.hill.x, BELL.hill.z, 0.78], [-484, 566, 0.66]], look: 'coast-deep' },
-      { name: 'bell-parasols', kind: 'tree', families: ['parasol'], spacing: 19, density: 0.7, clump: { freq: 0.014, min: 0.42 }, scale: [0.75, 1.25], clearance: 1, radius: 2.4, maxSlope: 28, pathGap: 4, destructible: true },
+      { name: 'bell-parasols', kind: 'tree', families: ['bent', 'parasol', 'bent'], spacing: 19, density: 0.7, clump: { freq: 0.014, min: 0.42 }, scale: [0.75, 1.25], clearance: 1, radius: 2.4, maxSlope: 28, pathGap: 4, destructible: true },
       { name: 'bell-woods', kind: 'tree', families: ['parasol', 'oak', 'parasol', 'round', 'pine'], spacing: 9, density: 0.85, clump: { freq: 0.012, min: 0.6 }, scale: [0.55, 1.1], clearance: 1, radius: 2.4, maxSlope: 30, pathGap: 14, destructible: true },
       { name: 'bell-thickets', kind: 'bush', families: ['bush'], spacing: 3.4, density: 0.8, clump: { freq: 0.03, min: 0.6 }, scale: [1.1, 2.4], clearance: 0.6, radius: 1, pathGap: 3 },
       { name: 'bell-stones', kind: 'rock', families: ['boulder'], spacing: 26, density: 0.5, clump: { freq: 0.02, min: 0.4 }, scale: [0.6, 2.8], clearance: 1, radius: 1.5, pathGap: 2, destructible: true },
+      // #240: set, as in the picture from the hill: wind-laid trees along the dunes, a full green clump before the garden.
+      { name: 'bell-bent', kind: 'tree', families: ['bent'], spacing: 1, density: 0, scale: [1, 1], clearance: 1, radius: 2.4, destructible: true, fixed: [[-318, 726, 1.25], [-329, 735, 1.05], [-338, 725, 1.35], [-350, 737, 1.1], [-306, 737, 1.15], [-364, 731, 1.3], [-376, 740, 1], [-296, 728, 1.2], [-284, 741, 1.05], [-392, 736, 1.1], [-268, 731, 1.2], [-331, 684, 1.1], [-318, 672, 1.2]] },
+      { name: 'bell-clump', kind: 'tree', families: ['cloud', 'oak', 'round', 'cloud'], spacing: 1, density: 0, scale: [1, 1], clearance: 1, radius: 2.4, destructible: true, fixed: [[-352, 668, 1.15], [-363, 676, 0.5], [-346, 677, 1], [-372, 667, 1.25], [-354, 679, 0.95], [-371, 656, 0.45], [-366, 656, 1.05], [-340, 663, 1]] },
     ],
   },
 ];

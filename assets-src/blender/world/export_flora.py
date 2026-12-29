@@ -141,6 +141,56 @@ def boughs(crown, count, size, rnd, flat=0.55):
     return tuple(map(np.array, (at, nor, size_, tone, turn))) + ((np.array(U), np.array(V)),)
 
 
+def both(a, b):
+    return tuple(np.concatenate([p, q]) for p, q in zip(a[:5], b[:5])) + (tuple(np.concatenate([p, q]) for p, q in zip(a[5], b[5])),)
+
+
+def bent(id_, height, reach, seed, count, size, thick):
+    """
+    #240: a tree the sea wind has laid over (toward +x): its stem leaves the ground slanting, creeps sideways and climbs
+    again; crooked limbs carry level shelves of leaves, each a step above the last, most of them on the lee side.
+    """
+    rnd = np.random.default_rng(seed)
+    t = np.linspace(0, 1, 13)
+    wob = rnd.uniform(0, 6)
+    stem = np.stack([reach * (0.1 * t + 0.72 * t ** 1.35), 0.34 * np.sin(t * 4.4 + wob) * reach * 0.22 * t, -0.35 + height * (0.86 * t - 0.2 * np.sin(t * math.pi) * t)], 1)
+    limbs, lobes = [], []
+    for i in range(8):
+        u = 0.4 + 0.6 * i / 7
+        a = rnd.uniform(-0.5, 0.5) + (0.0, 1.25, -1.2, 2.6, 0.55, -0.7, 1.9, -2.2)[i]
+        start = np.array([np.interp(u, t, stem[:, k]) for k in range(3)])
+        far = reach * rnd.uniform(0.42, 0.68) * (1.12 if abs(a) < 1.3 else 0.66)
+        way = np.array([math.cos(a), math.sin(a), 0])
+        end = start + way * far + UP * height * rnd.uniform(0.05, 0.17)
+        q = np.linspace(0, 1, 7)[:, None]
+        path = start + (end - start) * q + UP * (np.sin(q * math.pi) * height * rnd.uniform(-0.03, 0.05))
+        path[1:-1] += rnd.normal(size=(5, 3)) * thick * np.array([0.42, 0.42, 0.3])
+        limbs.append((path, thick * (0.62 - 0.3 * u)))
+        side = np.cross(UP, way)
+        for k in range(4):
+            r = reach * rnd.uniform(0.2, 0.3)
+            c = end - way * far * (0.05, 0.36, 0.1, -0.16)[k] + side * r * (0, 0.7, -0.8, 0.2)[k] * rnd.uniform(0.7, 1.2) + UP * (0.05 * height * rnd.uniform(-0.5, 0.6) + r * 0.12)
+            lobes.append((c, (r, r, r * 0.34)))
+    sway = lambda y: (np.maximum(y, 0) / height) ** 1.5 * 0.5
+    levels = []
+    for rings, sides, k, n, s in ((1, 11, 0, int(count * 2.2), size), (2, 6, 0.5, int(count * 1.3), size * 1.18), (3, 4, 0.55, int(count * 0.5), size * 1.55)):
+        wood = Soup()
+        pts = stem[::rings]
+        w = np.linspace(thick * 1.15, thick * 0.42, len(pts))
+        plants.tube(wood, pts, w, GREY, sides, flare=0.9, lump=0.16, seed=seed, tip=False)
+        for i, (path, r) in enumerate(limbs):
+            path = path[::rings]
+            plants.tube(wood, path, np.linspace(r, r * 0.25, len(path)), GREY, max(3, sides - 4), lump=0.12, seed=seed + i, tip=False)
+            if rings == 1:
+                for c, rr in lobes[i * 4:i * 4 + 4]:
+                    plants.tube(wood, plants.curve(path[-3], c - UP * rr[2] * 0.3, (c - path[-3]) * 0.4, 4), np.linspace(r * 0.32, r * 0.1, 4), GREY, 4, lump=0.0, seed=seed + i, tip=False)
+        crown = Crown(lobes, (0, 0, 0), seed)
+        P, A = solid([(wood, BARK, sway, None)] + ([(core(crown, 0, k), FOLIAGE, sway, 0.92)] if k else []))
+        own = boughs(crown, n, s, np.random.default_rng(seed + 5), 0.74 if rings < 3 else 0.35)
+        levels.append((P, A, own if rings < 3 else both(own, crown_leaves(crown, n // 3, s * 0.9, np.random.default_rng(seed + 6)))))
+    add(id_, "tree", levels)
+
+
 def smooth1(x, a, b):
     t = min(1.0, max(0.0, (x - a) / (b - a)))
     return t * t * (3 - 2 * t)
@@ -150,12 +200,13 @@ def tree(id_, shape, height, spread, seed, count, size, **kw):
     rnd = np.random.default_rng(seed)
     sway = lambda y: (np.maximum(y, 0) / height) ** 1.5 * 0.55
     levels = []
-    for coarse, twigs, lv, k, n, s in ((0.8, 2, 0, 0.26, int(count * 2.3), size * 1.0), (0.46, 0, 0, 0.42, int(count * 0.95), size * 1.4), (0.3, 0, 0, 0.7, int(count * 0.36), size * 1.75)):
+    for coarse, twigs, lv, k, n, s in ((0.8, 2, 0, 0.26, int(count * 2.3), size * 1.0), (0.46, 0, 0, 0.42, int(count * 1.35), size * 1.18), (0.3, 0, 0, 0.55, int(count * 0.52), size * 1.55)):
         wood, crown = plants.tree_parts(shape, height, spread, seed, bark=GREY, coarse=coarse, twigs=twigs, **kw)
         # Near by one looks in between the twigs: nothing solid there. The cut model is the middle level.
         P, A = solid([(wood, BARK, sway, None)] + ([] if coarse > 0.7 else [(core(crown, lv, k), FOLIAGE, sway, 0.92)]))
-        far = coarse < 0.4
-        levels.append((P, A, (crown_leaves if far else boughs)(crown, n, s, np.random.default_rng(seed + 5))))
+        # Far off too it is made of twigs (#240); only what fills the gaps between them turns to the eye.
+        own = boughs(crown, n, s, np.random.default_rng(seed + 5), 0.55 if coarse > 0.4 else 0.3)
+        levels.append((P, A, own if coarse > 0.4 else both(own, crown_leaves(crown, n // 3, s * 0.9, np.random.default_rng(seed + 6)))))
     add(id_, "tree", levels)
 
 
@@ -408,6 +459,9 @@ def main():
     tree("parasol-a", "parasol", 8.2, 5.6, 151, 760, 0.5, trunk=0.34, split=0.5, lean=(1.9, 0.4))
     tree("parasol-b", "parasol", 7.0, 5.0, 157, 680, 0.48, trunk=0.3, split=0.46, lean=(-1.4, 0.9))
     tree("parasol-c", "parasol", 9.6, 6.6, 163, 900, 0.54, trunk=0.42, split=0.52, lean=(0.9, -1.2))
+    bent("bent-a", 6.6, 6.4, 171, 640, 0.5, 0.42)
+    bent("bent-b", 5.4, 6.0, 179, 580, 0.48, 0.38)
+    bent("bent-c", 7.8, 6.8, 187, 720, 0.52, 0.46)
     conifer("pine-a", 11.5, 3.1, 5, 15)
     conifer("pine-b", 8.6, 2.5, 9, 12)
     conifer("pine-c", 14.0, 3.4, 13, 17)
@@ -423,17 +477,16 @@ def main():
     glowcap("glowtree-c", "tree", 3.1, 6.6, 9, (0.3, -0.4), 13)
     for i, (r, h) in enumerate(((0.3, 0.62), (0.2, 0.5), (0.42, 0.75))):
         toadstool(f"glowcap-{'abc'[i]}", "bush", r, h, 20 + i, (0.05, 0.03))
-    header = json.dumps(dict(version=2, vertices=verts, leaves=leaves, assets=ASSETS), separators=(",", ":")).encode()
+    header = json.dumps(dict(version=3, vertices=verts, leaves=leaves, assets=ASSETS), separators=(",", ":")).encode()
     header += b" " * (-(len(header) + 4) % 4)
     pos = np.concatenate(BLOCKS["pos"])
     leaf = np.concatenate(BLOCKS["leaf"])
     out = os.path.join(kit.ROOT, "public", "assets", "world", "flora.bin")
-    # Positions to 16 bits per asset would save half; the whole kit compresses well as it is.
     with open(out, "wb") as f:
         f.write(struct.pack("<I", len(header)) + header)
         f.write(pos.astype("<f4").tobytes())
         f.write(np.concatenate(BLOCKS["paint"]).tobytes())
-        f.write(leaf.astype("<f4").tobytes())
+        f.write(leaf.astype("<f2").tobytes())
         f.write(np.concatenate(BLOCKS["leafn"]).tobytes())
     print("flora.bin", verts // 3, "triangles", leaves, "leaves", os.path.getsize(out) // 1024, "KB")
 

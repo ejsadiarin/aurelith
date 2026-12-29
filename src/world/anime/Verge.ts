@@ -81,22 +81,23 @@ function plume(): THREE.BufferGeometry {
   const m = new Mesher();
   const rnd = mulberry32(77);
   const stem = new THREE.Color(0x8c9a4c);
-  const pale = new THREE.Color(0xd9cba4);
-  const tip = new THREE.Color(0xf4ead0);
-  for (let s = 0; s < 3; s++) {
-    const a = s * 2.2 + rnd();
-    const high = 0.95 + rnd() * 0.4;
-    const lean = 0.2 + rnd() * 0.16;
-    const at = (t: number): number[] => [Math.cos(a) * lean * t * t * 1.5, high * (t - 0.14 * t * t), Math.sin(a) * lean * t * t * 1.5];
+  const pale = new THREE.Color(0xd8ccb2);
+  const tip = new THREE.Color(0xfbf3e2);
+  // #240: five to a tuft, all laid over the same way by the wind, broad feathers.
+  for (let s = 0; s < 5; s++) {
+    const a = 0.4 + (rnd() - 0.5) * 1.5;
+    const high = 0.72 + rnd() * 0.62;
+    const lean = 0.42 + rnd() * 0.3;
+    const at = (t: number): number[] => [Math.cos(a) * lean * t * t * 1.5, high * (t - 0.36 * t * t), Math.sin(a) * lean * t * t * 1.5];
     const [b, e] = [at(0), at(0.62)];
     m.tri([b[0] - 0.011, 0, b[2]], [b[0] + 0.011, 0, b[2]], e, stem);
     // Barbs both sides of the stalk, long in the middle.
     const [sx, sz] = [-Math.sin(a + 0.5), Math.cos(a + 0.5)];
     for (let r = 0; r < 12; r++) {
       const t = 0.56 + (r / 12) * 0.42;
-      const w = 0.05 * Math.sin(((r + 1) / 13.5) * Math.PI) + 0.01;
+      const w = 0.092 * Math.sin(((r + 1.6) / 14) * Math.PI) + 0.012;
       const p = at(t);
-      const q = at(Math.min(1.1, t + 0.13));
+      const q = at(Math.min(1.14, t + 0.15));
       for (const g of [-1, 1]) m.tri(p, at(t + 0.05), [q[0] + sx * g * w, q[1] - 0.012, q[2] + sz * g * w], pale, tip, 0.6);
     }
   }
@@ -110,12 +111,12 @@ function starFlower(): THREE.BufferGeometry {
   const white = new THREE.Color(0xffffff);
   const heart = new THREE.Color(0xf2c84a);
   const shade = new THREE.Color(0xdfe6f4);
-  for (let s = 0; s < 3; s++) {
-    const a = s * 2.1 + rnd();
+  for (let s = 0; s < 4; s++) {
+    const a = s * 1.7 + rnd();
     const high = 0.46 + rnd() * 0.24;
-    const [x, z] = [Math.cos(a) * (0.08 + rnd() * 0.12), Math.sin(a) * (0.08 + rnd() * 0.12)];
+    const [x, z] = [Math.cos(a) * (0.1 + rnd() * 0.18), Math.sin(a) * (0.1 + rnd() * 0.18)];
     m.tri([x * 0.3 - 0.009, 0, z * 0.3], [x * 0.3 + 0.009, 0, z * 0.3], [x, high, z], stem);
-    const r = 0.044 + rnd() * 0.014;
+    const r = 0.066 + rnd() * 0.024;
     // The face looks up and outward.
     const n = new THREE.Vector3(Math.cos(a) * 0.55, 1, Math.sin(a) * 0.55).normalize();
     const u = new THREE.Vector3(0, 0, 1).cross(n).normalize();
@@ -224,6 +225,8 @@ ${WAKE_GLSL}`)
     vec2 away = root - cameraPosition.xz;
     // They shrink into the grass at the end of their reach instead of popping.
     float gone = smoothstep(uFar * 0.72, uFar, length(away));
+    // #240: nor do they stand before the lens.
+    gone = max(gone, 1.0 - smoothstep(1.3, 3.4, length(vec3(root.x, instanceMatrix[3].y + 0.6, root.y) - cameraPosition)));
     vec3 air = airAt(root, uVergeTime);
     float own = gHash(root) * 6.28;
     vec2 lean = air.xy * 0.42 + 0.05 * vec2(sin(uVergeTime * 1.9 + own), cos(uVergeTime * 1.5 + own)) * (0.4 + air.z);
@@ -236,7 +239,7 @@ ${WAKE_GLSL}`)
   #endif
   #include <project_vertex>`);
     };
-    m.customProgramCacheKey = () => 'aurelith-verge-1';
+    m.customProgramCacheKey = () => 'aurelith-verge-2';
     return m;
   }
 }

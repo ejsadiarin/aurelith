@@ -112,6 +112,14 @@ export function inland(x: number, z: number): number {
 
 /** How deep the strip of sand is (m inland). */
 export const SAND = 62;
+/** How wide the sand is at x: along the Bell Coast's bay green hills come down close to the water (#240). */
+export function sandAt(x: number): number {
+  const t = clamp01((x + 590) / 70) * clamp01((-215 - x) / 50);
+  // Where the path comes down to the long causeway the turf runs out to the water's edge.
+  const spit = clamp01(2.1 - Math.abs(x + 518) / 30);
+  return SAND - 32 * t * t * (3 - 2 * t) - 34 * spit * spit * (3 - 2 * spit);
+}
+const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 
 /** The mountain rim north, east and west (0 on the land, 1 at the edge). */
 export function rimAt(x: number, z: number): number {

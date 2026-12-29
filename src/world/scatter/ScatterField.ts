@@ -50,7 +50,7 @@ function hpOf(kind: ScatterKind, scale: number): number {
 
 /** LOD distances (m, × sqrt(scale)): LOD0 until near, LOD1 until mid, LOD2 until far, then hidden. */
 const LOD: Record<ScatterKind, [number, number, number]> = {
-  tree: [46, 120, 230],
+  tree: [52, 140, 270],
   rock: [22, 70, 260],
   bush: [18, 42, 85],
   mushroom: [14, 28, 40],
@@ -111,6 +111,7 @@ function hash01(n: number): number {
 function lookOf(p: Placement): LookId {
   if (p.look && p.look in LOOKS) return p.look as LookId;
   if (p.family === 'umbrella' || p.family === 'birch' || p.family === 'parasol') return p.family;
+  if (p.family === 'bent') return 'parasol';
   const list = REGION_LOOKS[p.region][p.family === 'glowcap' || p.family === 'glowtree' ? 'mushroom' : p.kind];
   if (p.family.startsWith('pine') && LOOKS[list[p.tint % list.length]].spray !== 3) return 'pine-green';
   return list[p.tint % list.length];
