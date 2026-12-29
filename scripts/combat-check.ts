@@ -195,11 +195,12 @@ async function main(): Promise<void> {
       await middle(await at(b));
       await step(60);
       const ground = await middle(empty);
-      // With no lock, empty ground takes the best in view (as before #103).
-      const best = await middle(empty);
-      if (first === a && switched === b && wheeled === b && further === away && same === null && ground === null && best !== null) {
-        ok(`middle click locks ${a}, switches to ${b}, lets go on it and on empty ground, takes the best in view; the wheel rests on it`);
-      } else fail(`middle: ${first} → ${switched}, wheel ${wheeled} (${away} → ${further} m), same ${same}, ground ${ground}, best ${best}`);
+      // #246: with no fight on, empty ground takes nobody: the click locks the view, the next lets it go.
+      const nobody = await middle(empty);
+      await middle(empty);
+      if (first === a && switched === b && wheeled === b && further === away && same === null && ground === null && nobody === null) {
+        ok(`middle click locks ${a}, switches to ${b}, lets go on it and on empty ground, takes nobody there; the wheel rests on it`);
+      } else fail(`middle: ${first} → ${switched}, wheel ${wheeled} (${away} → ${further} m), same ${same}, ground ${ground}, then ${nobody}`);
 
       // In a crowd a click beside another Hollow lets go too, and nothing stays marked.
       await debug(page, '__a.verbs.unlock()');
