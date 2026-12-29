@@ -1167,6 +1167,25 @@ export class ScatterField implements ScatterDamage {
     return out;
   }
 
+  /** #139: how high the crown over this spot begins; -Infinity under open sky. */
+  crownOver(x: number, z: number): number {
+    let low = -Infinity;
+    for (let c = Math.floor((x - 7) / GRID); c <= Math.floor((x + 7) / GRID); c++) {
+      for (let r = Math.floor((z - 7) / GRID); r <= Math.floor((z + 7) / GRID); r++) {
+        const list = this.grid.get(c * 4096 + r);
+        if (!list) continue;
+        for (const i of list) {
+          const p = this.placements[i];
+          if (this.state[i] !== 0 || p.kind !== 'tree') continue;
+          const a = this.models[i].asset;
+          if (Math.hypot(this.px[i] - x, this.pz[i] - z) > a.radius * p.scale * 0.85) continue;
+          low = Math.max(low, this.yOf(i) + a.height * p.scale * (p.family.startsWith('pine') ? 0.3 : 0.5));
+        }
+      }
+    }
+    return low;
+  }
+
   /** Does a standing trunk or rock take up this spot (#140)? */
   trunkAt(x: number, z: number, spare: number): boolean {
     const c0 = Math.floor((x - 3) / GRID);

@@ -3,7 +3,7 @@
 
 VCSL (instruments) and BigSoundBank (nature) -> public/assets/audio/{music,nature}/*.ogg + src/audio/samples.json
 (the measured pitch of every note, so the sampler plays in tune). Raw files stay in .cache/assets-src/audio.
-python3 scripts/assets/build-audio.py [music|nature]
+python3 scripts/assets/build-audio.py [music|nature|<loop> …]
 """
 import json, re, subprocess, sys, urllib.parse
 from concurrent.futures import ThreadPoolExecutor
@@ -38,6 +38,7 @@ NATURE = {
     'morning': ('2749', 30, 44, 350), 'spring': ('2715', 20, 40, 500), 'dusk': ('1859', 40, 44, 400), 'cricket': ('1020', 2, 26, 1500),
     'nightingale': ('0315', 10, 60, 700), 'brook': ('0864', 10, 36, 150), 'lap': ('1445', 30, 44, 90), 'fire': ('2855', 30, 40, 60),
     'surf': ('0698', 10, 60, 45), 'coldwind': ('0147', 10, 60, 100),
+    'rain': ('1019', 10, 30, 160), 'rainleaf': ('1289', 5, 26, 900), 'rainroof': ('2679', 2, 26, 120), 'rainwater': ('1290', 5, 26, 250),
 }
 CALLS = {'owl': ('1763', 0, 9, 200), 'robin': ('1667', 0, 3, 1000), 'gull': ('2573', 0, 7, 500), 'blackbird': ('3483', 0, 4, 900)}
 
@@ -92,12 +93,12 @@ def loop(job):
     write(OUT / 'nature' / f'{name}.ogg', x, 2)
     return name, round(float(np.sqrt((x ** 2).mean())), 3), round(float(np.abs(x).max()), 2), round(len(x) / RATE, 1)
 
-what = sys.argv[1:] or ['music', 'nature']; table = ROOT / 'src/audio/samples.json'
+what = sys.argv[1:] or ['music', 'nature']; only = set(what) - {'music', 'nature'}; table = ROOT / 'src/audio/samples.json'
 if 'music' in what:
     jobs = [(k, n) for k, v in MUSIC.items() for n in v[2].split()]; notes = {}
     with ThreadPoolExecutor(8) as ex:
         for name, key, p, near in ex.map(note, jobs): notes.setdefault(name, {})[key] = p; print(f'{name:10} named {near:3} plays {p:6.2f}', '' if abs(p - near) < .5 else '  <-- check')
     table.write_text(json.dumps({k: dict(sorted(v.items())) for k, v in notes.items()}, indent=1) + '\n')
-if 'nature' in what:
+if 'nature' in what or only:
     with ThreadPoolExecutor(8) as ex:
-        for r in ex.map(loop, list(NATURE.items()) + list(CALLS.items())): print(*r)
+        for r in ex.map(loop, [j for j in [*NATURE.items(), *CALLS.items()] if not only or j[0] in only]): print(*r)

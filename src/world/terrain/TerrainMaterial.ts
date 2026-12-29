@@ -5,6 +5,7 @@ import { COURT, COURT_COLOR, COURT_GLOW, COURT_PARS } from '../court';
 import { PAL } from '../palette';
 import { MOOD, mood } from '../anime/moods';
 import { MOOD_GLSL } from '../anime/light';
+import { RAIN_RINGS_GLSL } from '../anime/rainRings';
 import { SWASH_GLSL } from '../anime/swash';
 import { GROUND_PAINT_GLSL, groundPaint, plainPaint } from '../anime/ground';
 import { LAYER_COUNT, createProceduralLayers, type WorldField } from './TerrainTextures';
@@ -162,6 +163,7 @@ export class TerrainMaterial {
     this.uniforms.uTurfT = { value: paint.transform };
 
     const material = new THREE.MeshStandardMaterial({ roughness: 0.94, metalness: 0, dithering: true });
+    material.defines = { ...material.defines, ANIME_POOL: 'tPool' };
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, { uMood: { value: MOOD } }, this.uniforms, groundUniforms, scarUniforms);
       shader.vertexShader = shader.vertexShader
@@ -211,6 +213,8 @@ ${MOOD_GLSL}
 ${SWASH_GLSL}
 float tWet;
 float tFilm;
+float tPool;
+${RAIN_RINGS_GLSL}
 uniform sampler2D uBare;
 uniform sampler2D uRockC;
 float tSoft;
@@ -423,6 +427,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   // Sand (#153): where no blade grows and it isn't snow. Wind ripples, grain, damp hollows, and the sea's wet line.
   tWet = 0.0;
   tFilm = 0.0;
+  tPool = 0.0;
   float sandW = smoothstep(0.3, 0.04, bare4.a) * smoothstep(0.75, 0.5, snow) * smoothstep(16.0, 9.0, tW.y);
   if (sandW > 0.01) {
     float near_ = exp(-tDist * 0.03);
@@ -516,8 +521,22 @@ ${COURT_COLOR}
   float lum = dot(col, vec3(0.299, 0.587, 0.114));
   col = max(mix(vec3(lum), col, 1.04), 0.0);
 ${GROUND_COLOR}
+  if (M_WET > 0.01 && uRing.y > 0.5) {
+    // #139: rain stands in the hollows of roads and paving, first in the deepest; drops ring in it.
+    float trodden = max(pathW, step(length(xz - vec2(${TOWN.x.toFixed(1)}, ${TOWN.z.toFixed(1)})), ${TOWN.plaza.toFixed(1)})) * smoothstep(0.955, 0.985, ny) * (1.0 - snow);
+    if (trodden > 0.01 && tDist < 90.0) {
+      float deep_ = tNoise(xz * 0.42 + 61.0) * 0.62 + tNoise(xz * 1.3 + 17.0) * 0.28 + ragged * 0.1;
+      tPool = smoothstep(0.86 - 0.34 * M_WET, 0.93 - 0.34 * M_WET, deep_) * trodden;
+      col *= mix(1.0, 0.72, tPool);
+      tPerturb *= 1.0 - 0.94 * tPool;
+      if (M_RAIN > 0.01 && tPool > 0.02 && tDist < 26.0) {
+        vec2 ring_ = rainRings(xz) * M_RAIN * tPool * smoothstep(26.0, 12.0, tDist);
+        tPerturb += vec3(ring_.x, 0.0, ring_.y) * 0.5;
+      }
+    }
+  }
   diffuseColor.rgb = col;
-  vec3 tSplatN = normalize(gN + tPerturb * uNormalStrength * tDetailFade);
+  vec3 tSplatN = normalize(mix(gN, vec3(0.0, 1.0, 0.0), tPool * 0.9) + tPerturb * uNormalStrength * tDetailFade);
 
   {
     float cloudBig = sin(tW.x * 0.045 + uCloudTime * 0.055) * cos(tW.z * 0.039 - uCloudTime * 0.043);
@@ -561,7 +580,7 @@ ${COURT_GLOW}
   normal = normalize((viewMatrix * vec4(tSplatN, 0.0)).xyz);`,
         );
     };
-    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v9';
+    material.customProgramCacheKey = () => 'aurelith-terrain-splat-v10';
     this.material = material;
   }
 

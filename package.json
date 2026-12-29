@@ -66,6 +66,7 @@
     "world:tour": "tsx scripts/world-tour.ts",
     "world:check": "tsx scripts/world-check.ts",
     "sound:check": "tsx scripts/soundscape-check.ts",
+    "weather:check": "tsx scripts/weather-check.ts",
     "village:check": "tsx scripts/village-check.ts",
     "enemy:check": "tsx scripts/enemy-check.ts",
     "vfx:check": "tsx scripts/vfx-check.ts",

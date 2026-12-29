@@ -4,6 +4,7 @@
  * pre-settings keys, and exposed as a small reactive store.
  */
 import { DEFAULT_BINDINGS, migrateAttackKey, migrateComfortKeys, migrateMovedBindings, migrateParryKey, migrateLegacyBindings, sanitizeBindings, type ActionId } from './bindings';
+import type { WeatherHold } from '../world/weather';
 
 export type TimeOfDay = 'flow' | 'dawn' | 'day' | 'gold' | 'night';
 export type GraphicsPreset = 'low' | 'medium' | 'high' | 'ultra' | 'custom';
@@ -44,6 +45,8 @@ export interface GraphicsSettings {
   terrainFacets: boolean;
   /** #138: the day passes, or one hour is held (not part of presets). */
   timeOfDay: TimeOfDay;
+  /** #139: showers come and go, never, or it rains (not part of presets). */
+  weather: WeatherHold;
   /** Active physics debris bodies (#5); the current debris field honours it. */
   debrisCap: number;
   /** Particle budget multiplier (#16), 0.25–1.5. */
@@ -125,7 +128,7 @@ export type SettingsSection = Exclude<keyof Settings, 'version' | 'autoDetected'
 
 export const STORAGE_KEY = 'aurelith.settings.v1';
 
-type PresetValues = Omit<GraphicsSettings, 'preset' | 'showFps' | 'stats' | 'fpsCap' | 'terrainFacets' | 'timeOfDay'>;
+type PresetValues = Omit<GraphicsSettings, 'preset' | 'showFps' | 'stats' | 'fpsCap' | 'terrainFacets' | 'timeOfDay' | 'weather'>;
 
 export const GRAPHICS_PRESETS: Record<Exclude<GraphicsPreset, 'custom'>, PresetValues> = {
   low: {
@@ -194,7 +197,7 @@ export function defaultSettings(): Settings {
   return {
     version: 12,
     autoDetected: false,
-    graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, timeOfDay: 'flow', fpsCap: 0, showFps: false, stats: false },
+    graphics: { preset: 'high', ...GRAPHICS_PRESETS.high, terrainFacets: true, timeOfDay: 'flow', weather: 'flow', fpsCap: 0, showFps: false, stats: false },
     audio: {
       master: 0.9,
       music: 0.8,
@@ -308,6 +311,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       impactPass: bool(g.impactPass, d.graphics.impactPass),
       terrainFacets: bool(g.terrainFacets, d.graphics.terrainFacets),
       timeOfDay: oneOf(g.timeOfDay, ['flow', 'dawn', 'day', 'gold', 'night'] as const, d.graphics.timeOfDay),
+      weather: oneOf(g.weather, ['flow', 'dry', 'rain'] as const, d.graphics.weather),
       debrisCap: Math.round(num(g.debrisCap, d.graphics.debrisCap, 40, 800)),
       particleBudget: num(g.particleBudget, d.graphics.particleBudget, 0.25, 1.5),
       fpsCap: oneOf(Number(g.fpsCap), [0, 30, 60, 120] as const, d.graphics.fpsCap),
@@ -504,7 +508,7 @@ export class SettingsStore {
       (block as Record<string, unknown>)[key] = value;
     }
     const sanitized = sanitizeSettings(next);
-    if (section === 'graphics' && key && key !== 'preset' && key !== 'fpsCap' && key !== 'showFps' && key !== 'stats' && key !== 'terrainFacets' && key !== 'timeOfDay') {
+    if (section === 'graphics' && key && key !== 'preset' && key !== 'fpsCap' && key !== 'showFps' && key !== 'stats' && key !== 'terrainFacets' && key !== 'timeOfDay' && key !== 'weather') {
       sanitized.graphics.preset = matchPreset(sanitized.graphics);
     }
     if (section === 'graphics' && key === 'preset' && sanitized.graphics.preset !== 'custom') {

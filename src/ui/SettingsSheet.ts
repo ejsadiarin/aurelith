@@ -52,6 +52,7 @@ const TABS: Array<{ id: SettingsSection; label: string; controls: Control[] }> =
         options: Object.entries(T.graphics.presetOptions),
       },
       { kind: 'select', path: 'graphics.timeOfDay', label: T.graphics.timeOfDay, hint: T.graphics.timeOfDayHint, options: Object.entries(T.graphics.timeOfDayOptions) },
+      { kind: 'select', path: 'graphics.weather', label: T.graphics.weather, hint: T.graphics.weatherHint, options: Object.entries(T.graphics.weatherOptions) },
       { kind: 'range', path: 'graphics.renderScale', label: T.graphics.renderScale, min: 0.5, max: 1, step: 0.05, format: pct },
       { kind: 'toggle', path: 'graphics.adaptive', label: T.graphics.adaptive, hint: T.graphics.adaptiveHint },
       { kind: 'select', path: 'graphics.shadows', label: T.graphics.shadows, options: Object.entries(T.graphics.shadowOptions) },

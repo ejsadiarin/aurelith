@@ -86,6 +86,13 @@ const domeFrag = /* glsl */ `
       float w = smoothstep(0.42, 0.78, fbm(p * 1.5)) * smoothstep(0.4, 0.66, vnoise(p * 0.55 + vec2(4.0, 9.0)));
       col = mix(col, M_CLOUD_HI, w * smoothstep(0.03, 0.2, h) * M_CIRRUS);
     }
+    if (M_RAIN > 0.004 && h > 0.0) {
+      // #139: one soft ceiling of cloud, heavy bellies drifting under a pale light.
+      vec2 p = dir.xz / (up + 0.3) * 1.5 + vec2(M_TIME * 0.012, M_TIME * 0.005);
+      p += 0.5 * vec2(vnoise(p * 0.9 + 3.0), vnoise(p * 0.9 + 21.0));
+      float f = vnoise(p) * 0.55 + vnoise(p * 2.1 + 5.0) * 0.28 + vnoise(p * 4.4 + 9.0) * 0.17;
+      col = mix(col, mix(M_CLOUD_LO, M_CLOUD_HI, smoothstep(0.26, 0.72, f)), M_RAIN * smoothstep(0.0, 0.3, h) * 0.72);
+    }
     float sd = max(dot(dir, M_SUN_DIR), 0.0);
     col += M_SUN * (smoothstep(0.35, 0.6, pow(sd, 2600.0)) * 5.0 + pow(sd, 380.0) * 0.8) * M_GLOW;
     if (M_STARS > 0.01) {

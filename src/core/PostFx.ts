@@ -284,7 +284,10 @@ export class PostFx {
   }
 
   render(): void {
-    if (this.raysOn) this.placeSun();
+    if (this.raysOn) {
+      this.placeSun();
+      this.godRays.blendMode.opacity.value = 1 - mood.rain;
+    }
     this.matter.enabled = this.warming || this.matterLoad() > 0;
     this.water.enabled = this.warming || this.water.inView;
     this.air.enabled = this.warming || this.air.wanted;

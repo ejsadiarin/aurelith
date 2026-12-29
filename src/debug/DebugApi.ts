@@ -85,6 +85,8 @@ export interface AurelithDebugApi {
   readonly terrain: ReturnType<Game['debugTerrain']>;
   /** The place's mood (#128): `state()`, `hold('aurora' | null)`, `quality(steps)` of the water's mirror. */
   readonly mood: ReturnType<Game['debugMood']>;
+  /** The weather (#139): `state()`, `set(0…1 | null, wet?)`, `seek(seconds)`. */
+  readonly weather: ReturnType<Game['debugWeather']>;
   /** #155: `state()`, `wear(look | null, name?)`, `open()`, `set(look)`, `view('body' | 'face')`. */
   readonly creator: ReturnType<Game['debugCreator']>;
   readonly emotes: ReturnType<Game['debugEmotes']>;
@@ -206,6 +208,9 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     },
     get mood() {
       return game.debugMood();
+    },
+    get weather() {
+      return game.debugWeather();
     },
     get creator() {
       return game.debugCreator();

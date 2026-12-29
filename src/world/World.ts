@@ -55,6 +55,8 @@ import { MOOD } from './anime/moods';
 import { seaHeight } from './anime/swash';
 import { updateAir } from './anime/AirPass';
 import { Ambience } from './anime/Ambience';
+import { Rain } from './anime/Rain';
+import { fallsAt, weather, type WeatherHold } from './weather';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { NatureKit } from './scatter/NatureKit';
 import { BladeGrass, springStep, type Spring } from './BladeGrass';
@@ -103,8 +105,10 @@ export interface WorldLocations {
 }
 
 const SHADOW_RADIUS = 46;
+/** #139: the two great trees: x, z, how far their crowns reach and how high they begin (m). */
+const BIG_CROWNS: ReadonlyArray<readonly [number, number, number, number]> = [[TREE_POS.x, TREE_POS.z, 14, 8], [BELL.hill.x, BELL.hill.z, 11, 6]];
 const _heard = [0, 0];
-const _near = { weights: mood.weights as Readonly<typeof mood.weights>, brook: 0, shore: 0, fall: 0, homes: 0, night: 0, evening: false };
+const _near = { weights: mood.weights as Readonly<typeof mood.weights>, brook: 0, shore: 0, fall: 0, homes: 0, night: 0, evening: false, rain: { amount: 0, wet: 0, roof: 0, crown: 0, roofs: 0, leaves: 0, water: 0 } };
 const _threats: Threat[] = [];
 /** How far ahead of the feet a mantle looks for the ledge top (m, #53). */
 const LEDGE_PROBE = 0.8;
@@ -700,7 +704,7 @@ export class World {
   private suits(kind: SmallKind, x: number, z: number): number {
     const region = outerness(x, z) > 0.5 ? sectorAt(x, z) : 'halo-fields';
     const dark = mood.night;
-    const day = 1 - Math.min(1, dark * 2);
+    const day = (1 - Math.min(1, dark * 2)) * (1 - mood.rain);
     const t = this.terrainField;
     switch (kind) {
       case 'butterfly': {
@@ -764,8 +768,11 @@ export class World {
   }
 
   /** #128: what a listener at (x, z) has around: running water, a shore, falling water, lit homes. */
-  surroundings(x: number, z: number): { weights: Readonly<typeof mood.weights>; brook: number; shore: number; fall: number; homes: number; night: number; evening: boolean } {
+  surroundings(x: number, z: number): { weights: Readonly<typeof mood.weights>; brook: number; shore: number; fall: number; homes: number; night: number; evening: boolean; rain: typeof _near.rain } {
     const near = _near;
+    Object.assign(near.rain, this.rain.map.cover);
+    near.rain.amount = mood.rain;
+    near.rain.wet = mood.wet;
     near.night = mood.night;
     near.evening = mood.shares[2] + mood.shares[3] > 0.5;
     near.weights = mood.weights;
@@ -783,6 +790,22 @@ export class World {
 
   private places: Places | null = null;
   private readonly ambience = new Ambience();
+  /** #139 */
+  private readonly rain = new Rain({
+    ground: (x, z) => this.terrainField.heightAt(x, z),
+    water: (x, z) => this.waterTop(x, z),
+    roof: (x, z, fromY, depth) => this.valleyPhysics.surfaceBelow(x, z, fromY, depth),
+    crown: (x, z) => {
+      for (const [tx, tz, r, up] of BIG_CROWNS) if (Math.hypot(x - tx, z - tz) < r) return this.terrainField.heightAt(tx, tz) + up;
+      return this.scatterField?.crownOver(x, z) ?? -Infinity;
+    },
+    hard: (x, z) => this.terrainField.pathEdge(x, z) < 0 || Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.plaza,
+  });
+
+  /** #139 (debug): what falls, what is wet, what is over and round the hero, and the cell a drop at (x, z) meets. */
+  rainState(x: number, z: number): { hold: WeatherHold; clock: number; amount: number; wet: number; here: number; cover: Rain['map']['cover']; top: number; drawn: boolean } {
+    return { hold: weather.hold, clock: weather.clock, amount: weather.amount, wet: weather.wet, here: mood.rain, cover: { ...this.rain.map.cover }, top: this.rain.map.topAt(x, z), drawn: this.rain.drawn };
+  }
   /** #138: lamps and windows seen from afar; the fireflies of the great tree. */
   private readonly farLights = new FarLights();
   private treeFireflies: TreeFireflies | null = null;
@@ -1605,16 +1628,24 @@ export class World {
   }
 
   update(dt: number, elapsed: number, focus: THREE.Vector3): void {
+    // #139: no weather in the Training Grounds, in the Hollow Court or while a boss is up.
+    weather.step(dt, this.zoneId === 'valley' && this.dread < 0.01 && mood.courtTo === 0);
+    const falls = this.zoneId === 'valley' ? fallsAt(weather.kind, mood.weights) : 0;
+    mood.rain = weather.amount * falls;
+    mood.wet = weather.wet * falls;
     mood.update(dt, elapsed, focus.x, focus.y, focus.z, this.zoneId, focus.distanceToSquared(this.moodAt) > 900);
     this.moodAt.copy(focus);
     updateAir(dt, elapsed, focus);
     // Characters and effects take the mood's light, kept bright enough to read.
     // By night they get more of the moon than the land does: a fight has to read (#138).
     this.sun.color.copy(mood.sun).multiplyScalar(1 + 0.75 * mood.night);
+    // #139: clouds have no hard shadows.
+    this.sun.shadow.intensity = 1 - 0.62 * mood.rain;
     this.hemi.color.copy(mood.shade).multiplyScalar(1 + 0.9 * mood.night);
     this.hemi.groundColor.copy(mood.shade).multiplyScalar(0.55);
     this.sceneRef.environmentIntensity = ENVIRONMENT_INTENSITY * (1 - 0.55 * this.gloom) * (1 - 0.45 * mood.night);
     this.ambience.update();
+    this.rain.update(dt, this.viewCamera, focus);
     this.farLights.update();
     this.sky.update(elapsed, focus);
     if (this.arena && this.zoneId === 'training') {
@@ -1676,6 +1707,7 @@ export class World {
     this.qualityScale = scale;
     this.atmosphere.setQuality(scale);
     this.ambience.setQuality(scale);
+    this.rain.setQuality(scale);
     this.destruction.setQuality(scale);
     this.arena?.setQuality(scale);
   }
@@ -1744,6 +1776,11 @@ export class World {
   /** Settings → Time of day (#138). */
   setTimeOfDay(hold: Phase | 'flow'): void {
     mood.held = hold === 'flow' ? null : HELD[hold];
+  }
+
+  /** Settings → Weather (#139). */
+  setWeather(hold: WeatherHold): void {
+    weather.hold = hold;
   }
 
   /** Settings → Physics debris cap (#9). */

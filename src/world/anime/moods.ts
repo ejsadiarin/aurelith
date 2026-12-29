@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { DAY_MINUTES, FIRST_HOUR, HOURS, lightAt, type Light, PHASES, phaseShares, wrapHour } from './hours';
+import { rainLight } from './rainLight';
 import { outerness, sectorAt, type RegionId } from '../regions';
 
 /**
@@ -252,6 +253,9 @@ export class MoodState {
   courtTo = 0;
   /** #152: lightning in the sky: it is there at once and gone in a breath (0–1). */
   flash = 0;
+  /** #139: how much rain falls where the eye is, and how wet things are (0–1; `World` sets them from `weather`). */
+  rain = 0;
+  wet = 0;
   /** The time of day, 0–24, and whether it passes. A held hour is walked to, never jumped to. */
   hour = FIRST_HOUR;
   held: number | null = null;
@@ -346,6 +350,7 @@ export class MoodState {
     M[26] = time;
     M[57] = x;
     M[58] = z;
+    rainLight(M, this.rain, this.wet);
     if (this.gloom > 0) {
       const dark = 1 - 0.72 * this.gloom;
       for (const at of [0, 4, 8, 12, 16, 28, 32, 36, 40, 44, 48]) for (let i = 0; i < 3; i++) M[at + i] *= dark * (1 - this.dread * DUSK[i]);

@@ -225,7 +225,8 @@ export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
       const dark = NIGHT[id]?.[k] ?? own;
       sum += (own + (low - own) * (dawn + gold) + (dark - own) * night) * mood.weights[id];
     }
-    now[k] = k === 'clouds' || k === 'shafts' ? sum * mood.shine : sum;
+    // #139: under rain clouds no beams and no cloud shadows; round every lamp the wet air glows, by night less than it does dry: rain washes it clear.
+    now[k] = k === 'clouds' || k === 'shafts' ? sum * mood.shine * (1 - mood.rain) : k === 'mist' ? sum * (1 + (0.7 - 1.05 * mood.shares[3]) * mood.rain) : sum;
   }
   glowMap.update(dt, time, hero, now.steps);
 }

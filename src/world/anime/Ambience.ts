@@ -170,6 +170,12 @@ export class Ambience {
 
   update(): void {
     let sum = 0;
+    // #139: rain washes the air clean of petals, fluff and fireflies.
+    const dry = 1 - 0.92 * mood.rain;
+    ORDER.forEach((id, i) => {
+      this.shares[i].y = AIR[id][0] * dry;
+      this.shares[ORDER.length + i].y = (NIGHT_AIR[id] ?? AIR[id])[0] * dry;
+    });
     ORDER.forEach((id, i) => (this.shares[i].x = sum += mood.weights[id] * (1 - mood.shares[3])));
     ORDER.forEach((id, i) => (this.shares[ORDER.length + i].x = sum += mood.weights[id] * mood.shares[3]));
     this.mesh.visible = mood.weights.grounds < 0.99;

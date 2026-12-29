@@ -27,6 +27,8 @@ uniform vec4 uLamp[${LAMP_MAX * 2}];
 #define M_HAZE_SUN uMood[4].rgb
 #define M_SUN_DIR uMood[5].xyz
 #define M_TIME uMood[6].z
+#define M_RAIN uMood[6].x
+#define M_WET uMood[11].a
 #define M_ZENITH uMood[7].rgb
 #define M_STARS uMood[7].a
 #define M_SKY uMood[8].rgb
@@ -53,6 +55,26 @@ vec4 moodHaze(vec3 ray, float eyeY) {
     k = 1.0 - (1.0 - k) * (1.0 - clamp(low, 0.0, 1.0));
   }
   return vec4(mix(M_HAZE, M_HAZE_SUN, toward * 0.8), min(k, uMood[2].a));
+}
+/**
+ * What a wet face mirrors (#139): the closed sky, and every lamp near drawn out into a long warm streak.
+ * \`r\`: the mirrored ray; \`calm\`: 0 wet stone, 1 standing water.
+ */
+vec3 wetMirror(vec3 p, vec3 r, float calm) {
+  vec3 sum = mix(M_HORIZON, M_SKY, smoothstep(0.0, 0.6, r.y)) * 0.8;
+  int count = int(uMood[6].w);
+  float tight = mix(1.6, 7.0, calm);
+  for (int i = 0; i < ${LAMP_MAX}; i++) {
+    if (i >= count) break;
+    vec3 to = uLamp[i * 2].xyz - p;
+    float along = max(dot(to, r), 0.0);
+    vec3 off = to - r * along;
+    off.y *= 0.32;
+    float far_ = length(to) / (uLamp[i * 2].w * 3.0);
+    if (far_ > 1.0) continue;
+    sum += uLamp[i * 2 + 1].rgb * exp(-dot(off, off) * tight) * (1.0 - far_) * mix(1.1, 1.7, calm);
+  }
+  return sum;
 }
 /** Lamps reaching a point. */
 vec3 moodLamps(vec3 p, vec3 n) {
@@ -97,6 +119,16 @@ const ANIME_LIGHTS = /* glsl */ `
   aSun = smoothstep(ANIME_EDGE.x, ANIME_EDGE.y, max(aNdl, 0.0) * aSun);
   vec3 aBase = diffuseColor.rgb;
   float aUp = aNw.y;
+  float aWet = M_WET;
+  if (aWet > 0.004) {
+    #ifdef ANIME_THROUGH
+      // Leaves and blades keep their colour, only deeper.
+      aBase *= mix(vec3(1.0), vec3(0.84, 0.93, 0.86), aWet);
+    #else
+      aWet *= smoothstep(-0.2, 0.45, aUp);
+      aBase *= mix(vec3(1.0), vec3(0.74, 0.76, 0.81), aWet * step(max(aBase.r, max(aBase.g, aBase.b)), 1.02));
+    #endif
+  }
   float aOpen = 1.0;
   #ifdef ANIME_OPEN
     aOpen = ANIME_OPEN;
@@ -139,6 +171,22 @@ const ANIME_LIGHTS = /* glsl */ `
   aCol += M_SUN * smoothstep(0.35, 0.6, aGlint) * aSun * max(0.0, aGloss - 0.12) * (0.55 + metalnessFactor);
   float aRim = 1.0 - abs(dot(aN, aV));
   aCol += aBase * M_SKY * smoothstep(0.62, 0.95, aRim) * 0.16;
+  if (aWet > 0.004) {
+    float aFacing = max(dot(aN, aV), 0.0);
+    #ifdef ANIME_THROUGH
+      // Leaves glisten: the sky lies on whichever of them faces it.
+      aCol += (M_HORIZON * 0.3 + M_SUN * 0.12) * aWet * smoothstep(0.55, 0.98, dot(normalize(aVw + vec3(0.0, 1.0, 0.0)), aNw)) * 0.55;
+    #else
+      #ifdef ANIME_POOL
+        float aPool = ANIME_POOL;
+      #else
+        float aPool = 0.0;
+      #endif
+      float aFar = length(vViewPosition);
+      float aFilm = aWet * mix(0.1 + 0.6 * pow(1.0 - aFacing, 3.0), 0.16 + 0.8 * pow(1.0 - aFacing, 3.0), aPool) * smoothstep(0.35, 0.85, aUp) * smoothstep(90.0, 45.0, aFar);
+      if (aFilm > 0.01) aCol = mix(aCol, wetMirror(aAt, reflect(-aVw, normalize(aNw + vec3(0.0, 0.8, 0.0))), aPool), aFilm);
+    #endif
+  }
   #ifdef ANIME_THROUGH
     // Sun behind a leaf or a blade shines through it.
     float aBack = pow(max(dot(-aVw, M_SUN_DIR), 0.0), 2.5);

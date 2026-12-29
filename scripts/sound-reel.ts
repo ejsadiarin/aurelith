@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air|combos|thunderstep|lock|ebb|shield [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air|combos|thunderstep|lock|ebb|shield|rain [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -395,6 +395,19 @@ function swim(): Scene[] {
   ];
 }
 
+/** #139: rain in Lastlight and in Emberwick; it comes, it falls on a roof overhead, it is over and drips on. */
+function rain(): Scene[] {
+  const hour = (h: number, amount: number): string => `__a.mood.hour(${h}); __a.weather.set(${amount}, ${amount > 0.3 ? 1 : 0.1})`;
+  const comes: [number, string][] = Array.from({ length: 28 }, (_, i) => [0.3 + i * 0.17, `__a.weather.set(${(0.12 + (i / 27) * 0.78).toFixed(3)}, ${(0.1 + (i / 27) * 0.9).toFixed(3)})`]);
+  return [
+    { title: 'Lastlight', note: 'a shower comes', at: [-18, 455, Math.PI], cam: [3, 7, 2.5, 6], setup: hour(12, 0.12), beats: comes, seconds: 6 },
+    { title: 'Lastlight', note: 'at night', at: [-18, 443, Math.PI], cam: [3.4, 7, 1.7, 7], setup: hour(22.3, 0.9), beats: [], seconds: 5.5 },
+    { title: 'Emberwick', note: 'at dusk', at: [660, 195, Math.PI], cam: [3, 7, 2.2, 8], setup: hour(18.9, 0.95), beats: [], seconds: 6 },
+    { title: 'Emberwick', note: 'under a roof', at: [655.6, 186.4, Math.PI], cam: [2.2, 3.4, 1.9, 5], setup: hour(18.9, 0.95), beats: [], seconds: 5.5 },
+    { title: 'Emberwick', note: 'after the rain', at: [660, 195, Math.PI], cam: [-2.4, 5, 1.5, 6], setup: `${hour(19.6, 0)}; __a.weather.set(0, 0.95)`, beats: [], seconds: 5 },
+  ];
+}
+
 /** #176: the free hand's spells, a second blade drawn, and the glide: what was too quiet to hear. */
 function swaps(): Scene[] {
   const at: Scene['at'] = [0, 30, Math.PI];
@@ -431,7 +444,7 @@ function bow(): Scene[] {
   ];
 }
 
-const all = { bow, duel, parry, air, combos, thunderstep, lock, ebb: lock, seen: lock, trouble: lock, palms: lock, shield, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+const all = { rain, bow, duel, parry, air, combos, thunderstep, lock, ebb: lock, seen: lock, trouble: lock, palms: lock, shield, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -446,13 +459,13 @@ const page = await context.newPage();
 const errors = captureErrors(page);
 // A second listener on whatever the game sends to the speakers.
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
-await openGame(page, url, `play=1&${['world', 'court', 'swim'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
+await openGame(page, url, `play=1&${['world', 'court', 'swim', 'rain'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
 await waitForPlaying(page, { timeout: 60_000 });
 await page.addStyleTag({ content: `#aurelith-perf,.training-panel${['shield', 'seen', 'trouble', 'palms'].includes(reel) ? ',#tutorial' : ''}{display:none!important}${['court', 'duel', 'parry', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${['combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield'].includes(reel) ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 await page.mouse.click(640, 400);
 // A scripted player presses for the default casting (click); everything else casts at once.
 // Capped: without vsync the game runs ahead of the graphics card until its queue is full, and the picture stands still for seconds.
-await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', '${['duel', 'parry', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield'].includes(reel) ? 'click' : 'quick'}'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
+await debug(page, `(() => { ${reel === 'court' ? '' : reel === 'rain' ? "__a.settings.preset('high');" : reel === 'swim' ? "__a.settings.set('audio.music', 0); __a.settings.set('graphics.timeOfDay', 'day'); __a.settings.preset('high');" : "__a.settings.set('audio.music', 0); __a.settings.set('audio.ambience', 0);"} __a.settings.set('graphics.fpsCap', 60); __a.settings.set('controls.castMode', '${['duel', 'parry', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield'].includes(reel) ? 'click' : 'quick'}'); for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns', 'freezeDummies']) __a.training?.toggle?.(rule, true); const c = document.createElement('div'); c.className = 'sr-cap'; document.body.append(c); })()`);
 await page.waitForTimeout(3500);
 // Whether a still picture is the game's fault or the recorder's: every frame the game took too long over.
 await page.evaluate(`(() => { window.__gaps = []; let last = performance.now(); const f = () => { const n = performance.now(); if (n - last > 120) window.__gaps.push([(last - window.__t0) / 1000, (n - last) / 1000]); last = n; requestAnimationFrame(f); }; f(); })()`);

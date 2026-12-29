@@ -79,6 +79,7 @@ per-icon authors credited below and in the title-screen credits. No login-walled
 | `public/assets/models/hero/anims.glb`: `Emote_*` | same (`{greeting,bow,clapping,cheer-two-arms,salute,dance-charleston,sit-ground-idle,confused,reject}.glb`) | Mesh2Motion | CC0 1.0 | 2026-12-24 | #207: the gestures of the emote wheel, brought over the same way |
 | `docs/shots/refs/mesh2motion-*.webp` | https://github.com/Mesh2Motion/mesh2motion-app/tree/342da14956893dab0d2a4687588c2ce09f423e01/static/animpreviews | Mesh2Motion | CC0 1.0 (art), MIT (code) | 2026-12-24 | contact sheets for issues; not in the game yet |
 | `public/assets/audio/nature/*.ogg` (14) | https://bigsoundbank.com (sounds 2749, 2715, 1859, 1020, 0315, 0864, 1445, 2855, 0147, 1763, 1667, 3483, and for the beach 0698 (waves), 2573 (gulls)) | Joseph Sardin | CC0 1.0 (https://bigsoundbank.com/licenses.html) | 2026-12-24 | #134: high-passed, calmest stretch cut to a seamless loop by `scripts/assets/build-audio.py` |
+| `public/assets/audio/nature/rain{,leaf,roof,water}.ogg` | https://bigsoundbank.com (sounds 1019 Summer rain on terrace, 1289 Rain on concrete, 2679 Rain under an umbrella, 1290 Rain on puddle) | Joseph Sardin; 2679 Pierre Sibanarco | CC0 1.0 (https://bigsoundbank.com/licenses.html) | 2026-12-29 | #139: the calmest 26–30 s, high-passed, looped, levelled (`scripts/assets/build-audio.py rain rainleaf rainroof rainwater`) |
 
 ## Fonts (npm packages, SIL OFL)
 

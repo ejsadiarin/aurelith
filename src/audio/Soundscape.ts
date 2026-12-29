@@ -12,7 +12,7 @@ import { Music, renderPiece } from './music/Music';
  * - small lives: a robin, a bush warbler, wind chimes and a far temple bell,
  *   an owl, drips, singing ice, each now and then and somewhere else.
  */
-export type Bed = 'breeze' | 'leaves' | 'brook' | 'lap' | 'fall' | 'crickets' | 'hearth' | 'coldwind' | 'shimmer' | 'highwind' | 'morning' | 'spring' | 'dusk' | 'nightingale' | 'surf';
+export type Bed = 'breeze' | 'leaves' | 'brook' | 'lap' | 'fall' | 'crickets' | 'hearth' | 'coldwind' | 'shimmer' | 'highwind' | 'morning' | 'spring' | 'dusk' | 'nightingale' | 'surf' | 'rain' | 'rainleaf' | 'rainroof' | 'rainwater';
 
 /** What the listener is near (0–1). */
 export interface Surroundings {
@@ -28,7 +28,12 @@ export interface Surroundings {
   /** Night, as a share, and whether the sun is setting or down (#138). */
   night?: number;
   evening?: boolean;
+  /** #139: how much rain falls, how wet things are, and what is over and round the listener (0–1). */
+  rain?: { amount: number; wet: number; roof: number; crown: number; roofs: number; leaves: number; water: number };
 }
+
+/** Beds that fall silent in the rain: birds, crickets. */
+const HUSHED: readonly Bed[] = ['morning', 'spring', 'dusk', 'nightingale', 'crickets'];
 
 /** Bed levels per place, before what is near. */
 export const BEDS: Record<MoodId, Partial<Record<Bed, number>>> = {
@@ -53,7 +58,7 @@ export const NIGHT_BEDS: Partial<Record<MoodId, Partial<Record<Bed, number>>>> =
 };
 
 /** Beds that are recordings: the file under `audio/nature`. */
-const RECORDED: Partial<Record<Bed, string>> = { morning: 'morning', spring: 'spring', dusk: 'dusk', nightingale: 'nightingale', crickets: 'cricket', brook: 'brook', lap: 'lap', hearth: 'fire', coldwind: 'coldwind', surf: 'surf' };
+const RECORDED: Partial<Record<Bed, string>> = { morning: 'morning', spring: 'spring', dusk: 'dusk', nightingale: 'nightingale', crickets: 'cricket', brook: 'brook', lap: 'lap', hearth: 'fire', coldwind: 'coldwind', surf: 'surf', rain: 'rain', rainleaf: 'rainleaf', rainroof: 'rainroof', rainwater: 'rainwater' };
 
 type Life = 'songbird' | 'robin' | 'blackbird' | 'warbler' | 'chimes' | 'temple' | 'owl' | 'drip' | 'ice' | 'spore' | 'windbell' | 'gull';
 
@@ -85,7 +90,7 @@ const hz = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 
 /** How loud each bed is for what is around the listener. Pure. */
 export function bedLevels(s: Surroundings): Record<Bed, number> {
-  const out: Record<Bed, number> = { breeze: 0, leaves: 0, brook: 0, lap: 0, fall: 0, crickets: 0, hearth: 0, coldwind: 0, shimmer: 0, highwind: 0, morning: 0, spring: 0, dusk: 0, nightingale: 0, surf: 0 };
+  const out: Record<Bed, number> = { breeze: 0, leaves: 0, brook: 0, lap: 0, fall: 0, crickets: 0, hearth: 0, coldwind: 0, shimmer: 0, highwind: 0, morning: 0, spring: 0, dusk: 0, nightingale: 0, surf: 0, rain: 0, rainleaf: 0, rainroof: 0, rainwater: 0 };
   for (const id of Object.keys(BEDS) as MoodId[]) {
     const w = s.weights[id];
     if (w <= 0) continue;
@@ -98,11 +103,21 @@ export function bedLevels(s: Surroundings): Record<Bed, number> {
   out.lap = s.shore * 0.6;
   out.fall = s.fall * 0.8;
   out.hearth = s.homes * 0.5;
+  const r = s.rain;
+  if (r && r.amount > 0) {
+    for (const bed of HUSHED) out[bed] *= 1 - 0.85 * r.amount;
+    // Under a roof the open rain steps back and the drumming overhead is what one hears.
+    const out_ = r.amount * (1 - 0.72 * r.roof);
+    out.rain = out_ * 0.6 * (1 - 0.35 * r.crown);
+    out.rainleaf = out_ * (0.1 + 0.4 * Math.max(r.leaves, r.crown));
+    out.rainwater = out_ * r.water * 0.5;
+    out.rainroof = r.amount * Math.max(0.75 * r.roof, 0.26 * r.roofs);
+  }
   return out;
 }
 
 /** Loudness (RMS) each loop is brought to. */
-const LOUDNESS: Record<Bed, number> = { breeze: 0.1, leaves: 0.055, brook: 0.09, lap: 0.08, fall: 0.12, crickets: 0.03, hearth: 0.05, coldwind: 0.11, shimmer: 0.045, highwind: 0.12, morning: 0.06, spring: 0.05, dusk: 0.045, nightingale: 0.05, surf: 0.09 };
+const LOUDNESS: Record<Bed, number> = { breeze: 0.1, leaves: 0.055, brook: 0.09, lap: 0.08, fall: 0.12, crickets: 0.03, hearth: 0.05, coldwind: 0.11, shimmer: 0.045, highwind: 0.12, morning: 0.06, spring: 0.05, dusk: 0.045, nightingale: 0.05, surf: 0.09, rain: 0.075, rainleaf: 0.06, rainroof: 0.085, rainwater: 0.065 };
 /** Creatures: they hush while there is fighting. */
 const CALLS_OR_BIRDS: Partial<Record<Life, true>> = { songbird: true, warbler: true, robin: true, blackbird: true, owl: true, gull: true };
 const LOOP = 18;
@@ -126,6 +141,9 @@ export class Soundscape {
   private readonly calls = new Map<string, Promise<AudioBuffer | null>>();
   private last = -1;
   private around: Surroundings | null = null;
+  /** #139: the music steps back a little when it rains. */
+  private readonly veil: GainNode;
+  private nextDrop = 0;
   readonly stats: { open: Partial<Record<Bed, number>>; lives: number } = { open: {}, lives: 0 };
 
   constructor(
@@ -137,7 +155,9 @@ export class Soundscape {
     this.nature = ctx.createGain();
     this.tune = ctx.createGain();
     this.nature.connect(natureOut);
-    this.tune.connect(tuneOut);
+    this.veil = ctx.createGain();
+    this.tune.connect(this.veil);
+    this.veil.connect(tuneOut);
     const air = ctx.createGain();
     air.gain.value = 0.16;
     this.nature.connect(air);
@@ -169,7 +189,15 @@ export class Soundscape {
       }
       this.stats.open[bed] = b.ready ? level : 0;
     }
+    const rain = around.rain?.amount ?? 0;
+    this.veil.gain.setTargetAtTime(1 - 0.24 * rain, t, 2.5);
     this.live(t);
+    // When it is over it drips on, slower and slower.
+    const wet = around.rain?.wet ?? 0;
+    if (wet > 0.08 && rain < 0.4 && t > this.nextDrop) {
+      if (this.nextDrop > 0) this.sound('drip', t + 0.05, 0.35 + 0.35 * wet);
+      this.nextDrop = t + (0.5 + Math.random() * 1.6) / Math.max(0.15, wet * wet);
+    }
     this.music.update(this.place, around.calm, around.evening ?? false);
   }
 
@@ -215,7 +243,7 @@ export class Soundscape {
         if (t < next) continue;
         this.nextLife.set(key, t + every * (0.5 + Math.random()));
         // Birds hush while there is fighting.
-        if (!around.calm && life in CALLS_OR_BIRDS) continue;
+        if ((!around.calm || (around.rain?.amount ?? 0) > 0.3) && life in CALLS_OR_BIRDS) continue;
         this.sound(life, t + 0.05, w);
         this.stats.lives++;
       }
@@ -501,6 +529,23 @@ export async function renderBed(bed: Bed, rate: number): Promise<AudioBuffer> {
     }
   };
   switch (bed) {
+    case 'rain':
+      wash('bandpass', 1500, 0.35, 0.34, 0.12, 2.4);
+      wash('highpass', 4200, 0.4, 0.2, 0.15, 1.8);
+      bubbles(40, 1400, 4200, 0.05, 0.012);
+      break;
+    case 'rainleaf':
+      wash('highpass', 3400, 0.4, 0.26, 0.2, 1.6);
+      bubbles(60, 1800, 5200, 0.09, 0.01);
+      break;
+    case 'rainroof':
+      wash('bandpass', 620, 0.5, 0.4, 0.15, 2);
+      bubbles(70, 380, 1300, 0.12, 0.018);
+      break;
+    case 'rainwater':
+      wash('bandpass', 2600, 0.4, 0.2, 0.15, 1.8);
+      bubbles(55, 700, 3000, 0.12, 0.03);
+      break;
     case 'breeze':
       wash('lowpass', 420, 0.3, 0.6, 0.7, 3.2, 0.7);
       wash('bandpass', 900, 0.5, 0.2, 0.8, 2.6, 0.5);

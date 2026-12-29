@@ -6,6 +6,7 @@ import { LAMPS, MOOD } from './moods';
 import { FIELD_GLSL, fieldUniforms, waterField } from './WaterField';
 import { inkUniforms, paintWaterInk } from './waterInk';
 import { SKY_GLSL } from '../Sky';
+import { RAIN_RINGS_GLSL } from './rainRings';
 
 /**
  * Clear water (#128). The surfaces in `waterScene` are drawn over the finished
@@ -261,6 +262,7 @@ const FRAG = /* glsl */ `
     float d = texture2D(uDepth, uv).x;
     return (uView.z * uView.w) / (uView.w - d * (uView.w - uView.z));
   }
+  ${RAIN_RINGS_GLSL}
   vec4 ink(vec2 p, float size) { return texture2D(uInk, p / size); }
   /** Slope of one train of short waves running along \`dir\`. */
   vec2 train(vec2 p, vec2 dir, float size, float speed) {
@@ -374,6 +376,8 @@ const FRAG = /* glsl */ `
       vec2 g = vec2(fieldAt(vWorld + vec3(e, 0.0, 0.0)).r - fieldAt(vWorld - vec3(e, 0.0, 0.0)).r, fieldAt(vWorld + vec3(0.0, 0.0, e)).r - fieldAt(vWorld - vec3(0.0, 0.0, e)).r) / (2.0 * e);
       slope += clamp(g, -1.3, 1.3) * 0.72;
     }
+    // #139: drops ring wherever rain meets water; further out they only roughen it.
+    if (M_RAIN > 0.01 && dist < 40.0) slope += rainRings(xz) * M_RAIN * smoothstep(40.0, 14.0, dist) * 0.62;
     float calm = 1.0 / (1.0 + dist * 0.012);
     vec3 n = normalize(up - vec3(slope.x, 0.0, slope.y) * mix(0.55, 1.0, calm));
     if (dot(n, dir) > 0.0) n = normalize(n - dir * (dot(n, dir) + 0.02));

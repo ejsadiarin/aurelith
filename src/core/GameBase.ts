@@ -29,6 +29,7 @@ import { EMBERWICK } from '../world/village/Emberwick';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { preparePropKit } from '../world/props/PropKit';
 import { mood, type MoodId } from '../world/anime/moods';
+import { weather } from '../world/weather';
 import { measureBeds } from '../audio/Soundscape';
 import * as THREE from 'three';
 import { AudioDirector } from '../audio/Audio';
@@ -426,6 +427,8 @@ export class GameBase {
       window.innerHeight,
     );
 
+    // #139: other showers every session, the same ones with a seed.
+    weather.seed = this.options.seed ?? Math.floor(Math.random() * 1e9);
     this.world = new World(this.scene, this.renderer);
     this.world.setViewCamera(this.camera);
     this.mage = new Mage(this.scene);
@@ -1487,6 +1490,15 @@ export class GameBase {
         return { hour: mood.hour, shares: [...mood.shares], light: mood.shine, night: mood.night };
       },
       quality: (steps) => this.postFx.water.setQuality(steps),
+    };
+  }
+
+  /** The weather (#139): `set(0…1)` holds that much rain at once, `set(null)` lets it change by itself, `seek(s)` moves its clock. */
+  debugWeather(): { state: () => ReturnType<World['rainState']>; set: (amount: number | null, wet?: number) => void; seek: (clock: number) => void } {
+    return {
+      state: () => this.world.rainState(this.playerPos.x, this.playerPos.z),
+      set: (amount, wet) => (amount === null ? void (weather.forced = null) : weather.set(amount, wet)),
+      seek: (clock) => void (weather.clock = clock),
     };
   }
 

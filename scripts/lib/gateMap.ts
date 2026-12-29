@@ -309,6 +309,7 @@ export const GATES: readonly Gate[] = [
   { id: 'creator', script: 'creator:check', triggers: ['src/ui/Creator.ts', 'src/ui/HeroStage.ts', 'src/ui/creator.css', 'src/game/looks.ts', 'src/visuals/vrm/', 'src/visuals/Mage.ts', 'public/assets/models/vrm/created/'], browser: true },
   { id: 'outfits', script: 'outfits:check', triggers: ['src/training/', 'src/ui/training.css', 'src/game/attire.ts', 'src/visuals/vrm/tint.ts', 'src/core/TrainingMode.ts'], browser: true, parallel: true },
   { id: 'second', script: 'second:check', triggers: ['src/combat/freeHand.ts', 'src/core/SecondHand.ts', 'src/game/builds.ts', 'src/game/Pilgrim.ts', 'src/visuals/hero/WeaponCarry.ts', 'src/ui/LoadoutView.ts', 'src/ui/weapons.ts'], browser: true },
+  { id: 'weather', script: 'weather:check', triggers: ['src/world/weather.ts', 'src/world/anime/Rain.ts', 'src/world/anime/rainLight.ts', 'src/audio/Soundscape.ts', 'src/world/World.ts'], browser: true },
   { id: 'village', script: 'village:check', triggers: ['src/world/village/', 'src/core/EncounterDirector.ts'], browser: true },
   {
     // #217: the start, and the way into the Training Grounds without a hang.

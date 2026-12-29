@@ -38,6 +38,8 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   is stable over 5 resets. `tests/physics.test.ts` covers the heightfield convention, the crater ball
   drop (≤ 5 cm), wall sliding, piling and the budget. `?debug=1` → **P** draws every collider; the perf
   HUD shows `phys` step ms and bodies. `__aurelith.physics.{stats,toggle,props,raycast,groundAt,walkTo,shove,spawnDebris,reset}`.
+- Weather (#139): `npm run weather:check` (preview, fixed steps): the first shower comes when its seed says and wets the world; open rain in the open, a dry spot and the drumming roof under a roof of Emberwick;
+  none on snow, in the Training Grounds, with the Warden up or on "always dry"; dry, nothing is drawn. `__a.weather.{state,set(0…1 | null, wet?),seek(s)}`. Film with sound: `scripts/sound-reel.ts rain`.
 - Terrain (#18): `npm run terrain:check` (production preview; `TERRAIN_SHOTS=0` skips shots): in-view terrain draw
   calls ≤ 60, a 6 m crater re-uploads < 400 KB, 200 craters each < 33 ms, no floating instances after a 10 m crater and
   a 60 m cut, LOD seam sweep shots, walking out through all four passes, the veil holding the player inside x ±1290 m,
