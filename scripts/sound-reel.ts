@@ -400,7 +400,7 @@ function rain(): Scene[] {
   const hour = (h: number, amount: number): string => `__a.mood.hour(${h}); __a.weather.set(${amount}, ${amount > 0.3 ? 1 : 0.1})`;
   const comes: [number, string][] = Array.from({ length: 28 }, (_, i) => [0.3 + i * 0.17, `__a.weather.set(${(0.12 + (i / 27) * 0.78).toFixed(3)}, ${(0.1 + (i / 27) * 0.9).toFixed(3)})`]);
   return [
-    { title: 'Lastlight', note: 'a shower comes', at: [-18, 455, Math.PI], cam: [3, 7, 2.5, 6], setup: hour(12, 0.12), beats: comes, seconds: 6 },
+    { title: 'Lastlight', note: 'a shower comes', at: [-18, 467, Math.PI], cam: [3, 7, 2.5, 6], setup: hour(12, 0.12), beats: comes, seconds: 6 },
     { title: 'Lastlight', note: 'at night', at: [-18, 443, Math.PI], cam: [3.4, 7, 1.7, 7], setup: hour(22.3, 0.9), beats: [], seconds: 5.5 },
     { title: 'Emberwick', note: 'at dusk', at: [660, 195, Math.PI], cam: [3, 7, 2.2, 8], setup: hour(18.9, 0.95), beats: [], seconds: 6 },
     { title: 'Emberwick', note: 'under a roof', at: [655.6, 186.4, Math.PI], cam: [2.2, 3.4, 1.9, 5], setup: hour(18.9, 0.95), beats: [], seconds: 5.5 },
@@ -462,6 +462,7 @@ await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; Audi
 await openGame(page, url, `play=1&${['world', 'court', 'swim', 'rain'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
 await waitForPlaying(page, { timeout: 60_000 });
 await page.addStyleTag({ content: `#aurelith-perf,.training-panel${['shield', 'seen', 'trouble', 'palms'].includes(reel) ? ',#tutorial' : ''}{display:none!important}${['court', 'duel', 'parry', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${['combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield'].includes(reel) ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
+if (reel === 'rain') await page.addStyleTag({ content: 'body *{visibility:hidden}canvas,.sr-cap,.sr-cap *,.sr-flash{visibility:visible!important}' });
 await page.mouse.click(640, 400);
 // A scripted player presses for the default casting (click); everything else casts at once.
 // Capped: without vsync the game runs ahead of the graphics card until its queue is full, and the picture stands still for seconds.

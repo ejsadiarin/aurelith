@@ -120,12 +120,14 @@ const ANIME_LIGHTS = /* glsl */ `
   vec3 aBase = diffuseColor.rgb;
   float aUp = aNw.y;
   float aWet = M_WET;
+  vec3 aSmooth = normalize(nonPerturbedNormal * mat3(viewMatrix));
   if (aWet > 0.004) {
     #ifdef ANIME_THROUGH
       // Leaves and blades keep their colour, only deeper.
       aBase *= mix(vec3(1.0), vec3(0.84, 0.93, 0.86), aWet);
     #else
-      aWet *= smoothstep(-0.2, 0.45, aUp);
+      // By the shape, not the grain: a rough face that is wet has one sheen, no crackle.
+      aWet *= smoothstep(-0.2, 0.45, aSmooth.y);
       aBase *= mix(vec3(1.0), vec3(0.74, 0.76, 0.81), aWet * step(max(aBase.r, max(aBase.g, aBase.b)), 1.02));
     #endif
   }
@@ -172,7 +174,7 @@ const ANIME_LIGHTS = /* glsl */ `
   float aRim = 1.0 - abs(dot(aN, aV));
   aCol += aBase * M_SKY * smoothstep(0.62, 0.95, aRim) * 0.16;
   if (aWet > 0.004) {
-    float aFacing = max(dot(aN, aV), 0.0);
+    float aFacing = max(dot(aSmooth, aVw), 0.0);
     #ifdef ANIME_THROUGH
       // Leaves glisten: the sky lies on whichever of them faces it.
       aCol += (M_HORIZON * 0.3 + M_SUN * 0.12) * aWet * smoothstep(0.55, 0.98, dot(normalize(aVw + vec3(0.0, 1.0, 0.0)), aNw)) * 0.55;
@@ -183,8 +185,8 @@ const ANIME_LIGHTS = /* glsl */ `
         float aPool = 0.0;
       #endif
       float aFar = length(vViewPosition);
-      float aFilm = aWet * mix(0.1 + 0.6 * pow(1.0 - aFacing, 3.0), 0.16 + 0.8 * pow(1.0 - aFacing, 3.0), aPool) * smoothstep(0.35, 0.85, aUp) * smoothstep(90.0, 45.0, aFar);
-      if (aFilm > 0.01) aCol = mix(aCol, wetMirror(aAt, reflect(-aVw, normalize(aNw + vec3(0.0, 0.8, 0.0))), aPool), aFilm);
+      float aFilm = aWet * mix(0.1 + 0.6 * pow(1.0 - aFacing, 3.0), 0.16 + 0.8 * pow(1.0 - aFacing, 3.0), aPool) * smoothstep(0.35, 0.85, aSmooth.y) * smoothstep(90.0, 45.0, aFar);
+      if (aFilm > 0.01) aCol = mix(aCol, wetMirror(aAt, reflect(-aVw, normalize(mix(aSmooth, aNw, 0.45 + 0.35 * aPool) + vec3(0.0, 0.5, 0.0))), aPool), aFilm);
     #endif
   }
   #ifdef ANIME_THROUGH

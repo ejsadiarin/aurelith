@@ -117,7 +117,7 @@ export function bedLevels(s: Surroundings): Record<Bed, number> {
 }
 
 /** Loudness (RMS) each loop is brought to. */
-const LOUDNESS: Record<Bed, number> = { breeze: 0.1, leaves: 0.055, brook: 0.09, lap: 0.08, fall: 0.12, crickets: 0.03, hearth: 0.05, coldwind: 0.11, shimmer: 0.045, highwind: 0.12, morning: 0.06, spring: 0.05, dusk: 0.045, nightingale: 0.05, surf: 0.09, rain: 0.075, rainleaf: 0.06, rainroof: 0.085, rainwater: 0.065 };
+const LOUDNESS: Record<Bed, number> = { breeze: 0.1, leaves: 0.055, brook: 0.09, lap: 0.08, fall: 0.12, crickets: 0.03, hearth: 0.05, coldwind: 0.11, shimmer: 0.045, highwind: 0.12, morning: 0.06, spring: 0.05, dusk: 0.045, nightingale: 0.05, surf: 0.09, rain: 0.095, rainleaf: 0.075, rainroof: 0.11, rainwater: 0.08 };
 /** Creatures: they hush while there is fighting. */
 const CALLS_OR_BIRDS: Partial<Record<Life, true>> = { songbird: true, warbler: true, robin: true, blackbird: true, owl: true, gull: true };
 const LOOP = 18;
