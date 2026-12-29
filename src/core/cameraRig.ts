@@ -29,6 +29,8 @@ export const CAMERA = {
   engagedLinger: 1.5,
   /** #229: locked on, `apart` metres from the other one: this far back, so that both are in view; nobody chooses it. */
   locked: { least: 7.4, perMetre: 0.32, most: 13 },
+  /** #249: where a locked view starts; the wheel moves it from there, m. */
+  viewLocked: 7.6,
   /** From here out the camera is the ordinary follow camera, m. */
   farFrom: 4,
   /** The pivot's height above the feet, far out. */

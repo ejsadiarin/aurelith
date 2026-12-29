@@ -42,7 +42,7 @@ export interface CameraState {
 }
 
 /** #246: the locked view: its quickest turn (rad/s), and how long a drag of the player's own is left alone (s). */
-const VIEW_LOCK = { turn: 1.3, rest: 0.9 } as const;
+const VIEW_LOCK = { turn: 1.85, rest: 0.9 } as const;
 
 /**
  * Third-person follow camera, title/intro/victory framing, FOV/roll kicks and trauma shake.
