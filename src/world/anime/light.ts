@@ -126,12 +126,12 @@ const ANIME_LIGHTS = /* glsl */ `
   vec3 aSmooth = normalize(nonPerturbedNormal * mat3(viewMatrix));
   if (aWet > 0.004) {
     #ifdef ANIME_THROUGH
-      // Leaves and blades keep their colour, only deeper.
-      aBase *= mix(vec3(1.0), vec3(0.84, 0.93, 0.86), aWet);
+      // Leaves and blades go deeper and quieter, the yellow first.
+      aBase = mix(aBase, vec3(dot(aBase, vec3(0.3, 0.55, 0.15))), 0.24 * aWet) * mix(vec3(1.0), vec3(0.68, 0.8, 0.86), aWet);
     #else
       // By the shape, not the grain: a rough face that is wet has one sheen, no crackle.
       aWet *= smoothstep(-0.2, 0.45, aSmooth.y);
-      aBase *= mix(vec3(1.0), vec3(0.74, 0.76, 0.81), aWet * step(max(aBase.r, max(aBase.g, aBase.b)), 1.02));
+      aBase = mix(aBase, vec3(dot(aBase, vec3(0.3, 0.55, 0.15))), 0.3 * aWet) * mix(vec3(1.0), vec3(0.64, 0.69, 0.77), aWet * step(max(aBase.r, max(aBase.g, aBase.b)), 1.02));
     #endif
   }
   float aOpen = 1.0;

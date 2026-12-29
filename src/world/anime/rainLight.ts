@@ -12,9 +12,9 @@ const CLOSED: ReadonlyArray<readonly [at: number, k: number, much: number]> = [
   [28, 0.66, 0.85], // zenith
   [32, 0.82, 0.9], // sky
   [36, 1.06, 0.85], // horizon
-  [40, 0.6, 0.85], // clouds: belly, body, lit edge
-  [44, 0.8, 0.85],
-  [48, 1.06, 0.85],
+  [40, 0.46, 0.94], // clouds: belly, body, lit edge
+  [44, 0.82, 0.9],
+  [48, 1.14, 0.88],
 ];
 
 export function rainLight(M: Float32Array, rain: number, wet: number): void {
@@ -26,9 +26,14 @@ export function rainLight(M: Float32Array, rain: number, wet: number): void {
   let g = M[13] * 0.42 + M[37] * 0.16 + M[5] * 0.46;
   let b = M[14] * 0.42 + M[38] * 0.16 + M[6] * 0.46;
   const l = r * 0.3 + g * 0.55 + b * 0.15;
-  r = (r + (l - r) * 0.46) * 0.8;
-  g = (g + (l - g) * 0.46) * 0.8;
-  b = (b + (l - b) * 0.46) * 0.8;
+  // A breath of violet: dusk turns lilac instead of brown.
+  r = (r + (l - r) * 0.52) * 0.76;
+  g = (g + (l - g) * 0.52) * 0.79;
+  b = (b + (l - b) * 0.52) * 0.89;
+  // Where the evening turns it warmer than blue, lilac.
+  const warm = Math.max(0, r * 1.18 - b);
+  b += warm * 0.85;
+  r -= warm * 0.22;
   for (const [at, k, much] of CLOSED) {
     const t = rain * much;
     M[at] += (r * k - M[at]) * t;
@@ -39,19 +44,26 @@ export function rainLight(M: Float32Array, rain: number, wet: number): void {
   const sun = lum(M, 0) * 0.7;
   const shade = lum(M, 4);
   for (let i = 0; i < 3; i++) {
-    M[i] += (sun + (M[i] * 0.7 - sun) * 0.3 - M[i]) * 0.9 * rain;
+    M[i] += (sun + (M[i] * 0.7 - sun) * 0.16 - M[i]) * 0.9 * rain;
     M[4 + i] += ((shade + (M[4 + i] - shade) * 0.72) * 1.1 - M[4 + i]) * rain;
+  }
+  // The same turn in the light itself, by half.
+  for (const at of [0, 4]) {
+    const over = Math.max(0, M[at] - M[at + 2]) * rain;
+    M[at] -= over * 0.18;
+    M[at + 2] += over * 0.5;
   }
   M[3] *= 1 - 0.95 * rain; // disc and halo
   M[31] *= 1 - rain; // stars
   M[35] *= 1 - 0.55 * rain; // high cloud
   M[39] *= 1 - rain; // northern lights
+  M[43] *= 1 - 0.85 * rain; // the heaped clouds of fair weather
   M[56] *= 1 - 0.85 * rain; // light webs in the water
   // The distance goes first, softly.
-  M[15] *= 1 + 0.75 * rain;
+  M[15] *= 1 + 1.5 * rain;
   M[19] *= 1 - 0.4 * rain;
   M[11] += (0.96 - M[11]) * 0.7 * rain;
-  M[23] += 0.0016 * rain;
+  M[23] += 0.0024 * rain;
   // Lamps and windows are what one looks at now; by night they burn as they always do.
   M[51] += Math.max(0, 0.95 - M[51]) * 0.55 * rain;
 }
