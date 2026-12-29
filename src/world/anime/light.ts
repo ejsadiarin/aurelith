@@ -145,8 +145,12 @@ const ANIME_LIGHTS = /* glsl */ `
     aCol += aBase * M_SUN * (aSun * 0.6 + 0.4) * aBack * (ANIME_THROUGH);
   #endif
   // Paint brighter than white is a light itself: window panes, embers.
-  float aHot = max(max(aBase.r, aBase.g), aBase.b);
-  aCol = mix(aCol, aBase * 0.72, smoothstep(1.02, 1.3, aHot));
+  float aHot = smoothstep(1.02, 1.3, max(max(aBase.r, aBase.g), aBase.b));
+  #ifdef ANIME_GROWN
+    // What grows is no lamp: gold grass gleams with the sun and goes dark with it (#252).
+    aHot *= smoothstep(0.3, 0.85, max(M_SUN.r, M_SUN.g));
+  #endif
+  aCol = mix(aCol, aBase * 0.72, aHot);
   reflectedLight.directDiffuse = aCol;
 }
 #else

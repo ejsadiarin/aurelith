@@ -234,7 +234,7 @@ export class BladeGrass {
 
     this.material = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, dithering: true });
     // Lit as the ground it covers, deeper at the root, the sun showing through its tips.
-    this.material.defines = { ...this.material.defines, ANIME_THROUGH: 'vGrassUp * 0.55', ANIME_OPEN: 'mix(0.7, 1.0, vGrassUp)' };
+    this.material.defines = { ...this.material.defines, ANIME_GROWN: '', ANIME_THROUGH: 'vGrassUp * 0.55', ANIME_OPEN: 'mix(0.7, 1.0, vGrassUp)' };
     const u = this.uniforms;
     this.material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, u, scarUniforms, gustUniforms, wakeUniforms, { uTime: wind.uTime, uWindStrength: wind.uWindStrength });
@@ -396,7 +396,7 @@ export class BladeGrass {
         // Both faces stand in the same light.
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n  vec3 nonPerturbedNormal = normal;');
     };
-    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-12';
+    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-13';
 
     this.nearGeo = makePatch(BLADES, true);
     this.farGeo = makePatch(Math.ceil(BLADES * FAR_FRACTION), false, BLADES);
@@ -411,7 +411,7 @@ export class BladeGrass {
 
   private makeFlowerMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, dithering: true });
-    m.defines = { ...m.defines, ANIME_THROUGH: '0.6', ANIME_EDGE: 'vec2(-0.1, 0.35)' };
+    m.defines = { ...m.defines, ANIME_GROWN: '', ANIME_THROUGH: '0.6', ANIME_EDGE: 'vec2(-0.1, 0.35)' };
     const colors: THREE.Color[] = REGIONS.flatMap((id) => LANDS[id].flowers.map((hex) => new THREE.Color(hex)));
     m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.uniforms, foliageUniforms, scarUniforms, gustUniforms, wakeUniforms, { uTime: wind.uTime, uWindStrength: wind.uWindStrength, uBloom: { value: colors } });
