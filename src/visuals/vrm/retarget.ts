@@ -367,7 +367,7 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
     const times = Float32Array.from({ length: count }, (_, i) => (i / (count - 1)) * duration);
     const values = new Map(names.map((name) => [name, new Float32Array(count * 4)]));
     const travel = new Float32Array(count * 3);
-    const longer = clip.name === clipName ? 1 : (manner?.takes[clipName]?.stride ?? 1);
+    const longer = manner?.takes[clipName]?.stride ?? 1;
 
     for (let f = 0; f < count; f++) {
       // A clip longer than its source runs it slower, so it still closes its loop.

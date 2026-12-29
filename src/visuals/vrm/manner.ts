@@ -306,18 +306,24 @@ const SOFT = {
 } as const;
 /**
  * #243: the forward walk is the townsfolk's (owner, 2026-12-29: theirs "look much cleaner and much more natural"): the shared
- * recording as it is, with a trace of each hero. `stance`: how far apart the feet go, against the clip; `hip`: its rise over the
- * leg that carries; `chest`: the shoulders' answer; `arms`: how far they hang off the body, radians.
+ * recording with a trace of each hero. `stride`: how much longer the steps are than the clip's, which was made for 1.1 m/s: at
+ * our 1.5 it would patter, and that is what reads as marching. `stance`: how far apart the feet go, against the clip; `level`:
+ * how much of the hips' rise and fall is taken out, `height`: how high they are carried (of standing); `lift`: how high a foot
+ * swings (below 0.7 it drags); `hip`: its rise over the leg that carries; `chest`: the shoulders' answer; `arms`: how far they
+ * hang off the body, `back`: how far the back is stood up, radians.
  */
 const STROLL = {
-  her: { stance: 0.72, hip: 0.035, chest: 0.03, arms: 0.05, toes: 0.05 },
-  him: { stance: 0.95, hip: 0, chest: 0.05, arms: 0.08, toes: 0.08 },
+  her: { stride: 1.14, stance: 0.62, level: 0.75, height: 0.96, lift: 0.85, hip: 0.035, chest: 0.03, arms: 0.03, toes: 0.05, back: 0.06 },
+  him: { stride: 1.14, stance: 0.8, level: 0.75, height: 0.96, lift: 0.85, hip: 0, chest: 0.05, arms: 0.05, toes: 0.08, back: 0.05 },
 } as const;
 
 function stroll(f: PoseFrame, s: (typeof STROLL)['her' | 'him']): void {
   f.stance = s.stance;
+  f.soft({ level: s.level, height: s.height, lift: s.lift, calm: 0, back: 0 });
   f.turn('pelvis', 'z', s.hip * f.load);
   f.turn('trunk', 'z', -s.hip * 0.6 * f.load);
+  f.turn('trunk', 'x', -s.back);
+  f.turn('neck', 'x', s.back);
   f.turn('chest', 'y', s.chest * f.lead);
   f.turn('neck', 'y', -s.chest * f.lead);
   f.turn('arm_l', 'z', s.arms);
@@ -333,7 +339,7 @@ const AIR = /^(Jump_Loop|NinjaJump_Idle_Loop)$/;
 /** Seraphine: long lines, the weight on one hip, one foot before the other. */
 const GRACE: Manner = {
   // The clips bring the sway of the hips along; the run is upright and light, the elbows close.
-  takes: { Jog_Fwd_Loop: { from: 'Run_Her', much: 0.35, stride: 1.3 } },
+  takes: { Walk_Loop: { from: 'Walk_Loop', much: 1, stride: STROLL.her.stride }, Jog_Fwd_Loop: { from: 'Run_Her', much: 0.35, stride: 1.3 } },
   extra: { Idle_Rest: { from: 'Idle_Loop' }, Sword_Ready: { from: 'Sword_Idle' }, Idle_Hair: { from: 'Idle_Loop', seconds: 3.4 } },
   rest: 'Idle_Rest',
   fidgets: ['Idle_Hair', 'Idle_Talking_Loop', 'Yes'],
@@ -444,7 +450,7 @@ const GRACE: Manner = {
 /** Elian: upright and at ease, legs straight under him, the shoulders doing the walking. */
 const POWER: Manner = {
   // A long unhurried stride with quiet arms. The run is the shared one: Sprint_Him, stretched to our pace, did the splits bent double (#213).
-  takes: {},
+  takes: { Walk_Loop: { from: 'Walk_Loop', much: 1, stride: STROLL.him.stride } },
   extra: { Idle_Rest: { from: 'Idle_Loop' }, Sword_Ready: { from: 'Sword_Idle' }, Idle_Roll: { from: 'Idle_Loop', seconds: 2.8 } },
   rest: 'Idle_Rest',
   fidgets: ['Idle_Roll', 'Idle_FoldArms_Loop', 'Yes'],
@@ -471,8 +477,8 @@ const POWER: Manner = {
       if (ahead && run === 0) {
         f.soft(SOFT.him);
       }
-      // Arms carried off a broad back.
-      const wide = [0.09, 0.1, 0.08][run];
+      // Arms carried off a broad back; running, the elbows stay by the ribs (#243).
+      const wide = [0.09, 0.03, 0.02][run];
       f.turn('arm_l', 'z', wide);
       f.turn('arm_r', 'z', -wide);
       f.feet.l.out = f.feet.r.out = f.feet.l.knee = f.feet.r.knee = [0.05, 0.04, 0.02][run];

@@ -18,15 +18,17 @@ export interface GaitManner {
   arms: number;
   shoulders: number;
   hips: number;
+  /** How far running arms are held off the body, radians. */
+  wide: number;
   /** The same at a walk, added to what the walk clip already does: below 0 calms the clip. */
   walk: { arms: number; shoulders: number; hips: number };
 }
 
 export const GAIT_MANNER: Record<'seraphine' | 'elian', GaitManner> = {
   // Light: the hips and wrists carry it. Broad: the shoulders do (#124).
-  // A woman walks quietly (owner, 2026-12-29: "she's swinging too much"): less than her clip has.
-  seraphine: { arms: 0.92, shoulders: 0.85, hips: 1.2, walk: { arms: 0, shoulders: 0, hips: 0 } },
-  elian: { arms: 0.8, shoulders: 1.15, hips: 0.7, walk: { arms: 0, shoulders: 0, hips: 0 } },
+  // At a walk the townsfolk's clip swings by itself (`STROLL` in `manner.ts`).
+  seraphine: { arms: 0.92, shoulders: 0.85, hips: 1.2, wide: 0.05, walk: { arms: 0, shoulders: 0, hips: 0 } },
+  elian: { arms: 0.8, shoulders: 1.15, hips: 0.7, wide: 0.01, walk: { arms: 0, shoulders: 0, hips: 0 } },
 };
 
 /** Seconds of running until the body starts to settle into it, and until it has. */
@@ -132,7 +134,7 @@ export class GaitLayer {
       // Swung about an axis a little inward: ahead the hand comes before the body, behind it goes out past the hip.
       _axis.set(1, -0.2 * out, 0).normalize();
       this.turn(`upperarm_${side}`, _axis, -fore * much);
-      this.turn(`upperarm_${side}`, Z, out * (0.05 * run - 0.03 * long + (this.scabbard && side === 'l' ? 0.15 * stroll : 0)));
+      this.turn(`upperarm_${side}`, Z, out * (this.manner.wide * run - 0.03 * long + (this.scabbard && side === 'l' ? 0.15 * stroll : 0)));
       const elbow = fore > 0 ? -fore * 0.4 : -fore * 1.25;
       this.turn(`lowerarm_${side}`, X, elbow * arms * run + 0.3 * long);
       // The hand trails its forearm.
