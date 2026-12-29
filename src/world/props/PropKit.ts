@@ -19,7 +19,7 @@ export interface PropPart {
   solid: boolean;
 }
 
-const PROP_ASSETS = { crate: 'prop-crate' } as const;
+const PROP_ASSETS = { crate: 'prop-crate', sunshell: 'prop-sunshell', mooncap: 'prop-mooncap' } as const;
 export type PropModelId = keyof typeof PROP_ASSETS;
 
 const models = new Map<PropModelId, PropPart[]>();

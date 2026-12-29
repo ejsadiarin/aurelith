@@ -133,6 +133,8 @@ export const ASSETS: readonly AssetEntry[] = [
   // Props modelled in Blender: assets-src/blender/props, `npm run assets:blender`;
   // split into closed parts by world/props/PropKit.ts.
   { id: 'prop-crate', url: 'assets/models/props/crate.glb', kind: 'gltf', group: 'boot', bytes: 12_000 },
+  { id: 'prop-sunshell', url: 'assets/models/props/sunshell.glb', kind: 'gltf', group: 'boot', bytes: 9_000 },
+  { id: 'prop-mooncap', url: 'assets/models/props/mooncap.glb', kind: 'gltf', group: 'boot', bytes: 12_000 },
   {
     // KayKit Adventurers Mage (CC0): rigged, 76 clips. The Training Grounds
     // showcase uses it to prove the GLTF/meshopt/WebP path; #10 evaluates it

@@ -50,6 +50,14 @@ export const GATES: readonly Gate[] = [
     parallel: true,
   },
   {
+    // #236: the market sells, buys and trades with real clicks; shells and mooncaps are picked up; the purse is saved.
+    id: 'market',
+    script: 'market:check',
+    triggers: ['src/game/market.ts', 'src/game/inventory.ts', 'src/ui/Shop.ts', 'src/ui/shop.css', 'src/world/finds.ts', 'src/world/town.ts', 'src/world/village/Lastlight.ts', 'src/core/EncounterDirector.ts', 'scripts/market-check.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
     // #137: the world map opens and closes, marks the hero right at five places and never hitches.
     id: 'map',
     script: 'map:check',

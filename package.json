@@ -43,6 +43,7 @@
     "run:check": "tsx scripts/run-check.ts",
     "motion:probe": "tsx scripts/motion-probe.ts",
     "swing:lab": "tsx scripts/swing-lab.ts",
+    "market:check": "tsx scripts/market-check.ts",
     "tame:check": "tsx scripts/tame-check.ts",
     "creature:check": "tsx scripts/creature-check.ts",
     "assets:creatures": "tsx scripts/assets/build-creatures.ts",

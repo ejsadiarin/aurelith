@@ -1,0 +1,44 @@
+/* The market (#236): three lists side by side, on the sheet of the other menus. */
+#panel-shop .shop-body { display: grid; grid-template-columns: 1.1fr 0.95fr 1.1fr; gap: 34px; min-height: 0; padding: 20px 0 14px; }
+#panel-shop .shop-body > section { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#panel-shop .shop-body .column-label { margin: 0 0 12px; }
+#panel-shop .shop-list { flex: 1; overflow-y: auto; padding-right: 8px; scrollbar-width: thin; scrollbar-color: rgba(226, 203, 148, 0.4) transparent; }
+.shop-purse { margin: 0 26px 0 auto; font: 700 22px/1 var(--sans); color: #ffe19a; font-variant-numeric: tabular-nums; }
+.shop-purse span { font: 500 14px/1 var(--sans); color: var(--text-dim); }
+.shop-coin { width: 1.05em; height: 1.05em; margin-right: 0.3em; vertical-align: -0.16em; fill: none; stroke: currentColor; stroke-width: 1.7; }
+
+.shop-row { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 11px 4px; border-bottom: 1px solid rgba(226, 203, 148, 0.14); }
+.shop-picture { position: relative; display: grid; place-items: center; width: 58px; height: 58px; color: #f3e6c4; background: radial-gradient(circle at 50% 100%, color-mix(in srgb, var(--rarity) 34%, transparent), rgba(10, 12, 13, 0.5) 72%); box-shadow: inset 0 -2px 0 var(--rarity); }
+.shop-picture .picture { width: 50px; height: 50px; }
+.shop-picture .picture:not(.is-painted) { display: grid; place-items: center; }
+.shop-picture svg, .shop-trade li svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.shop-picture .bag-count { position: absolute; right: 3px; bottom: 4px; font: 700 13px/1 var(--sans); color: #fff; text-shadow: 0 1px 3px #000; }
+.shop-row h4, .shop-trade h4 { margin: 0 0 3px; font: 600 16px/1.25 var(--serif); color: #fbf3df; }
+.shop-row p, .shop-trade > p { margin: 0; font: 500 13px/1.4 var(--sans); color: var(--text-dim); }
+.shop-row .shop-against { color: #b9b4a6; }
+.shop-row .shop-against.is-up { color: #a9e2a4; }
+.shop-do { display: flex; flex-direction: column; align-items: stretch; gap: 6px; text-align: center; }
+.shop-do small, .shop-trade > small { font: 500 12px/1.2 var(--sans); color: #d8a08f; }
+#panel-shop .bag-btn { min-width: 84px; padding: 9px 15px; border: 0; font: 700 14px/1.1 var(--sans); letter-spacing: 0; text-transform: none; cursor: pointer; font-variant-numeric: tabular-nums; }
+#panel-shop .bag-btn[aria-disabled='true'] { cursor: default; opacity: 0.45; background: rgba(24, 26, 27, 0.6); box-shadow: inset 0 0 0 1px rgba(226, 203, 148, 0.25); color: #f6eedb; }
+#panel-shop .bag-btn:focus-visible { outline: 2px solid #ffe19a; outline-offset: 2px; }
+
+.shop-trade { padding: 14px 16px 15px; margin-bottom: 14px; background: rgba(10, 12, 13, 0.42); box-shadow: inset 0 0 0 1px rgba(226, 203, 148, 0.16); }
+.shop-trade.is-ready { box-shadow: inset 0 0 0 1px rgba(240, 221, 176, 0.62); }
+.shop-trade ul { list-style: none; margin: 11px 0; padding: 0; display: grid; gap: 7px; }
+.shop-trade li { display: grid; grid-template-columns: 34px 1fr; column-gap: 10px; align-items: center; color: #cfc8b6; font: 500 14px/1.25 var(--sans); }
+.shop-trade li .picture { grid-row: span 2; width: 34px; height: 34px; }
+.shop-trade li b { color: #fff; font-variant-numeric: tabular-nums; }
+.shop-trade li small { color: var(--text-dim); font-size: 12px; }
+.shop-trade li.is-there b { color: #a9e2a4; }
+.shop-gain { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #ffe19a; font: 600 15px/1.2 var(--sans); }
+.shop-empty { margin: 4px 0; max-width: 34ch; color: var(--text-dim); font: 500 14px/1.5 var(--sans); }
+
+@media (max-height: 560px) {
+  #panel-shop .shop-body { gap: 18px; padding-top: 10px; }
+  .shop-row { grid-template-columns: 42px minmax(0, 1fr) auto; gap: 9px; padding: 7px 2px; }
+  .shop-picture { width: 42px; height: 42px; }
+  .shop-picture .picture { width: 36px; height: 36px; }
+}
+
+#panel-gear .bag-pence { margin-left: 14px; color: #ffe19a; font-variant-numeric: tabular-nums; }

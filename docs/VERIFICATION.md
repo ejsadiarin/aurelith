@@ -39,6 +39,7 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   drop (≤ 5 cm), wall sliding, piling and the budget. `?debug=1` → **P** draws every collider; the perf
   HUD shows `phys` step ms and bodies. `__aurelith.physics.{stats,toggle,props,raycast,groundAt,walkTo,shove,spawnDebris,reset}`.
 - The house one can walk into (#236): `npm run home:check` (preview, real keys, 30 s): shut it keeps the hero out, G opens it, the walls hold, the camera stays in the room, couch and bed take the hero and a step gets them up,
+- The market (#236): `npm run market:check` (preview, real keys and clicks): every stall opens it, a trade takes what it names, a relic is bought and sold back for less, what cannot be paid cannot be clicked, a shell and a mooncap are picked up where they lie, a Hollow leaves sunpence, the save knows the purse. `MARKET_SHOTS=dir` takes pictures.
   out again and shut. `__a.village.home()`: door, floor's ground, who sits or lies. Set somebody down inside with a height: `__a.teleport(x, z, level + 2)`.
 - Weather (#139): `npm run weather:check` (preview, fixed steps): the first shower comes when its seed says and wets the world; open rain in the open, a dry spot and the drumming roof under a roof of Emberwick;
   none on snow, in the Training Grounds, with the Warden up or on "always dry"; dry, nothing is drawn. `__a.weather.{state,set(0…1 | null, wet?),seek(s)}`. Film with sound: `scripts/sound-reel.ts rain`.

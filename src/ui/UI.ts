@@ -46,6 +46,7 @@ import {
 import type { Pilgrim } from '../game/Pilgrim';
 import { HUD_PARTS, HUD_PART_RANGE, type HudPart } from '../core/settings';
 import { BackpackView } from './Backpack';
+import { ShopView, type ShopWish } from './Shop';
 import { HERO_CLASSES } from '../game/classes';
 import { HEROES, HERO_ORDER } from '../game/heroes';
 import {
@@ -126,6 +127,9 @@ export interface UICallbacks {
   onUseItem: (uid: string) => void;
   /** #58: sort the backpack. */
   onSortBag: () => void;
+  /** #236: buy, sell or trade; and whether the stall still has a gift for you. */
+  onShop: (wish: ShopWish) => void;
+  shopGift: () => boolean;
   onUnlockSkill: (skillId: SkillId) => void;
   /** #25: put an art in an art slot (0–5 = keys 5–0). */
   onLoadout: (slot: number, art: SpellId) => void;
@@ -334,6 +338,7 @@ export class UI {
   private readonly skillLines = byId<SVGSVGElement>('skill-lines');
   private readonly equippedList = byId('equipped-list');
   private backpack!: BackpackView;
+  private shop!: ShopView;
   private readonly statsList = byId('stats-list');
   private readonly attunementList = byId('attunement-list');
   private readonly gearScore = byId('gear-score');
@@ -1368,6 +1373,7 @@ export class UI {
       byId('bag-detail'),
       byId('inventory-count'),
       this.equippedList,
+      byId('bag-pence'),
       byId('btn-bag-sort'),
       {
         onEquip: (uid) => this.callbacks.onEquipItem(uid),
@@ -1376,6 +1382,11 @@ export class UI {
         onSort: () => this.callbacks.onSortBag(),
       },
     );
+    this.shop = new ShopView(byId('shop-body'), byId('shop-purse'), byId('shop-foot'), (wish) => this.callbacks.onShop(wish));
+  }
+
+  private renderShop(): void {
+    if (this.pilgrim) this.shop.render(this.pilgrim, this.callbacks.shopGift());
   }
 
   /** #58: the backpack grid (debug/check surface). */
@@ -1496,6 +1507,8 @@ export class UI {
       }
       this.renderSkills();
       this.renderSkillInspector();
+    } else if (panel === 'shop') {
+      this.renderShop();
     } else {
       this.renderJournal();
     }
@@ -2368,6 +2381,8 @@ export class UI {
     else if (this.openPanelName === 'skills') {
       this.renderSkills();
       this.renderSkillInspector();
+    } else if (this.openPanelName === 'shop') {
+      this.renderShop();
     } else if (this.openPanelName === 'journal') {
       this.renderJournal();
     }

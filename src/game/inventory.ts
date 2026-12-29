@@ -17,7 +17,9 @@ export const BAG_CAPACITY = 30;
 
 /** #148: what animals eat. */
 export type FoodId = 'fish' | 'meat' | 'apple';
-export type ConsumableId = 'draught' | FoodId;
+/** #236: what is found in the world and wanted at a market. */
+export type FindId = 'glass' | 'shell' | 'mooncap';
+export type ConsumableId = 'draught' | FoodId | FindId;
 
 export interface ConsumableMeta {
   id: ConsumableId;
@@ -31,6 +33,8 @@ export interface ConsumableMeta {
   flavor: string;
   /** For animals, and whose favourite it is. */
   food?: string;
+  /** For the market, and where it is found. */
+  find?: string;
 }
 
 export const CONSUMABLES: Record<ConsumableId, ConsumableMeta> = {
@@ -47,6 +51,9 @@ export const CONSUMABLES: Record<ConsumableId, ConsumableMeta> = {
   fish: { id: 'fish', name: 'Lake Fish', rarity: 'common', maxStack: 5, heal: 0, focus: 0, icon: 'i-fish', food: 'Cats and foxes', flavor: 'Fresh from Glasswater this morning. Someone small has already noticed.' },
   meat: { id: 'meat', name: 'Smoked Ham', rarity: 'common', maxStack: 5, heal: 0, focus: 0, icon: 'i-meat', food: 'Dogs and wolves', flavor: 'Smoked over maple for three days. It can be smelled across a snowfield.' },
   apple: { id: 'apple', name: 'Red Apple', rarity: 'common', maxStack: 5, heal: 0, focus: 0, icon: 'i-apple', food: 'Horses', flavor: 'The orchard behind the inn grows them this red every autumn.' },
+  glass: { id: 'glass', name: 'Hollow Glass', rarity: 'common', maxStack: 20, heal: 0, focus: 0, icon: 'i-glass', find: 'Left behind by the Hollow', flavor: 'What is left when a Hollow comes apart. Hold it to the light and it is only glass again.' },
+  shell: { id: 'shell', name: 'Sunshell', rarity: 'common', maxStack: 20, heal: 0, focus: 0, icon: 'i-shell', find: 'On beaches, near the water', flavor: 'It keeps the warmth of the beach for an hour after dark.' },
+  mooncap: { id: 'mooncap', name: 'Mooncap', rarity: 'common', maxStack: 20, heal: 0, focus: 0, icon: 'i-mooncap', find: 'Between the old trees of Whisperwood', flavor: 'It glows a little brighter when nobody looks at it.' },
 };
 
 export type BagEntry =
@@ -117,6 +124,20 @@ export function addStack(
 /** How many of a consumable the bag holds. */
 export function countOf(bag: readonly BagEntry[], id: ConsumableId): number {
   return bag.reduce((n, e) => n + (e.kind === 'consumable' && e.id === id ? e.count : 0), 0);
+}
+
+/** Take `count` of a consumable out, smallest stacks first; false (and nothing taken) if there are fewer. */
+export function takeMany(bag: BagEntry[], id: ConsumableId, count: number): boolean {
+  if (countOf(bag, id) < count) return false;
+  const stacks = bag.filter((e): e is Extract<BagEntry, { kind: 'consumable' }> => e.kind === 'consumable' && e.id === id).sort((a, b) => a.count - b.count);
+  let left = count;
+  for (const stack of stacks) {
+    const take = Math.min(left, stack.count);
+    stack.count -= take;
+    left -= take;
+    if (stack.count <= 0) removeEntry(bag, stack.uid);
+  }
+  return true;
 }
 
 /** Would `count` more of a consumable fit? */

@@ -1,5 +1,6 @@
 import { flushPatches } from '../world/patchTexture';
 import type { Trouble } from '../ui/UI';
+import type { ShopWish } from '../ui/Shop';
 import type { Feeling, Gesture } from '../game/emotes';
 import type { Mood } from '../visuals/vrm/VrmFace';
 import type { EffectChip } from '../ui/EffectRow';
@@ -545,6 +546,8 @@ export class GameBase {
       onDiscardItem: (itemId) => this.discardItem(itemId),
       onUseItem: (uid) => this.useItem(uid),
       onSortBag: () => this.sortBag(),
+      onShop: (wish) => this.shopWish(wish),
+      shopGift: () => this.shopGift(),
       onUnlockSkill: (skillId) => this.unlockSkill(skillId),
       onLoadout: (slot, art) => {
         this.setLoadoutSlot(slot, art);
@@ -1416,6 +1419,11 @@ export class GameBase {
   protected discardItem(itemId: string): void {}
   protected useItem(uid: string): void {}
   protected sortBag(): void {}
+  /* Filled by EncounterDirector (#236). */
+  protected shopWish(wish: ShopWish): void {}
+  protected shopGift(): boolean {
+    return false;
+  }
   protected unlockSkill(skillId: SkillId): void {}
   protected onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {}
   protected onNearMiss(source: THREE.Vector3, radius: number): void {}  protected onEnemyDamaged(enemy: Enemy, amount: number, crit: boolean): void {}

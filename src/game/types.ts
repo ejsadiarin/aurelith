@@ -135,7 +135,7 @@ export type SpellId =
 
 export type PointerSpell = Exclude<SpellId, 'bolt'>;
 
-export type PanelName = 'gear' | 'skills' | 'journal';
+export type PanelName = 'gear' | 'skills' | 'journal' | 'shop';
 
 export type SkillId =
   | 'ember'
@@ -268,6 +268,8 @@ export interface SaveData {
   playTime: number;
   /** #148 (save v13): tamed animals. */
   companions?: Companion[];
+  /** #236 (save v19): money, and what is gone from the market's shelves this time round. */
+  purse?: SavedPurse;
   /** #138 (save v11): the time of day, 0–24. */
   hour?: number;
   muted: boolean;
@@ -285,6 +287,12 @@ export interface SaveData {
   activeBuild?: 0 | 1;
   /** #160 (save v14): the second weapon, by family; it stays in the backpack. */
   second?: WeaponFamily | null;
+}
+
+export interface SavedPurse {
+  pence: number;
+  turn: number;
+  gone: string[];
 }
 
 export interface SavedWorld {

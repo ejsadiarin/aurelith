@@ -20,7 +20,7 @@ const OUT = 'public/assets/models/props';
 
 /** Triangle budgets (docs/ART_BIBLE.md); a prop not listed is `small`. */
 const BUDGET = { small: 500, large: 3000, building: 12000 } as const;
-const CLASS: Record<string, keyof typeof BUDGET> = { crate: 'small' };
+const CLASS: Record<string, keyof typeof BUDGET> = { crate: 'small', sunshell: 'small', mooncap: 'large' };
 
 /** Triangles, parts (`_PART`) and the parts that aren't closed, corners welded by position. */
 async function audit(file: string): Promise<{ parts: number; triangles: number; open: number[] }> {

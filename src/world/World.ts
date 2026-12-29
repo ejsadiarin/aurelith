@@ -50,6 +50,7 @@ import type { Stir } from './creatures/brain';
 import type { SmallKind } from './creatures/flutter';
 import { SmallLife } from './creatures/SmallLife';
 import { outerness, sectorAt } from './regions';
+import { Finds } from './finds';
 import { waterScene } from './anime/WaterPass';
 import { MOOD } from './anime/moods';
 import { seaHeight } from './anime/swash';
@@ -83,7 +84,7 @@ import { HighbellScene } from './anime/HighbellScene';
 import { BELL, bellGrass, bellPaved } from './highbell';
 import { EMBERWICK, emberwickPlacements, Villagers, type DrySpot, type Threat } from './village/Emberwick';
 import type { CutBlade } from '../destruction/cutBlade';
-import type { VillageKind } from './village/prefabs';
+import type { PropModelId } from './props/PropKit';
 import { Fires } from './village/Fires';
 import {
   Destruction,
@@ -343,6 +344,12 @@ export class World {
     this.destruction.occupied = (x, z, r) => this.standingAt(x, z, r);
     this.group.add(this.destruction.group);
     const dry: DrySpot = (x, z, taken) => this.drySpot(x, z, taken);
+    this.finds = new Finds({
+      region: (x, z) => (outerness(x, z) > 0.5 ? sectorAt(x, z) : 'halo-fields'),
+      inland,
+      free: (x, z) => this.terrainField.waterMask(x, z, 0) < 0.05 && this.terrainField.pathEdge(x, z) > 0.4 && !insideHome(x, z),
+    }, (x, z) => this.terrainField.heightAt(x, z));
+    this.group.add(this.finds.group);
     this.villagers = new Villagers((x, z) => this.terrainField.heightAt(x, z), undefined, undefined, dry);
     this.group.add(this.villagers.group);
     this.townsfolk = new Villagers((x, z) => this.terrainField.heightAt(x, z), 8, LASTLIGHT, dry);
@@ -373,6 +380,7 @@ export class World {
     this.terrainField.onReshape((minX, minZ, maxX, maxZ) => this.grass.reshape(minX, minZ, maxX, maxZ));
 
     this.valleyGroups = [
+      this.finds.group,
       this.terrain,
       this.water.group,
       this.flora.group,
@@ -706,6 +714,8 @@ export class World {
   private creatures: Creatures | null = null;
   /** #140: butterflies, moths, dragonflies, koi and drifting lights, round the viewer. */
   private small: SmallLife | null = null;
+  /** #236: shells and mushrooms to pick up. */
+  readonly finds: Finds;
   private readonly smallStir: Stir = { x: 0, y: 0, z: 0, speed: 0, bang: null };
 
   /** Before the boot's compile: it brings shaders of its own. */
@@ -1603,8 +1613,9 @@ export class World {
   }
 
   /** Blender models that arrived after the world was built replace their stand-ins. */
-  adoptPropModels(kinds: readonly VillageKind[]): void {
-    for (const kind of kinds) this.destruction.rebuildKind(kind);
+  adoptPropModels(kinds: readonly PropModelId[]): void {
+    this.finds.dress();
+    for (const kind of kinds) if (kind === 'crate') this.destruction.rebuildKind(kind);
   }
 
   /** Anything in Emberwick broken, felled or sliced (#24: offers the restoration)? */

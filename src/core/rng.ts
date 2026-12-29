@@ -30,6 +30,17 @@ export function getSeed(): number {
   return seed;
 }
 
+/** Rolls of their own from `from`: the run's own sequence goes on as if nothing had been asked. */
+export function withSeed<T>(from: number, roll: () => T): T {
+  const kept = state;
+  state = from >>> 0;
+  try {
+    return roll();
+  } finally {
+    state = kept;
+  }
+}
+
 export function randRange(min: number, max: number): number {
   return min + rand() * (max - min);
 }

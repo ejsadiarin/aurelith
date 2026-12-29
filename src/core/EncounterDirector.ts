@@ -33,7 +33,7 @@ import {
   itemScore,
 } from '../game/content';
 import { Pilgrim } from '../game/Pilgrim';
-import { BAG_CAPACITY, CONSUMABLES, type ConsumableId } from '../game/inventory';
+import { BAG_CAPACITY, CONSUMABLES, countOf, type ConsumableId } from '../game/inventory';
 import { GroundLoot, pileName } from '../visuals/GroundLoot';
 import { keyLabel } from './bindings';
 import { castPlain, FAMILY, canSwapBuild, type WeaponFamily, type Beside } from '../game/builds';
@@ -53,6 +53,10 @@ import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, 
 import { TidalStance } from './TidalStance';
 import { STRINGS } from '../ui/strings';
 import { PIN_REACHED } from '../ui/map/pin';
+import type { ShopWish } from '../ui/Shop';
+import type { SavedPurse } from '../game/types';
+import type { Find } from '../world/finds';
+import { barter, buyRelic, buyStack, sell, spoils, turnAt, type Refusal } from '../game/market';
 import type { Place } from '../ui/map/places';
 
 const PET_LABEL: Partial<Record<CreatureKind, string>> = { cat: 'Pet the cat', dog: 'Pet the dog', fox: 'Pet the fox', horse: 'Stroke the horse', wolf: 'Pet the wolf', rabbit: 'Pet the rabbit', deer: 'Stroke the stag', doe: 'Stroke the deer' };
@@ -70,7 +74,9 @@ export interface ClickedThing {
   folk?: number;
 }
 
-const STALLS = [...stalls(), ...townStalls()];
+/** Emberwick gives food for animals away; Lastlight has the market (#236). */
+const STALLS = stalls();
+const MARKET = townStalls();
 
 export class EncounterDirector extends TidalStance {
   private readonly chips: EffectChip[] = [];
@@ -260,12 +266,22 @@ export class EncounterDirector extends TidalStance {
       }
     }
     if (!target) target = loot;
+    // #236: something lying there that the market wants.
+    this.world.finds.update(this.playerPos.x, this.playerPos.z, turnAt(this.pilgrim.playTime));
+    if (!target && !this.inCombat) {
+      const find = this.world.finds.nearest(this.playerPos.x, this.playerPos.z, 1.9);
+      if (find) target = { kind: 'find', find: find.key, label: `Pick up the ${CONSUMABLES[find.id].name}`, distance: Math.hypot(find.x - this.playerPos.x, find.z - this.playerPos.z) };
+    }
     // #148: food for animals at the market.
     if (!target && this.raid.state !== 'active') {
       for (const at of STALLS) {
         const distance = Math.hypot(at.x - this.playerPos.x, at.z - this.playerPos.z);
         if (distance < 3.6 && this.companions.wants()) target = { kind: 'stall', label: 'Take food for animals', distance };
       }
+    }
+    if (!target) for (const at of MARKET) {
+      const distance = Math.hypot(at.x - this.playerPos.x, at.z - this.playerPos.z);
+      if (distance < 3.6 && !this.inCombat) target = { kind: 'market', label: 'Look at the wares', distance };
     }
     // #148: an animal within reach that is at ease.
     let second: string | null = null;
@@ -443,6 +459,8 @@ export class EncounterDirector extends TidalStance {
       if (!this.pilgrim.litShrines[id]) look('shrine', at.x, this.world.heightAt(at.x, at.z) + 1.6, at.z, 2.2);
     }
     if (this.companions.wants()) for (const at of STALLS) look('stall', at.x, this.world.heightAt(at.x, at.z) + 1, at.z, 1.6);
+    this.world.finds.each((f) => look('find', f.x, this.world.heightAt(f.x, f.z) + 0.1, f.z, 0.5));
+    for (const at of MARKET) look('market', at.x, this.world.heightAt(at.x, at.z) + 1, at.z, 1.6);
     if (this.world.villageDamaged()) look('restore', EMBERWICK.well.x, this.world.heightAt(EMBERWICK.well.x, EMBERWICK.well.z) + 1, EMBERWICK.well.z, 1.6);
     return best;
   }
@@ -463,6 +481,11 @@ export class EncounterDirector extends TidalStance {
       this.pickUpLoot(target.lootId);
     } else if (target.kind === 'stall') {
       this.companions.stock();
+    } else if (target.kind === 'find' && target.find) {
+      this.pickUpFind(target.find);
+    } else if (target.kind === 'market') {
+      this.moveTarget = null;
+      this.ui.openPanel('shop');
     } else if (target.kind === 'talk' && target.folk !== undefined) {
       this.beginTalk(target.folk);
     } else if (target.kind === 'door') {
@@ -513,6 +536,73 @@ export class EncounterDirector extends TidalStance {
     if (what === 'rename') this.companions.rename(one, name);
     else if (what === 'release') this.companions.release(one);
     else this.companions.order(one, what);
+  }
+
+  private pickUpFind(key: string): void {
+    const pilgrim = this.pilgrim!;
+    const find = this.world.finds.nearest(this.playerPos.x, this.playerPos.z, 3);
+    if (!find || find.key !== key) return;
+    const meta = CONSUMABLES[find.id];
+    if (pilgrim.addConsumable(find.id) > 0) {
+      this.ui.toast('common', 'BACKPACK FULL', meta.name, 'It stays where it is until you have room.', 2600);
+      return;
+    }
+    this.world.finds.take(key);
+    this.playerFacing = Math.atan2(find.x - this.playerPos.x, find.z - this.playerPos.z);
+    this.audio.pickup(0);
+    this.ui.toast('common', 'FOUND', meta.name, `${countOf(pilgrim.bag, find.id)} in your backpack. The market in Lastlight wants them.`, 2400);
+    this.setInteractPrompt(null);
+    this.ui.refreshPanels();
+    this.save();
+  }
+
+  protected override shopGift(): boolean {
+    return this.companions.wants();
+  }
+
+  /** #236: something bought, sold or traded at the market. */
+  protected override shopWish(wish: ShopWish): void {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim) return;
+    if (wish.what === 'gift') {
+      this.companions.stock();
+      return;
+    }
+    const no = (why: Refusal): void => {
+      this.audio.ui();
+      if (why === 'room') this.ui.toast('common', 'BACKPACK FULL', 'No room for it', 'Sell or discard something first.', 2600);
+      this.ui.refreshPanels();
+    };
+    if (wish.what === 'sell') {
+      if (!sell(pilgrim, wish.id, wish.all)) return;
+      pilgrim.bagChanged();
+    } else if (wish.what === 'relic') {
+      const got = buyRelic(pilgrim, wish.id);
+      if (typeof got === 'string') return no(got);
+      this.ui.markNewItems(1);
+    } else if (wish.what === 'stack') {
+      const got = buyStack(pilgrim, wish.id as ConsumableId);
+      if (got !== true) return no(got);
+    } else {
+      const got = barter(pilgrim, wish.id);
+      if (typeof got === 'string') return no(got);
+      if (got.relic) {
+        this.ui.markNewItems(1);
+        this.ui.toast(got.relic.rarity, 'TRADED', got.relic.name, `It lies in your backpack. Press ${this.actionKey('inventory')} to wear it.`, 4600);
+      }
+    }
+    this.audio.pickup(wish.what === 'relic' ? 2 : 1);
+    this.ui.refreshPanels();
+    this.ui.updateBadges();
+    this.save();
+  }
+
+  /** #236: sunpence and glass from one that fell; no toast, a fight is no place to count money. */
+  private takeSpoils(enemy: Enemy): void {
+    const pilgrim = this.pilgrim!;
+    const got = spoils(enemy.kind, enemy.elite, Math.abs(Math.sin(enemy.pos.x * 12.9898 + enemy.pos.z * 78.233) * 43758.5453) % 1);
+    pilgrim.purse.pence += got.pence;
+    if (got.glass) pilgrim.addConsumable('glass', got.glass);
   }
 
   protected companionKey(): void {
@@ -1158,6 +1248,7 @@ export class EncounterDirector extends TidalStance {
     const draughtChance = enemy.kind === 'warden' ? 0 : elite ? 0.25 : 0.1;
     const dropRoll = rand();
     if (dropRoll >= 1 - draughtChance && dropRoll >= dropChance) this.awardConsumable('draught', enemy.pos);
+    this.takeSpoils(enemy);
     if (dropRoll < dropChance) {
       const minRarity = enemy.kind === 'warden' ? 'legendary' : elite ? 'rare' : 'common';
       const item = createItem({
@@ -1713,6 +1804,11 @@ export class EncounterDirector extends TidalStance {
       this.ui.toast('common', 'NOT FOR YOU', `${food} love it`, `Stand still near one, then press ${this.keyOf('companion')}.`, 3200);
       return;
     }
+    if (entry?.kind === 'consumable' && CONSUMABLES[entry.id].find) {
+      this.audio.ui();
+      this.ui.toast('common', 'FOR THE MARKET', CONSUMABLES[entry.id].name, 'Lastlight buys it, or takes it in trade.', 3200);
+      return;
+    }
     const used = this.pilgrim.useFromBag(uid);
     if (!used) {
       this.audio.ui();
@@ -1747,6 +1843,8 @@ export class EncounterDirector extends TidalStance {
   debugInventory(): {
     state: () => unknown;
     open: () => void;
+    market: () => { purse: SavedPurse; finds: Find[] };
+    give: (id: ConsumableId, count: number) => number;
     award: (rarity?: string, slot?: string) => string;
     draught: (count?: number) => void;
     fill: (n?: number) => number;
@@ -1808,6 +1906,9 @@ export class EncounterDirector extends TidalStance {
         if (this.pilgrim) this.pilgrim.bag.length = 0;
         this.ui.refreshPanels();
       },
+      /** #236: the purse, and what lies on the ground near the hero. */
+      market: () => ({ purse: { ...this.pilgrim!.purse }, finds: this.world.finds.list() }),
+      give: (id: ConsumableId, count: number) => this.pilgrim?.addConsumable(id, count) ?? count,
       equip: (uid) => this.equipItem(uid),
       use: (uid) => this.useItem(uid),
       discard: (uid) => this.discardItem(uid),
