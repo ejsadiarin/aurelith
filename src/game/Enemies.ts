@@ -15,6 +15,7 @@ import {
 import type { SpellVfx } from '../visuals/Vfx';
 import type { ShrineId } from './types';
 import { rand } from '../core/rng';
+import { pickBody } from './pickBody';
 import { hitProbe } from '../combat/HitProbe';
 import { LAYER, RAPIER, groups, type Physics, type Rapier } from '../physics/Physics';
 import { hollowKit } from '../visuals/hollow/HollowKit';
@@ -422,6 +423,7 @@ void main() {
 }`;
 
 const _v1 = new THREE.Vector3();
+const _pick = new THREE.Vector3();
 const _sep = { x: 0, z: 0 };
 const _motion: EnemyMotion = { moving: false, speed: 0 };
 const _v2 = new THREE.Vector3();
@@ -2205,20 +2207,23 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
     });
   }
 
+  /** The living enemy under the cursor, the nearest one first. */
   raycast(raycaster: THREE.Raycaster): Enemy | null {
-    const roots = this.enemies.filter((enemy) => enemy.alive).map((enemy) => enemy.model.root);
-    const hits = raycaster.intersectObjects(roots, true);
-    for (const hit of hits) {
-      let object: THREE.Object3D | null = hit.object;
-      while (object) {
-        if (typeof object.userData.enemyId === 'number') {
-          const enemy = this.enemies.find((entry) => entry.id === object?.userData.enemyId);
-          if (enemy && enemy.alive) return enemy;
-        }
-        object = object.parent;
+    let first: Enemy | null = null;
+    let nearest = Infinity;
+    for (const enemy of this.enemies) {
+      if (!enemy.alive) continue;
+      // The ray passes far beside most of them. Twice the height leaves room for wings, weapons and a leap.
+      const reach = enemy.model.height * 2 + enemy.radius + 2;
+      _pick.set(enemy.pos.x, enemy.model.root.position.y + enemy.model.height / 2, enemy.pos.z);
+      if (raycaster.ray.distanceSqToPoint(_pick) > reach * reach) continue;
+      const distance = pickBody(enemy.model.root, raycaster);
+      if (distance < nearest) {
+        nearest = distance;
+        first = enemy;
       }
     }
-    return null;
+    return first;
   }
 
   clearAllEnemies(includeBoss = true): void {
