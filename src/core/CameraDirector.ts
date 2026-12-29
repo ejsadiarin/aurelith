@@ -43,6 +43,8 @@ export interface CameraState {
 
 /** #246: the locked view: its quickest turn (rad/s), and how long a drag of the player's own is left alone (s). */
 const VIEW_LOCK = { turn: 1.85, rest: 0.9 } as const;
+/** #249: a dash of at least `from` metres swings the locked view round behind it: how briskly, and at most how fast (rad/s). */
+const DASH_SWING = { from: 2, rate: 7, most: 6.5 } as const;
 
 /**
  * Third-person follow camera, title/intro/victory framing, FOV/roll kicks and trauma shake.
@@ -137,6 +139,9 @@ export class CameraDirector extends GameBase {
 
   /** How fast the locked view is turning (rad/s). */
   private viewTurn = 0;
+  /** #249: a dash in a locked view: the yaw to come round to, and the dash it was. */
+  private viewSwing: number | null = null;
+  private seenDash: object | null = null;
 
   /** #229: how far the lock's own distance has taken over (0–1), and the metres between the two, eased so that a dash doesn't pump the view. */
   private lockShare = 0;
@@ -159,6 +164,32 @@ export class CameraDirector extends GameBase {
     const want = Math.atan2(-(mark.x - this.playerPos.x), -(mark.z - this.playerPos.z));
     this.cameraYaw = dampAngle(this.cameraYaw, want, 12, dt);
     if (Math.abs(Math.atan2(Math.sin(want - this.cameraYaw), Math.cos(want - this.cameraYaw))) < 0.02) this.lookLeft = 0;
+  }
+
+  /** #249: a dash in a locked view, whichever way, brings the view round behind it. */
+  private swingView(dt: number, on: boolean): void {
+    const { dash } = this;
+    if (dash !== this.seenDash) {
+      this.seenDash = dash;
+      // A small step into a blow is no dash.
+      if (on && dash && !(dash.quiet && !dash.skill)) {
+        const dx = dash.to.x - dash.from.x;
+        const dz = dash.to.z - dash.from.z;
+        if (Math.hypot(dx, dz) >= DASH_SWING.from) {
+          this.viewSwing = Math.atan2(-dx, -dz);
+          const keys = this.waysHeld();
+          if (keys && !this.steer) this.steer = { yaw: this.cameraYaw, keys };
+        }
+      }
+    }
+    if (this.viewSwing === null) return;
+    const off = Math.atan2(Math.sin(this.viewSwing - this.cameraYaw), Math.cos(this.viewSwing - this.cameraYaw));
+    if (!on || this.orbitDragging || Math.abs(off) < 0.02) {
+      this.viewSwing = null;
+      return;
+    }
+    const most = DASH_SWING.most * dt;
+    this.cameraYaw += THREE.MathUtils.clamp(off * (1 - Math.exp(-DASH_SWING.rate * dt)), -most, most);
   }
 
   protected updateFollowCamera(dt: number, slow: boolean): void {
@@ -203,8 +234,9 @@ export class CameraDirector extends GameBase {
         this.cameraYaw += THREE.MathUtils.clamp(turn, -most, most);
       }
     }
+    this.swingView(dt, playing && this.viewLocked && !lockFocus && !this.flight.active);
     // #246: the locked view comes round behind the way the hero goes. Running at the camera does not swing it about.
-    if (this.viewLocked && playing && !lockFocus && !this.orbitDragging && this.cameraInputTimer > VIEW_LOCK.rest && !this.dash) {
+    if (this.viewSwing === null && this.viewLocked && playing && !lockFocus && !this.orbitDragging && this.cameraInputTimer > VIEW_LOCK.rest && !this.dash) {
       const pace = this.flight.active ? this.flightSpeed : this.loco.speed;
       if (pace > 0.8) {
         const way = this.flight.active ? this.playerFacing : this.loco.heading;

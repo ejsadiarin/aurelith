@@ -234,10 +234,12 @@ export class PlayerController extends CameraDirector {
   protected readMoveIntent(): typeof _intent {
     let dx = 0;
     let dz = 0;
-    const forwardX = -Math.sin(this.cameraYaw);
-    const forwardZ = -Math.cos(this.cameraYaw);
-    const rightX = Math.cos(this.cameraYaw);
-    const rightZ = -Math.sin(this.cameraYaw);
+    if (this.steer && this.steer.keys !== this.waysHeld()) this.steer = null;
+    const yaw = this.steer?.yaw ?? this.cameraYaw;
+    const forwardX = -Math.sin(yaw);
+    const forwardZ = -Math.cos(yaw);
+    const rightX = Math.cos(yaw);
+    const rightZ = -Math.sin(yaw);
     if (this.held('moveForward')) {
       dx += forwardX;
       dz += forwardZ;

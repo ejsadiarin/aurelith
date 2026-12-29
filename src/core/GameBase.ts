@@ -182,6 +182,11 @@ export class GameBase {
   protected cameraFollowsMark = false;
   /** #246: the view stays behind the hero as they turn, with no enemy marked. */
   protected viewLocked = false;
+  /**
+   * #249: a dash swings a locked view round. The keys held then go on meaning the way they meant (`yaw`), or the hero would turn
+   * back on the spot; the next press reads the new view.
+   */
+  protected steer: { yaw: number; keys: number } | null = null;
   /** #249: the distance that comes back when the locked view is let go, m. */
   protected ownDistance = 9.8;
   /** #178: seconds left of a look at the mark, asked for with one key. */
@@ -230,6 +235,11 @@ export class GameBase {
 
   /** #57: the key label of an action as currently bound (for hints and tutorials). */
   private readonly footingSpot: Footing = { x: 0, y: 0, z: 0 };
+
+  /** Which of the four ways are held. */
+  protected waysHeld(): number {
+    return (this.held('moveForward') ? 1 : 0) | (this.held('moveBack') ? 2 : 0) | (this.held('moveRight') ? 4 : 0) | (this.held('moveLeft') ? 8 : 0);
+  }
 
   /** #249: a distance the player chose, or the usual one; a locked view keeps its own and has this one back later. */
   protected settleDistance(own: number): void {

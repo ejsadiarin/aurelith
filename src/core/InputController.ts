@@ -503,6 +503,7 @@ export class InputController extends SkillShots {
         this.rightDrag += Math.abs(dx) + Math.abs(dy);
         this.lastPointer.set(event.clientX, event.clientY);
         this.cameraYaw -= dx * 0.0045 * this.mouseSensitivity;
+        if (this.steer) this.steer.yaw -= dx * 0.0045 * this.mouseSensitivity;
         this.cameraInputTimer = 0;
         this.cameraChosen = true;
         this.cameraPitch = clampPitch(this.cameraPitch + dy * 0.0028 * this.mouseSensitivity * (this.invertY ? -1 : 1));
