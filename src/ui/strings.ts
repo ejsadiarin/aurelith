@@ -142,7 +142,7 @@ export const STRINGS = {
       cameraSmoothing: 'Camera smoothing',
       cameraRecenter: 'Re-centre camera behind click-to-move runs',
       cameraFollowsMark: 'Camera turns with the locked enemy',
-      cameraFollowsMarkHint: 'Middle click locks, and the game keeps both of you in view; the wheel rests. Off: a lock only shows who you attack. Skills go to the cursor either way.',
+      cameraFollowsMarkHint: 'A right or middle click on an enemy locks, and the game keeps both of you in view; the wheel rests. Off: a lock only shows who you attack. Skills go to the cursor either way.',
       clickToMove: 'Left click walks instead of attacking',
       toggleCharge: 'Charge arts: press to start, press again to release',
       castMode: 'Cast mode',

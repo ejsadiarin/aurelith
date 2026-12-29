@@ -31,6 +31,7 @@ import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { SkillShots } from './SkillShots';
+import type { ClickedThing } from './EncounterDirector';
 import { AIM_SHAPES } from '../game/aimShapes';
 import { InputGuards } from './KeyboardCapture';
 import { clampPitch, wheelNotches, zoomDistance } from './cameraRig';
@@ -46,12 +47,20 @@ const DOUBLE_CLICK_MS = 350;
  * Keyboard/pointer/wheel intents, targeting, aim markers, ripples and click-to-move.
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
+const _errandAt = new THREE.Vector3();
+/** #244: no enemy nearer than this is peace (m); how far off a click still sends the hero to something (m), and how long they try (s). */
+const PEACE = { enemies: 14, reach: 18, patience: 9 } as const;
+
 export class InputController extends SkillShots {
   /** #103: the last left click on a Hollow, waiting to become a double click. */
   private enemyClickId = -1;
   private enemyClickAt = 0;
 
   /** #228: the enemy right under a left click that attacks: the blow turns to it. */
+  /** The right button since its press: how far it was dragged (px), and when it went down (ms). */
+  private rightDrag = 0;
+  private rightAt = 0;
+
   private struckUnder: Enemy | null = null;
 
   protected override freeAimSnap(): Enemy | null {
@@ -69,10 +78,76 @@ export class InputController extends SkillShots {
     this.pressAttack();
   }
 
-  /** #235: with the weapon put away, nobody marked and no fight on, a left click does what the prompt says. */
-  protected override clickInteracts(): boolean {
-    if (this.dialogue.open) return true;
-    return this.currentInteractTarget !== null && !this.inCombat && !this.lockTarget?.alive && this.mage.stance === 'rest' && this.pickEnemy() === null;
+  /** #244: on the way to something clicked: what it is, and since when. */
+  private errand: { thing: ClickedThing; to: THREE.Vector3; since: number } | null = null;
+
+  /** Nobody to fight: no fight on, nobody marked, no enemy under the cursor or close by. */
+  private peaceful(event: PointerEvent): boolean {
+    if (this.inCombat || this.lockTarget?.alive || this.flight.active) return false;
+    if (this.pickEnemy() ?? this.pickEnemyNearScreen(event.clientX, event.clientY)) return false;
+    return this.enemies.nearest(this.playerPos, PEACE.enemies) === null;
+  }
+
+  /**
+   * #235, #244: outside a fight the left click is a hand, not a blade. What it is on, near or a walk away, is
+   * talked to, petted, picked up or woken; else what the prompt says; else, with the weapon put away, nothing.
+   * A drawn weapon (L, or V to strike) makes it a blade again. True: the click is spent.
+   */
+  private clickInteracts(event: PointerEvent): boolean {
+    this.errand = null;
+    if (this.dialogue.open) {
+      this.interact();
+      return true;
+    }
+    if (!this.peaceful(event)) return false;
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    const thing = this.thingAlong(this.raycaster.ray, PEACE.reach);
+    const at = this.currentInteractTarget;
+    if (at && (!thing || this.isIt(thing))) {
+      this.interact();
+      return true;
+    }
+    if (thing && !this.ride.mounted) {
+      this.stopChase('ground');
+      const to = new THREE.Vector3(thing.x, this.world.heightAt(thing.x, thing.z), thing.z);
+      this.errand = { thing, to, since: this.elapsed };
+      this.moveTarget = to;
+      this.spawnClickRipple(to);
+      return true;
+    }
+    if (this.trainingRun || this.clickToMove || this.mage.stance !== 'rest') return false;
+    this.fireHint('hand', `Out of a fight a click talks, pets and picks up. ${this.keyOf('attack')} strikes, ${this.keyOf('sheathe')} draws your weapon.`, 5200);
+    return true;
+  }
+
+  private isIt(thing: ClickedThing): boolean {
+    const at = this.currentInteractTarget;
+    return at !== null && at.kind === thing.kind && at.folk === thing.folk;
+  }
+
+  /** Arrived: what was clicked is done. A step of one's own, a fight or too long a way ends it. */
+  protected override updateInteractionTarget(): void {
+    super.updateInteractionTarget();
+    const errand = this.errand;
+    if (!errand) return;
+    if (this.isIt(errand.thing)) {
+      if (this.moveTarget === errand.to) {
+        this.moveTarget = null;
+        this.loco.halt();
+      }
+      // Still in step, a talk would end as it begins.
+      if (this.loco.wanted > 0) return;
+      this.errand = null;
+      this.interact();
+      return;
+    }
+    if (this.moveTarget !== errand.to || this.inCombat || this.elapsed - errand.since > PEACE.patience) {
+      if (this.moveTarget === errand.to) this.moveTarget = null;
+      this.errand = null;
+      return;
+    }
+    // Folk walk on.
+    if (errand.thing.folk !== undefined && this.world.townsfolk.face(errand.thing.folk, _errandAt)) errand.to.set(_errandAt.x, errand.to.y, _errandAt.z);
   }
 
   /** Where the cursor was last looked up from, and its ray. */
@@ -123,6 +198,9 @@ export class InputController extends SkillShots {
         if (action === 'dodge') event.preventDefault();
         this.stopChase('dash');
         this.performEvade();
+        break;
+      case 'viewLock':
+        this.toggleViewLock();
         break;
       case 'interact':
         this.interact();
@@ -335,6 +413,8 @@ export class InputController extends SkillShots {
       }
       if (event.button === 2) {
         this.orbitDragging = true;
+        this.rightDrag = 0;
+        this.rightAt = event.timeStamp;
         this.lastPointer.set(event.clientX, event.clientY);
         event.preventDefault();
         return;
@@ -364,10 +444,7 @@ export class InputController extends SkillShots {
       }
       if (this.mode === 'playing') {
         updatePointer(event);
-        if (this.clickInteracts()) {
-          this.interact();
-          return;
-        }
+        if (this.clickInteracts(event)) return;
       }
       if (!this.clickToMove && this.mode === 'playing') {
         this.clickAttack();
@@ -423,6 +500,7 @@ export class InputController extends SkillShots {
       if (this.orbitDragging) {
         const dx = event.clientX - this.lastPointer.x;
         const dy = event.clientY - this.lastPointer.y;
+        this.rightDrag += Math.abs(dx) + Math.abs(dy);
         this.lastPointer.set(event.clientX, event.clientY);
         this.cameraYaw -= dx * 0.0045 * this.mouseSensitivity;
         this.cameraInputTimer = 0;
@@ -454,7 +532,13 @@ export class InputController extends SkillShots {
         }
       }
       if (event.button === 2) {
+        // #246: a click and not a drag: on an enemy, it marks them.
+        const click = this.orbitDragging && this.rightDrag < 6 && event.timeStamp - this.rightAt < 350;
         this.orbitDragging = false;
+        if (click && event.type === 'pointerup') {
+          updatePointer(event);
+          this.rightClick(this.pickEnemy() ?? this.pickEnemyNearScreen(event.clientX, event.clientY));
+        }
         return;
       }
       if (this.cleave.drawing && event.pointerId === this.cleave.pointer) {

@@ -80,6 +80,11 @@ export class GroundLoot {
     return best;
   }
 
+  /** Every pile, for a click on one. */
+  each(visit: (pile: GroundPile) => void): void {
+    for (const pile of this.piles) visit(pile);
+  }
+
   take(id: number): SavedBagEntry | null {
     const index = this.piles.findIndex((pile) => pile.id === id);
     if (index < 0) return null;

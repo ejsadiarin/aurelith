@@ -1,0 +1,118 @@
+/**
+ * The mouse outside a fight (#244, #246), with real buttons in Lastlight and the Training Grounds: a left click on somebody some way off
+ * walks there and talks, on nothing it does not swing, with an enemy about it strikes; the middle button with nobody there locks the view
+ * behind the hero, on foot; a right click on an enemy marks them, a right drag does not.
+ * Usage: npm run hand:check   (SMOKE_URL: a preview that is up)
+ */
+import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
+
+let failed = 0;
+const check = (ok: boolean, text: string): void => {
+  if (!ok) failed++;
+  console.log(`${ok ? '  ✓' : '  ✗ FAIL'} ${text}`);
+};
+const preview = process.env.SMOKE_URL ? null : await startPreview();
+const url = process.env.SMOKE_URL ?? preview!.url;
+const browser = await launchChromium();
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = captureErrors(page);
+  const d = <T,>(js: string): Promise<T> => debug<T>(page, js);
+  const step = (n: number): Promise<unknown> => d(`(async () => { await __a.step(${Math.max(1, n - 1)}, { render: false }); await __a.step(1); })()`);
+  const at = (x: number, y: number, z: number): Promise<{ clientX: number; clientY: number } | null> => d(`__a.aim.project(${x}, ${y}, ${z})`);
+  const click = async (button: 'left' | 'middle' | 'right'): Promise<void> => {
+    await page.mouse.down({ button });
+    await page.mouse.up({ button });
+    await step(2);
+  };
+  const talks = (): Promise<boolean> => d(`!document.querySelector('#dialogue').classList.contains('hidden')`);
+  const pos = (): Promise<{ x: number; y: number; z: number }> => d('__a.state().player.pos');
+  const swings = (): Promise<number> => d('__a.verbs.state().attack.swings');
+
+  await openGame(page, url, 'play=1&sandbox=1&seed=5&debug=1&mute=1&quality=low');
+  await waitForPlaying(page, { timeout: 90_000 });
+  await d('(async () => { __a.pause(); __a.stance.force("rest", true); await __a.step(30, { render: false }); })()');
+  // Somebody of the town, 7 m ahead with nothing between.
+  const folk = await d<Array<{ id: number; x: number; z: number }>>('__a.village.townsfolk()');
+  let met = false;
+  let far = 0;
+  for (const one of folk) {
+    await d(`(async () => { __a.teleport(${one.x}, ${one.z + 7}); __a.view({ yaw: 0, pitch: 0.35 }); await __a.step(20, { render: false }); await __a.step(2); })()`);
+    const now = (await d<typeof folk>('__a.village.townsfolk()')).find((f) => f.id === one.id)!;
+    const me = await pos();
+    far = Math.hypot(now.x - me.x, now.z - me.z);
+    const p = await at(now.x, me.y + 1, now.z);
+    if (!p || far < 4) continue;
+    await page.mouse.move(p.clientX, p.clientY);
+    await click('left');
+    for (let i = 0; i < 40 && !met; i++) {
+      await step(10);
+      met = await talks();
+    }
+    if (met) break;
+  }
+  check(met, `a left click on somebody ${far.toFixed(1)} m off goes there and talks`);
+  if (met) await page.keyboard.press('Escape');
+  await step(20);
+
+  const talker = await pos();
+  await d(`(async () => { __a.teleport(${talker.x}, ${talker.z + 40}); __a.view({ yaw: 0, pitch: 0.35 }); await __a.step(400, { render: false }); await __a.step(2); })()`);
+  await page.mouse.move(700, 420);
+  let before = await swings();
+  await click('left');
+  check((await swings()) === before, 'a left click on nothing, weapon put away, does not swing');
+  await page.keyboard.press('KeyV');
+  await step(2);
+  check((await swings()) > before, 'V strikes all the same');
+  await step(120);
+
+  // The view.
+  const yaw = (): Promise<number> => d('__a.view().yaw');
+  const run = async (key: string): Promise<number> => {
+    const from = await yaw();
+    await page.keyboard.down(key);
+    await step(90);
+    await page.keyboard.up(key);
+    await step(20);
+    return Math.abs((await yaw()) - from);
+  };
+  await step(60);
+  const loose = await run('KeyA');
+  await page.mouse.move(700, 300);
+  await click('middle');
+  await step(60);
+  const held = await run('KeyA');
+  const back = await run('KeyS');
+  check(loose < 0.02 && held > 0.6, `middle click with nobody there: the view turns with the hero (${loose.toFixed(2)} rad free, ${held.toFixed(2)} locked)`);
+  check(back < 0.5, `running at the camera does not swing it about (${back.toFixed(2)} rad)`);
+  await click('middle');
+  await step(60);
+  check((await run('KeyA')) < 0.02, 'a second middle click lets the view go');
+
+  await openGame(page, url, 'play=1&training=1&seed=5&debug=1&mute=1&quality=low');
+  await waitForPlaying(page, { timeout: 90_000 });
+  await d(`(async () => { __a.pause(); __a.training.panel(false); __a.training.clear(); __a.teleport(0, 18); __a.training.spawn('sentinel', 0, 10); __a.view({ yaw: 0, pitch: 0.4 }); await __a.step(90, { render: false }); await __a.step(2); })()`);
+  const lock = (): Promise<number | null> => d('__a.verbs.state().lock');
+  const e = await d<{ pos: { x: number; y: number; z: number } }>('__a.state().enemies[0]');
+  const p = (await at(e.pos.x, e.pos.y + 1, e.pos.z))!;
+  await page.mouse.move(p.clientX, p.clientY);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(p.clientX + 60, p.clientY, { steps: 4 });
+  await page.mouse.move(p.clientX, p.clientY, { steps: 4 });
+  await page.mouse.up({ button: 'right' });
+  await step(2);
+  const dragged = await lock();
+  await click('right');
+  check(dragged === null && (await lock()) !== null, 'a right click on an enemy marks them; a right drag over them does not');
+  await click('middle');
+  check((await lock()) === null, 'middle click lets the mark go');
+  before = await swings();
+  await click('left');
+  check((await swings()) > before, 'with an enemy there the left click strikes');
+  check(errors.length === 0, `no console errors ${errors.slice(0, 3).join(' | ')}`);
+} finally {
+  await closeBrowser(browser);
+  await preview?.stop();
+}
+console.log(failed ? `HAND FAIL (${failed})` : 'HAND PASS');
+process.exit(failed ? 1 : 0);

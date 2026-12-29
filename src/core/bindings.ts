@@ -27,6 +27,7 @@ export type ActionId =
   | 'flight'
   | 'descend'
   | 'interact'
+  | 'viewLock'
   | 'companion'
   | 'ride'
   | 'attack'
@@ -123,6 +124,7 @@ export const ACTIONS: ActionInfo[] = [
   // #15 action verbs. #103: the mouse locks on; no key does unless the player binds one.
   { id: 'lockOn', label: 'Mark an enemy · next (also middle mouse)', group: 'Combat', context: 'always', defaultCode: '' },
   // #178: the camera is free; this turns it to the mark once.
+  { id: 'viewLock', label: 'Lock the view behind you (also middle mouse, with no enemy there)', group: 'Movement', context: 'field', defaultCode: '' },
   { id: 'lookAtMark', label: 'Look at the marked enemy', group: 'Combat', context: 'field', defaultCode: 'KeyZ' },
   { id: 'dodge', label: 'Evade (second key)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
   { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyT' },

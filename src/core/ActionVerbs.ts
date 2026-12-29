@@ -162,7 +162,8 @@ export class ActionVerbs extends AttackMove {
   }
 
   /**
-   * #103: middle mouse. With no lock it takes the Hollow under or near the cursor, else the best in view.
+   * #103: middle mouse. With no lock it takes the Hollow under or near the cursor, in a fight else the best in view;
+   * #246: with nobody there it locks the view behind the hero, or lets it go.
    * With a lock it lets go and the mark is gone; only a click right on another Hollow moves the lock there
    * (one merely near the cursor must not: in a crowd there would be no way out).
    */
@@ -171,13 +172,26 @@ export class ActionVerbs extends AttackMove {
     if (!this.lockTarget) {
       const enemy = under ?? near;
       if (enemy) this.setLock(enemy);
-      else this.lockOnPressed();
+      else if (this.inCombat) this.lockOnPressed();
+      else this.toggleViewLock();
     } else if (under && under !== this.lockTarget) this.setLock(under);
     else {
       this.setLock(null);
       this.clearTarget();
       this.audio.ui();
     }
+  }
+
+  /** #246: the view stays behind the hero, at the height and distance chosen, on foot and in the saddle. */
+  protected toggleViewLock(): void {
+    this.viewLocked = !this.viewLocked;
+    this.audio.ui();
+    this.showPlayerStatus(this.viewLocked ? 'VIEW LOCKED' : 'VIEW FREE');
+  }
+
+  /** #246: a right click (no drag) on an enemy marks them. */
+  protected rightClick(enemy: Enemy | null): void {
+    if (this.pilgrim && this.mode === 'playing' && enemy) this.setLock(enemy);
   }
 
   /** #178: a tap turns the camera to the marked enemy once. */

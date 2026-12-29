@@ -41,6 +41,9 @@ export interface CameraState {
   pivot: number[];
 }
 
+/** #246: the locked view: its quickest turn (rad/s), and how long a drag of the player's own is left alone (s). */
+const VIEW_LOCK = { turn: 1.3, rest: 0.9 } as const;
+
 /**
  * Third-person follow camera, title/intro/victory framing, FOV/roll kicks and trauma shake.
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
@@ -132,6 +135,9 @@ export class CameraDirector extends GameBase {
     return this.chargeState.active || this.cleave.armed || this.cleave.drawing || this.mage.action.id !== null;
   }
 
+  /** How fast the locked view is turning (rad/s). */
+  private viewTurn = 0;
+
   /** #229: how far the lock's own distance has taken over (0–1), and the metres between the two, eased so that a dash doesn't pump the view. */
   private lockShare = 0;
   private lockSpan = 0;
@@ -197,6 +203,16 @@ export class CameraDirector extends GameBase {
         this.cameraYaw += THREE.MathUtils.clamp(turn, -most, most);
       }
     }
+    // #246: the locked view comes round behind the way the hero goes. Running at the camera does not swing it about.
+    if (this.viewLocked && playing && !lockFocus && !this.orbitDragging && this.cameraInputTimer > VIEW_LOCK.rest && !this.dash) {
+      const pace = this.flight.active ? this.flightSpeed : this.loco.speed;
+      if (pace > 0.8) {
+        const way = this.flight.active ? this.playerFacing : this.loco.heading;
+        const off = Math.atan2(Math.sin(way + Math.PI - this.cameraYaw), Math.cos(way + Math.PI - this.cameraYaw));
+        this.viewTurn = THREE.MathUtils.damp(this.viewTurn, Math.sin(off) * VIEW_LOCK.turn * Math.min(1, pace / 4), 7, dt);
+      } else this.viewTurn = THREE.MathUtils.damp(this.viewTurn, 0, 7, dt);
+      this.cameraYaw += this.viewTurn * dt;
+    } else this.viewTurn = 0;
     // Eased in log space, so the last metre to the face is as smooth as the first ten.
     const goal = wanted + (this.flightCameraPull + this.lockPull * (1 - this.giantPull) + 4.4 * this.giantPull + this.rideShare * (Math.min(0, 6.4 - wanted) * 0.7 + 1.3 * this.ridePace)) * farness(wanted);
     this.cameraDistance = Math.exp(THREE.MathUtils.damp(Math.log(this.cameraDistance), Math.log(goal), this.flight.active ? 4.2 : 8, dt));

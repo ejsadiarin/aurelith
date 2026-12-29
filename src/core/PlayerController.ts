@@ -100,7 +100,7 @@ export class PlayerController extends CameraDirector {
     this.ride.mount(this.playerFacing, Math.min(this.loco.speed, 3));
     this.vfx.flightBurst(_airJumpAt.copy(this.playerPos).setY(this.playerPos.y + 0.8), 0xd9ccff, 0.8);
     this.audio.jump();
-    this.fireHint('ride', `${this.keyOf('dash')} held is a gallop, ${this.keyOf('jump')} a leap, ${this.keyOf('ride')} gets you off.`, 5200);
+    this.fireHint('ride', `${this.keyOf('dash')} held is a gallop, ${this.keyOf('jump')} a leap, ${this.keyOf('ride')} gets you off. A middle click locks the view behind you.`, 6200);
   }
 
   /** Off the horse, by choice or because something happened. */

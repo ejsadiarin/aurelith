@@ -185,7 +185,7 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   step): in the default click-cast mode (settings v2 `controls.castMode: 'click'`) an art key arms its preview and
   never casts, left click casts at the preview, a held left click charges (Zoltraak reach grows monotonically to the
   82 m sniper), self arts fire on the key; right-click/Esc/the same key cancel, another key switches; release-key and
-  Quick cast modes still work; the Starfall preview drapes over the Training slab (vertex = surface ± 0.3 m) and in
+  Quick cast modes still work; #242: a Starfall circle beside the slab stays on the ground it was aimed at, Flashcut's arrow is straight and the dash runs along it, on the ground and from a jump; and in
   flight the Purple path runs from the hand down to the cursor on the ground (#96; `__a.aim.drape()`, shots → `docs/shots/56/`). Checks that cast with
   key holds (arts, ultimate) pin `castMode: 'skillshot'`; per class a double click shows the reach ring at `basicRange` and the hero walks into
   reach and keeps striking; W/Space/ground/a double click on another mob end or redirect the chase within one frame.
@@ -199,6 +199,9 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   without. `VRM_ONLY=lazy,fallback,play,feet,face,sheet,actions,fps`, `VRM_PORT`, `VRM_SHOTS=0`. Any other check runs on the older heroes with
   `AURELITH_QUERY=rig=classic`. `tests/vrmRetarget.test.ts`. Models: `npm run assets:vrm` (refuses a source whose embedded licence isn't CC0).
   Lab: `/hero-lab.html?rig=vrm`, `?layout=versus`, `?vrm=/my-hero.vrm`; portraits: `npm run portraits -- --rig vrm`.
+- The mouse outside a fight (#244, #246): `npm run hand:check` (production preview, real buttons): a left click on somebody some way off
+  walks there and talks, on nothing it does not swing, near an enemy it strikes; middle click with nobody there locks the view behind the
+  hero; a right click marks an enemy, a right drag does not.
 - Camera (#68): `npm run camera:check` (production preview, GPU, Training Grounds, real right-drags and wheel, fixed steps): pitch
   −20°…80° (invert Y), the angle stays through walking and click-to-move (once dragged, the run no longer re-centres it), wheel
   16 → 0.9 m eased with finer steps close up, the head ≈ 58 % of the height at the face (fov 30°), wheel zoom while locked, a lock /

@@ -439,6 +439,14 @@ export class Creatures {
     return best;
   }
 
+  /** Those that may be petted, near or not: for a click on one of them (#244). */
+  pettable(visit: (x: number, y: number, z: number) => void): void {
+    for (const { group, herd, brains } of this.living) {
+      if (!herd.awake || !CROWN[group.kind]) continue;
+      for (const brain of brains) if (brain instanceof Beast) visit(brain.body.x, brain.body.y, brain.body.z);
+    }
+  }
+
   /** The stroke over the head of the one with this brain, in the world. False: it has moved on. */
   crown(brain: Beast, from: THREE.Vector3, to: THREE.Vector3): boolean {
     for (const { group, herd, brains } of this.living) {

@@ -58,6 +58,14 @@ const PET_LABEL: Partial<Record<CreatureKind, string>> = { cat: 'Pet the cat', d
  * Split out of the 4.2k-line Game.ts in #3; behaviour-preserving.
  */
 const _threats: Array<{ x: number; z: number }> = [];
+/** Something clicked on, and where it is. */
+export interface ClickedThing {
+  kind: InteractTarget['kind'];
+  x: number;
+  z: number;
+  folk?: number;
+}
+
 const STALLS = [...stalls(), ...townStalls()];
 
 export class EncounterDirector extends TidalStance {
@@ -323,6 +331,37 @@ export class EncounterDirector extends TidalStance {
     this.currentInteractTarget = target;
     this.lastInteractLabel = target?.label ?? '';
     this.ui.setInteraction(target ? target.label : null, second ? { key: this.keyOf('companion'), label: second } : null);
+  }
+
+  /** #244: what a click along this ray means, of all there is to act on within `reach` metres of the hero. */
+  protected thingAlong(ray: THREE.Ray, reach: number): ClickedThing | null {
+    let best: ClickedThing | null = null;
+    let nearest = Infinity;
+    const p = this.playerPos;
+    const look = (kind: ClickedThing['kind'], x: number, y: number, z: number, size: number, folk?: number): void => {
+      if (Math.hypot(x - p.x, z - p.z) > reach) return;
+      _vecC.set(x, y, z);
+      if (ray.distanceToPoint(_vecC) > size) return;
+      const along = _vecC.sub(ray.origin).dot(ray.direction);
+      if (along <= 0 || along >= nearest) return;
+      nearest = along;
+      best = { kind, x, z, folk };
+    };
+    this.groundLootStore?.each((pile) => look('loot', pile.x, this.world.heightAt(pile.x, pile.z) + 0.3, pile.z, 0.8));
+    if (this.world.zone !== 'valley' || this.activeShrine || !this.pilgrim) return best;
+    for (let id = 0; id < FOLK.length; id++) {
+      if (!this.world.townsfolk.face(id, _vecB)) continue;
+      const { x, y, z } = _vecB;
+      for (const down of [0.05, 0.6, 1.2]) look('talk', x, y - down, z, down ? 0.45 : 0.3, id);
+    }
+    this.world.wildlife?.pettable((x, y, z) => look('pet', x, y + 0.45, z, 0.75));
+    for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
+      const at = this.world.locations.shrines[id];
+      if (!this.pilgrim.litShrines[id]) look('shrine', at.x, this.world.heightAt(at.x, at.z) + 1.6, at.z, 2.2);
+    }
+    if (this.companions.wants()) for (const at of STALLS) look('stall', at.x, this.world.heightAt(at.x, at.z) + 1, at.z, 1.6);
+    if (this.world.villageDamaged()) look('restore', EMBERWICK.well.x, this.world.heightAt(EMBERWICK.well.x, EMBERWICK.well.z) + 1, EMBERWICK.well.z, 1.6);
+    return best;
   }
 
   protected interact(): void {

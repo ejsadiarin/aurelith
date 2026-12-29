@@ -225,6 +225,13 @@ export const GATES: readonly Gate[] = [
     browser: true,
   },
   {
+    // #244, #246: the left click outside a fight, the locked view, right click on an enemy.
+    id: 'hand',
+    script: 'hand:check',
+    triggers: ['src/core/InputController.ts', 'src/core/ActionVerbs.ts', 'src/core/CameraDirector.ts', 'src/core/EncounterDirector.ts', 'src/core/Dialogue.ts'],
+    browser: true,
+  },
+  {
     // #68: pitch, zoom to the face, walls, close-ups that ease back for a fight.
     id: 'camera',
     script: 'camera:check',
