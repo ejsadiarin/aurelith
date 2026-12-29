@@ -39,9 +39,9 @@ const TUFT = 0.62;
 const RADIUS = 84;
 const NEAR = 22;
 const WINDOW = 176;
-/** Blades per tile at full density (~58 per m² near, two fifths of that far, each broader). */
-const BLADES = 8400;
-const FAR_FRACTION = 0.4;
+/** Blades per tile at full density (~78 per m² near, three tenths of that far, each broader). */
+const BLADES = 11200;
+const FAR_FRACTION = 0.3;
 /** Cells (re)computed per frame, and the time cap on that work (ms). */
 const CELL_BUDGET = 1400;
 const CELL_MS = 1.5;
@@ -290,7 +290,7 @@ export class BladeGrass {
         width *= 1.0 + tuft * 0.3;
         // Nobody treads the rim of a road: tufts there stand tallest.
         float rim = smoothstep(0.98, 0.6, cell.g);
-        float bh = aBlade.w * mix(mix(1.0, 1.35, damp), (1.25 + 0.75 * tuftR.x) * (1.0 + 0.35 * rim), tuft);
+        float bh = aBlade.w * mix(mix(1.0, 1.35, damp), (1.2 + 0.5 * tuftR.x) * (1.0 + 0.3 * rim), tuft);
         lush = mix(lush, max(lush, 0.75), tuft);
         vec4 scar = scarAt(root);
         cell.r -= scar.x;
@@ -323,7 +323,7 @@ export class BladeGrass {
           // Blades bow out, so they are seen from above too.
           vec2 leanDir = vec2(-side.y, side.x) * (lean - 0.5) * 1.15 + vec2(0.2, 0.1);
           // A tuft opens like a fountain.
-          leanDir = mix(leanDir, normalize(fromTuft + vec2(1e-4)) * (0.45 + 0.75 * fract(lean * 9.1)) + vec2(0.16, 0.08), tuft);
+          leanDir = mix(leanDir, normalize(fromTuft + vec2(1e-4)) * (0.14 + 0.5 * fract(lean * 9.1)) + vec2(0.16, 0.08), tuft);
           // The wind's long waves, and a small tremble of each blade's own on top.
           vec2 blow = air.xy + 0.045 * vec2(sin(uTime * 2.3 + lean * 6.3 + root.x), cos(uTime * 1.9 + lean * 9.0 + root.y)) * (0.4 + air.z);
           vec2 bend = leanDir * height + blow * uWindStrength * height;
@@ -368,7 +368,7 @@ export class BladeGrass {
         // Yellow where the sun gets through a tuft, blue-green down in it.
         tipC *= mix(vec3(0.86, 0.95, 0.94), vec3(1.24, 1.1, 0.66), tuftC_);
         // Sun in the tips: yellower and paler the higher the tuft stands.
-        tipC *= mix(vec3(1.0), vec3(1.2, 1.14, 0.86), (1.0 - turf.a) * (0.45 + 0.55 * tuft) * (1.0 - 0.6 * far));
+        tipC *= mix(vec3(1.0), vec3(1.42, 1.32, 0.8), (1.0 - turf.a) * (0.45 + 0.55 * tuft) * (1.0 - 0.6 * far));
         // #240: a dry blade here and there, more of them in some tufts.
         float straw = step(0.93 - 0.1 * tuft * step(0.6, tuftR.x), fract(lean * 17.9)) * (1.0 - turf.a) * (1.0 - far);
         tipC = mix(tipC, vec3(0.46, 0.42, 0.2), straw * 0.5);
@@ -391,7 +391,7 @@ export class BladeGrass {
         // Both faces stand in the same light.
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n  vec3 nonPerturbedNormal = normal;');
     };
-    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-10';
+    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-11';
 
     this.nearGeo = makePatch(BLADES, true);
     this.farGeo = makePatch(Math.ceil(BLADES * FAR_FRACTION), false, BLADES);

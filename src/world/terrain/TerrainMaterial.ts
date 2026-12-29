@@ -344,7 +344,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
 
   // #240: under the blades it is dim: a pale floor between them looks like carpet.
   float under_ = (1.0 - smoothstep(30.0, 70.0, tDist)) * smoothstep(0.3, 0.8, bare4.a) * (1.0 - snow) * uRing.y * smoothstep(0.62, 0.8, ny);
-  col *= mix(vec3(1.0), vec3(0.5, 0.62, 0.66), under_);
+  col *= mix(vec3(1.0), vec3(0.46, 0.52, 0.86), under_);
 
   // Paths, beds and shores from the authored mask.
   vec4 tMask = texture(uMask, (xz - uMaskT.xy) * uMaskT.zw);
