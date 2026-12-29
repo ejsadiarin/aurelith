@@ -65,7 +65,7 @@ export class MaskWindow {
       data.fill(0, at, at + BLOCK * 4);
       for (let c = 0; c < BLOCK; c++) this.bake(i * BLOCK_M + (c + 0.5) * TEXEL, j * BLOCK_M + (r + 0.5) * TEXEL, data, at + c * 4);
     }
-    this.field.commitRows(row, row + BLOCK - 1);
+    this.field.commitRows(row, row + BLOCK - 1, column, column + BLOCK - 1);
   }
 
   dispose(): void {

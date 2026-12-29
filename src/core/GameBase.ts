@@ -1,3 +1,4 @@
+import { flushPatches } from '../world/patchTexture';
 import type { Trouble } from '../ui/UI';
 import type { Feeling, Gesture } from '../game/emotes';
 import type { Mood } from '../visuals/vrm/VrmFace';
@@ -890,6 +891,7 @@ export class GameBase {
     for (const folk of this.world.townsfolk.group.children) skipUnseen(folk, 3);
     this.world.drawCreatures(this.camera.position);
     this.world.cullScatter(this.camera);
+    flushPatches(this.renderer);
     drawFrame(this.drawPost);
     this.captureRenderInfo();
   }

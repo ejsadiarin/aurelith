@@ -1890,7 +1890,7 @@ export class Terrain {
         writeMax(data, (j * field.width + i) * 4, center * 0.75, soil, ember);
       }
     }
-    field.commitRows(j0, j1);
+    field.commitRows(j0, j1, i0, i1);
   }
 
   private stampCutDamage(cut: TerrainCut, stretch: ReadonlyArray<{ x: number; z: number }>, from: number, to: number): void {
@@ -1920,7 +1920,7 @@ export class Terrain {
         writeMax(data, (j * field.width + i) * 4, center * 0.75, soil, ember);
       }
     }
-    field.commitRows(j0, j1);
+    field.commitRows(j0, j1, i0, i1);
   }
 
   private reshaped(minX: number, minZ: number, maxX: number, maxZ: number): void {

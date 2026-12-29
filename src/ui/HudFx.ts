@@ -4,12 +4,24 @@
  * lines round a boss's name. Flat shapes that shrink instead of fading, some
  * redrawn "on twos" as an animator would. Techniques after Sakuga VFX (MIT,
  * github.com/finktheartist/sakuga-vfx); drawing and colours are ours.
- * The canvas is touched only while something is alive.
+ * The canvas is touched only while something is alive, and is no larger than what is alive (#245): a full-screen one, redrawn and
+ * sent to the card at every cast, cost Firefox half its frames in a fight.
  */
+interface Area {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+const around = (x: number, y: number, r: number): Area => ({ left: x - r, top: y - r, right: x + r, bottom: y + r });
+
 interface Beat {
   born: number;
   life: number;
   draw: (g: CanvasRenderingContext2D, k: number, t: number) => void;
+  /** The part of the page it is drawn in (px); none: all of it. */
+  area: Area | null;
 }
 
 const INK = 'rgba(20, 17, 12, 0.92)';
@@ -35,7 +47,7 @@ export class HudFx {
     this.calm = calm;
   }
 
-  private add(life: number, draw: Beat['draw'], delay = 0): void {
+  private add(life: number, draw: Beat['draw'], delay = 0, area: Area | null = null): void {
     if (this.calm || document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     if (!this.canvas) {
       this.canvas = document.createElement('canvas');
@@ -45,7 +57,7 @@ export class HudFx {
       this.g = this.canvas.getContext('2d');
     }
     if (this.beats.length > 24) this.beats.shift();
-    this.beats.push({ born: performance.now() / 1000 + delay, life, draw });
+    this.beats.push({ born: performance.now() / 1000 + delay, life, draw, area });
     if (!this.raf) this.raf = requestAnimationFrame(this.frame);
   }
 
@@ -53,14 +65,19 @@ export class HudFx {
     const { canvas, g } = this;
     if (!canvas || !g) return;
     const ratio = Math.min(2, window.devicePixelRatio);
-    const w = Math.round(window.innerWidth * ratio);
-    const h = Math.round(window.innerHeight * ratio);
-    if (canvas.width !== w || canvas.height !== h) {
+    const { left, top, right, bottom } = this.extent();
+    const w = Math.round((right - left) * ratio);
+    const h = Math.round((bottom - top) * ratio);
+    if (canvas.width !== w || canvas.height !== h || this.left !== left || this.top !== top) {
       canvas.width = w;
       canvas.height = h;
+      this.left = left;
+      this.top = top;
+      canvas.style.cssText = `left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px`;
     }
-    g.setTransform(ratio, 0, 0, ratio, 0, 0);
-    g.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    canvas.hidden = false;
+    g.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
+    g.clearRect(left, top, right - left, bottom - top);
     const now = performance.now() / 1000;
     for (let i = this.beats.length - 1; i >= 0; i--) {
       const beat = this.beats[i];
@@ -69,7 +86,29 @@ export class HudFx {
       else if (t >= 0) beat.draw(g, t / beat.life, t);
     }
     this.raf = this.beats.length > 0 ? requestAnimationFrame(this.frame) : 0;
+    if (!this.raf) canvas.hidden = true;
   };
+
+  private left = -1;
+  private top = -1;
+
+  /** What the living beats need, in steps of 64 px, so that the canvas is seldom made anew. */
+  private extent(): Area {
+    const all: Area = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+    for (const { area } of this.beats) {
+      if (!area) return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+      all.left = Math.min(all.left, area.left);
+      all.top = Math.min(all.top, area.top);
+      all.right = Math.max(all.right, area.right);
+      all.bottom = Math.max(all.bottom, area.bottom);
+    }
+    return {
+      left: Math.max(0, Math.floor(all.left / 64) * 64),
+      top: Math.max(0, Math.floor(all.top / 64) * 64),
+      right: Math.min(window.innerWidth, Math.max(64, Math.ceil(all.right / 64) * 64)),
+      bottom: Math.min(window.innerHeight, Math.max(64, Math.ceil(all.bottom / 64) * 64)),
+    };
+  }
 
   private star(g: CanvasRenderingContext2D, x: number, y: number, points: number, outer: number, inner: number, turn: number, seed: number): void {
     g.beginPath();
@@ -107,7 +146,7 @@ export class HudFx {
       g.fillStyle = IVORY;
       g.fill();
       g.restore();
-    });
+    }, 0, around(x, y, box.width * 1.3));
   }
 
   private glint(x: number, y: number, r: number, life: number, delay: number, color = IVORY): void {
@@ -129,6 +168,7 @@ export class HudFx {
         g.shadowBlur = 0;
       },
       delay,
+      around(x, y, r + 12),
     );
   }
 

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { dropPatches, patchTexture } from '../patchTexture';
 
 /**
  * Data textures behind the terrain splat shader (#18):
@@ -196,24 +197,19 @@ export class WorldField {
     return [i0, j0, i1, j1];
   }
 
-  /**
-   * Queue rows j0..j1 for upload. three uploads each range as a single row
-   * (`texSubImage2D` of height 1), so every row is its own range.
-   */
-  commitRows(j0: number, j1: number): void {
-    const row = this.width * 4;
-    for (let j = j0; j <= j1; j++) this.texture.addUpdateRange(j * row, row);
-    this.texture.needsUpdate = true;
-    this.uploadBytes += (j1 - j0 + 1) * row;
+  /** Rows j0..j1 have changed, in columns i0..i1: only that rectangle goes to the card (`patchTexture`). */
+  commitRows(j0: number, j1: number, i0 = 0, i1 = this.width - 1): void {
+    patchTexture(this.texture, i0, j0, i1, j1);
+    this.uploadBytes += (j1 - j0 + 1) * (i1 - i0 + 1) * 4;
   }
 
   clear(): void {
     this.data.fill(0);
-    this.texture.clearUpdateRanges();
     this.texture.needsUpdate = true;
   }
 
   dispose(): void {
+    dropPatches(this.texture);
     this.texture.dispose();
   }
 }

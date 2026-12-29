@@ -239,7 +239,7 @@
 @media (prefers-reduced-motion: reduce) { .spell-slot.is-away .slot-icon, .spell-slot.is-away::after { animation: none; } }
 /* ---------- vitals: who you are, then health and Focus with their numbers ---------- */
 .vitals { width: 288px; height: 70px; }
-.portrait-frame { width: 70px; height: 70px; flex-basis: 70px; box-shadow: 0 0 0 1px var(--gold-line); border-radius: 50%; }
+.portrait-frame { width: 70px; height: 70px; flex-basis: 70px; box-shadow: 0 0 0 1px var(--gold-line), 0 3px 6px rgba(4, 5, 6, 0.5); border-radius: 50%; }
 .vitals-body { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 70px; padding: 0 14px 0 20px; background: linear-gradient(90deg, rgba(14, 16, 17, 0.66), rgba(14, 16, 17, 0.42) 72%, transparent); clip-path: none; }
 .vitals .identity-row { display: block; min-height: 0; margin: 0; }
 .vitals .identity-row > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
@@ -272,6 +272,9 @@
   background: none !important;
   clip-path: none;
   color: #fffaf0 !important;
+  /* Nothing that blurs or blends the picture behind it stays on screen in play (#245): it would be worked out again every frame. */
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   filter: drop-shadow(0 0 2px rgba(12, 13, 14, 0.9)) drop-shadow(0 1px 1px rgba(12, 13, 14, 0.7));
 }
 /* The pictures are drawn in light lines: a dark ground brings them out, a light one swallowed them (#238). */
@@ -522,7 +525,8 @@ body.boss-fight:not(.boss-arriving) .boss-track { animation: barDraw 1.1s cubic-
 .class-select .class-head h2, .hero-choice-label { white-space: nowrap; }
 
 /* ---------- beats: pressed, ready, hurt ---------- */
-.hud-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 69; pointer-events: none; }
+.hud-fx { position: fixed; z-index: 69; pointer-events: none; }
+.hud-fx[hidden] { display: none; }
 .spell-slot { --slot: 46px; }
 .spell-slot.buff-slot, #btn-dash { --slot: 39px; }
 .ultimate-slot { --slot: 64px; margin-left: 13px; }
@@ -530,7 +534,7 @@ body.boss-fight:not(.boss-arriving) .boss-track { animation: barDraw 1.1s cubic-
 .spell-slot.cast-pulse { animation: slotSquash 0.32s linear; }
 /* Squash, overshoot, settle: a spring, sampled. */
 @keyframes slotSquash { 0% { transform: scale(1.16, 0.66) rotate(-5deg); } 26% { transform: scale(0.93, 1.2) rotate(2deg); } 50% { transform: scale(1.05, 0.95); } 74% { transform: scale(0.99, 1.02); } 100% { transform: none; } }
-.hp-ghost { position: absolute; inset: 0 auto 0 0; width: 100%; border-radius: 4px; background: #ffb49a; transition: width 0.6s cubic-bezier(0.5, 0, 0.2, 1) 0.4s; }
+.hp-ghost { position: absolute; inset: 0 auto 0 0; width: 100%; border-radius: 4px; background: #ffb49a; transition: width 0.6s cubic-bezier(0.5, 0, 0.2, 1) 0.4s, transform 0.6s cubic-bezier(0.5, 0, 0.2, 1) 0.4s; }
 .vitals .bar-fill.hp { z-index: 1; }
 .vitals.is-jolted > * { animation: vitalsJolt 0.42s linear; }
 @keyframes vitalsJolt { 0% { translate: -7px 3px; filter: brightness(1.9); } 14% { translate: 6px -3px; } 30% { translate: -4px -2px; filter: none; } 48% { translate: 3px 2px; } 68% { translate: -2px 0; } 100% { translate: 0 0; } }

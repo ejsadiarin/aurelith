@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { patchTexture } from '../patchTexture';
 import { clamp, smoothstep } from '../noise';
 
 /**
@@ -89,7 +90,6 @@ export class Scars {
     let any = false;
     for (let j = j0; j <= j1; j++) {
       const z = (j + 0.5) * CELL;
-      let row = false;
       for (let i = i0; i <= i1; i++) {
         if (!brush((i + 0.5) * CELL, z, cell)) continue;
         const o = ((j & (SIZE - 1)) * SIZE + (i & (SIZE - 1))) * 4;
@@ -101,19 +101,23 @@ export class Scars {
         data[o + 1] = live ? Math.max(data[o + 1], cell[1]) : cell[1];
         data[o + 2] = now;
         data[o + 3] = live ? Math.max(data[o + 3], cell[2]) : cell[2];
-        row = true;
-      }
-      if (row) {
         any = true;
-        texture.addUpdateRange((j & (SIZE - 1)) * SIZE * 4, SIZE * 4);
       }
     }
     if (!any) return false;
-    texture.needsUpdate = true;
+    this.send(i0, j0, i1, j1);
     this.openUntil = now + SCAR_LIFE + 0.2;
     scarUniforms.uScarT.value.w = now;
     this.count++;
     return true;
+  }
+
+  /** The cells of a rectangle to the card: up to four pieces where the window wraps. */
+  private send(i0: number, j0: number, i1: number, j1: number): void {
+    const last = SIZE - 1;
+    if (i1 - i0 >= last || j1 - j0 >= last) return patchTexture(texture, 0, 0, last, last);
+    const [x0, x1, y0, y1] = [i0 & last, i1 & last, j0 & last, j1 & last];
+    for (const [a, b] of x0 <= x1 ? [[x0, x1]] : [[x0, last], [0, x1]]) for (const [c, d] of y0 <= y1 ? [[y0, y1]] : [[y0, last], [0, y1]]) patchTexture(texture, a, c, b, d);
   }
 
   /** Depth shown at a point now (m, down): characters stand in what they see. */
@@ -166,7 +170,6 @@ export class Scars {
         this.data[o] = this.data[o + 1] = this.data[o + 2] = this.data[o + 3] = 0;
       }
     }
-    texture.clearUpdateRanges();
     texture.needsUpdate = true;
   }
 
@@ -175,7 +178,6 @@ export class Scars {
     this.data.fill(0);
     this.openUntil = 0;
     scarUniforms.uScarT.value.w = 0;
-    texture.clearUpdateRanges();
     texture.needsUpdate = true;
   }
 }

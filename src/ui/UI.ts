@@ -167,6 +167,16 @@ function formatTime(seconds: number): string {
   return `${minutes}:${rest.toString().padStart(2, '0')}`;
 }
 
+/** Only what changes is written: a class set to what it is still makes the browser look at the element again (#245). */
+function flag(element: Element, name: string, on: boolean): void {
+  if (element.classList.contains(name) !== on) element.classList.toggle(name, on);
+}
+
+/** A bar filled by sliding it: no layout, unlike a width. */
+function fillBar(element: HTMLElement, percent: number): void {
+  element.style.transform = `translateX(${percent - 100}%)`;
+}
+
 function setText(element: HTMLElement | null, value: string): void {
   if (element && element.textContent !== value) element.textContent = value;
 }
@@ -1518,12 +1528,13 @@ export class UI {
     const mpPercent = Number((mpRatio * 100).toFixed(2));
     const xpPercent = Number((xpRatio * 100).toFixed(2));
     if (this.lastHpPercent !== hpPercent) {
-      this.hpFill.style.width = `${hpPercent}%`;
-      this.hpGhost.style.width = `${hpPercent}%`;
+      fillBar(this.hpFill, hpPercent);
+      fillBar(this.hpGhost, hpPercent);
       this.lastHpPercent = hpPercent;
     }
-    if (this.lastMpPercent !== mpPercent) {
-      this.mpFill.style.width = `${mpPercent}%`;
+    // Focus comes back all the time: half a percent is a step nobody sees.
+    if (Math.abs(this.lastMpPercent - mpPercent) >= 0.5 || (mpPercent === 100 && this.lastMpPercent !== 100)) {
+      fillBar(this.mpFill, mpPercent);
       this.lastMpPercent = mpPercent;
     }
     if (this.lastXpPercent !== xpPercent) {
@@ -1563,7 +1574,7 @@ export class UI {
       const meta = SPELLS[spellId];
       if (!meta) continue;
       const unlocked = pilgrim.abilityUnlocked(spellId);
-      slot.classList.toggle('locked', !unlocked);
+      flag(slot, 'locked', !unlocked);
       // #80: a slotted art the worn gear cannot use says why.
       const need = (!unlocked && pilgrim.kindled(spellId) && pilgrim.needFor(spellId)) || '';
       if ((slot.dataset.need ?? '') !== need) {
@@ -1575,7 +1586,6 @@ export class UI {
       const count = unlocked ? pilgrim.countOf(spellId) : null;
       if (count || slot.dataset.left) this.showCount(slot, count);
       this.showRow(slot, unlocked ? pilgrim.rowOf(spellId) : null, pilgrim.cooldowns[spellId] <= 0.02);
-      slot.classList.remove('no-mana');
       const cd = this.slotCds.get(spellId);
       if (!unlocked) {
         if (cd) {
@@ -1584,6 +1594,7 @@ export class UI {
         }
         this.slotCdRatio.set(spellId, 0);
         this.spellReady.set(spellId, false);
+        flag(slot, 'no-mana', false);
         continue;
       }
       const resting = pilgrim.cooldowns[spellId] > 0.02 && pilgrim.resting(spellId);
@@ -1603,7 +1614,8 @@ export class UI {
           this.slotCdLabel.set(spellId, label);
           cd.dataset.cd = label;
         }
-        slot.classList.add('cooling');
+        flag(slot, 'cooling', true);
+        flag(slot, 'no-mana', false);
       } else {
         // The sweep of a long cooldown rounds to nothing before its number does: either one still showing is cleared.
         if (cd && (this.slotCdRatio.get(spellId) !== 0 || this.slotCdLabel.get(spellId))) {
@@ -1612,8 +1624,8 @@ export class UI {
           cd.style.background = 'transparent';
           cd.dataset.cd = '';
         }
-        slot.classList.remove('cooling');
-        if (meta.cost > 0 && pilgrim.mana < pilgrim.castCost(spellId, meta.cost)) slot.classList.add('no-mana');
+        flag(slot, 'cooling', false);
+        flag(slot, 'no-mana', meta.cost > 0 && pilgrim.mana < pilgrim.castCost(spellId, meta.cost));
       }
 
       const ready =
@@ -1845,17 +1857,17 @@ export class UI {
       this.targetGhost.style.transition = nameChanged ? 'none' : '';
       this.targetGhost.style.width = share;
     }
-    this.targetUi.classList.toggle('is-low', hp / target.maxHp < 0.3);
-    this.targetUi.classList.toggle('is-elite', kindLabel === 'Elite Hollow');
+    flag(this.targetUi, 'is-low', hp / target.maxHp < 0.3);
+    flag(this.targetUi, 'is-elite', kindLabel === 'Elite Hollow');
     const poise = `${Math.round(target.poise * 50) * 2}%`;
     if (this.targetPoise.style.width !== poise) this.targetPoise.style.width = poise;
     const basic = this.spellSlots.find((slot) => slot.dataset.spell === 'bolt');
-    basic?.classList.add('has-mark');
+    if (basic) flag(basic, 'has-mark', true);
   }
 
   private clearTargetUI(): void {
     const basic = this.spellSlots.find((slot) => slot.dataset.spell === 'bolt');
-    basic?.classList.remove('has-mark');
+    if (basic) flag(basic, 'has-mark', false);
     this.lastTargetText = '';
     this.lastTargetHp = -1;
     if (!this.targetCardShown) return;
@@ -1869,17 +1881,17 @@ export class UI {
 
   setInteraction(label: string | null, second: { key: string; label: string } | null = null): void {
     if (!label || this.openPanelName) {
-      this.interaction.classList.add('hidden');
+      flag(this.interaction, 'hidden', true);
       return;
     }
-    this.interactionText.textContent = label;
+    setText(this.interactionText, label);
     const other = this.interactionSecond;
-    other.classList.toggle('hidden', !second);
+    flag(other, 'hidden', !second);
     if (second) {
-      other.children[0].textContent = second.key;
-      other.children[1].textContent = second.label;
+      setText(other.children[0] as HTMLElement, second.key);
+      setText(other.children[1] as HTMLElement, second.label);
     }
-    this.interaction.classList.remove('hidden');
+    flag(this.interaction, 'hidden', false);
   }
 
   /** #235: somebody speaks; null: the talk is over. */
@@ -2653,7 +2665,7 @@ export class UI {
     );
     const east = Math.round(player.x);
     const north = Math.round(-player.z);
-    this.minimapCoords.textContent = `${north >= 0 ? 'N' : 'S'} ${Math.abs(north)} · ${east >= 0 ? 'E' : 'W'} ${Math.abs(east)}`;
+    setText(this.minimapCoords, `${north >= 0 ? 'N' : 'S'} ${Math.abs(north)} · ${east >= 0 ? 'E' : 'W'} ${Math.abs(east)}`);
     let zone = 'Halo Fields';
     let hudZone = 'The Halo Fields';
     const region = regionAt(player.x, player.z, player.y ?? 0);
