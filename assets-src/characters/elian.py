@@ -58,6 +58,8 @@ SILVER, SILVER_LIT, SILVER_LOW = RGB(0xC8CCD8, 0xF4F6FC, 0x8F96AC)
 SKIN, SKIN_LOW, NECK, ROSE, OUTLINE = RGB(0xFFEEE2, 0xEBBFB2, 0xDFA99C, 0xDC9F95, 0x2A1518)
 # Black with blue in its light; what lies underneath is his eyes' blue, seen only at the nape and when the hair lifts.
 HAIR, HAIR_LIT, HAIR_LOW, GLOSS, STRAND, UNDER = RGB(0x1A1D29, 0x2A3148, 0x10121A, 0x5A6A94, 0x050507, 0x24407F)
+if not BASE:  # #248: his own black, as drawn; the creator turns its colours from the tones above
+    HAIR, HAIR_LIT, HAIR_LOW, GLOSS, UNDER = RGB(0x1A1C26, 0x262A38, 0x101219, 0x525A74, 0x1C2A50)
 COAT_LIT, COAT_DEEP = RGB(0x2A3C64, 0x162039)
 
 if SEA:
@@ -779,6 +781,10 @@ def suit(q):
     return np.where(bare[:, None], np.where((t > 1)[:, None], hand, neck), c)
 
 
+# #248: a highlight on every lock made a string of beads: on some only.
+GLOSSY = {"f_mid", "f_b", "f_e", "topL", "sideR", "rearL", "tailR", "templeR", "behindL"}
+
+
 def lock_paint(seed, gloss=True, dark=0.0, under=0.0):
     """One large lock: a shaded side with one clean border, two long lines, ink where it borders the next, gloss where the head turns to the light."""
     rnd = np.random.default_rng(seed)
@@ -828,6 +834,8 @@ def scalp(a, r, lift=0.0):
 # His hair is a few large locks that all grow from the whorl (owner: "make him more cleaner"). name: broadest half width, px; where along it is broadest;
 # then its middle line, as (angle, row, px off the head) or, before the face, as (off, row, z) behind "at".
 CUT = HAIR_CUT
+if CUT == "a":  # fuller at the sides, as drawn
+    SHELL = [[r_, o_ + 3.5 * float(smooth(r_, 34, 56) * (1 - smooth(r_, 112, 138))), a_, b_ + 1.5 * float(smooth(r_, 34, 56))] for r_, o_, a_, b_ in SHELL]
 LOCKS = {}
 
 
@@ -851,12 +859,35 @@ both("top", 14, 0.6, [(62, 27.2, -1), (74, 39, 2), (87, 50, 5), (99, 60, 8), (10
 both("side", 15, 0.6, [(100, 27.2, -1), (110, 48, 3), (121, 66, 5), (131, 83, 9), (139, 99, 16)], -4)
 both("rear", 15, 0.6, [(134, 27.2, -1), (143, 50, 3), (152, 72, 5), (159, 91, 10), (163, 107, 19)], 5)
 LOCKS["crest"] = (15, 0.6, "round", [(178, 27.2, -1), (174, 42, 3), (170, 56, 6), (167, 69, 11), (165, 79, 20)])
-if CUT == "a":  # parted over his left eye: a tousled sweep across the brow, the other side thrown back
-    at_("f_sweep", 16.5, (11, 30, 588), (8, 40, 563), (0, 53, 548), (-13, 67, 542.5), (-25, 84, 545), (-35, 112, 560))
-    at_("f_mid", 12, (11, 31, 587), (10, 43, 560), (6, 57, 546), (0, 73, 541), (-3, 93, 543), (4, 119, 550))
-    at_("f_temple", 13, (8, 28.5, 591), (-12, 37, 567), (-31, 51, 554), (-44, 69, 558), (-49, 90, 571), (-46, 116, 584))
-    at_("f_back", 13, (13, 29.5, 588), (22, 38, 567), (35, 49, 557), (47, 64, 563), (54, 81, 580), (57, 98, 602))
-    at_("f_strand", 5.5, (13, 32, 584), (19, 45, 560), (26, 59, 549), (31, 75, 548), (32, 91, 552), (27, 105, 556))
+if CUT == "a":  # #248: as sheet 04 draws it: a fringe in many points, locks before the ears, tips that flick out in two rows, a nape that ends in a point
+    LOCKS.clear()
+    at_("f_mid", 13, (3, 30, 588), (-3, 43, 560), (-6, 57, 546), (-4, 75, 539.5), (2, 96, 540.5), (10, 122, 549), peak=0.6)
+    at_("f_a", 12.5, (8, 30, 588), (13, 42, 561), (17, 56, 548), (19, 73, 543.5), (18, 91, 546), (11, 109, 550), peak=0.6)
+    at_("f_in", 9, (6, 30, 589), (7, 43, 563), (7, 57, 550), (8, 72, 545), (9, 86, 546), (13, 99, 549), peak=0.62)
+    at_("f_b", 13, (12, 30, 588), (25, 41, 566), (35, 55, 556.5), (40, 72, 557.5), (41, 89, 563), (31, 106, 563), peak=0.58)
+    at_("f_c", 12, (16, 29, 590), (36, 39, 575), (50, 53, 570), (56, 72, 573), (56, 94, 577), (51, 118, 579), peak=0.58)
+    at_("f_d", 12, (-1, 30, 588), (-12, 42, 562), (-21, 56, 550), (-26, 72, 547), (-24, 92, 549), (-14, 112, 551), peak=0.58)
+    at_("f_e", 12.5, (-4, 29.5, 588), (-23, 40, 566), (-36, 54, 557), (-42, 72, 558), (-41, 89, 562), (-32, 107, 563), peak=0.58)
+    at_("f_f", 12, (-8, 29, 590), (-33, 38, 575), (-48, 53, 570), (-55, 71, 573), (-56, 93, 577), (-50, 116, 579), peak=0.58)
+    at_("f_g", 4.5, (-9, 36, 574), (-27, 51, 553), (-33, 68, 549), (-30, 87, 551), (-20, 104, 552))
+    at_("f_h", 4.5, (11, 36, 572), (30, 52, 556), (34, 69, 552), (28, 88, 553), (17, 104, 554))
+    for sg, k_ in ((1, "L"), (-1, "R")):
+        at_("ear" + k_, 8, (sg * 28, 29, 594), (sg * 48, 46, 581), (sg * 57, 68, 577), (sg * 58, 96, 579), (sg * 53, 128 + 2 * sg, 580))
+    both("temple", 14, 0.6, [(58, 27.2, -1), (66, 48, 2), (74, 70, 3), (81, 92, 3), (87, 114, 5)], -3)
+    # What lies close.
+    both("over", 13, 0.58, [(84, 27.2, -1), (88, 50, 1), (94, 72, 2), (100, 90, 4), (106, 108, 8)], -3)
+    both("behind", 16, 0.7, [(108, 27.2, -1), (113, 54, 1), (118, 84, 2), (123, 116, 2), (128, 146, 6)], 4)
+    both("hind", 14, 0.7, [(126, 27.2, -1), (131, 56, 1), (136, 90, 1), (141, 126, 2), (146, 154, 5)], -3)
+    both("nape", 13, 0.66, [(142, 27.2, -1), (146, 56, 1), (151, 92, 1), (156, 128, 2), (160, 156, 7)], -4)
+    both("napeb", 9, 0.68, [(158, 40, 0), (161, 72, 1), (165, 106, 2), (168, 138, 2.5), (170, 163, 5)], 3)
+    LOCKS["back"] = (13, 0.68, "round", [(180, 27.2, -1), (180, 56, 1), (180, 92, 2), (180, 132, 3), (180, 168, 4)])
+    # Tips that stand off: an upper row and a lower one.
+    both("top", 11, 0.56, [(62, 27.2, -1), (73, 37, 3), (83, 47, 6), (91, 57, 10), (98, 65, 18)], 4)
+    both("side", 11, 0.58, [(80, 28, -1), (88, 48, 2), (94, 66, 5), (98, 82, 8), (102, 95, 16)], -5)
+    both("rear", 12, 0.58, [(106, 27.2, -1), (115, 44, 3), (124, 60, 6), (132, 73, 10), (139, 83, 18)], 5)
+    both("low", 11, 0.6, [(124, 32, 0), (131, 60, 3), (138, 84, 5), (145, 101, 9), (151, 114, 17)], -5)
+    both("tail", 12, 0.58, [(148, 27.2, -1), (155, 46, 3), (161, 64, 6), (166, 79, 10), (170, 91, 18)], 6)
+    LOCKS["crest"] = (12, 0.6, "round", [(178, 27.2, -1), (174, 40, 3), (170, 53, 6), (167, 64, 11), (164, 73, 20)])
 elif CUT == "messy":  # short, every tip its own way
     for n_ in ("top", "side", "rear", "ear", "over", "behind", "nape"):
         del LOCKS[n_ + "L"], LOCKS[n_ + "R"]
@@ -1113,7 +1144,7 @@ def hair():
         if CUT == "buzz":
             lay(name, thick=0.26, nv=8, keep=60, gloss=sum(map(ord, name)) % 5 == 0)
             continue
-        lay(name, thick=0.08 if CUT in ("tied", "back", "samurai") and name.startswith(("up", "tm")) else 0.2)
+        lay(name, gloss=CUT != "a" or name in GLOSSY, thick=0.08 if CUT in ("tied", "back", "samurai") and name.startswith(("up", "tm")) else 0.2)
 
 
 # ---------------------------------------------------------------- collar, belt, skirts, cape, shoulders, cuffs, shoes
@@ -1649,14 +1680,17 @@ def shoes():
 
 # ---------------------------------------------------------------- the face
 
-FACEW = [[50, 43], [68, 43], [84, 42.6], [98, 41.4], [108, 40.2], [118, 38.9], [123, 37.9], [128.7, 35.6], [135.7, 32.8], [142.8, 30.9], [148.5, 28.2], [153.3, 22.6], [158.6, 16], [162, 11.8], [164.6, 8.6], [166.4, 3.4]]
+FACEW = [[50, 43], [68, 43], [84, 42.6], [98, 41.4], [108, 40.2], [118, 38.9], [123, 37.9], [128.7, 35.6], [135.7, 32.8], [142.8, 30.2], [148.5, 26.6], [153.3, 21.4], [158.6, 15.2], [162, 11], [164.6, 7.8], [166.4, 3.2]]  # #248: from the mouth down two thirds of the way to the drawing's slimmer jaw
+FACEW_NECK = FACEW[:-7] + [[142.8, 30.9], [148.5, 28.2], [153.3, 22.6], [158.6, 16], [162, 11.8], [164.6, 8.6], [166.4, 3.4]]  # and by the neck as it was, or the neck comes through
 #        row   the profile's edge in the side view, z
-PROFILE = [[84, 555], [96, 554.2], [103, 556.6], [108, 557.4], [113, 556], [119, 553], [125, 549.4], [131, 545.6], [132.8, 545.6], [136, 549], [140, 553.2], [144, 553.6], [147.4, 556.8], [151, 557.6], [155, 559.4], [158, 558.8], [161, 558], [163.6, 558.2], [165.4, 559.6], [166.3, 563]]
+PROFILE = [[84, 555], [96, 554.2], [103, 556.6], [108, 557.4], [113, 556], [119, 553], [125, 549.4], [131, 545.6], [132.8, 545.6], [136, 549], [140, 553.2], [144, 553.6], [147.4, 556.8], [151, 557.8], [155, 560.8], [158, 561.4], [161, 561.2], [163.6, 561], [165.4, 562], [166.3, 565]]  # the chin further back since #248
+# #248: his nose nearer to sheet 04 from the side: a straight bridge, a crisp tip that points a little up, room between it and the lip.
+PROFILE = sorted([q for q in PROFILE if not 108 < q[0] < 144] + [[113, 556.4], [118, 553.8], [123, 550.4], [127, 546.8], [129.4, 544.9], [131, 545.3], [133.8, 549.2], [136.6, 552.2], [140, 554]])
 #      the jaw's edge from the chin to the lobe, in the side view: (z, row): a corner under the ear, then up
 JAW = [[564, 166.3], [570, 165.7], [582, 161], [594, 154.8], [600, 149], [604, 141.5], [607, 133.5], [608.4, 130]]
 #      its lowest edge as one curve, from under the chin back to the corner: (z, row). A step here reads as a chipped chin from the side.
-UNDERSIDE = [[559, 162.1], [561, 164.1], [563, 165.3], [565.5, 166.0], [568, 166.1], [571, 165.5], [575, 164.2], [580, 162.0], [586, 159.3], [592, 156.4], [597, 153.2], [600, 150.0], [602, 147.2]]
-EYE = (20.8, 107.6)  # off, row
+UNDERSIDE = [[560.5, 162.1], [562.5, 164.1], [564.3, 165.3], [566.5, 166.0], [569, 166.1], [572, 165.5], [576, 164.0], [580, 162.0], [586, 159.3], [592, 156.4], [597, 153.2], [600, 150.0], [602, 147.2]]
+EYE = (20.8, 110.4)  # off, row; the drawing's lie at 113, the first model's at 107.6 (#248)
 EYES = 1.04
 IRIS = (5.3 * EYES, 4.5 * EYES)
 eye_ = lambda *q: np.array([((x - 291) / H4, (y - 342) / H4 * 0.8) for x, y in q]) * EYES  # traced on sheet 04, his left eye; narrower, as a man's
@@ -1688,7 +1722,8 @@ def face():
     def warp(p):
         p = rig.head(p)
         r = row(p)
-        k = curve(FACEW, r)[..., 0] / np.interp(r, now[:, 0], now[:, 1])
+        back_ = smooth(zed(p), 566, 600)
+        k = (curve(FACEW, r)[..., 0] * (1 - back_) + curve(FACEW_NECK, r)[..., 0] * back_) / np.interp(r, now[:, 0], now[:, 1])
         k = 1 + (np.clip(k, 0.74, 1.3) - 1) * smooth(r, 56, 74)
         out = p * np.stack([k, np.ones_like(k), np.ones_like(k)], -1)
         # The eyes where they are drawn: narrower than the base body's, level.
@@ -1699,17 +1734,19 @@ def face():
         out[..., 2] += 0.26 * np.maximum(a - 17, 0) * smooth(r, 88, 100) * (1 - smooth(r, 122, 136)) * (1 - smooth(a, 37, 42)) * (zed(out) < 600) * S
         d = np.interp(r, side[:, 0], side[:, 1]) * smooth(r, 80, 92)
         nose = np.exp(-(((r - 129) / 9) ** 2))
-        out[..., 2] += d * S * np.exp(-((a / (13 - 7.5 * nose)) ** 2)) * (out[..., 2] < 0)
+        out[..., 2] += d * S * np.exp(-((a / (13 - 7.5 * nose + 13 * smooth(r, 147, 158))) ** 2)) * (out[..., 2] < 0)
         cheek = np.exp(-(((a - 27) / 10.5) ** 2)) * (out[..., 2] < Z(600))
         out[..., 2] += (6.2 * np.exp(-(((r - 141) / 12.5) ** 2)) - 1.7 * np.exp(-(((r - 118.5) / 5.5) ** 2))) * cheek * S
+        # The nose's tip up to that row: the base body's lies lower, and depth alone doesn't lift it.
+        out[..., 1] += 1.3 * S * np.exp(-((a / 7) ** 2) - ((r - 131.5) / 5.2) ** 2) * (out[..., 2] < 0)
         # The chin stands forward, and from it the jaw's edge climbs straight to the corner under the ear.
-        out[..., 2] -= 4.6 * S * smooth(r, 156, 166) * smooth(zed(out), 568, 574) * (1 - smooth(zed(out), 584, 596))
+        out[..., 2] -= 3.2 * S * smooth(r, 156, 166) * smooth(zed(out), 568, 574) * (1 - smooth(zed(out), 584, 596))
         z = zed(out)
         out[..., 1] += np.maximum(r - np.interp(z, *np.array(JAW).T) - 0.4, 0) * smooth(z, 569, 574) * 0.9 * S
         if low is not None:
             r, z = row(out), zed(out)
             to, was = curve(UNDERSIDE, z)[..., 0], np.interp(z, *low.T)
-            out[..., 1] -= (to - was) * smooth(r, was - 17, was) * smooth(z, 557.5, 560) * (1 - smooth(z, 600, 602.5)) * S
+            out[..., 1] -= (to - was) * smooth(r, was - 17, was) * smooth(z, 559, 561.5) * (1 - smooth(z, 600, 602.5)) * S
         return out
 
     side, low = np.array([[0, 0], [999, 0]], float), None
@@ -1733,6 +1770,10 @@ def face():
     low_ = np.stack([b[np.argmax(row(b))] for b in bins if len(b)])
     low = np.concatenate([np.stack([zed(a), row(a)], 1) for a in (low_, edge_)])
     low = low[np.argsort(low[:, 0])]
+    # From the chin's lowest place back it only climbs: a gap between two points read as a dent there cut notches into the jaw (#248).
+    deep = int(np.argmax(low[:, 1]))
+    low[deep:, 1] = np.maximum.accumulate(low[deep:, 1][::-1])[::-1]
+    low[deep:-1, 1] = (low[deep:-1, 1] + np.interp(low[deep:-1, 0] + 1.5, low[:, 0], low[:, 1]) + np.interp(low[deep:-1, 0] - 1.5, low[:, 0], low[:, 1])) / 3
     print("under the chin, as it was", low.round(1).tolist())
     v1 = warp(v)
     m1 = np.stack([warp(v + d) - v1 for d in morph]) * SMALL
