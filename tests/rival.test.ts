@@ -42,6 +42,33 @@ describe('the rival’s mind (#82)', () => {
     expect(easy).toBeGreaterThan(middle);
   });
 
+  it('#214: a blade leaps back from a near blow only; past a shot from afar it slips forward', () => {
+    const answers = (z: number): { back: number; on: number; evades: number } => {
+      const sum = { back: 0, on: 0, evades: 0 };
+      for (let seed = 1; seed <= 60; seed++) {
+        const { view, foe, doing } = stage({ basicReady: false });
+        foe.z = z;
+        const mind = new RivalMind(RIVAL_SKILL.hard, [{ art: 'ebb', use: 'guard', reach: 2, near: 0, flight: 0, hold: 0.05, back: true }], 3, seeded(seed));
+        for (let i = 0; i < 30; i++) mind.think(view, DT);
+        Object.assign(doing, { phase: 'windup', id: 'zoltraak', serial: 2, left: 0.6 });
+        for (let i = 0; i < 60; i++) {
+          const w = mind.think(view, DT);
+          if (w.press === 'ebb') sum.back++;
+          if (!w.evade) continue;
+          sum.evades++;
+          if (w.evadeZ > 0) sum.on++;
+        }
+      }
+      return sum;
+    };
+    const [near, afar] = [answers(4), answers(14)];
+    expect(near.back).toBeGreaterThan(0);
+    expect(near.on).toBe(0);
+    expect(afar.back).toBe(0);
+    expect(afar.evades).toBeGreaterThan(0);
+    expect(afar.on).toBe(afar.evades);
+  });
+
   it('sees the other one only after its reaction time', () => {
     const { reaction } = RIVAL_SKILL.middle;
     const { view, foe } = stage();

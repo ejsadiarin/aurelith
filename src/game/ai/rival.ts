@@ -54,6 +54,8 @@ export interface RivalArt {
   hold: number;
   /** It carries whoever casts it off through the other one. */
   dash?: boolean;
+  /** A guard that leaps back (#214). */
+  back?: boolean;
 }
 
 /** What the mind is told every frame. Its own body it knows at once; the other one it gets to see late. */
@@ -285,16 +287,19 @@ export class RivalMind {
       this.press(wall);
       return true;
     }
-    const guard = this.pick(view, 0, 'guard');
+    // #214: whoever fights with a blade gives no ground to a shot from afar: it leaps back from a blow, and slips past the rest towards them.
+    const closes = this.liked < KEEPS_OFF && far > SWORD;
+    const guard = this.pick(view, 0, 'guard', !closes);
     if (guard && (!view.evadeReady || this.random() < 0.55)) {
       this.press(guard);
       return true;
     }
     if (view.evadeReady) {
-      // Across the line of it, a little away.
+      // Across the line of it, a little away or on.
+      const on = closes ? 0.6 : -0.25;
       out.evade = true;
-      out.evadeX = -uz * this.circle - ux * 0.25;
-      out.evadeZ = ux * this.circle - uz * 0.25;
+      out.evadeX = -uz * this.circle + ux * on;
+      out.evadeZ = ux * this.circle + uz * on;
       return true;
     }
     const ward = this.pick(view, 0, 'ward');
@@ -326,12 +331,12 @@ export class RivalMind {
     return out;
   }
 
-  private pick(view: RivalView, far: number, use: RivalUse): RivalArt | null {
+  private pick(view: RivalView, far: number, use: RivalUse, back = true): RivalArt | null {
     let best: RivalArt | null = null;
     let n = 0;
     for (let i = 0; i < this.arts.length; i++) {
       const a = this.arts[i];
-      if (a.use !== use || !view.ready(i) || this.waits(view, i)) continue;
+      if (a.use !== use || (a.back && !back) || !view.ready(i) || this.waits(view, i)) continue;
       if ((use === 'strike' || use === 'close') && (far > a.reach || far < a.near)) continue;
       // Any of them, as often as another.
       if (this.random() * ++n < 1) best = a;
