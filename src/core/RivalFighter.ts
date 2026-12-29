@@ -314,7 +314,7 @@ export class RivalFighter extends DuelBody {
     }
     reach = Math.min(REACH[art] ?? reach * 0.92, 24);
     const hold = isChargeSpell(art) ? CHARGE_MAX[art] * (CHARGED[art] ?? 0.05) : art === 'tower' || art === 'mirror' ? 0.8 : art === 'parry' ? 0.6 : art === 'reed' ? 1.2 : 0.05;
-    return { art, use, reach, near, flight: FLIGHT[art] ?? 0.2, hold, dash: carriesOff(art) };
+    return { art, use, reach, near, flight: FLIGHT[art] ?? 0.2, hold, dash: carriesOff(art), back: art === 'ebb' || art === 'featherstep' };
   }
 
   private makeView(): RivalView {
