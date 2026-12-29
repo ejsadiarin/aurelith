@@ -1680,16 +1680,15 @@ def shoes():
 
 # ---------------------------------------------------------------- the face
 
-FACEW = [[50, 43], [68, 43], [84, 42.6], [98, 41.4], [108, 40.2], [118, 38.9], [123, 37.9], [128.7, 35.6], [135.7, 32.8], [142.8, 30.2], [148.5, 26.6], [153.3, 21.4], [158.6, 15.2], [162, 11], [164.6, 7.8], [166.4, 3.2]]  # #248: from the mouth down two thirds of the way to the drawing's slimmer jaw
-FACEW_NECK = FACEW[:-7] + [[142.8, 30.9], [148.5, 28.2], [153.3, 22.6], [158.6, 16], [162, 11.8], [164.6, 8.6], [166.4, 3.4]]  # and by the neck as it was, or the neck comes through
+FACEW = [[50, 43], [68, 43], [84, 42.6], [98, 41.4], [108, 40.2], [118, 38.9], [123, 37.9], [128.7, 35.9], [135.7, 33.4], [140, 31.8], [145, 27], [150, 21.6], [155, 16.2], [159, 11.9], [162, 8.6], [164.6, 5.4], [166.4, 2]]  # #248: a corner, then one straight line to a narrow chin (owner: a sharper jaw)
 #        row   the profile's edge in the side view, z
 PROFILE = [[84, 555], [96, 554.2], [103, 556.6], [108, 557.4], [113, 556], [119, 553], [125, 549.4], [131, 545.6], [132.8, 545.6], [136, 549], [140, 553.2], [144, 553.6], [147.4, 556.8], [151, 557.8], [155, 560.8], [158, 561.4], [161, 561.2], [163.6, 561], [165.4, 562], [166.3, 565]]  # the chin further back since #248
 # #248: his nose nearer to sheet 04 from the side: a straight bridge, a crisp tip that points a little up, room between it and the lip.
 PROFILE = sorted([q for q in PROFILE if not 108 < q[0] < 144] + [[113, 556.4], [118, 553.8], [123, 550.4], [127, 546.8], [129.4, 544.9], [131, 545.3], [133.8, 549.2], [136.6, 552.2], [140, 554]])
 #      the jaw's edge from the chin to the lobe, in the side view: (z, row): a corner under the ear, then up
-JAW = [[564, 166.3], [570, 165.7], [582, 161], [594, 154.8], [600, 149], [604, 141.5], [607, 133.5], [608.4, 130]]
+JAW = [[564, 166.3], [570, 165.7], [582, 161], [594, 156], [600.5, 152.6], [604.6, 144.5], [607, 134.5], [608.4, 130]]
 #      its lowest edge as one curve, from under the chin back to the corner: (z, row). A step here reads as a chipped chin from the side.
-UNDERSIDE = [[560.5, 162.1], [562.5, 164.1], [564.3, 165.3], [566.5, 166.0], [569, 166.1], [572, 165.5], [576, 164.0], [580, 162.0], [586, 159.3], [592, 156.4], [597, 153.2], [600, 150.0], [602, 147.2]]
+UNDERSIDE = [[560.5, 162.1], [562.5, 164.1], [564.3, 165.3], [566.5, 166.0], [569, 166.1], [572, 165.5], [576, 164.0], [580, 162.0], [586, 159.5], [592, 157.0], [597, 154.8], [600, 153.0], [602, 150.2]]
 EYE = (20.8, 110.4)  # off, row; the drawing's lie at 113, the first model's at 107.6 (#248)
 EYES = 1.04
 IRIS = (5.3 * EYES, 4.5 * EYES)
@@ -1722,8 +1721,7 @@ def face():
     def warp(p):
         p = rig.head(p)
         r = row(p)
-        back_ = smooth(zed(p), 566, 600)
-        k = (curve(FACEW, r)[..., 0] * (1 - back_) + curve(FACEW_NECK, r)[..., 0] * back_) / np.interp(r, now[:, 0], now[:, 1])
+        k = np.interp(r, *np.array(FACEW).T) / np.interp(r, now[:, 0], now[:, 1])
         k = 1 + (np.clip(k, 0.74, 1.3) - 1) * smooth(r, 56, 74)
         out = p * np.stack([k, np.ones_like(k), np.ones_like(k)], -1)
         # The eyes where they are drawn: narrower than the base body's, level.

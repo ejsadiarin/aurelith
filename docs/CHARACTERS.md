@@ -67,6 +67,11 @@ repo, `references/2026-12-26-code-made-pilot/`. What it does better, and where i
   (`colliders` at the end of `elian.py`).
 - A turntable of the whole figure: `WHOLE=1` before `sheet-look.ts`.
 
+- **Nearer to the drawing (#248)**: his hair is cut `a` after sheet 04 (nine fringe locks that cross, locks before the ears, two rows of tips that stand off, a pointed nape; a highlight on
+  some locks only, `GLOSSY`, or it reads as a string of beads). `FACEW` is joined by straight lines: a corner under the ear, then one line to a narrow chin; a curve through the points
+  rounds the jaw. A dent in the lowest line under the chin (`low`) cuts notches: it may only climb from the chin back. `PROFILE` moves the middle only; at the chin its reach is wider.
+  The nose comes from the same tables for the creator's faces: after changing it build `her-face` and `him-face` (and `him-hair-a`) again.
+
 ## The creator's base bodies (#155)
 
 `--base` on either builder makes the plain body of the character creator: barefoot, in simple underwear, 1.90 m for everyone. `seraphine.py --base` also writes
