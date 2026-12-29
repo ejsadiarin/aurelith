@@ -81,13 +81,13 @@ function plume(): THREE.BufferGeometry {
   const m = new Mesher();
   const rnd = mulberry32(77);
   const stem = new THREE.Color(0x8c9a4c);
-  const pale = new THREE.Color(0xd8ccb2);
-  const tip = new THREE.Color(0xfbf3e2);
+  const pale = new THREE.Color(0xe6d9b4);
+  const tip = new THREE.Color(0xfff6da);
   // #240: five to a tuft, all laid over the same way by the wind, broad feathers.
   for (let s = 0; s < 5; s++) {
     const a = 0.4 + (rnd() - 0.5) * 1.5;
     const high = 0.72 + rnd() * 0.62;
-    const lean = 0.42 + rnd() * 0.3;
+    const lean = 0.3 + rnd() * 0.24;
     const at = (t: number): number[] => [Math.cos(a) * lean * t * t * 1.5, high * (t - 0.36 * t * t), Math.sin(a) * lean * t * t * 1.5];
     const [b, e] = [at(0), at(0.62)];
     m.tri([b[0] - 0.011, 0, b[2]], [b[0] + 0.011, 0, b[2]], e, stem);
@@ -161,10 +161,10 @@ export class Verge {
       const top = Math.hypot(x - hill.x, z - hill.z);
       if (roll < 0.36) {
         // Banks beside the road, thick in their middle.
-        if (road < 16 && drift > 0.56 && rnd() < smoothstep(0.56, 0.68, drift) * (1 - smoothstep(9, 16, road))) put('lavender', x, z, 0.85 + rnd() * 0.6);
+        if (road < 16 && drift > 0.56 && rnd() < 0.55 * smoothstep(0.58, 0.68, drift) * smoothstep(0.42, 0.6, noise2(x * 0.19, z * 0.19 + 8)) * (1 - smoothstep(9, 16, road))) put('lavender', x, z, 0.85 + rnd() * 0.6);
       } else if (roll < 0.74) {
         const thick = smoothstep(0.5, 0.75, noise2(x * 0.06 - 7, z * 0.06 + 3)) * (road < 9 ? 0.8 : 0.3) + (top < 26 ? 0.45 : 0);
-        if (rnd() < thick) put('plume', x, z, 0.6 + rnd() * 0.4);
+        if (rnd() < thick) put('plume', x, z, 0.5 + rnd() * 0.32);
       } else if (rnd() < smoothstep(0.52, 0.8, noise2(x * 0.08 + 21, z * 0.08)) * (road < 8 ? 0.7 : 0.22) + (top < 24 ? 0.55 : 0)) put('star', x, z, 0.8 + rnd() * 0.5);
     }
     // The hilltop, where the journey's best view is.

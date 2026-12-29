@@ -151,7 +151,8 @@ const cloudFrag = /* glsl */ `
     vec2 churn = vec2(sin(vUv.y * 70.0 + M_TIME * 0.21) + sin(vUv.x * 95.0 - M_TIME * 0.16), cos(vUv.x * 80.0 + M_TIME * 0.18)) * 0.0011;
     vec4 t = texture2D(uClouds, vUv + churn);
     float s = mix(t.g, t.r, vKind.x) * 0.78 + t.b * 0.22;
-    s = smoothstep(0.07, 0.62, s);
+    // #240: more of a cloud lies in its own blue shade.
+    s = smoothstep(0.16, 0.78, s);
     vec3 col = mix(mix(M_CLOUD_LO, M_CLOUD_MID, clamp(s * 2.0, 0.0, 1.0)), M_CLOUD_HI, clamp(s * 2.0 - 1.0, 0.0, 1.0));
     col += M_HAZE_SUN * smoothstep(0.95, 0.25, t.a) * vKind.y * 0.9 * M_GLOW;
     col = mix(col, M_HAZE, vKind.z);

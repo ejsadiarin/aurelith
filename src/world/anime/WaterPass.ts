@@ -615,7 +615,7 @@ const FRAG = /* glsl */ `
       // #240: white crests far out, short strokes across the wind that come and go. Drawn, not looked up: at a
       // slant a texture blurs them away; each is as deep as a pixel or two from where one looks.
       vec2 w = vec2(xz.x * 0.94 + xz.y * 0.34, xz.y * 0.94 - xz.x * 0.34) + vec2(t * 0.7, t * 0.25);
-      vec2 cell = vec2(17.0, 9.0);
+      vec2 cell = vec2(13.0, 7.0);
       float slab = clamp(dist * dist * 0.0009 / max(cameraPosition.y, 4.0), 0.22, 2.6);
       float where = smoothstep(0.36, 0.62, vnoise(w * 0.013 + 7.0));
       float crests = 0.0;
@@ -626,7 +626,7 @@ const FRAG = /* glsl */ `
         vec2 at = (fract(g) - 0.5 - (vec2(h2, h1) - 0.5) * vec2(0.4, 0.4)) * cell;
         at.y += at.x * at.x * 0.02 + at.x * (h2 - 0.5) * 0.3;
         float life = smoothstep(0.35, 0.95, sin(t * (0.5 + 0.4 * h2) + h1 * 6.28));
-        crests = max(crests, smoothstep(2.2 + 2.6 * h1, 0.6, abs(at.x)) * smoothstep(slab, slab * 0.35, abs(at.y)) * life * step(0.35, h2));
+        crests = max(crests, smoothstep(2.2 + 2.6 * h1, 0.6, abs(at.x)) * smoothstep(slab, slab * 0.35, abs(at.y)) * life * step(0.12, h2));
       }
       crests *= where * smoothstep(1.6, 2.6, deep) * smoothstep(26.0, 70.0, dist) * smoothstep(900.0, 420.0, dist);
       col = mix(col, M_SUN * 0.9, crests * 0.75 * (1.0 - air.a));

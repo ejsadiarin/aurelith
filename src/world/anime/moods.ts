@@ -100,7 +100,7 @@ export const MOODS: Record<MoodId, Mood> = {
   },
   /** The Bell Coast (#240): a clear forenoon, everything far away blue, the sea turquoise to the horizon. */
   coast: {
-    sunDir: [-0.5, 0.72, 0.36], sun: 0xfff6e0, sunPower: 1.16, shade: 0x8b9ccb, bounce: 0xf2e6b8, bouncePower: 0.2,
+    sunDir: [-0.5, 0.72, 0.36], sun: 0xfff0cc, sunPower: 1.27, shade: 0x7f9cbe, bounce: 0xf2e6b8, bouncePower: 0.2,
     zenith: 0x1a5fc8, sky: 0x4fa6ee, horizon: 0xb4def4, haze: 0x8fc0ec, hazeSun: 0xe6eef0, hazeFar: 640, hazeStart: 70, hazeMax: 0.86, low: 0, lowHeight: 10,
     cloud: [0x7f92d0, 0xa0b6e8, 0xf6f9ff], cloudAmount: 1, cirrus: 0.6, stars: 0, aurora: 0, glow: 0.36, waterBody: 0x10a0c0, waterClear: 6, caustic: 0.7, lamps: 0.35,
   },

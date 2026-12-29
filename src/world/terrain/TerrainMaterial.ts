@@ -324,11 +324,13 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     float fine_ = exp(-tDist * 0.0065);
     float tufts = gNoise(xz * 1.25) * 0.55 * fine_ * fine_ + gNoise(xz * vec2(0.42, 0.5)) * 0.5 * fine_ + gNoise(xz * 0.13 + 19.0) * 0.45;
     // #240: single tufts with a dark foot and a pale crown, crisp until they are smaller than a pixel. Drawn long they smear.
-    vec2 tp = xz * vec2(1.35, 1.6) + 0.6 * vec2(gNoise(xz * 0.8), gNoise(xz * 0.8 + 9.0));
+    vec2 tp = xz * vec2(2.3, 2.7) + 0.6 * vec2(gNoise(xz * 0.8), gNoise(xz * 0.8 + 9.0));
     float grain_ = gNoise(tp) * 0.6 + gNoise(tp * 2.3 + 7.0) * 0.4;
     float soft_ = 0.05 + tDist * 0.0011;
-    float dabs = smoothstep(0.1 - soft_, 0.1 + soft_, grain_) - 0.9 * smoothstep(0.14 - soft_, 0.14 + soft_, -grain_);
-    tufts = tufts * 0.7 + dabs * 0.5 * fine_;
+    float dabs = smoothstep(0.08 - soft_, 0.2 + soft_, grain_) - 0.9 * smoothstep(0.1 - soft_, 0.24 + soft_, -grain_);
+    // Light and dark by the metre and by the field: hollows blue-green, crowns of the ground in the sun.
+    float field_ = gNoise(xz * 0.21 + 3.0) * 0.5 + gNoise(xz * 0.052 + 31.0) * 0.6;
+    tufts = tufts * 0.6 + dabs * 0.34 * fine_ + field_ * 0.55;
     vec3 blades_ = col * (1.04 + 0.42 * tufts) * mix(vec3(0.86, 0.96, 0.98), vec3(1.16, 1.07, 0.76), smoothstep(-0.35, 0.5, tufts));
     vec2 inGreen = (xz - vec2(-20.0, 455.0)) / vec2(215.0, 185.0);
     float seedy = smoothstep(1.0, 0.86, length(inGreen)) * smoothstep(0.08, 0.42, gNoise(xz * vec2(0.017, 0.028) + 5.0) + 0.3 * gNoise(xz * 0.09 + 2.0));
@@ -339,6 +341,10 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     blades_ = mix(blades_, mix(vec3(0.82, 0.82, 0.76), vec3(0.8, 0.6, 0.16), step(0.6, tGrain(fi + 9.0))), fleck * 0.8);
     col = mix(col, blades_, meadow);
   }
+
+  // #240: under the blades it is dim: a pale floor between them looks like carpet.
+  float under_ = (1.0 - smoothstep(30.0, 70.0, tDist)) * smoothstep(0.3, 0.8, bare4.a) * (1.0 - snow) * uRing.y * smoothstep(0.62, 0.8, ny);
+  col *= mix(vec3(1.0), vec3(0.56, 0.66, 0.7), under_);
 
   // Paths, beds and shores from the authored mask.
   vec4 tMask = texture(uMask, (xz - uMaskT.xy) * uMaskT.zw);
@@ -351,6 +357,9 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   // A ragged rim, not a soft one (#232).
   float ragged = tNoise(xz * 1.9 + 5.0) * 0.6 + tNoise(xz * 5.3) * 0.4;
   float pathW = smoothstep(0.3, 0.46, tMask.r + (ragged - 0.5) * 0.5) * (0.8 + 0.2 * broken);
+  // #240: beside the road short trodden turf, yellow in the sun, no dark floor.
+  float verge_ = smoothstep(0.02, 0.16, tMask.r) * (1.0 - pathW) * under_;
+  col = mix(col, turf.rgb * vec3(1.32, 1.2, 0.82) * (0.84 + 0.32 * fineN), verge_ * 0.85);
   if (pathW > 0.004) {
     tSoft = 0.6;
     vec3 pc = bareC * (0.88 + 0.24 * fineN);
