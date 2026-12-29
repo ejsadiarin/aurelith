@@ -125,6 +125,28 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
 7. **Don't break the game.** Keep save compatibility (`localStorage`), or migrate the save with a version bump. Keep every existing art, key binding and quest playable unless the ticket says to change it. If you must drop something, say so in the close-out.
 8. **When blocked** by a missing decision, choose the option that best matches the art direction ("sunlit painterly low-poly fantasy, golden hour forever" in `docs/ART_BIBLE.md`), document the choice in the issue and keep going. Don't stop and wait.
 
+## Working on the look (owner, 2026-12-29)
+
+The private repository `aurelith-notes` (beside this one, `~/personal/aurelith-notes`) is the source of truth for plans and references: **read `STATE.md`, `NEXT.md` and
+`WORKFLOW.md` there before any work on the world or the characters**, and update them when something changes. After sending the owner pictures: `python3 tools/keep-progress.py` and
+`./notes.sh sync` there. Nothing from it (the owner's words, other people's footage, story secrets) goes into this public repository.
+
+1. **Pair** the reference and the game at the same place (`scripts/reference-sheet.ts`), **measure** colours, **zoom** to 200 % and name the cause, change one cause at a time.
+2. **Blind test instead of a score.** A fresh Sonnet agent sees the reference and two versions, letters shuffled per scene, and says which is closer and *what got worse*.
+   Scores out of 100 swing by ten points between reviewers: use only their list of flaws. The owner's word stands above every reviewer.
+3. **Speed against the live build**: two builds on two ports, nothing else running, alternating rounds of the same session; within 5 %.
+
+## Working on the look (owner, 2026-12-29)
+
+The private repository `aurelith-notes` (beside this one, `~/personal/aurelith-notes`) is the source of truth for plans and references: **read `STATE.md`, `NEXT.md` and
+`WORKFLOW.md` there before any work on the world or the characters**, and update them when something changes. After sending the owner pictures: `python3 tools/keep-progress.py` and
+`./notes.sh sync` there. Nothing from it (the owner's words, other people's footage, story secrets) goes into this public repository.
+
+1. **Pair** the reference and the game at the same place (`scripts/reference-sheet.ts`), **measure** colours, **zoom** to 200 % and name the cause, change one cause at a time.
+2. **Blind test instead of a score.** A fresh Sonnet agent sees the reference and two versions, letters shuffled per scene, and says which is closer and *what got worse*.
+   Scores out of 100 swing by ten points between reviewers: use only their list of flaws. The owner's word stands above every reviewer.
+3. **Speed against the live build**: two builds on two ports, nothing else running, alternating rounds of the same session; within 5 %.
+
 ## Coding conventions
 
 - **Framerate-independent damping.** Use `damp(a, b, rate, dt)` from
