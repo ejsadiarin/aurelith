@@ -237,6 +237,11 @@ export class DuelMode extends DuelBody {
     else this.ui.showTutorial(STRINGS.duel.noFlight, 3200);
   }
 
+  protected override toggleRide(): void {
+    if (!this.duel) super.toggleRide();
+    else this.ui.showTutorial(STRINGS.duel.noRide, 3200);
+  }
+
   /** Nobody reads how a skill works in the middle of a duel. */
   protected override fireHint(key: string, text: string, duration?: number): void {
     if (!this.duel) super.fireHint(key, text, duration);

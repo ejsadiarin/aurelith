@@ -69,4 +69,16 @@ describe('scatter culling (#240)', () => {
     expect(missingFrom(casting, frustum(sun))).toEqual([]);
     expect(casting.length).toBeLessThan(placements.length);
   });
+
+  it('moves nothing while the camera stands still (#245)', () => {
+    const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 1000);
+    camera.position.copy(eye);
+    camera.rotation.y = 0.8;
+    const [view, shade] = [frustum(camera), frustum(sun)];
+    field.cull(view, shade);
+    field.cull(view, shade);
+    const before = meshes.map((m) => m.instanceMatrix.version);
+    field.cull(view, shade);
+    expect(meshes.map((m) => m.instanceMatrix.version)).toEqual(before);
+  });
 });

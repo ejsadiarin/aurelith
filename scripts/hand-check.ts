@@ -136,12 +136,44 @@ try {
 
   await openGame(page, url, 'play=1&training=1&seed=5&debug=1&mute=1&quality=low');
   await waitForPlaying(page, { timeout: 90_000 });
+  // #254: the horse comes in the Training Grounds too, and carries the hero at a gallop.
+  await d('(async () => { __a.pause(); __a.training.panel(false); __a.training.clear(); __a.teleport(0, 30); await __a.step(20); })()');
+  const seated = (): Promise<number> => d('__a.motion.seated()');
+  for (let i = 0; i < 20 && (await seated()) === 0; i++) {
+    // Its body loads behind the scenes.
+    if (i > 0) await page.waitForTimeout(500);
+    await page.keyboard.press('KeyM');
+    await step(60);
+  }
+  const up = await seated();
+  const start = await pos();
+  await page.keyboard.down('KeyW');
+  await page.keyboard.down('ShiftLeft');
+  await step(120);
+  await page.keyboard.up('ShiftLeft');
+  await page.keyboard.up('KeyW');
+  const now = await pos();
+  await page.keyboard.press('KeyM');
+  await step(90);
+  const rode = Math.hypot(now.x - start.x, now.z - start.z);
+  check(up === 1 && rode > 8 && (await seated()) === 0, `the horse comes in the Training Grounds, gallops and lets the hero off (seated ${up}, ${rode.toFixed(0)} m)`);
   await d(`(async () => { __a.pause(); __a.training.panel(false); __a.training.clear(); __a.teleport(0, 18); __a.training.spawn('sentinel', 0, 10); __a.view({ yaw: 0, pitch: 0.4 }); await __a.step(90, { render: false }); await __a.step(2); })()`);
   const lock = (): Promise<number | null> => d('__a.verbs.state().lock');
   // #249: a view locked before the fight, then an enemy marked and let go: its distance is still there.
   await d('(async () => { __a.teleport(0, 60); await __a.step(10); })()');
   await click('middle');
   const before249 = await d<number>('__a.cameraState().chosen');
+  // #254: also with the weapon drawn and in a fight's mood, as long as nobody is there.
+  await d('(async () => { __a.training.clear(); await __a.step(20); })()');
+  await d("__a.cast('beam')");
+  await step(40);
+  const drawn = await d<{ fight: boolean; drawn: number }>('({ fight: __a.state().inCombat, drawn: __a.stance.state().drawn })');
+  await click('middle');
+  const free = await d<number>('__a.cameraState().chosen');
+  await click('middle');
+  const again = await d<number>('__a.cameraState().chosen');
+  check(drawn.fight && drawn.drawn === 1 && free !== before249 && again === before249 && (await lock()) === null, `weapon drawn and nobody there: the middle click still locks the view and lets it go (${free.toFixed(1)}, ${again.toFixed(1)} m; ${JSON.stringify(drawn)})`);
+  await d('(async () => { __a.training.spawn("sentinel", 0, 10); await __a.step(20); })()');
   await d('(async () => { __a.teleport(0, 18); __a.view({ yaw: 0, pitch: 0.4 }); await __a.step(90, { render: false }); await __a.step(2); })()');
   const e = await d<{ pos: { x: number; y: number; z: number } }>('__a.state().enemies[0]');
   const p = (await at(e.pos.x, e.pos.y + 1, e.pos.z))!;
