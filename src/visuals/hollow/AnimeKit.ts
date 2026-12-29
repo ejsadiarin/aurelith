@@ -19,6 +19,7 @@ import { mapHumanoid } from '../vrm/humanoid';
 import { DrawnFace, drawFace, faceUniforms, measureLocks, paintScalp } from '../vrm/drawnFace';
 import { LIFTED_SHADOWS, sinkOutline } from '../vrm/materials';
 import { PEEK_CUT, PEEK_PARS, sharePeek } from '../peek';
+import { TOWNSWOMAN } from '../vrm/manner';
 import { retargetClips } from '../vrm/retarget';
 import { HOLLOW_EMBER } from './HollowKit';
 
@@ -254,7 +255,7 @@ async function prepare(variant: AnimeVariant, source: VrmSource, anims: GLTF, ma
 
   const names = new Set([...COMMON, ...Object.values(spec.moves), ...(variant === 'warden' ? ['Fixing_Kneeling'] : [])]);
   const wanted = anims.animations.filter((clip) => names.has(clip.name));
-  const clips = new Map(retargetClips({ root: anims.scene, clips: wanted }, { root: model, nodes, stance: variant === 'golem' ? 1.25 : 0.95 }).map((clip) => [clip.name, clip]));
+  const clips = new Map(retargetClips({ root: anims.scene, clips: wanted }, { root: model, nodes, stance: variant === 'golem' ? 1.25 : 0.95, manner: variant === 'woman' || variant === 'woman2' ? TOWNSWOMAN : undefined }).map((clip) => [clip.name, clip]));
   for (const clip of clips.values()) bend(clip, spec.posture, clip.name === 'LayToIdle' || clip.name === 'Death01' ? 0.4 : 1);
 
   const scale = spec.height / bodyHeight(bones, rawHeight);

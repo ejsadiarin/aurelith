@@ -138,6 +138,22 @@ export class PoseFrame {
     this.pelvis.x += (rest.position.x - this.pelvis.x) * side;
   }
 
+  /** The shoulders swing round less than the clip has them (`k`) and lie back where they grew instead of being carried ahead (`back`); the head keeps its look. */
+  quietShoulders(k: number, back: number): void {
+    const spine = this.rest.get('spine_03') as RestBone;
+    const chest = this.world.get('spine_03');
+    if (!chest) return;
+    _own.copy(spine.rotation).invert().premultiply(chest);
+    const yaw = Math.atan2(2 * (_own.w * _own.y + _own.x * _own.z), 1 - 2 * (_own.y * _own.y + _own.z * _own.z));
+    this.turn('chest', 'y', -yaw * k);
+    this.turn('neck', 'y', yaw * k);
+    for (const side of ['l', 'r'] as const) {
+      const own = this.rest.get(`clavicle_${side}`);
+      const q = this.world.get(`clavicle_${side}`);
+      if (own && q) q.slerp(_step2.copy(spine.rotation).invert().premultiply(chest).multiply(own.rotation), back);
+    }
+  }
+
   /** A walk set down, not stamped (`SOFT`). */
   soft(s: { level: number; height: number; lift: number; calm: number; back: number }): void {
     const carried = (this.rest.get('pelvis') as RestBone).position.y * s.height;
@@ -310,21 +326,31 @@ const SOFT = {
  * our 1.5 it would patter, and that is what reads as marching. `stance`: how far apart the feet go, against the clip; `level`:
  * how much of the hips' rise and fall is taken out, `height`: how high they are carried (of standing); `lift`: how high a foot
  * swings as it passes the other, `low`: how much less ahead and more behind; `hip`: its rise over the leg that carries; `chest`: the shoulders' answer; `arms`: how far they
- * hang off the body, `back`: how far the back is stood up, radians.
+ * hang off the body, `back`: how far the back is stood up, radians. What makes hers a woman's (owner, 2026-12-29: the recording is
+ * "too masculine … the shoulders are going in front"; "just make it subtle"): `quiet`: how much of the shoulders' turning is
+ * taken out; `sway`, `twist`: the hips go over the leg that carries (m) and round with the one that leads; `swing`: shorter arms, `hang`: that
+ * swing as far behind the body as before it.
  */
 const STROLL = {
-  her: { stride: 1.14, stance: 0.62, level: 0.75, height: 0.975, lift: 0.62, low: 0.36, hip: 0.035, chest: 0.03, arms: 0.03, toes: 0.05, back: 0.06 },
-  him: { stride: 1.14, stance: 0.8, level: 0.75, height: 0.975, lift: 0.62, low: 0.36, hip: 0, chest: 0.05, arms: 0.05, toes: 0.08, back: 0.05 },
+  her: { sway: 0.012, twist: 0.12, quiet: 0.6, swing: 0.1, hang: 0.13, stride: 1.14, stance: 0.58, level: 0.75, height: 0.975, lift: 0.62, low: 0.36, hip: 0.07, chest: 0, arms: 0.01, toes: 0.03, back: 0.1 },
+  /** The women of the towns: the same ease at the clip's own pace; long skirts hide the rest. */
+  folk: { sway: 0.01, twist: 0.1, quiet: 0.6, swing: 0.08, hang: 0.1, stride: 1, stance: 0.8, level: 0, height: 1, lift: 0.8, low: 0.2, hip: 0.055, chest: 0, arms: 0, toes: 0.03, back: 0.07 },
+  him: { sway: 0, twist: 0, quiet: 0, swing: 0, hang: 0, stride: 1.14, stance: 0.8, level: 0.75, height: 0.975, lift: 0.62, low: 0.36, hip: 0, chest: 0.05, arms: 0.05, toes: 0.08, back: 0.05 },
 } as const;
 
-function stroll(f: PoseFrame, s: (typeof STROLL)['her' | 'him']): void {
+function stroll(f: PoseFrame, s: (typeof STROLL)[keyof typeof STROLL]): void {
   f.stance = s.stance;
   f.soft({ level: s.level, height: s.height, lift: 1, calm: 0, back: 0 });
   // Behind, the foot comes up freely; going ahead it is carried low, or the knee rises as in a march.
   f.feet.l.lift = s.lift - s.low * f.lead;
   f.feet.r.lift = s.lift + s.low * f.lead;
+  if (s.quiet > 0) f.quietShoulders(s.quiet, s.quiet);
+  f.pelvis.x += s.sway * f.load;
+  f.turn('pelvis', 'y', -s.twist * f.lead);
   f.turn('pelvis', 'z', s.hip * f.load);
-  f.turn('trunk', 'z', -s.hip * 0.6 * f.load);
+  f.turn('trunk', 'z', -s.hip * 0.1 * f.load);
+  f.turn('arm_l', 'x', s.hang - s.swing * f.lead);
+  f.turn('arm_r', 'x', s.hang + s.swing * f.lead);
   f.turn('trunk', 'x', -s.back);
   f.turn('neck', 'x', s.back);
   f.turn('chest', 'y', s.chest * f.lead);
@@ -541,3 +567,17 @@ const POWER: Manner = {
 };
 
 export const MANNERS = { seraphine: GRACE, elian: POWER } as const;
+
+/** #243: women who are no heroes walk with a trace of it too; all else they do as recorded. */
+export const TOWNSWOMAN: Manner = {
+  takes: {},
+  extra: {},
+  rest: 'Idle_Loop',
+  fidgets: [],
+  feel: { sway: 1, push: 1, pace: 1, weight: 1 },
+  knees: 0.5,
+  pose(f) {
+    f.stance = 0.95;
+    if (f.clip === 'Walk_Loop') stroll(f, STROLL.folk);
+  },
+};
