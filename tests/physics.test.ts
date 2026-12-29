@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CharacterMover, LAYER, Physics, RAPIER, initPhysics } from '../src/physics/Physics';
+import { CharacterMover, LAYER, Physics, RAPIER, SLIGHT, initPhysics } from '../src/physics/Physics';
 import { Terrain } from '../src/world/Terrain';
 import { DebrisField } from '../src/world/Debris';
 
@@ -84,6 +84,30 @@ describe('physics (#5)', () => {
       if (pos.z < 2) expect(pos.x).toBeLessThan(2 - 0.3);
     }
     expect(pos.z).toBeGreaterThan(2);
+    mover.dispose();
+    physics.dispose();
+  });
+
+  it('a dash goes through a fence and stops at a wall; a walk stops at the fence; none ends inside it (#255)', () => {
+    const physics = new Physics();
+    const wall = (x: number, half: number, filter?: number): void => {
+      const points: number[] = [];
+      for (const dx of [-half, half]) for (const y of [0, 2]) for (const z of [-3, 3]) points.push(x + dx, y, z);
+      physics.addHull(new Float32Array(points), LAYER.PROP, 0.8, filter);
+    };
+    wall(3, 0.1, SLIGHT);
+    wall(8, 0.1);
+    const mover = new CharacterMover(physics, 0.38, 1.75, 0.36, LAYER.PLAYER, LAYER.DEBRIS);
+    physics.step(1 / 60);
+    const feet = new THREE.Vector3();
+    const out = new THREE.Vector3();
+    const flat = (): number => 0;
+    expect(mover.move(feet, 12, 0, out).x).toBeCloseTo(2.47, 1);
+    expect(mover.trace(feet, 12, 0, flat, out).x).toBeCloseTo(7.47, 1);
+    expect(mover.trace(feet, 3, 0, flat, out).x).toBeGreaterThan(3.4);
+    const cast = (by?: number): number => 12 * physics.sphereCast(new THREE.Vector3(0, 1, 0), new THREE.Vector3(12, 1, 0), 0.4, LAYER.PROP, by);
+    expect(cast()).toBeCloseTo(2.5, 1);
+    expect(cast(LAYER.DASH)).toBeCloseTo(7.5, 1);
     mover.dispose();
     physics.dispose();
   });

@@ -1,3 +1,4 @@
+import { WAY_POINTS } from '../physics/Physics';
 import { meteorShare } from '../combat/families';
 import * as THREE from 'three';
 import { HERO_CLASSES } from '../game/classes';
@@ -328,8 +329,8 @@ export class PlayerController extends CameraDirector {
    * Slide a horizontal move along walls, huts, trunks and pillars (#5):
    * Rapier's character controller resolves it against the static colliders.
    */
-  protected collideMove(nextX: number, nextZ: number): THREE.Vector3 {
-    return this.world.playerMover.move(this.playerPos, nextX - this.playerPos.x, nextZ - this.playerPos.z, _moved);
+  protected collideMove(nextX: number, nextZ: number, through = false): THREE.Vector3 {
+    return this.world.playerMover.move(this.playerPos, nextX - this.playerPos.x, nextZ - this.playerPos.z, _moved, through);
   }
 
   /** Ground grade (rise over run) along a heading, sampled ±0.9 m. */
@@ -349,6 +350,7 @@ export class PlayerController extends CameraDirector {
       this.heroFreeze = Math.max(0, this.heroFreeze - dt);
       return 0;
     }
+    if (this.passing && !this.dash) this.stepOut();
     if (this.flight.active && this.calledDown) this.windDown();
     if (this.flight.active) {
       this.loco.reset(this.playerFacing);
@@ -1230,6 +1232,19 @@ export class PlayerController extends CameraDirector {
     this.showPlayerStatus('TOUCHED DOWN');
   }
 
+  /** #255: the dash that may have carried the hero into a post or a crate. */
+  private passing: { from: THREE.Vector3; to: THREE.Vector3 } | null = null;
+
+  /** Out of whatever a dash ended in, or was broken off in. */
+  private stepOut(): void {
+    const dash = this.passing;
+    if (!dash) return;
+    this.passing = null;
+    const [x, z] = [dash.to.x - dash.from.x, dash.to.z - dash.from.z];
+    const far = Math.hypot(x, z);
+    if (far > 0.01) this.world.playerMover.settle(this.playerPos, x / far, z / far);
+  }
+
   /** Dash: an eased lunge with afterimages; momentum carries into the run. */
   protected updateDash(dt: number): number {
     const dash = this.dash;
@@ -1242,12 +1257,20 @@ export class PlayerController extends CameraDirector {
     // The lunge advances by this frame's share through the character
     // controller: no tunnelling through walls, and it slides along them.
     const share = ease - before;
-    const moved = this.collideMove(
-      this.playerPos.x + (dash.to.x - dash.from.x) * share,
-      this.playerPos.z + (dash.to.z - dash.from.z) * share,
-    );
+    let nextX = this.playerPos.x + (dash.to.x - dash.from.x) * share;
+    let nextZ = this.playerPos.z + (dash.to.z - dash.from.z) * share;
+    if (dash.way) {
+      // #255: along the way its arrow showed; what was raised across it since still stops it.
+      const at = ease * (WAY_POINTS - 1);
+      const i = Math.min(WAY_POINTS - 2, Math.floor(at));
+      nextX = THREE.MathUtils.lerp(dash.way[i * 2], dash.way[i * 2 + 2], at - i);
+      nextZ = THREE.MathUtils.lerp(dash.way[i * 2 + 1], dash.way[i * 2 + 3], at - i);
+    }
+    const moved = this.collideMove(nextX, nextZ, dash.through);
     this.playerPos.x = moved.x;
     this.playerPos.z = moved.z;
+    this.passing = dash.through ? dash : null;
+    if (u >= 1) this.stepOut();
     this.resolveVertical(this.groundHere(), dt);
     const heading = Math.atan2(dash.to.x - dash.from.x, dash.to.z - dash.from.z);
     if (!dash.keepFacing) this.playerFacing = heading;

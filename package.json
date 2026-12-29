@@ -72,6 +72,7 @@
     "vfx:check": "tsx scripts/vfx-check.ts",
     "audio:check": "tsx scripts/audio-check.ts",
     "arcane:check": "tsx scripts/arcane-check.ts",
+    "dash:check": "tsx scripts/dash-check.ts",
     "solid:check": "tsx scripts/solid-check.ts",
     "hands:check": "tsx scripts/hands-check.ts",
     "defence:check": "tsx scripts/defence-check.ts",

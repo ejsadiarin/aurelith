@@ -55,6 +55,8 @@ export const LAYER = {
    * big pieces, but not to debris (which spawns inside them when a wall goes).
    */
   MEMBER: 1 << 9,
+  /** #255: a dash feeling its way (never a collider's membership). What is slight does not answer it (`SLIGHT`). */
+  DASH: 1 << 10,
 } as const;
 
 const ALL = 0xffff;
@@ -64,8 +66,22 @@ export function groups(member: number, filter: number): number {
   return ((member & 0xffff) << 16) | (filter & 0xffff);
 }
 
+/**
+ * #255: the filter of posts, fences, barrels and crates: solid to everything but a dash. Groups and not a filter
+ * function: Rapier's character controller (0.21) takes one and never calls it.
+ */
+export const SLIGHT = ALL & ~LAYER.DASH;
+
 /** What blocks walking characters. */
 export const WALK_BLOCKERS = LAYER.STATIC | LAYER.PROP | LAYER.MEMBER;
+
+/** A dash that would end inside something slight looks for room, on or back, this far a step (m), this many of them. */
+const SETTLE = { step: 0.15, steps: 16 } as const;
+const TRACE_STEPS = 10;
+/** Points of a dash's way, its start and its end among them. */
+export const WAY_POINTS = TRACE_STEPS + 1;
+const ROOM_MOST = 12;
+const _settled = new THREE.Vector3();
 
 export const FIXED_STEP = 1 / 60;
 const MAX_SUBSTEPS = 4;
@@ -407,10 +423,10 @@ export class Physics {
   /* Static scenery -------------------------------------------------- */
 
   /** A static convex hull from world-space points (x, y, z triples). */
-  addHull(points: Float32Array, layer: number = LAYER.STATIC, friction = 0.8): Rapier.Collider | null {
+  addHull(points: Float32Array, layer: number = LAYER.STATIC, friction = 0.8, filter: number = ALL): Rapier.Collider | null {
     const desc = RAPIER.ColliderDesc.convexHull(points);
     if (!desc) return null;
-    desc.setFriction(friction).setCollisionGroups(groups(layer, ALL));
+    desc.setFriction(friction).setCollisionGroups(groups(layer, filter));
     try {
       return this.world.createCollider(desc);
     } catch {
@@ -545,12 +561,12 @@ export class Physics {
   private sweepBall: Rapier.Ball | null = null;
 
   /** Sweep a sphere; returns the travel fraction (0..1) before contact, or 1. */
-  sphereCast(from: THREE.Vector3, to: THREE.Vector3, radius: number, mask: number = ALL): number {
+  sphereCast(from: THREE.Vector3, to: THREE.Vector3, radius: number, mask: number = ALL, by: number = LAYER.QUERY): number {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const dz = to.z - from.z;
     const shape = this.sweepBall && this.sweepBall.radius === radius ? this.sweepBall : (this.sweepBall = new RAPIER.Ball(radius));
-    const hit = this.world.castShape(from, _identity, { x: dx, y: dy, z: dz }, shape, 0, 1, true, undefined, groups(LAYER.QUERY, mask));
+    const hit = this.world.castShape(from, _identity, { x: dx, y: dy, z: dz }, shape, 0, 1, true, undefined, groups(by, mask));
     return hit ? hit.time_of_impact : 1;
   }
 
@@ -612,6 +628,9 @@ export class CharacterMover {
   private readonly controller: Rapier.KinematicCharacterController;
   private readonly lift: number;
   private readonly filter: number;
+  private readonly dashFilter: number;
+  /** From the middle of the body to its farthest point (m). */
+  private readonly reach: number;
   blocked = false;
 
   constructor(
@@ -627,10 +646,12 @@ export class CharacterMover {
     const capsuleHeight = Math.max(radius * 2 + 0.05, height - stepHeight);
     const half = capsuleHeight / 2 - radius;
     this.lift = stepHeight + capsuleHeight / 2;
+    this.reach = capsuleHeight / 2 + 0.06;
     // The body never collides with the terrain or scenery it is resolved against.
     const desc = RAPIER.ColliderDesc.capsule(half, radius).setCollisionGroups(groups(member, bodyFilter));
     this.collider = physics.world.createCollider(desc);
     this.filter = groups(LAYER.QUERY, blockers);
+    this.dashFilter = groups(LAYER.DASH, blockers);
     this.controller = physics.world.createCharacterController(0.05);
     this.controller.setSlideEnabled(true);
     // The capsule floats a step above the feet and only resolves horizontal
@@ -656,12 +677,12 @@ export class CharacterMover {
    * Move horizontally from `feet` by (dx, dz), sliding along blockers.
    * Writes the resolved x/z into `out` (y is left to the caller).
    */
-  move(feet: THREE.Vector3, dx: number, dz: number, out: THREE.Vector3): THREE.Vector3 {
+  move(feet: THREE.Vector3, dx: number, dz: number, out: THREE.Vector3, through = false): THREE.Vector3 {
     this.place(feet);
     _move.x = dx;
     _move.y = 0;
     _move.z = dz;
-    this.controller.computeColliderMovement(this.collider, _move, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, this.filter);
+    this.controller.computeColliderMovement(this.collider, _move, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, through ? this.dashFilter : this.filter);
     const moved = this.controller.computedMovement();
     out.set(feet.x + moved.x, feet.y, feet.z + moved.z);
     const wanted = dx * dx + dz * dz;
@@ -671,6 +692,66 @@ export class CharacterMover {
     _pos.y = feet.y + this.lift;
     _pos.z = out.z;
     this.collider.setTranslation(_pos);
+    return out;
+  }
+
+  /** #256: how far the body may go from `feet`, whichever way, before it can meet anything (m; 0: something is close). */
+  room(feet: THREE.Vector3): number {
+    _pos.x = feet.x;
+    _pos.y = feet.y + this.lift;
+    _pos.z = feet.z;
+    const near = this.physics.world.projectPoint(_pos, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, this.filter);
+    if (!near) return ROOM_MOST;
+    const { x, y, z } = near.point;
+    return Math.min(ROOM_MOST, Math.max(0, Math.hypot(x - _pos.x, y - _pos.y, z - _pos.z) - this.reach));
+  }
+
+  /** Whether the body stands in something at `feet`. */
+  private inside(feet: THREE.Vector3): boolean {
+    this.place(feet);
+    return this.physics.world.intersectionWithShape(this.collider.translation(), this.collider.rotation(), this.collider.shape, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, this.filter, this.collider) !== null;
+  }
+
+  /**
+   * #255: a dash that ends in the middle of a post or a crate goes on until it is out of it, or back when there is
+   * no room beyond. Moves `feet` along (dirX, dirZ).
+   */
+  settle(feet: THREE.Vector3, dirX: number, dirZ: number): void {
+    if (!this.inside(feet)) return;
+    const { x, z } = feet;
+    for (const way of [1, -1]) {
+      feet.x = x;
+      feet.z = z;
+      for (let i = 0; i < SETTLE.steps; i++) {
+        const to = this.move(feet, dirX * way * SETTLE.step, dirZ * way * SETTLE.step, _settled, true);
+        feet.x = to.x;
+        feet.z = to.z;
+        if (!this.inside(feet)) return;
+      }
+    }
+    feet.x = x;
+    feet.z = z;
+  }
+
+  /**
+   * #255: where a dash from `feet` by (dx, dz) ends. The arrow shows it, and the dash follows `way` there (x, z of
+   * `WAY_POINTS` points): what slides along a wall ends elsewhere with other steps. The body stays where it is.
+   */
+  trace(feet: THREE.Vector3, dx: number, dz: number, ground: (x: number, z: number, y: number) => number, out: THREE.Vector3, way?: Float32Array): THREE.Vector3 {
+    out.copy(feet);
+    if (way) [way[0], way[1]] = [out.x, out.z];
+    for (let i = 0; i < TRACE_STEPS; i++) {
+      const to = this.move(out, dx / TRACE_STEPS, dz / TRACE_STEPS, _settled, true);
+      out.x = to.x;
+      out.z = to.z;
+      out.y = ground(out.x, out.z, out.y);
+      if (way) [way[i * 2 + 2], way[i * 2 + 3]] = [out.x, out.z];
+    }
+    const far = Math.hypot(dx, dz) || 1;
+    this.settle(out, dx / far, dz / far);
+    out.y = ground(out.x, out.z, out.y);
+    if (way) [way[TRACE_STEPS * 2], way[TRACE_STEPS * 2 + 1]] = [out.x, out.z];
+    this.place(feet);
     return out;
   }
 

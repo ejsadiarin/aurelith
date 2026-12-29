@@ -12,7 +12,7 @@ import { PAL } from './palette';
 import type { OpenCut, Terrain } from './Terrain';
 import { isUpright, type CutBlade } from '../destruction/cutBlade';
 import { DebrisField } from './Debris';
-import { LAYER, type Physics, type Rapier } from '../physics/Physics';
+import { LAYER, SLIGHT, type Physics, type Rapier } from '../physics/Physics';
 import {
   MeshBuilder,
   takeSolids,
@@ -876,6 +876,8 @@ const _met = new THREE.Vector3();
 const _c = new THREE.Color();
 
 const MORTAL = new Set<DestructibleKind>(['tree', 'boulder', 'barrel', 'crate', 'cart', 'stall', 'lantern', 'fence'] as DestructibleKind[]);
+/** #255: a dash goes straight through these. */
+const PASSED = new Set<DestructibleKind>(['barrel', 'crate', 'lantern', 'fence'] as DestructibleKind[]);
 /** Seconds until a felled tree, a boulder or a crate is back. */
 const REGROW = 90;
 
@@ -1566,7 +1568,7 @@ export class Destruction {
       return;
     }
     for (const points of prop.solids) {
-      const collider = this.physics.addHull(points, LAYER.PROP);
+      const collider = this.physics.addHull(points, LAYER.PROP, 0.8, PASSED.has(prop.kind) ? SLIGHT : undefined);
       if (collider) prop.colliders.push(collider);
     }
   }
