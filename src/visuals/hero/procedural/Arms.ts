@@ -137,7 +137,8 @@ const RUN: Partial<Record<WeaponFamily, RunHold>> = {
   twinblades: { r: hold('r', v(-0.34, -0.34, 0.1), v(-0.36, -0.16, 0.92)), l: hold('l', v(0.34, -0.34, 0.1), v(0.36, -0.16, 0.92)), still: true },
   // Over the shoulder, its weight behind.
   greataxe: { r: { ...hold('r', v(-0.25, -0.1, 0.27), v(-0.24, 0.62, -0.75)), swing: 0.12 } },
-  spear: { r: hold('r', v(-0.36, -0.36, 0.06), v(0.03, 0.14, 0.99)) },
+  // Its shaft reaches back past the coat: less swing, a hand's breadth farther out.
+  spear: { r: { ...hold('r', v(-0.39, -0.35, 0.07), v(0.01, 0.15, 0.99)), swing: 0.2 } },
   // Long and at a nearly straight arm: more swing stretched it, and every flinch went into the elbow.
   staff: { r: { ...hold('r', v(-0.4, -0.34, 0.08), v(0.02, 0.36, 0.93)), swing: 0.26 } },
   wand: { r: hold('r', v(-0.29, -0.28, 0.24), v(-0.2, 0.55, 0.81)), still: true },

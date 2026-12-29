@@ -34,7 +34,7 @@ export const COMBOS: Readonly<Record<string, readonly Combo[]>> = {
   ],
   plain: [
     { name: 'Written and sealed', keys: ['zoltraak', 'zoltraak', 'zoltraak', 'zolring', 'zolrain'], why: 'Three runes hold the feet, and Skyfall finds them there.', out: 'You can still guard while rooted; Mirror and Parry answer all of it.' },
-    { name: 'Five runes', keys: ['zoltrain', 'zoltraak', 'zoltraak', 'zolring'], why: 'A Barrage that lands writes most of the runes at once.', out: 'Leave the fan sideways: only its middle hits often.' },
+    { name: 'Five runes', keys: ['zoltrain', 'zoltraak', 'zoltraak', 'zoltraak', 'zolring'], why: 'A Barrage that lands writes most of the runes at once.', out: 'Leave the fan sideways: only its middle hits often.' },
   ],
   infinite: [
     { name: 'The heap', keys: ['chains', 'gravity', 'recoil'], why: 'Bound first, then drawn, then blown away.', out: 'Sidestep the chains; they show where they come from.' },
