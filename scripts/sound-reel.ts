@@ -188,15 +188,16 @@ function duel(): Scene[] {
 
 /** #216: what a parry is good for: against another katana, then against a mage. */
 function parry(): Scene[] {
-  const rules = "for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns']) __a.training.toggle(rule, false); __a.training.panel(false)";
-  const bout = (note: string, theirs: string, list: [string, number, string[]][]): Scene => ({
-    title: '', note, at: [0, 13, Math.PI], follow: true, seconds: 21,
-    setup: `${rules}; __a.training.toggle('infiniteFocus', true); __a.training.playstyle('thunder'); __a.rival.pilot((${RIVALS.parry})(${JSON.stringify(list)}))`,
-    beats: [[0.2, `(async () => { await __a.rival.start('${theirs}', 'middle'); __a.rival.force({ idle: true, drill: 'stand' }); })()`]],
+  // Parry needs a shield (#221): The Oathkeeper, whose answer is Toll, then Verdict or Sunder.
+  const rules = "for (const rule of ['godMode', 'infiniteFocus', 'noCooldowns']) __a.training.toggle(rule, false); __a.training.panel(false); __a.rival.pilot(null); __a.rival.stop()";
+  const bout = (title: string, note: string, theirs: string, seconds: number, list: [string, number, string[]][]): Scene => ({
+    title, note, at: [0, 13, Math.PI], follow: true, seconds, until: "__a.rival.state().phase === 'fight'",
+    setup: `${rules}; __a.training.toggle('infiniteFocus', true); __a.training.playstyle('oath'); await __a.rival.start('${theirs}', 'middle'); __a.rival.force({ idle: true, drill: 'stand' })`,
+    beats: [[0.1, `__a.rival.pilot((${RIVALS.parry})(${JSON.stringify(list)}))`]],
   });
   return [
-    bout('Katana against katana: a blow turned (C) leaves them open for 1.1 s', 'thunder', [['flashcut', 6, ['silence']], ['thunderstep', 5, ['skyclap']], ['flashcut', 7, ['thunderstep', 'silence']]]),
-    bout('Against the mage: a shot turned (C) readies Thunderstep', 'plain', [['zoltraak', 7, ['thunderstep', 'silence']], ['zoltraak', 7, ['thunderstep', 'skyclap']]]),
+    bout('Parry (F), against a katana', 'met just in time, whoever struck is stunned', 'thunder', 15, [['flashcut', 5, ['toll', 'verdict']], ['flashcut', 5, ['shieldrush', 'sunder']]]),
+    bout('Parry (F), against the mage', 'the shot goes back', 'plain', 13, [['zoltraak', 7, ['shieldrush', 'toll']], ['zoltraak', 7, ['verdict', 'sunder']]]),
   ];
 }
 
@@ -461,7 +462,7 @@ const errors = captureErrors(page);
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
 await openGame(page, url, `play=1&${['world', 'court', 'swim', 'rain'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
 await waitForPlaying(page, { timeout: 60_000 });
-await page.addStyleTag({ content: `#aurelith-perf,.training-panel${['shield', 'seen', 'trouble', 'palms'].includes(reel) ? ',#tutorial' : ''}{display:none!important}${['court', 'duel', 'parry', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${['combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield'].includes(reel) ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
+await page.addStyleTag({ content: `#aurelith-perf,.training-panel${['shield', 'seen', 'trouble', 'palms', 'parry'].includes(reel) ? ',#tutorial' : ''}{display:none!important}${['court', 'duel', 'parry', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${['combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield', 'parry'].includes(reel) ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 if (reel === 'rain') await page.addStyleTag({ content: 'body *{visibility:hidden}canvas,.sr-cap,.sr-cap *,.sr-flash{visibility:visible!important}' });
 await page.mouse.click(640, 400);
 // A scripted player presses for the default casting (click); everything else casts at once.

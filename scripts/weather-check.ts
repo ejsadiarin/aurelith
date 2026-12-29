@@ -60,11 +60,11 @@ try {
   let open = await beds((o) => o.rain > 0.15 && o.rain > (o.rainroof ?? 0));
   check(open.rain > 0.15 && open.rain > (open.rainroof ?? 0) && s.cover.roof < 0.2, 'in the open one hears the open rain', { open, cover: s.cover });
 
-  // Any spot in the village with a roof well over it and room to stand.
+  // Any spot in the village with a roof well over it: over all nine cells that count as overhead (1.2 m each way), not at its eave.
   const roof = await debug<{ x: number; z: number } | null>(page, `(() => {
     for (let r = 2; r < 34; r += 0.7) for (let a = 0; a < 40; a++) {
       const x = 660 + Math.sin(a / 40 * 6.283) * r, z = 195 + Math.cos(a / 40 * 6.283) * r, y = __a.terrain.heightAt(x, z);
-      const all = [[0, 0], [0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]].every(([i, j]) => { const up = __a.physics.raycast({ x: x + i, y: y + 0.7, z: z + j }, { x: 0, y: 1, z: 0 }, 9); return up && up[1] - y > 2.1; });
+      const all = [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2], [1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2]].every(([i, j]) => { const up = __a.physics.raycast({ x: x + i, y: y + 0.7, z: z + j }, { x: 0, y: 1, z: 0 }, 9); return up && up[1] - y > 2.1; });
       if (all) return { x, z };
     }
     return null;
