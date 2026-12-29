@@ -301,7 +301,7 @@ const CALM = { turn: 0.62, side: 0.6 } as const;
  * foot swings; `back`: the whole step moved under the body (m), for a clip that reaches far ahead.
  */
 const SOFT = {
-  her: { level: 0.75, height: 0.955, lift: 0.55, calm: 0.4, back: 0 },
+  her: { level: 0.75, height: 0.975, lift: 0.55, calm: 0.4, back: 0 },
   him: { level: 0.4, height: 0.98, lift: 0.55, calm: 0.4, back: 0.09 },
 } as const;
 /**
@@ -309,17 +309,20 @@ const SOFT = {
  * recording with a trace of each hero. `stride`: how much longer the steps are than the clip's, which was made for 1.1 m/s: at
  * our 1.5 it would patter, and that is what reads as marching. `stance`: how far apart the feet go, against the clip; `level`:
  * how much of the hips' rise and fall is taken out, `height`: how high they are carried (of standing); `lift`: how high a foot
- * swings (below 0.7 it drags); `hip`: its rise over the leg that carries; `chest`: the shoulders' answer; `arms`: how far they
+ * swings as it passes the other, `low`: how much less ahead and more behind; `hip`: its rise over the leg that carries; `chest`: the shoulders' answer; `arms`: how far they
  * hang off the body, `back`: how far the back is stood up, radians.
  */
 const STROLL = {
-  her: { stride: 1.14, stance: 0.62, level: 0.75, height: 0.96, lift: 0.85, hip: 0.035, chest: 0.03, arms: 0.03, toes: 0.05, back: 0.06 },
-  him: { stride: 1.14, stance: 0.8, level: 0.75, height: 0.96, lift: 0.85, hip: 0, chest: 0.05, arms: 0.05, toes: 0.08, back: 0.05 },
+  her: { stride: 1.14, stance: 0.62, level: 0.75, height: 0.975, lift: 0.62, low: 0.36, hip: 0.035, chest: 0.03, arms: 0.03, toes: 0.05, back: 0.06 },
+  him: { stride: 1.14, stance: 0.8, level: 0.75, height: 0.975, lift: 0.62, low: 0.36, hip: 0, chest: 0.05, arms: 0.05, toes: 0.08, back: 0.05 },
 } as const;
 
 function stroll(f: PoseFrame, s: (typeof STROLL)['her' | 'him']): void {
   f.stance = s.stance;
-  f.soft({ level: s.level, height: s.height, lift: s.lift, calm: 0, back: 0 });
+  f.soft({ level: s.level, height: s.height, lift: 1, calm: 0, back: 0 });
+  // Behind, the foot comes up freely; going ahead it is carried low, or the knee rises as in a march.
+  f.feet.l.lift = s.lift - s.low * f.lead;
+  f.feet.r.lift = s.lift + s.low * f.lead;
   f.turn('pelvis', 'z', s.hip * f.load);
   f.turn('trunk', 'z', -s.hip * 0.6 * f.load);
   f.turn('trunk', 'x', -s.back);
