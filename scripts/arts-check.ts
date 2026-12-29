@@ -478,6 +478,7 @@ async function main(): Promise<void> {
       const rows: Array<{ id: string; dpf: number }> = [];
       // Every art scales with spell power, which differs by weapon: compare them as the same hand would cast them.
       let reference = 0;
+      await debug(page, '__a.arts.evenRolls(true)');
       const weigh = async (id: string): Promise<number> => {
         const P = await enter('mage');
         const blade = BLADE_ARTS[id];
@@ -521,7 +522,7 @@ async function main(): Promise<void> {
       };
       // #221: a guard (Oath's Answer) is paid as a guard, whatever its answer does.
       const judged = (id: string): boolean => !isGuard(id) && (NEW_ARTS.includes(id as (typeof NEW_ARTS)[number]) || Boolean(BLADE_ARTS[id]));
-      // One cast is one roll of the dice (±10 %): when something falls outside, everything is weighed twice more and averaged.
+      // The rolls are even (#234), but an art of many small parts still lands a few more or fewer: outside, everything is weighed twice more and averaged.
       if (rows.some((r) => judged(r.id) && Math.abs(r.dpf / middle() - 1) > 0.25)) {
         for (const r of rows) r.dpf = (r.dpf + (await weigh(r.id)) + (await weigh(r.id))) / 3;
         console.log('     (average of three)');

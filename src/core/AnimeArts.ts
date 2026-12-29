@@ -1,3 +1,4 @@
+import { dice } from '../combat/damage';
 import type { EffectChip } from '../ui/EffectRow';
 import * as THREE from 'three';
 import { CORONA, CoronaRhythm } from '../combat/BlackCorona';
@@ -861,6 +862,8 @@ export class AnimeArts extends ActionVerbs {
     cost: (id: string) => number;
     /** The hero's critical-hit multiplier (balance maths). */
     critMultiplier: () => number;
+    /** Blows without the ±10 % roll, to weigh skills. */
+    evenRolls: (on: boolean) => void;
   } {
     return {
       state: () => ({
@@ -884,6 +887,9 @@ export class AnimeArts extends ActionVerbs {
       resetCorona: () => this.corona.reset(),
       cost: (id) => SPELLS[id as SpellId]?.cost ?? 0,
       critMultiplier: () => this.pilgrim?.stats.critMultiplier ?? 1,
+      evenRolls: (on) => {
+        dice.even = on;
+      },
       face: (yaw) => {
         this.playerFacing = yaw;
         this.mage.root.rotation.y = yaw;
