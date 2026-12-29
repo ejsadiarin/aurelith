@@ -12,6 +12,7 @@ import type { Beast } from '../world/creatures/brain';
 import type { CreatureKind } from '../world/creatures/Creatures';
 import { stalls } from '../world/village/Emberwick';
 import { townStalls } from '../world/village/Lastlight';
+import { HOME, homeOffer, insideHome, REST_SPOTS, type RestSpot } from '../world/village/home';
 import { Dialogue } from './Dialogue';
 import { CompanionKeeper } from './CompanionKeeper';
 import { FOLK } from '../world/town';
@@ -274,6 +275,7 @@ export class EncounterDirector extends TidalStance {
       second = this.companions.offer(friend ?? null);
       if (friend) target = { kind: 'pet', label: mine ? `${friend.kind === 'horse' ? 'Stroke' : 'Pet'} ${mine.name}` : (PET_LABEL[friend.kind] ?? 'Pet it'), distance: distanceXZ(this.playerPos, _vecA.set(friend.x, 0, friend.z)) };
     }
+    if (!target) target = this.homeTarget();
     // #233: the folk of Lastlight have a word for whoever stops by.
     if (this.dialogue.open) target = null;
     else if (!target && !this.inCombat && !this.flight.active) {
@@ -310,7 +312,75 @@ export class EncounterDirector extends TidalStance {
     if (this.world.townsfolk.face(dialogue.with, _vecA)) this.playerFacing = Math.atan2(_vecA.x - this.playerPos.x, _vecA.z - this.playerPos.z);
   }
 
+  /** #236: the couch or the bed the hero has gone to; null on their feet. */
+  private resting: RestSpot | null = null;
+  /** Seconds the view still turns to face them. */
+  private restTurn = 0;
+
+  protected override indoors(): boolean {
+    return this.world.home !== null && this.world.zone === 'valley' && this.playerPos.y < this.world.home.level + HOME.ceiling && insideHome(this.playerPos.x, this.playerPos.z);
+  }
+
+  /** What the house has for the hand: its door, a place to sit, a place to lie, or getting up again. */
+  private homeTarget(): InteractTarget | null {
+    const { home } = this.world;
+    if (!home || this.inCombat || this.flight.active || this.ride.mounted) return null;
+    if (this.resting) return { kind: 'rise', label: 'Get up', distance: 0 };
+    const { x, y, z } = this.playerPos;
+    if (Math.abs(y - home.level) > 1.4) return null;
+    const offer = homeOffer(x, z);
+    if (!offer) return null;
+    if ('door' in offer) return { kind: 'door', label: home.open ? 'Close the door' : 'Open the door', distance: offer.door };
+    return { kind: offer.rest.kind, label: offer.rest.label, distance: offer.distance };
+  }
+
+  private useDoor(): void {
+    const { home } = this.world;
+    if (!home) return;
+    if (!home.turnDoor(!home.open, this.playerPos)) {
+      this.ui.showTutorial('You are standing in the doorway.', 2200);
+      return;
+    }
+    this.audio.cue('strike:wood:force', { at: home.doorAt(_vecA), gain: home.open ? 0.22 : 0.4 });
+  }
+
+  private goToRest(): void {
+    const { home } = this.world;
+    const offer = homeOffer(this.playerPos.x, this.playerPos.z);
+    if (!home || !offer || !('rest' in offer)) return;
+    const { rest } = offer;
+    this.resting = rest;
+    this.restTurn = 1.6;
+    this.moveTarget = null;
+    this.loco.halt();
+    this.mage.putAway();
+    this.mage.rest.kind = rest.kind;
+    home.spot(rest.x, rest.y, rest.z, this.mage.rest.at);
+    this.setInteractPrompt(null);
+  }
+
+  /** Down onto it and up again; a step, a leap, a blow or a fight gets the hero up. */
+  private updateRest(dt: number): void {
+    const { rest } = this.mage;
+    const spot = this.resting;
+    if (spot && (this.loco.wanted > 0 || this.airborne || this.inCombat || this.flight.active || this.dash !== null || this.mode !== 'playing' || this.mage.action.id !== null || this.pilgrim?.dead || !this.indoors())) this.resting = null;
+    if (!this.resting) {
+      if (rest.weight > 0) rest.weight = Math.max(0, rest.weight - dt / (this.loco.wanted > 0 ? 0.38 : 0.6));
+      return;
+    }
+    rest.weight = Math.min(1, rest.weight + dt / (rest.kind === 'lie' ? 1.25 : 0.85));
+    const facing = HOME.yaw + this.resting.turn;
+    this.playerFacing = dampAngle(this.playerFacing, facing, 7, dt);
+    // The view comes round to where they can be seen, unless the player turns it.
+    if (this.restTurn > 0) {
+      this.restTurn = this.orbitDragging ? 0 : this.restTurn - dt;
+      this.cameraYaw = dampAngle(this.cameraYaw, facing + this.resting.view.round, 3.2, dt);
+      this.cameraPitch = THREE.MathUtils.damp(this.cameraPitch, this.resting.view.pitch, 3.2, dt);
+    }
+  }
+
   protected override talkView(dt: number): void {
+    this.updateRest(dt);
     this.updateTalk();
     if (!this.dialogue.open && this.dialogue.share === 0) return;
     if (!this.mage.headPosition(_vecB)) _vecB.copy(this.playerPos).setY(this.playerPos.y + 1.6);
@@ -321,6 +391,10 @@ export class EncounterDirector extends TidalStance {
 
   /** Escape: out of a talk first. */
   protected override leaveTalk(): boolean {
+    if (this.resting) {
+      this.resting = null;
+      return true;
+    }
     if (!this.dialogue.open) return false;
     this.dialogue.end();
     return true;
@@ -353,6 +427,16 @@ export class EncounterDirector extends TidalStance {
       const { x, y, z } = _vecB;
       for (const down of [0.05, 0.6, 1.2]) look('talk', x, y - down, z, down ? 0.45 : 0.3, id);
     }
+    const { home } = this.world;
+    if (home) {
+      const { x, y, z } = home.doorAt(_vecB);
+      for (const by of [-0.7, 0, 0.7]) look('door', x, y + by, z, 0.6);
+      // Only from within: nobody walks to a bed through a wall.
+      if (this.indoors()) for (const spot of REST_SPOTS) {
+        const at = home.spot(spot.x, spot.y, spot.z, _vecB);
+        look(spot.kind, at.x, at.y, at.z, spot.kind === 'lie' ? 0.9 : 0.7);
+      }
+    }
     this.world.wildlife?.pettable((x, y, z) => look('pet', x, y + 0.45, z, 0.75));
     for (const id of ['verdant', 'tide', 'sun'] as ShrineId[]) {
       const at = this.world.locations.shrines[id];
@@ -381,6 +465,12 @@ export class EncounterDirector extends TidalStance {
       this.companions.stock();
     } else if (target.kind === 'talk' && target.folk !== undefined) {
       this.beginTalk(target.folk);
+    } else if (target.kind === 'door') {
+      this.useDoor();
+    } else if (target.kind === 'sit' || target.kind === 'lie') {
+      this.goToRest();
+    } else if (target.kind === 'rise') {
+      this.resting = null;
     } else if (target.kind === 'pet') {
       this.petAnimal();
     } else if (target.kind === 'restore') {

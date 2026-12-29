@@ -9,6 +9,7 @@ import { CloudTowers, RingBreath } from './Wonders';
 import { GLOW_BROOK, ISLE_POOL, LAKE, MERE, TREE_POS } from '../Terrain';
 import { TOWN } from '../town';
 import { TOWN_LAMPS } from '../village/Lastlight';
+import { HOME_WAY, homeToWorld } from '../village/home';
 import { EMBERWICK } from '../village/Emberwick';
 import { MOVED } from '../atlas';
 import { inland } from '../atlas';
@@ -675,6 +676,7 @@ export class Places {
     const light = (this.pieces.get('lamp')?.extras.light as number[] | undefined) ?? [0.72, 0, 2.3];
     const k = 1.15;
     this.many('lamp', TOWN_LAMPS.map(([x, z, yaw]) => [TOWN.x + x, g(TOWN.x + x, TOWN.z + z), TOWN.z + z, yaw, k]));
+    if (this.pieces.has('flag-a')) this.paving(HOME_WAY.map(([x, z]) => { const at = homeToWorld(x, z); return [at.x, at.z]; }), 1.1, 236, 2, 0.92);
     for (const [x, z, yaw] of TOWN_LAMPS) this.lamp(TOWN.x + x + Math.cos(yaw) * light[0] * k, g(TOWN.x + x, TOWN.z + z) + light[2] * k, TOWN.z + z - Math.sin(yaw) * light[0] * k, 11, 0xffb868, 1.1);
   }
 

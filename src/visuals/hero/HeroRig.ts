@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import type { ClassId, HeroId } from '../../game/types';
 import { AnimGraph, type GraphInput } from './AnimGraph';
 import type { Saddle } from './SaddlePose';
+import type { Rest } from './RestPose';
 import { PetHand, type Stroke } from './PetHand';
 import { FootIk, type GroundSampler } from './FootIk';
 import { createWeaponLook, type HeroMaterials } from './heroMaterials';
@@ -79,6 +80,8 @@ export interface RigInput extends GraphInput {
   stroke?: Stroke;
   /** #239: in the saddle. */
   saddle?: Saddle;
+  /** #236: on a couch or a bed. */
+  rest?: Rest;
   /** Seconds of a stun still to come. */
   stunned?: number;
   /** #153: wet up to this height over the feet (m), and how much, 0…1. */

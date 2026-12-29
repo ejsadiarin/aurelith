@@ -10,6 +10,7 @@
  * controller owns `root.rotation.x/z` (lean) and `root.scale` (squash).
  */
 import type { Saddle } from './hero/SaddlePose';
+import type { Rest } from './hero/RestPose';
 import type { Stroke } from './hero/PetHand';
 import type { Gesture } from '../game/emotes';
 import type { Mood } from './vrm/VrmFace';
@@ -220,6 +221,8 @@ export class Mage {
   private spellGlow = 0;
   private palmIntensity = 0;
   /** #148: the head under the free hand, while an animal is petted. */
+  /** #236: where they sit or lie. */
+  readonly rest: Rest = { kind: 'sit', weight: 0, at: new THREE.Vector3() };
   /** #239: set by whoever moves the hero while they ride. */
   readonly saddle: Saddle = { mounted: false, weight: 0, pace: 0, bend: 0, swing: 0, hands: [new THREE.Vector3(), new THREE.Vector3()] };
   readonly stroke: Stroke = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), tall: false };
@@ -855,6 +858,7 @@ export class Mage {
     input.wet = motion.wet;
     input.stroke = this.stroke;
     input.saddle = this.saddle;
+    input.rest = this.rest;
     this.stunned = input.dead ? 0 : Math.max(0, this.stunned - dt);
     input.stunned = this.stunned;
     input.charge = this.chargeSpell ? this.chargeRatio : 0;
@@ -862,7 +866,7 @@ export class Mage {
     this.hurtT = Math.max(0, this.hurtT - dt);
     // A face put on by hand gives way to a fight.
     if (this.moved.chosen && (this.timeline.id !== null || this.chargeSpell !== null || this.hurtT > 0)) this.moved.for = 0;
-    input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 || this.stunned > 0 ? 'hurt' : this.moved.for > 0 ? this.moved.mood : this.gesturing && this.gestureMood ? this.gestureMood : this.stroke.on ? 'tender' : this.actionMood();
+    input.mood = input.dead ? 'dead' : input.victory ? 'victory' : this.hurtT > 0 || this.stunned > 0 ? 'hurt' : this.moved.for > 0 ? this.moved.mood : this.gesturing && this.gestureMood ? this.gestureMood : this.stroke.on ? 'tender' : this.rest.weight > 0.6 && this.rest.kind === 'lie' ? 'asleep' : this.actionMood();
     this.moved.for = Math.max(0, this.moved.for - dt);
     // Air on hair and cloth: a slow golden-hour breeze minus the body's own
     // velocity, so the cape streams when running and lifts when falling.

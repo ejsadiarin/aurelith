@@ -210,6 +210,8 @@ export interface Lamp {
   reach: number;
   color: THREE.Color;
   power: number;
+  /** #236: indoors: burns as strongly as this whatever the hour. */
+  steady?: number;
 }
 
 /** The sky over the Hollow Court while the Warden stands (#152), linear, by its place in the block. */
@@ -401,7 +403,7 @@ export class MoodState {
       // The last in line fades rather than pops.
       const d = Math.hypot(l.x - x, l.y - y, l.z - z);
       const fade = Math.min(1, Math.max(0, (62 - d) / 14)) * (this.near.length === LAMP_MAX && i >= LAMP_MAX - 2 ? 0.6 : 1);
-      const k = l.power * strength * flicker * fade;
+      const k = l.power * (l.steady ?? strength) * flicker * fade;
       const o = i * 8;
       LAMPS[o] = l.x;
       LAMPS[o + 1] = l.y;

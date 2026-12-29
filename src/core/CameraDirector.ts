@@ -98,6 +98,12 @@ export class CameraDirector extends GameBase {
     return 0;
   }
 
+  /** #236: whether there are walls round the hero (`EncounterDirector`). */
+  protected indoors(): boolean {
+    return false;
+  }
+  private roomShare = 0;
+
   /** 0–1: how near a giant is (`EncounterDirector`). */
   protected giantNear(): number {
     return 0;
@@ -270,7 +276,9 @@ export class CameraDirector extends GameBase {
     const stiffness = 0.15 + 0.85 * far;
     const wide = this.flight.active || this.gliding || this.cameraEngaged > 0 ? 0 : (1 - this.lockShare) * (1 - this.giantPull);
     this.lowness = THREE.MathUtils.damp(this.lowness, playing ? lowShot(this.cameraPitch, this.cameraDistance) * wide : 0, 11, dt);
-    const boom = lowBoom(this.cameraDistance, this.lowness);
+    this.roomShare = THREE.MathUtils.damp(this.roomShare, playing && this.indoors() ? 1 : 0, 3.5, dt);
+    const free = lowBoom(this.cameraDistance, this.lowness);
+    const boom = THREE.MathUtils.lerp(free, Math.min(free, CAMERA.room), this.roomShare);
     this.pivotOffset(this.cameraDistance, _anchor).add(this.playerPos);
     // #110: a leap out of sight is watched from below, with the ground it comes down on in view.
     _anchor.y += 2.1 * this.giantPull - this.leapDrop();

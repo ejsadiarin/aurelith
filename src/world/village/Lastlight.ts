@@ -12,7 +12,8 @@ type Spot = [kind: VillageKind, variant: number, bearing: number, out: number, s
 
 /** Bearing (0 = north, clockwise) and metres from the middle; doors look inward unless turned. */
 const RINGS: Spot[] = [
-  ['inn', 0, 42, 30, 1.25], ['cottage', 1, 66, 28.5, 1.42],
+  // Between the inn and the east way stands the house one can walk into (#236, `home.ts`).
+  ['inn', 0, 42, 30, 1.25],
   ['cottage', 0, 114, 28.5, 1.45], ['cottage', 2, 138, 30, 1.4], ['cottage', 1, 160, 29, 1.36],
   ['cottage', 2, 202, 29, 1.42], ['cottage', 0, 226, 30, 1.45], ['cottage', 1, 249, 28.5, 1.4],
   ['cottage', 2, 294, 28.5, 1.45], ['chapel', 0, 319, 31, 1.22],
@@ -35,7 +36,7 @@ const rad = Math.PI / 180;
 export function lastlightPlacements(): Placement[] {
   return RINGS.map(([kind, variant, bearing, out, scale, turn = 0], i) => {
     const [dx, dz] = [Math.sin(bearing * rad) * out, -Math.cos(bearing * rad) * out];
-    return { kind, variant, x: TOWN.x + dx, z: TOWN.z + dz, scale, yaw: Math.atan2(-dx, -dz) + turn, seed: 5200 + i * 7 };
+    return { kind, variant, x: TOWN.x + dx, z: TOWN.z + dz, scale, yaw: Math.atan2(-dx, -dz) + turn, seed: 5200 + (i > 0 ? i + 1 : i) * 7 };
   });
 }
 

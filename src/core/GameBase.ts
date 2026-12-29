@@ -706,7 +706,7 @@ export class GameBase {
     this.startCompile();
     // #20: the landscape grows before the compile so its material is warm.
     await this.world.growScatter(import.meta.env.BASE_URL ?? '/');
-    this.world.raisePlaces(...(await Promise.all([this.assets.load<GLTF>('world-places'), this.assets.load<GLTF>('world-village'), this.assets.load<GLTF>('world-cove'), this.assets.load<GLTF>('world-bearer')])));
+    this.world.raisePlaces(...(await Promise.all([this.assets.load<GLTF>('world-places'), this.assets.load<GLTF>('world-village'), this.assets.load<GLTF>('world-cove'), this.assets.load<GLTF>('world-bearer'), this.assets.load<GLTF>('world-home')])));
     this.world.raiseCourt(await this.assets.load<GLTF>('world-court'));
     this.world.raiseHighbell(await this.assets.load<GLTF>('world-highbell'));
     this.world.buildArena();
@@ -1776,6 +1776,8 @@ export class GameBase {
     villagers: () => ReturnType<World['villagers']['state']>;
     /** Lastlight's folk (#233). */
     townsfolk: () => ReturnType<World['townsfolk']['state']>;
+    /** The house one can walk into (#236): null without its model. */
+    home: () => { open: boolean; level: number; rest: string | null; settled: number } | null;
     restore: () => number;
     alarm: (x: number, z: number) => void;
     raid: () => { state: string; raiders: Array<{ id: number; kind: string; x: number; z: number; hp: number }> };
@@ -1789,6 +1791,11 @@ export class GameBase {
       props: () => this.world.destruction.propsNear(EMBERWICK.x, EMBERWICK.z, EMBERWICK.radius),
       villagers: () => this.world.villagers.state(),
       townsfolk: () => this.world.townsfolk.state(),
+      home: () => {
+        const { home } = this.world;
+        const { rest } = this.mage;
+        return home && { open: home.open, level: home.level, rest: rest.weight > 0 ? rest.kind : null, settled: rest.weight };
+      },
       restore: () => this.world.resetRegion('emberwick'),
       alarm: (x, z) => this.world.alarmVillage([{ x, z }]),
       raid: () => ({

@@ -310,6 +310,8 @@ export const GATES: readonly Gate[] = [
   { id: 'outfits', script: 'outfits:check', triggers: ['src/training/', 'src/ui/training.css', 'src/game/attire.ts', 'src/visuals/vrm/tint.ts', 'src/core/TrainingMode.ts'], browser: true, parallel: true },
   { id: 'second', script: 'second:check', triggers: ['src/combat/freeHand.ts', 'src/core/SecondHand.ts', 'src/game/builds.ts', 'src/game/Pilgrim.ts', 'src/visuals/hero/WeaponCarry.ts', 'src/ui/LoadoutView.ts', 'src/ui/weapons.ts'], browser: true },
   { id: 'weather', script: 'weather:check', triggers: ['src/world/weather.ts', 'src/world/anime/Rain.ts', 'src/world/anime/rainLight.ts', 'src/audio/Soundscape.ts', 'src/world/World.ts'], browser: true },
+  // #236: the house one can walk into: its door, its walls, couch and bed.
+  { id: 'home', script: 'home:check', triggers: ['src/world/village/home.ts', 'src/world/village/HomeScene.ts', 'src/visuals/hero/RestPose.ts', 'public/assets/world/home.glb', 'src/core/EncounterDirector.ts', 'src/core/CameraDirector.ts', 'scripts/home-check.ts'], browser: true, parallel: true },
   { id: 'village', script: 'village:check', triggers: ['src/world/village/', 'src/core/EncounterDirector.ts'], browser: true },
   {
     // #217: the start, and the way into the Training Grounds without a hang.
