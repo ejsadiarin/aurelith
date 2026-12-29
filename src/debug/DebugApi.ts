@@ -55,6 +55,8 @@ export interface AurelithDebugApi {
   setSeed: (seed: number) => void;
   camera: (position: { x: number; y: number; z: number }, look: { x: number; y: number; z: number }) => void;
   clearCamera: () => void;
+  /** #239: the follow camera's own angles, read, or set and read: what the mouse does, for films that ride a road. */
+  view: (to?: { yaw?: number; pitch?: number }) => { yaw: number; pitch: number };
   /** #68: the follow camera's rig and what is around it. */
   cameraState: () => ReturnType<Game['debugCameraState']>;
   screenshotReady: (frames?: number) => Promise<void>;
@@ -175,6 +177,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     setSeed: (seed) => game.debugSetSeed(seed),
     camera: (position, look) => game.debugCamera(position, look),
     clearCamera: () => game.debugClearCamera(),
+    view: (to) => game.debugView(to),
     cameraState: () => game.debugCameraState(),
     screenshotReady: (frames = 2) => game.debugScreenshotReady(frames),
     perf: () => game.debugPerf(),

@@ -516,6 +516,9 @@ const FRAG = /* glsl */ `
     // Glass green where the sand shines through, emerald over the shelf, then the blue drops away.
     float open2 = dot(own, vec3(0.3333));
     vec3 glassy = open2 * vec3(0.4, 2.0, 1.62), jade = open2 * vec3(0.02, 0.98, 0.78), abyss = open2 * vec3(0.012, 0.21, 0.5);
+    // #239: out there turquoise drifts over the blue, broad as fields.
+    float drifts = smoothstep(0.32, 0.72, ink(xz * vec2(0.55, 1.0) + vec2(t * 0.8, 0.0), 410.0).a);
+    abyss = mix(abyss * vec3(1.0, 1.15, 1.05), open2 * vec3(0.03, 0.86, 0.92), 0.2 + 0.6 * drifts);
     float drop_ = smoothstep(1.7, 3.6, deep);
     own = mix(mix(glassy, jade, smoothstep(0.4, 1.7, deep)), abyss, drop_);
     // The bed itself is seen through green glass, greener with every hand of depth.
@@ -547,7 +550,7 @@ const FRAG = /* glsl */ `
     // Smoother than it is, or what stands on the shore comes back as crumbs.
     float cosv = max(dot(-dir, n), 0.0);
     #ifdef SEA
-    float fres = (0.03 + 0.5 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.6, deep);
+    float fres = (0.03 + 0.34 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.6, deep);
     // The last hand of water on the sand is a sheen: sky on dark wet ground.
     float film = beach * smoothstep(0.26, 0.05, deep) * (1.0 - foam);
     fres = max(fres, film * (0.12 + 0.62 * pow(1.0 - cosv, 2.5)));

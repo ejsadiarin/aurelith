@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { LAYER, type MeshShape, type Physics } from '../../physics/Physics';
-import { BELL } from '../highbell';
+import { BELL, OUTCROPS } from '../highbell';
 import { mulberry32 } from '../noise';
 import { masonry } from './masonry';
 import { mood } from './moods';
@@ -181,6 +181,7 @@ export class HighbellScene {
     this.many('hb-lamp', lamps);
     this.many('hb-tent', [[-428, g(-428, 586), 586, facing(-0.5, 0.85), 1.15]]);
     this.many('hb-millstone', [[-431, g(-431, 648) - 0.1, 648, 0]]);
+    OUTCROPS.forEach(([x, z, k, kind], i) => this.host.stand(`cove-rock-${kind}`, x, g(x, z) - 0.25 * k, z, i * 2.3, k));
     this.host.stand('sea-arch', -540, -1, 850, 0.7, 1);
     for (const [x, z, k] of [[-655, 875, 1], [-478, 905, 0.8], [-690, 905, 1.3]] as const) this.host.stand('sea-stack', x, -1.5, z, x, k);
   }

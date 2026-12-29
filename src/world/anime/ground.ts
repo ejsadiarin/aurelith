@@ -37,7 +37,7 @@ export const LANDS: Record<RegionId, Land> = {
   'pale-steppe': { turf: 0xeff5ff, bare: 0xc9d8ee, rock: 0x7f95c4, tip: [0.86, 0.96, 1.1], tall: 0.7, thick: 0.1, snow: 1, flowers: [0xffffff, 0xbfe0ff, 0x9fd0ff, 0xe6f2ff], bloom: 0.05 },
   beach: { turf: 0xfff0e0, bare: 0xefdcb4, rock: 0xcbb49c, tip: [1.2, 1.15, 0.9], tall: 0.8, thick: 0, snow: 0.45, flowers: [0xffffff, 0xffd94f, 0xff9ab0, 0xffb6c8], bloom: 0 },
   // #239: the bright meadows of the Bell Coast, yellow-green in the sun.
-  'flower-hills': { turf: 0x7c9a48, bare: 0xdccdb6, rock: 0xb9b2b4, tip: [1.32, 1.22, 0.82], tall: 1.5, thick: 1, snow: 0, flowers: [0xffffff, 0xffe486, 0xffffff, 0xff8a6a], bloom: 0.55 },
+  'flower-hills': { turf: 0x789350, bare: 0xcebfbe, rock: 0xb9b2b4, tip: [1.32, 1.22, 0.82], tall: 1.5, thick: 1, snow: 0, flowers: [0xffffff, 0xffe486, 0xffffff, 0xff8a6a], bloom: 0.55 },
   'hot-springs': { turf: 0x6fb257, bare: 0xd8c4a8, rock: 0xa8a2a0, tip: [1.25, 1.2, 0.9], tall: 0.9, thick: 0.9, snow: 0, flowers: [0xffffff, 0xffb7d2, 0xffe27a, 0xffd0a0], bloom: 0.45 },
   'cloudsea-peaks': { turf: 0xa9b456, bare: 0xd8b88c, rock: 0xc4a184, tip: [1.32, 1.15, 0.82], tall: 0.85, thick: 0.85, snow: 0, flowers: [0xffffff, 0xffc94f, 0xffa27a, 0xffe9a0], bloom: 0.45 },
   mountains: { turf: 0x74a856, bare: 0xb9ad9c, rock: 0x98a4d2, tip: [1.25, 1.15, 0.9], tall: 0.8, thick: 0.6, snow: 0, flowers: [0xffffff, 0xffe27a, 0xc9b8ff, 0xffffff], bloom: 0.3 },

@@ -1102,6 +1102,12 @@ export class GameBase {
     this.debugNeedsRender = true;
   }
 
+  debugView(to: { yaw?: number; pitch?: number } = {}): { yaw: number; pitch: number } {
+    this.cameraYaw = to.yaw ?? this.cameraYaw;
+    this.cameraPitch = to.pitch ?? this.cameraPitch;
+    return { yaw: this.cameraYaw, pitch: this.cameraPitch };
+  }
+
   debugClearCamera(): void {
     this.cameraOverride = null;
   }

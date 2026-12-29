@@ -345,6 +345,18 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   if (pathW > 0.004) {
     tSoft = 0.6;
     vec3 pc = bareC * (0.88 + 0.24 * fineN);
+    // #239: trodden dirt: damp dark patches, pale dust between them, and small stones pressed into it.
+    float damp_ = smoothstep(0.42, 0.68, tFbm3(xz * 0.34 + 13.0) + (fineN - 0.5) * 0.3);
+    pc *= mix(vec3(1.05, 1.04, 1.02), vec3(0.72, 0.66, 0.62), damp_ * 0.75);
+    float nearby = exp(-tDist * 0.045);
+    if (nearby > 0.08 && uRing.y > 0.5) {
+      vec4 peb = tSlabs(xz * 9.5);
+      float stone_ = smoothstep(0.84, 0.9, peb.y + 0.3 * (tNoise(xz * 0.8) - 0.5)) * smoothstep(0.12, 0.24, peb.x) * nearby;
+      float under = smoothstep(0.84, 0.9, peb.y + 0.3 * (tNoise(xz * 0.8) - 0.5)) * smoothstep(0.02, 0.1, peb.x) * (1.0 - stone_) * nearby;
+      pc *= 1.0 - 0.3 * under;
+      pc = mix(pc, vec3(0.5, 0.47, 0.45) * (0.7 + 0.45 * fract(peb.y * 37.0)), stone_ * 0.8);
+      tPerturb += vec3(peb.z, 0.0, peb.w) * smoothstep(0.3, 0.12, peb.x) * stone_ * 0.7 * pathW;
+    }
     col = mix(col, tLayer(pc, 2, xz, pathW), pathW);
     // The old road of the valley: worn slabs, sunk and grown over in places.
     float laid = uRing.y * max(smoothstep(135.0, 105.0, length(xz)), smoothstep(100.0, 74.0, distance(xz, vec2(${TOWN.x.toFixed(1)}, ${TOWN.z.toFixed(1)})))) * smoothstep(0.62, 0.8, tMask.r + (ragged - 0.5) * 0.3) * smoothstep(0.24, 0.34, tNoise(xz * 0.21 + 3.0) + 0.25 * tMask.r) * smoothstep(0.8, 0.9, ny);

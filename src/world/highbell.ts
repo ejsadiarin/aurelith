@@ -23,6 +23,14 @@ export const BELL = {
   cross: { x: -450, z: 612 },
 } as const;
 
+/** Rocks as big as houses beside the road, on the inlet's banks and in the hill's flank: x, z, size, which of the three. */
+export const OUTCROPS: ReadonlyArray<readonly [number, number, number, 'a' | 'b' | 'c']> = [
+  [-418, 668, 3, 'a'], [-428, 661, 4.3, 'a'], [-415, 675, 1.7, 'b'], [-437, 653, 2.4, 'a'],
+  [-479, 604, 2.2, 'a'], [-489, 598, 3, 'a'], [-471, 609, 1.6, 'b'],
+  [-318, 655, 1.7, 'a'], [-311, 660, 1.5, 'c'], [-352, 676, 1.6, 'b'],
+  [-531, 521, 2.2, 'a'], [-522, 511, 3.1, 'a'], [-540, 510, 2.1, 'b'], [-529, 592, 2, 'a'], [-538, 601, 2.8, 'a'], [-524, 604, 1.8, 'b'],
+];
+
 const INLET = { x: -605, head: 502, narrow: 42, wide: 64 } as const;
 
 /** Metres from the arm of the sea that reaches up to the bridge (negative on it); Infinity far from it. */
@@ -72,18 +80,19 @@ export function bellGround(x: number, z: number, h: number, sea = 100): number {
   level *= smoothstep(0, 5, sea);
   if (level > 0) h = lerp(h, court.level - 0.12, level);
 
-  // Where the bridge lands on the near side.
+  // Where the bridge lands on the near side: level past the road's last metre, or the road is graded down under the deck.
   const bx = x - (bridge.to + 7);
-  if (bx > -9 && bx < 60) {
-    const at = (1 - smoothstep(8, 34, Math.abs(z - bridge.z))) * smoothstep(-9, -3, bx) * (1 - smoothstep(12, 60, bx));
+  if (bx > -18 && bx < 60) {
+    const at = (1 - smoothstep(8, 34, Math.abs(z - bridge.z))) * smoothstep(-18, -13, bx) * (1 - smoothstep(12, 60, bx));
     h = lerp(h, court.level - 0.12, at);
   }
   return h;
 }
 
-/** On the deck of the bridge or the floor of the court (m to spare)? Nothing grows there. */
+/** On the deck of the bridge or the floor of the court or under an outcrop (m to spare)? Nothing grows there. */
 export function bellPaved(x: number, z: number, spare = 0): boolean {
   const { court, bridge, gate } = BELL;
+  if (x > -560 && x < -300 && z > 500 && z < 700 && OUTCROPS.some(([ox, oz, k]) => Math.hypot(x - ox, z - oz) < k * 1.5 + spare)) return true;
   if (Math.hypot(x - court.x, z - court.z) < court.r + 1 + spare) return true;
   if (x > bridge.from - 4 && x < bridge.to + 5 && Math.abs(z - bridge.z) < bridge.half + spare) return true;
   return x < court.x && x > gate.x - 14 - spare && Math.abs(z - gate.z) < 62 + spare;

@@ -81,8 +81,8 @@ function plume(): THREE.BufferGeometry {
   const m = new Mesher();
   const rnd = mulberry32(77);
   const stem = new THREE.Color(0x8c9a4c);
-  const pale = new THREE.Color(0xe9e0c4);
-  const tip = new THREE.Color(0xfffaea);
+  const pale = new THREE.Color(0xd9cba4);
+  const tip = new THREE.Color(0xf4ead0);
   for (let s = 0; s < 3; s++) {
     const a = s * 2.2 + rnd();
     const high = 0.95 + rnd() * 0.4;
@@ -92,11 +92,11 @@ function plume(): THREE.BufferGeometry {
     m.tri([b[0] - 0.011, 0, b[2]], [b[0] + 0.011, 0, b[2]], e, stem);
     // Barbs both sides of the stalk, long in the middle.
     const [sx, sz] = [-Math.sin(a + 0.5), Math.cos(a + 0.5)];
-    for (let r = 0; r < 8; r++) {
-      const t = 0.55 + (r / 8) * 0.42;
-      const w = 0.105 * Math.sin(((r + 1) / 9.5) * Math.PI) + 0.014;
+    for (let r = 0; r < 12; r++) {
+      const t = 0.56 + (r / 12) * 0.42;
+      const w = 0.05 * Math.sin(((r + 1) / 13.5) * Math.PI) + 0.01;
       const p = at(t);
-      const q = at(Math.min(1.08, t + 0.15));
+      const q = at(Math.min(1.1, t + 0.13));
       for (const g of [-1, 1]) m.tri(p, at(t + 0.05), [q[0] + sx * g * w, q[1] - 0.012, q[2] + sz * g * w], pale, tip, 0.6);
     }
   }
@@ -115,7 +115,7 @@ function starFlower(): THREE.BufferGeometry {
     const high = 0.46 + rnd() * 0.24;
     const [x, z] = [Math.cos(a) * (0.08 + rnd() * 0.12), Math.sin(a) * (0.08 + rnd() * 0.12)];
     m.tri([x * 0.3 - 0.009, 0, z * 0.3], [x * 0.3 + 0.009, 0, z * 0.3], [x, high, z], stem);
-    const r = 0.078 + rnd() * 0.022;
+    const r = 0.044 + rnd() * 0.014;
     // The face looks up and outward.
     const n = new THREE.Vector3(Math.cos(a) * 0.55, 1, Math.sin(a) * 0.55).normalize();
     const u = new THREE.Vector3(0, 0, 1).cross(n).normalize();
@@ -163,14 +163,14 @@ export class Verge {
         if (road < 16 && drift > 0.56 && rnd() < smoothstep(0.56, 0.68, drift) * (1 - smoothstep(9, 16, road))) put('lavender', x, z, 0.85 + rnd() * 0.6);
       } else if (roll < 0.74) {
         const thick = smoothstep(0.5, 0.75, noise2(x * 0.06 - 7, z * 0.06 + 3)) * (road < 9 ? 0.8 : 0.3) + (top < 26 ? 0.45 : 0);
-        if (rnd() < thick) put('plume', x, z, 0.75 + rnd() * 0.6);
+        if (rnd() < thick) put('plume', x, z, 0.6 + rnd() * 0.4);
       } else if (rnd() < smoothstep(0.52, 0.8, noise2(x * 0.08 + 21, z * 0.08)) * (road < 8 ? 0.7 : 0.22) + (top < 24 ? 0.55 : 0)) put('star', x, z, 0.8 + rnd() * 0.5);
     }
     // The hilltop, where the journey's best view is.
     for (let k = 0; k < 900; k++) {
       const a = rnd() * 6.28;
       const r = 3 + 21 * Math.sqrt(rnd());
-      put(rnd() < 0.55 ? 'star' : 'plume', hill.x + Math.cos(a) * r, hill.z + Math.sin(a) * r, 0.85 + rnd() * 0.6);
+      put(rnd() < 0.55 ? 'star' : 'plume', hill.x + Math.cos(a) * r, hill.z + Math.sin(a) * r, 0.65 + rnd() * 0.4);
     }
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();

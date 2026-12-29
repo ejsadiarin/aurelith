@@ -66,6 +66,7 @@ async function main(): Promise<void> {
       await debug(page, `__a.teleport(${s.at[0]}, ${s.at[1]}${s.y ? `, ${s.y}` : ''})`);
       await page.waitForTimeout(s.y ? 1500 : 3500);
       // The deck's collider is made once somebody is near: then up onto it.
+      if (process.env.RIDE) { await page.keyboard.press('KeyM'); await page.waitForTimeout(900); }
       if (s.y) {
         await debug(page, `__a.teleport(${s.at[0]}, ${s.at[1]}, ${s.y})`);
         await page.waitForTimeout(2000);
