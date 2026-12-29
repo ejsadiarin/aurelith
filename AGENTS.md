@@ -63,6 +63,13 @@ the machine you are on. Don't assume the machine from an earlier session or from
 - **Multiplayer is a future goal.** There is no server or networking today. Keep new combat rules pure and seeded, with an owner on
   whatever they spawn.
 
+## Rules for every agent (owner, 2026-12-30)
+
+- **Check memory before starting helpers**, a Blender or model build, or a game window: `free -m`, and wait under 4000 MB available. At most three helpers, one Blender, one group of
+  game windows at a time. It holds for the session that takes over as well.
+- **Not every agent sees another one's private memory.** Rules, decisions and state go into `aurelith-notes` (`WORKFLOW.md`, `NEXT.md`, `STATE.md`; `HELPERS.md` for helpers), and into this
+  file or `docs/` when they are about the code.
+
 ## Where things are
 
 **The map of all modules is `docs/MODULE_MAP.md`: search it before touching a file** (`grep -n 'src/core/Wading' docs/MODULE_MAP.md`, or a word such as
