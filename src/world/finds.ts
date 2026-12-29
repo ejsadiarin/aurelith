@@ -29,6 +29,8 @@ export interface Lie {
 export const CELL = 17;
 export const REACH = 68;
 const MOST = 48;
+/** Larger than life: seen over the grass, and from a walk away. */
+const SIZE: Record<GrowingFind, number> = { shell: 1.7, mooncap: 2.7 };
 /** Share of the cells of a land that hold one. */
 const SHARE: Record<GrowingFind, number> = { shell: 0.55, mooncap: 0.4 };
 
@@ -97,7 +99,7 @@ export class Finds {
   constructor(private readonly lie: Lie, private readonly ground: (x: number, z: number) => number) {
     this.group.name = 'finds';
     const make = (id: GrowingFind): THREE.InstancedMesh => {
-      const mesh = new THREE.InstancedMesh(shape(id), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: id === 'shell' ? 0.42 : 0.7, emissive: id === 'mooncap' ? 0x3f7f9c : 0x000000, emissiveIntensity: 0.55 }), MOST);
+      const mesh = new THREE.InstancedMesh(shape(id), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: id === 'shell' ? 0.42 : 0.7, emissive: id === 'mooncap' ? 0x6f9fb8 : 0x000000, emissiveIntensity: 0.95 }), MOST);
       mesh.count = 0;
       mesh.frustumCulled = false;
       mesh.castShadow = true;
@@ -144,7 +146,7 @@ export class Finds {
       for (const f of this.near) {
         if (f.id !== id || n >= MOST) continue;
         _p.set(f.x, this.ground(f.x, f.z) - 0.008, f.z);
-        mesh.setMatrixAt(n++, _m.compose(_p, _q.setFromAxisAngle(UP, f.yaw), _s.setScalar(f.size * 1.25)));
+        mesh.setMatrixAt(n++, _m.compose(_p, _q.setFromAxisAngle(UP, f.yaw), _s.setScalar(f.size * SIZE[id])));
       }
       mesh.count = n;
       mesh.instanceMatrix.needsUpdate = true;

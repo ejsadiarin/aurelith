@@ -32,6 +32,8 @@ const shot = async (name: string): Promise<void> => {
   if (!process.env.MARKET_SHOTS) return;
   await run('await __a.step(2);');
   await page.waitForTimeout(450);
+  // The numbers of `?debug=1` lie over the first list.
+  await page.addStyleTag({ content: '#aurelith-perf { display: none !important; }' });
   await page.screenshot({ path: `${process.env.MARKET_SHOTS}/${name}.jpg`, type: 'jpeg', quality: 90 });
 };
 const price = (selector: string): Promise<number> => page.locator(selector).first().innerText().then((t) => Number(t.replace(/\D/g, '')));
@@ -113,8 +115,8 @@ try {
   await gather('mooncap', [[wood.x, wood.z], [wood.x + 40, wood.z], [wood.x, wood.z + 40], [wood.x - 40, wood.z]]);
 
   was = await purse();
-  await run("__a.teleport(0, 40); await __a.step(20, { render: false }); const p = __a.state().player.pos; __a.spawnEnemy('husk', p.x + 5, p.z); await __a.step(60, { render: false }); for (let k = 0; k < 12; k++) { const e = __a.state().enemies?.[0]; if (!e) break; __a.cast('starfall', { target: { x: e.x ?? e.pos?.x ?? p.x + 5, z: e.z ?? e.pos?.z ?? p.z }, charge: 1 }); await __a.step(90, { render: false }); }");
-  check((await purse()) > was, `a Hollow leaves ${(await purse()) - was} sunpence`);
+  const left = await run<number>("__a.teleport(0, 40); await __a.step(20, { render: false }); const p = __a.state().player.pos; const id = __a.spawnEnemy('husk', p.x + 5, p.z); await __a.step(60, { render: false }); let hp = 0; for (let k = 0; k < 40; k++) { const e = __a.state().enemies.find((q) => q.id === id && q.hp > 0); hp = e?.hp ?? 0; if (!e) break; for (const art of ['starfall', 'bolt']) __a.cast(art, { target: { x: e.pos.x, z: e.pos.z }, charge: 1 }); await __a.step(45, { render: false }); } __a.save(); return hp;");
+  check((await purse()) > was, `a fallen Hollow leaves ${(await purse()) - was} sunpence (${left} of its life left)`);
   const kept = await purse();
   const saved = await page.evaluate(() => (JSON.parse(localStorage.getItem('aurelith.save.v1') ?? '{}') as { purse?: { pence: number } }).purse?.pence);
   check(saved === kept, `the save knows the purse (${saved}, had ${kept})`);
