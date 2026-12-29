@@ -21,6 +21,10 @@ export interface FootStyle {
   /** Foot and knee turned outward (+), radians. */
   out: number;
   knee: number;
+  /** How high the swinging foot is lifted, against the clip's: below 1 it is set down, not stamped. */
+  lift: number;
+  /** 0..1 of the pitch taken out of the foot while it swings: it goes low and nearly level instead of kicking up behind. */
+  calm: number;
   /** Off the ground: how far below the hip the ankle hangs, of the leg's length, and the toes pointed (radians). */
   hang: number | null;
   point: number;
@@ -42,7 +46,7 @@ export class PoseFrame {
   /** How much of the hero's shaping this clip still needs: a clip of their own brings its sway along. */
   much = 1;
   readonly pelvis = new THREE.Vector3();
-  readonly feet: Record<Side, FootStyle> = { l: { at: null, dy: 0, dz: 0, out: 0, knee: 0, hang: null, point: 0, flat: false }, r: { at: null, dy: 0, dz: 0, out: 0, knee: 0, hang: null, point: 0, flat: false } };
+  readonly feet: Record<Side, FootStyle> = { l: { at: null, dy: 0, dz: 0, out: 0, knee: 0, lift: 1, calm: 0, hang: null, point: 0, flat: false }, r: { at: null, dy: 0, dz: 0, out: 0, knee: 0, lift: 1, calm: 0, hang: null, point: 0, flat: false } };
   private readonly groups: Record<string, THREE.Quaternion[]> = {};
 
   constructor(
@@ -73,6 +77,8 @@ export class PoseFrame {
     for (const foot of [this.feet.l, this.feet.r]) {
       foot.at = foot.hang = null;
       foot.flat = false;
+      foot.lift = 1;
+      foot.calm = 0;
       foot.dy = foot.dz = foot.out = foot.knee = foot.point = 0;
     }
   }
@@ -130,6 +136,17 @@ export class PoseFrame {
     const rest = this.rest.get('pelvis') as RestBone;
     this.world.get('pelvis')?.slerp(rest.rotation, turn);
     this.pelvis.x += (rest.position.x - this.pelvis.x) * side;
+  }
+
+  /** A walk set down, not stamped (`SOFT`). */
+  soft(s: { level: number; height: number; lift: number; calm: number; back: number }): void {
+    const carried = (this.rest.get('pelvis') as RestBone).position.y * s.height;
+    this.pelvis.y += (carried - this.pelvis.y) * s.level;
+    for (const foot of [this.feet.l, this.feet.r]) {
+      foot.lift = s.lift;
+      foot.calm = s.calm;
+      foot.dz = -s.back;
+    }
   }
 
   /** The back stood up out of a sprinter's crouch by `by` radians, the eyes staying where they look. */
@@ -278,6 +295,15 @@ const smooth = (a: number, b: number, x: number): number => {
 const wave = (u: number, turns = 1, phase = 0): number => Math.sin((u * turns + phase) * Math.PI * 2);
 /** How much of the walk clip's hips is taken back: their turning and rolling, and the way from side to side. */
 const CALM = { turn: 0.62, side: 0.6 } as const;
+/**
+ * #243: a walk that is set down, not stamped. `level`: how much of the hips' rise and fall is taken out; `height`: how high
+ * they are carried (of standing; too high and a long step pulls them down with a jolt); `lift`, `calm`: how low and level a
+ * foot swings; `back`: the whole step moved under the body (m), for a clip that reaches far ahead.
+ */
+const SOFT = {
+  her: { level: 0.75, height: 0.955, lift: 0.55, calm: 0.4, back: 0 },
+  him: { level: 0.4, height: 0.98, lift: 0.55, calm: 0.4, back: 0.09 },
+} as const;
 const FORWARD_GAIT = /^(Walk|Jog_Fwd|Sprint|Walk_B|Jog_B)_Loop$/;
 const GAIT = /^(Walk|Jog|Sprint)_/;
 const STANDING = /^(Idle_Loop|Idle_Rest|Idle_Hair|Idle_Roll|Idle_Talking_Loop|Yes)$/;
@@ -286,7 +312,7 @@ const AIR = /^(Jump_Loop|NinjaJump_Idle_Loop)$/;
 /** Seraphine: long lines, the weight on one hip, one foot before the other. */
 const GRACE: Manner = {
   // The clips bring the sway of the hips along; the run is upright and light, the elbows close.
-  takes: { Walk_Loop: { from: 'Walk_Her', much: 0.4, stride: 0.95 }, Jog_Fwd_Loop: { from: 'Run_Her', much: 0.35, stride: 1.3 } },
+  takes: { Walk_Loop: { from: 'Walk_Her', much: 0.4, stride: 1.03 }, Jog_Fwd_Loop: { from: 'Run_Her', much: 0.35, stride: 1.3 } },
   extra: { Idle_Rest: { from: 'Idle_Loop' }, Sword_Ready: { from: 'Sword_Idle' }, Idle_Hair: { from: 'Idle_Loop', seconds: 3.4 } },
   rest: 'Idle_Rest',
   fidgets: ['Idle_Hair', 'Idle_Talking_Loop', 'Yes'],
@@ -309,6 +335,7 @@ const GRACE: Manner = {
       if (run === 0 && ahead) {
         f.calmHips(CALM.turn, CALM.side);
         f.stance = 0.5;
+        f.soft(SOFT.her);
       }
       // The ribs answer the other way, the head stays quiet.
       f.turn('trunk', 'z', -roll * 0.45);
@@ -369,8 +396,8 @@ const GRACE: Manner = {
       // A dancer in the air: one leg long, the other drawn up beside it, toes pointed, the arms low and soft.
       const drift = f.clip === 'Jump_Loop' ? 1 : 0;
       const sway = wave(f.u);
-      f.feet.l = { at: [0.035, -0.05 - 0.13 * drift], dy: 0, dz: 0, out: 0.05, knee: -0.05, hang: 0.965, point: 0.75, flat: false };
-      f.feet.r = { at: [-0.035, -0.13 - 0.17 * drift], dy: 0, dz: 0, out: 0, knee: 0.04, hang: 0.7 + 0.012 * sway, point: 0.85, flat: false };
+      f.feet.l = { at: [0.035, -0.05 - 0.13 * drift], dy: 0, dz: 0, out: 0.05, knee: -0.05, lift: 1, calm: 0, hang: 0.965, point: 0.75, flat: false };
+      f.feet.r = { at: [-0.035, -0.13 - 0.17 * drift], dy: 0, dz: 0, out: 0, knee: 0.04, lift: 1, calm: 0, hang: 0.7 + 0.012 * sway, point: 0.85, flat: false };
       f.turn('pelvis', 'z', -0.05);
       f.turn('chest', 'x', -0.1);
       f.turn('neck', 'x', 0.06);
@@ -395,7 +422,7 @@ const GRACE: Manner = {
 /** Elian: upright and at ease, legs straight under him, the shoulders doing the walking. */
 const POWER: Manner = {
   // A long unhurried stride with quiet arms. The run is the shared one: Sprint_Him, stretched to our pace, did the splits bent double (#213).
-  takes: { Walk_Loop: { from: 'Walk_Him', much: 0.6, stride: 1.25 } },
+  takes: { Walk_Loop: { from: 'Walk_Him', much: 0.6, stride: 1.06 } },
   extra: { Idle_Rest: { from: 'Idle_Loop' }, Sword_Ready: { from: 'Sword_Idle' }, Idle_Roll: { from: 'Idle_Loop', seconds: 2.8 } },
   rest: 'Idle_Rest',
   fidgets: ['Idle_Roll', 'Idle_FoldArms_Loop', 'Yes'],
@@ -418,6 +445,9 @@ const POWER: Manner = {
       f.turn('chest', 'x', [-0.03, -0.01, 0.02][run]);
       f.turn('neck', 'x', [0.02, 0.01, 0][run]);
       if (ahead && run === 2) f.straighten(0.42);
+      if (ahead && run === 0) {
+        f.soft(SOFT.him);
+      }
       // Arms carried off a broad back.
       const wide = [0.09, 0.1, 0.08][run];
       f.turn('arm_l', 'z', wide);
@@ -463,8 +493,8 @@ const POWER: Manner = {
     if (AIR.test(f.clip)) {
       // He stands on the air: legs apart, one a little behind, the chest open.
       const drift = f.clip === 'Jump_Loop' ? 1 : 0;
-      f.feet.l = { at: [0.14, 0.04 - 0.14 * drift], dy: 0, dz: 0, out: 0.2, knee: 0.16, hang: 0.93, point: 0.42, flat: false };
-      f.feet.r = { at: [-0.14, -0.1 - 0.16 * drift], dy: 0, dz: 0, out: 0.24, knee: 0.18, hang: 0.82, point: 0.5, flat: false };
+      f.feet.l = { at: [0.14, 0.04 - 0.14 * drift], dy: 0, dz: 0, out: 0.2, knee: 0.16, lift: 1, calm: 0, hang: 0.93, point: 0.42, flat: false };
+      f.feet.r = { at: [-0.14, -0.1 - 0.16 * drift], dy: 0, dz: 0, out: 0.24, knee: 0.18, lift: 1, calm: 0, hang: 0.82, point: 0.5, flat: false };
       f.turn('chest', 'x', -0.08);
       f.turn('arm_l', 'z', -0.3);
       f.turn('arm_r', 'z', 0.2);

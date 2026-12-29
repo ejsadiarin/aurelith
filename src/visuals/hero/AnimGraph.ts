@@ -179,10 +179,10 @@ const FIDGET_HANDS: Record<string, string> = { Idle_Hair: 'l', Idle_Talking_Loop
 /**
  * Speeds (m/s) where each gait clip has full weight. Jog and sprint sit on the
  * game's LOCOMOTION gaits (5.2, 8.0; the clips natively run ~5.9 and ~9). The
- * UAL walk natively covers only ~1 m/s, so it anchors at 1.6: the Ctrl walk
- * (2.2) is mostly walk with a touch of jog instead of a 200-steps/min shuffle.
+ * walk is all walk up to 1.8: the Ctrl walk (1.45, a little more with quick feet)
+ * has nothing of the jog's high knees in it (#243).
  */
-export const GAIT_ANCHORS: Record<GaitId, number> = { walk: 1.6, jog: 5.2, sprint: 8.0 };
+export const GAIT_ANCHORS: Record<GaitId, number> = { walk: 1.8, jog: 5.2, sprint: 8.0 };
 
 /** Bones below spine_01 belong to the legs' half of the mask. */
 const LOWER_BONES = new Set(['root', 'pelvis', 'thigh_l', 'calf_l', 'foot_l', 'ball_l', 'ball_leaf_l', 'thigh_r', 'calf_r', 'foot_r', 'ball_r', 'ball_leaf_r']);

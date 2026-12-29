@@ -409,7 +409,18 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
           }
         } else if (ballNode && leg.ballFrom) toeTurn.copy(ballNode.worldQ).multiply(_turn.copy(leg.ballFrom.rotation).invert());
         else toeTurn.copy(footTurn);
-        const height = own?.flat ? 0 : soleHeight(leg.soleFrom, footNode.worldP, footTurn, toeTurn) * scale;
+        if (own && own.calm > 0) {
+          // Only off the ground: the heel still rises before the toes let go.
+          const free = Math.min(1, Math.max(0, (soleHeight(leg.soleFrom, footNode.worldP, footTurn, toeTurn) * scale - 0.01) / 0.05)) * own.calm;
+          for (const [bone, turn] of [['foot', footTurn], ['ball', toeTurn]] as const) {
+            const q = world.get(`${bone}${leg.side}`);
+            _c.copy(FORWARD).applyQuaternion(turn);
+            _turn.setFromAxisAngle(SIDE, Math.atan2(_c.y, Math.hypot(_c.x, _c.z)) * free);
+            turn.premultiply(_turn);
+            q?.premultiply(_turn);
+          }
+        }
+        const height = own?.flat ? 0 : soleHeight(leg.soleFrom, footNode.worldP, footTurn, toeTurn) * scale * (own?.lift ?? 1);
         ankleAt.copy(footNode.worldP).sub(leg.footFrom.position).multiplyScalar(scale).add(leg.footTo.position);
         ankleAt.x = centre + (ankleAt.x - centre) * (held ? held.stance : (target.stance ?? 1));
         ankleAt.z = pelvisAt.z + (ankleAt.z - pelvisAt.z) * longer;

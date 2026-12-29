@@ -9,7 +9,8 @@ const DEG = Math.PI / 180;
 
 export const LOCOMOTION = {
   /** Gait speeds in m/s before class and gear multipliers. WASD runs (`sprint`); the jog is footwork: sideways and back with the eyes on an enemy. */
-  walkSpeed: 2.2,
+  /** A stroll (#243): any faster and the jog comes into the legs, 167 steps a minute, a march. */
+  walkSpeed: 1.45,
   jogSpeed: 5.2,
   sprintSpeed: 8.0,
   /**
