@@ -45,7 +45,9 @@ Scenery comes before destruction. In the open world:
 ## Stylised realism (#232, owner, 2026-12-28)
 The bar: cozy meadows and forests with real materials, and a backdrop that makes you stop. Still drawn (clear colours, blue shade), never plastic.
 - **Backdrop:** the Sunbearer (`anime/Bearer.ts`) stands over the start of the Halo Fields. Keep the view to it open.
-- **Crowns are heaps of clumps**, each lit by itself: pale on its crown, deep where it rests on the next (`plants.py`, `Crown.points`); leaves are small, only the rim reads as leaves.
+- **Crowns are grown from real twigs** (#240, owner: "as in the video"): flat cards of leaves along each bough, layer over layer, light on top and deep blue-green inside, air between them. No smooth balls, no solid cores near the eye.
+- **Rock is hewn, not stacked** (#240, `crag.py`): pale upright faces, few ledges with grass, one skin. Beds thinner than a man read as masonry from afar.
+- **The far sea has bands:** turquoise under the horizon and along the shelf, deep blue between, short white strokes. Things far off go blue.
 - **Plants grow by place:** tufts where it is damp and along rims, short turf in the open, firs as a dark wall behind the bright meadow (`forest-wall`, `forest-edge`). New layers go last in `BIOMES`: a layer's index is its seed and its ids.
 - **Greens are earthy**, yellow in the sun and blue-green in the shade; no neon.
 - **The meadow goes on past the blades** (84 m): the ground itself carries tufts, seed-gold drifts and gusts (`TerrainMaterial.ts`, `meadow`). Slabs of a walked road stay clear of grass.
