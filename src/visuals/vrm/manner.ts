@@ -332,7 +332,7 @@ const SOFT = {
  * swing as far behind the body as before it.
  */
 const STROLL = {
-  her: { sway: 0.012, twist: 0.12, quiet: 0.6, swing: 0.1, hang: 0.13, stride: 1.14, stance: 0.58, level: 0.75, height: 0.975, lift: 0.62, low: 0.36, hip: 0.07, chest: 0, arms: 0.01, toes: 0.03, back: 0.1 },
+  her: { sway: 0.012, twist: 0.12, quiet: 0.6, swing: 0.1, hang: 0.09, stride: 1.14, stance: 0.58, level: 0.75, height: 0.975, lift: 0.62, low: 0.36, hip: 0.07, chest: 0, arms: 0.045, toes: 0.03, back: 0.1 },
   /** The women of the towns: the same ease at the clip's own pace; long skirts hide the rest. */
   folk: { sway: 0.01, twist: 0.1, quiet: 0.6, swing: 0.08, hang: 0.1, stride: 1, stance: 0.8, level: 0, height: 1, lift: 0.8, low: 0.2, hip: 0.055, chest: 0, arms: 0, toes: 0.03, back: 0.07 },
   him: { sway: 0, twist: 0, quiet: 0, swing: 0, hang: 0, stride: 1.14, stance: 0.8, level: 0.75, height: 0.975, lift: 0.62, low: 0.36, hip: 0, chest: 0.05, arms: 0.05, toes: 0.08, back: 0.05 },
