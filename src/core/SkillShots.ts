@@ -20,7 +20,7 @@ import { isUltimate, type UltimateId } from '../game/loadout';
 import type { SpellId } from '../game/types';
 import type { AimPath } from '../visuals/AimPreview';
 import { PATH_POINTS, copyShotPath, createShotPath, isTravelSpell, pathEnd, pathHalfWidth, type TravelSpell } from '../game/aimPath';
-import { FIRM, LAYER } from '../physics/Physics';
+import { LAYER } from '../physics/Physics';
 import { FROST } from '../combat/frost';
 import { COVER } from '../combat/elements/CoverField';
 import { WARDS, wallFace } from '../combat/wards';
@@ -528,7 +528,7 @@ export class SkillShots extends SecondHand {
         clipAim(aim, p.x, p.z, Math.max(0.02, along / aim.length));
         return aim;
       }
-      const toi = this.world.physics.sphereCast(_from, _to, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, FIRM);
+      const toi = this.world.physics.sphereCast(_from, _to, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, LAYER.DASH);
       if (toi < 1) clipAim(aim, this.playerPos.x, this.playerPos.z, Math.max(0, toi - 0.4 / Math.max(0.01, aim.length)));
     }
     if (isTravelSpell(spell)) {

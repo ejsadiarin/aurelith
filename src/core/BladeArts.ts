@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { BLADES, SKILL_BUFFER, HeldGuard, ReedFlurry, fromFront, oathDamage, petalLanding, reedRoll, stillwaterDamage, type BladeSkillId } from '../combat/blades';
 import type { ActionId } from '../combat/abilityAnims';
 import { enemiesInCone } from '../combat/HitResolver';
-import { FIRM, LAYER, WAY_POINTS } from '../physics/Physics';
+import { LAYER, WAY_POINTS } from '../physics/Physics';
 import type { Shot } from '../combat/elements/clash';
 import type { EdgeElement } from '../combat/elements/table';
 import type { Enemy, HitWeight } from '../game/Enemies';
@@ -553,7 +553,7 @@ export class BladeArts extends ArcaneArts {
       _dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw));
       _a.copy(p).setY(p.y + 0.9);
       _b.copy(_a).addScaledVector(_dir, Math.min(length, this.airReach));
-      const clear = this.world.physics.sphereCast(_a, _b, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, FIRM);
+      const clear = this.world.physics.sphereCast(_a, _b, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER, LAYER.DASH);
       _a.copy(p);
       _b.copy(p).addScaledVector(_dir, Math.min(length, this.airReach) * Math.min(1, clear));
       _b.y = this.world.heightAt(_b.x, _b.z);

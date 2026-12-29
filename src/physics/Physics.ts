@@ -55,8 +55,8 @@ export const LAYER = {
    * big pieces, but not to debris (which spawns inside them when a wall goes).
    */
   MEMBER: 1 << 9,
-  /** #255: beside PROP or STATIC, on posts, fences, barrels and crates: a dash goes straight through them. */
-  SLIGHT: 1 << 10,
+  /** #255: a dash feeling its way (never a collider's membership). What is slight does not answer it (`SLIGHT`). */
+  DASH: 1 << 10,
 } as const;
 
 const ALL = 0xffff;
@@ -66,8 +66,11 @@ export function groups(member: number, filter: number): number {
   return ((member & 0xffff) << 16) | (filter & 0xffff);
 }
 
-/** What still stands in the way of a dash (#255). */
-export const FIRM = (collider: Rapier.Collider): boolean => ((collider.collisionGroups() >>> 16) & LAYER.SLIGHT) === 0;
+/**
+ * #255: the filter of posts, fences, barrels and crates: solid to everything but a dash. Groups and not a filter
+ * function: Rapier's character controller (0.21) takes one and never calls it.
+ */
+export const SLIGHT = ALL & ~LAYER.DASH;
 
 /** What blocks walking characters. */
 export const WALK_BLOCKERS = LAYER.STATIC | LAYER.PROP | LAYER.MEMBER;
@@ -420,10 +423,10 @@ export class Physics {
   /* Static scenery -------------------------------------------------- */
 
   /** A static convex hull from world-space points (x, y, z triples). */
-  addHull(points: Float32Array, layer: number = LAYER.STATIC, friction = 0.8): Rapier.Collider | null {
+  addHull(points: Float32Array, layer: number = LAYER.STATIC, friction = 0.8, filter: number = ALL): Rapier.Collider | null {
     const desc = RAPIER.ColliderDesc.convexHull(points);
     if (!desc) return null;
-    desc.setFriction(friction).setCollisionGroups(groups(layer, ALL));
+    desc.setFriction(friction).setCollisionGroups(groups(layer, filter));
     try {
       return this.world.createCollider(desc);
     } catch {
@@ -558,12 +561,12 @@ export class Physics {
   private sweepBall: Rapier.Ball | null = null;
 
   /** Sweep a sphere; returns the travel fraction (0..1) before contact, or 1. */
-  sphereCast(from: THREE.Vector3, to: THREE.Vector3, radius: number, mask: number = ALL, only?: (collider: Rapier.Collider) => boolean): number {
+  sphereCast(from: THREE.Vector3, to: THREE.Vector3, radius: number, mask: number = ALL, by: number = LAYER.QUERY): number {
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const dz = to.z - from.z;
     const shape = this.sweepBall && this.sweepBall.radius === radius ? this.sweepBall : (this.sweepBall = new RAPIER.Ball(radius));
-    const hit = this.world.castShape(from, _identity, { x: dx, y: dy, z: dz }, shape, 0, 1, true, undefined, groups(LAYER.QUERY, mask), undefined, undefined, only);
+    const hit = this.world.castShape(from, _identity, { x: dx, y: dy, z: dz }, shape, 0, 1, true, undefined, groups(by, mask));
     return hit ? hit.time_of_impact : 1;
   }
 
@@ -625,6 +628,7 @@ export class CharacterMover {
   private readonly controller: Rapier.KinematicCharacterController;
   private readonly lift: number;
   private readonly filter: number;
+  private readonly dashFilter: number;
   /** From the middle of the body to its farthest point (m). */
   private readonly reach: number;
   blocked = false;
@@ -647,6 +651,7 @@ export class CharacterMover {
     const desc = RAPIER.ColliderDesc.capsule(half, radius).setCollisionGroups(groups(member, bodyFilter));
     this.collider = physics.world.createCollider(desc);
     this.filter = groups(LAYER.QUERY, blockers);
+    this.dashFilter = groups(LAYER.DASH, blockers);
     this.controller = physics.world.createCharacterController(0.05);
     this.controller.setSlideEnabled(true);
     // The capsule floats a step above the feet and only resolves horizontal
@@ -677,7 +682,7 @@ export class CharacterMover {
     _move.x = dx;
     _move.y = 0;
     _move.z = dz;
-    this.controller.computeColliderMovement(this.collider, _move, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, this.filter, through ? FIRM : undefined);
+    this.controller.computeColliderMovement(this.collider, _move, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, through ? this.dashFilter : this.filter);
     const moved = this.controller.computedMovement();
     out.set(feet.x + moved.x, feet.y, feet.z + moved.z);
     const wanted = dx * dx + dz * dz;
