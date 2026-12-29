@@ -330,7 +330,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     float dabs = smoothstep(0.08 - soft_, 0.2 + soft_, grain_) - 0.9 * smoothstep(0.1 - soft_, 0.24 + soft_, -grain_);
     // Light and dark by the metre and by the field: hollows blue-green, crowns of the ground in the sun.
     float field_ = gNoise(xz * 0.21 + 3.0) * 0.5 + gNoise(xz * 0.052 + 31.0) * 0.6;
-    tufts = tufts * 0.6 + dabs * 0.34 * fine_ + field_ * 0.55;
+    tufts = tufts * 0.6 + dabs * 0.34 * fine_ + field_ * 0.8;
     vec3 blades_ = col * (1.04 + 0.42 * tufts) * mix(vec3(0.86, 0.96, 0.98), vec3(1.16, 1.07, 0.76), smoothstep(-0.35, 0.5, tufts));
     vec2 inGreen = (xz - vec2(-20.0, 455.0)) / vec2(215.0, 185.0);
     float seedy = smoothstep(1.0, 0.86, length(inGreen)) * smoothstep(0.08, 0.42, gNoise(xz * vec2(0.017, 0.028) + 5.0) + 0.3 * gNoise(xz * 0.09 + 2.0));
@@ -344,7 +344,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
 
   // #240: under the blades it is dim: a pale floor between them looks like carpet.
   float under_ = (1.0 - smoothstep(30.0, 70.0, tDist)) * smoothstep(0.3, 0.8, bare4.a) * (1.0 - snow) * uRing.y * smoothstep(0.62, 0.8, ny);
-  col *= mix(vec3(1.0), vec3(0.7, 0.78, 0.8), under_);
+  col *= mix(vec3(1.0), vec3(0.5, 0.62, 0.66), under_);
 
   // Paths, beds and shores from the authored mask.
   vec4 tMask = texture(uMask, (xz - uMaskT.xy) * uMaskT.zw);
@@ -356,10 +356,10 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   float broken = 0.64 + 0.36 * smoothstep(0.34, 0.78, tNoise(xz * 0.72 + vec2(2.4, -1.1)));
   // A ragged rim, not a soft one (#232).
   float ragged = tNoise(xz * 1.9 + 5.0) * 0.6 + tNoise(xz * 5.3) * 0.4;
-  float pathW = smoothstep(0.3, 0.46, tMask.r + (ragged - 0.5) * 0.5) * (0.8 + 0.2 * broken);
+  float pathW = smoothstep(0.27, 0.52, tMask.r + (ragged - 0.5) * 0.66) * (0.8 + 0.2 * broken);
   // #240: beside the road short trodden turf, yellow in the sun, no dark floor.
   float verge_ = smoothstep(0.02, 0.16, tMask.r) * (1.0 - pathW) * under_;
-  col = mix(col, turf.rgb * vec3(1.32, 1.2, 0.82) * (0.84 + 0.32 * fineN), verge_ * 0.85);
+  col = mix(col, turf.rgb * vec3(1.42, 1.26, 0.74) * (0.84 + 0.32 * fineN), verge_ * 0.95);
   if (pathW > 0.004) {
     tSoft = 0.6;
     vec3 pc = bareC * (0.88 + 0.24 * fineN);
@@ -368,14 +368,14 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     pc *= mix(vec3(1.05, 1.04, 1.02), vec3(0.72, 0.66, 0.62), damp_ * 0.75);
     // #240: trodden pale in the middle, darker and crumbling toward the rim; long scuffs, and grass creeping in from both sides.
     float mid_ = smoothstep(0.5, 0.95, tMask.r);
-    pc *= mix(vec3(0.74, 0.7, 0.66), vec3(1.1, 1.07, 1.02), mid_);
+    pc *= mix(vec3(0.92, 0.89, 0.84), vec3(1.06, 1.05, 1.04), mid_);
     float scuff = tFbm3(xz * vec2(0.9, 0.9) + vec2(tNoise(xz * 0.3), tNoise(xz * 0.3 + 9.0)) * 3.0);
     pc *= 0.86 + 0.3 * smoothstep(0.3, 0.72, scuff);
     pc = mix(pc, pc * vec3(0.7, 0.64, 0.6), smoothstep(0.6, 0.78, tNoise(xz * 2.6 + 31.0)) * 0.55);
-    float creep = smoothstep(0.5, 0.66, tNoise(xz * 1.15 + 17.0) * 0.6 + tNoise(xz * 3.7) * 0.4 + (0.62 - tMask.r) * 0.95) * uRing.y;
-    pc = mix(pc, turf.rgb * (0.7 + 0.5 * fineN), creep * 0.85);
+    float creep = smoothstep(0.5, 0.66, tNoise(xz * 1.15 + 17.0) * 0.6 + tNoise(xz * 3.7) * 0.4 + (0.74 - tMask.r) * 0.95) * uRing.y;
+    pc = mix(pc, turf.rgb * vec3(1.42, 1.24, 0.72) * (0.8 + 0.4 * fineN), creep * 0.85);
     // Darkened earth turns orange if it keeps all its colour.
-    pc = mix(vec3(dot(pc, vec3(0.36, 0.44, 0.2))), pc, 0.62 + 0.24 * mid_);
+    pc = mix(vec3(dot(pc, vec3(0.36, 0.44, 0.2))), pc, 0.42 + 0.14 * mid_);
     float nearby = exp(-tDist * 0.02);
     if (nearby > 0.08 && uRing.y > 0.5) {
       vec4 peb = tSlabs(xz * 9.5);

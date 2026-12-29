@@ -188,7 +188,7 @@ export class HighbellScene {
     this.many('hb-lamp', lamps);
     this.many('hb-tent', [[-428, g(-428, 586), 586, facing(-0.5, 0.85), 1.15]]);
     this.many('hb-millstone', [[-431, g(-431, 648) - 0.1, 648, 0]]);
-    for (const kind of ['a', 'b', 'c'] as const) this.many(`hb-outcrop-${kind}`, OUTCROPS.flatMap(([x, z, k, is], i): At[] => (is === kind ? [[x, g(x, z) - 0.12 * k, z, i * 2.3, k]] : [])));
+    for (const kind of ['a', 'b', 'c', 'd'] as const) this.many(`hb-outcrop-${kind}`, OUTCROPS.flatMap(([x, z, k, is], i): At[] => (is === kind ? [[x, g(x, z) - 0.12 * k, z, kind === 'd' ? -0.3 : i * 2.3, k]] : [])));
   }
 
   /**

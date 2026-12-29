@@ -15,6 +15,7 @@ from crag import crag, cut, join, skin
 from kit import Soup, fbm, smooth, srgb
 
 PALE_ROCK = (srgb(0x80849A), srgb(0xBDB7B2), srgb(0xF0E8DA))
+BLUFF_ROCK = (srgb(0x66648C), srgb(0xA9A3B4), srgb(0xEFE4D4))
 GREY_ROCK = (srgb(0x6A7084), srgb(0x9FA09E), srgb(0xD2CEC2))
 
 
@@ -157,6 +158,13 @@ def outcrops(put):
         f = [crag(701 + n * 20 + i, (x, y, -0.5), rx, ry, h + 0.5, top=top, slope=(slope[0] - 0.12, slope[1]), m=6, soft=0.015, crown=(0.5, 2.2), lean=((0.34, -0.18, 0.2, -0.1)[i], (0.1, 0.16, -0.14, 0)[i])) for i, (x, y, rx, ry, h, top, slope) in enumerate(bodies)]
         skin(r, join(f, 0.05), (-2.2, -2.0, -0.5), (2.2, 2.0, 1.9), 0.075, PALE_ROCK, 80 + n, flutes=0.05, rough=0.05, grain=0.8)
         put(f"hb-outcrop-{k}-rock", r)
+    # The cliff that leans over the road (video, second 45): great worn blocks shoulder to shoulder, slabs slid to the foot (+y).
+    r = Soup()
+    f = [crag(771 + i * 3, (x, y, -0.4), rx, ry, h + 0.4, top=top, slope=slope, m=7, soft=0.07, crown=(0.4, 1.3), lean=(0.02 * (-1) ** i, -0.05)) for i, (x, y, rx, ry, h, top, slope) in enumerate((
+        (-0.5, -0.1, 0.78, 0.7, 1.5, 0.45, (0.02, 0.2)), (0.45, -0.15, 0.68, 0.66, 1.28, 0.5, (0.02, 0.22)), (-1.2, -0.05, 0.5, 0.6, 1.05, 0.4, (0.05, 0.3)), (1.1, -0.1, 0.5, 0.52, 0.85, 0.4, (0.1, 0.4)),
+        (0.0, -0.6, 1.2, 0.6, 1.1, 0.6, (0.2, 0.6)), (0.05, 0.42, 0.42, 0.3, 0.72, 0.3, (0.1, 0.4)), (-0.72, 0.5, 0.36, 0.26, 0.46, 0.3, (0.1, 0.5)), (0.75, 0.42, 0.34, 0.26, 0.42, 0.3, (0.15, 0.5)), (-0.3, 0.62, 0.2, 0.17, 0.2, 0.3, (0.2, 0.6)), (1.4, 0.3, 0.24, 0.2, 0.24, 0.3, (0.2, 0.6))))]
+    skin(r, join(f, 0.025), (-1.95, -1.45, -0.3), (1.95, 1.0, 1.75), 0.05, BLUFF_ROCK, 95, flutes=0.05, rough=0.03, grain=0.6)
+    put("hb-outcrop-d-rock", r)
 
 
 def make(H, put):
