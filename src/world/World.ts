@@ -108,6 +108,8 @@ const SHADOW_RADIUS = 46;
 /** #139: the two great trees: x, z, how far their crowns reach and how high they begin (m). */
 const BIG_CROWNS: ReadonlyArray<readonly [number, number, number, number]> = [[TREE_POS.x, TREE_POS.z, 14, 8], [BELL.hill.x, BELL.hill.z, 11, 6]];
 const _heard = [0, 0];
+/** #139: round a dry spot, roof is over these too (m). */
+const COVERED = [[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]] as const;
 const _dryFrom = new THREE.Vector3();
 const _dryTo = new THREE.Vector3();
 const _vecRay = new THREE.Vector3();
@@ -820,6 +822,8 @@ export class World {
         const y = this.terrainField.heightAt(px, pz);
         const over = physics.raycast(_vecRay.set(px, y + 0.6, pz), _up, 7, WALK_BLOCKERS);
         if (!over || over.distance < 1.5) continue;
+        // Well under it, not at its edge.
+        if (!COVERED.every(([dx, dz]) => physics.raycast(_vecRay.set(px + dx, y + 1.5, pz + dz), _up, 6, WALK_BLOCKERS))) continue;
         // On the ground itself, not on a step or in a barrel.
         if (physics.surfaceBelow(px, pz, y + 1.4, 1.3) > y + 0.12) continue;
         if (taken.some((t) => Math.hypot(t.x - px, t.z - pz) < 1.1)) continue;
