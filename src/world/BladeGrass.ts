@@ -377,6 +377,11 @@ export class BladeGrass {
         float seedy = step(abs(floor(cell4.a * 0.5) - ${REGIONS.indexOf('long-green').toFixed(1)}), 0.4) * smoothstep(0.08, 0.42, gNoise(root * vec2(0.017, 0.028) + 5.0) + 0.3 * gNoise(root * 0.09 + 2.0));
         tipC = mix(tipC, mix(vec3(0.82, 0.55, 0.17), vec3(0.95, 0.86, 0.8), mix(smoothstep(0.55, 0.95, fract(lean * 21.3)), 0.2, far)), seedy * 0.85);
         rootC = mix(rootC, vec3(0.36, 0.27, 0.07), seedy * 0.7);
+        // #240: far off single tufts stand out, pale beside dark, and the coast's flowers show as specks.
+        if (far > 0.0) {
+          tipC *= 1.0 + far * (1.0 - turf.a) * 0.42 * (fract(tuftR.x * 7.7 + tuftR.y) - 0.45);
+          tipC = mix(tipC, vec3(0.46, 0.3, 0.92), far * driftAt(tuftC) * step(0.7, tuftR.y) * 0.85);
+        }
         // Where the wind lays it over, its pale side shows.
         vGrass = mix(rootC * mix(mix(0.58, 0.42, tuft), 1.0, far), tipC * (0.96 + air.z * air.z * 0.26), upAt * mix(1.0, 0.55, far));
         vGrassUp = upAt;
@@ -391,7 +396,7 @@ export class BladeGrass {
         // Both faces stand in the same light.
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n  vec3 nonPerturbedNormal = normal;');
     };
-    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-11';
+    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-12';
 
     this.nearGeo = makePatch(BLADES, true);
     this.farGeo = makePatch(Math.ceil(BLADES * FAR_FRACTION), false, BLADES);

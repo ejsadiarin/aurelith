@@ -330,7 +330,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     float dabs = smoothstep(0.08 - soft_, 0.2 + soft_, grain_) - 0.9 * smoothstep(0.1 - soft_, 0.24 + soft_, -grain_);
     // Light and dark by the metre and by the field: hollows blue-green, crowns of the ground in the sun.
     float field_ = gNoise(xz * 0.21 + 3.0) * 0.5 + gNoise(xz * 0.052 + 31.0) * 0.6;
-    tufts = tufts * 0.6 + dabs * 0.34 * fine_ + field_ * 0.8;
+    tufts = tufts * 0.6 + dabs * 0.62 * fine_ + field_ * 0.8;
     vec3 blades_ = col * (1.04 + 0.42 * tufts) * mix(vec3(0.86, 0.96, 0.98), vec3(1.16, 1.07, 0.76), smoothstep(-0.35, 0.5, tufts));
     vec2 inGreen = (xz - vec2(-20.0, 455.0)) / vec2(215.0, 185.0);
     float seedy = smoothstep(1.0, 0.86, length(inGreen)) * smoothstep(0.08, 0.42, gNoise(xz * vec2(0.017, 0.028) + 5.0) + 0.3 * gNoise(xz * 0.09 + 2.0));
@@ -339,6 +339,9 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     vec2 fi = floor(xz * 1.5);
     float fleck = step(0.93, tGrain(fi)) * smoothstep(0.1, 0.5, gNoise(xz * 0.07 + 40.0) + 0.3) * smoothstep(0.42, 0.2, length(fract(xz * 1.5) - 0.5)) * exp(-tDist * 0.009);
     blades_ = mix(blades_, mix(vec3(0.82, 0.82, 0.76), vec3(0.8, 0.6, 0.16), step(0.6, tGrain(fi + 9.0))), fleck * 0.8);
+    float bloom_ = driftAt(xz);
+    vec2 bi = floor(xz * 1.1);
+    blades_ = mix(blades_, vec3(0.42, 0.28, 0.82) * (0.8 + 0.4 * tGrain(bi + 3.0)), bloom_ * step(0.62, tGrain(bi + 21.0)) * smoothstep(0.34, 0.16, length(fract(xz * 1.1) - 0.5 - 0.34 * (vec2(tGrain(bi + 5.0), tGrain(bi + 11.0)) - 0.5))) * 0.85);
     col = mix(col, blades_, meadow);
   }
 
@@ -372,7 +375,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     float scuff = tFbm3(xz * vec2(0.9, 0.9) + vec2(tNoise(xz * 0.3), tNoise(xz * 0.3 + 9.0)) * 3.0);
     pc *= 0.86 + 0.3 * smoothstep(0.3, 0.72, scuff);
     pc = mix(pc, pc * vec3(0.7, 0.64, 0.6), smoothstep(0.6, 0.78, tNoise(xz * 2.6 + 31.0)) * 0.55);
-    float creep = smoothstep(0.5, 0.66, tNoise(xz * 1.15 + 17.0) * 0.6 + tNoise(xz * 3.7) * 0.4 + (0.74 - tMask.r) * 0.95) * uRing.y;
+    float creep = smoothstep(0.5, 0.66, tNoise(xz * 1.15 + 17.0) * 0.6 + tNoise(xz * 3.7) * 0.4 + (0.74 - tMask.r) * 0.95) * uRing.y * (1.0 - 0.9 * mid_);
     pc = mix(pc, turf.rgb * vec3(1.42, 1.24, 0.72) * (0.8 + 0.4 * fineN), creep * 0.85);
     // Darkened earth turns orange if it keeps all its colour.
     pc = mix(vec3(dot(pc, vec3(0.36, 0.44, 0.2))), pc, 0.42 + 0.14 * mid_);

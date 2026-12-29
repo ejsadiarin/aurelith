@@ -102,7 +102,7 @@ export const MOODS: Record<MoodId, Mood> = {
   coast: {
     sunDir: [-0.5, 0.72, 0.36], sun: 0xfff0cc, sunPower: 1.27, shade: 0x7f9cbe, bounce: 0xf2e6b8, bouncePower: 0.2,
     zenith: 0x1b4eae, sky: 0x3d86d6, horizon: 0xaed8f0, haze: 0x8fc0ec, hazeSun: 0xe6eef0, hazeFar: 640, hazeStart: 70, hazeMax: 0.86, low: 0, lowHeight: 10,
-    cloud: [0x7f92d0, 0xa0b6e8, 0xf6f9ff], cloudAmount: 1, cirrus: 0.6, stars: 0, aurora: 0, glow: 0.36, waterBody: 0x10a0c0, waterClear: 6, caustic: 0.7, lamps: 0.35,
+    cloud: [0x7f92d0, 0xa0b6e8, 0xf6f9ff], cloudAmount: 1, cirrus: 0.25, stars: 0, aurora: 0, glow: 0.36, waterBody: 0x10a0c0, waterClear: 6, caustic: 0.7, lamps: 0.35,
   },
 };
 

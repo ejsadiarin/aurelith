@@ -484,11 +484,12 @@ export class ScatterField implements ScatterDamage {
       let c = colors.get(look);
       if (!c) colors.set(look, (c = [new THREE.Color(LOOKS[look].lo), new THREE.Color(LOOKS[look].mid), new THREE.Color(LOOKS[look].hi)]));
       const { height, radius } = this.models[i].asset;
-      trees.push({ x: p.x, y: this.host.heightAt(p.x, p.z) - 0.3, z: p.z, height: height * p.scale, width: radius * p.scale * (p.family.startsWith('pine') ? 3 : 2.1), reach: this.reach[i], shape: p.family.startsWith('pine') ? 1 : p.family === 'palm' ? 2 : 0, lo: c[0], mid: c[1], hi: c[2] });
+      const y = this.host.heightAt(p.x, p.z);
+      trees.push({ x: p.x, y: y - 0.3, z: p.z, slope: [(this.host.heightAt(p.x + 3, p.z) - y) / 3, (this.host.heightAt(p.x, p.z + 3) - y) / 3], height: height * p.scale, width: radius * p.scale * (p.family.startsWith('pine') ? 3 : 2.1), reach: this.reach[i], shape: p.family.startsWith('pine') ? 1 : p.family === 'palm' ? 2 : 0, lo: c[0], mid: c[1], hi: c[2] });
     }
     this.woods = new FarWoods(trees);
     this.woods.from = LOD.tree[2] - 6;
-    this.group.add(this.woods.mesh);
+    this.group.add(this.woods.mesh, this.woods.pools);
   }
 
   /** The eye went on: which blocks are drawn, which stand solid. */
@@ -844,7 +845,10 @@ export class ScatterField implements ScatterDamage {
     this.lastEye.copy(eye);
     if (this.count === 0) return;
     if (Math.hypot(eye.x - this.blockAtX, eye.z - this.blockAtZ) > 12) this.stir(eye.x, eye.z);
-    if (this.woods) this.woods.from = LOD.tree[2] * this.lodScale - 6;
+    if (this.woods) {
+      this.woods.from = LOD.tree[2] * this.lodScale - 6;
+      this.woods.hero = hero;
+    }
     const n = this.active.length;
     this.flush();
     if (n === 0) return;

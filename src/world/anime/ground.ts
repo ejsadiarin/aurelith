@@ -149,4 +149,11 @@ export const GROUND_PAINT_GLSL = /* glsl */ `
     c.rgb *= (1.0 + 0.2 * k * calm) * (1.0 + h * vec3(0.2, 0.04, -0.12) * calm);
     return c;
   }
+  /** #240: drifts of violet flowers in the coast's meadows, broad as a house: seen from afar as specks of colour. 0…1. */
+  float driftAt(vec2 xz) {
+    vec2 q = (xz - vec2(-370.0, 640.0)) / vec2(190.0, 130.0);
+    float here = 1.0 - smoothstep(0.8, 1.0, dot(q, q));
+    if (here <= 0.0) return 0.0;
+    return here * smoothstep(0.22, 0.5, gNoise(xz * 0.052 + 63.0) + 0.35 * gNoise(xz * 0.17 + 4.0));
+  }
 `;

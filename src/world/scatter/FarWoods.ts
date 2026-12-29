@@ -14,6 +14,8 @@ export interface FarTree {
   /** Crown to foot, m. */
   height: number;
   width: number;
+  /** How the ground falls there: metres down per metre east and south. */
+  slope: readonly [number, number];
   /** × on the distance at which the real tree goes. */
   reach: number;
   /** 0 round crown, 1 pine, 2 palm. */
@@ -25,7 +27,9 @@ export interface FarTree {
 
 export class FarWoods {
   readonly mesh: THREE.Mesh;
-  private readonly uniforms = { uMood: { value: MOOD }, uLamp: { value: LAMPS }, uFrom: { value: 230 } };
+  /** #240: the dark pool under every tree the sun's shadow map no longer reaches. */
+  readonly pools: THREE.Mesh;
+  private readonly uniforms = { uMood: { value: MOOD }, uLamp: { value: LAMPS }, uFrom: { value: 230 }, uHero: { value: new THREE.Vector3() } };
 
   constructor(trees: readonly FarTree[]) {
     const g = new THREE.InstancedBufferGeometry();
@@ -35,7 +39,9 @@ export class FarWoods {
     const at = new Float32Array(n * 4);
     const size = new Float32Array(n * 4);
     const paint = [new Uint8Array(n * 4), new Uint8Array(n * 4), new Uint8Array(n * 4)];
+    const slope = new Float32Array(n * 2);
     trees.forEach((t, i) => {
+      slope.set(t.slope, i * 2);
       at.set([t.x, t.y, t.z, t.height], i * 4);
       size.set([t.width, t.reach, t.shape, ((t.x * 0.37 + t.z * 0.71) % 1 + 1) % 1], i * 4);
       [t.lo, t.mid, t.hi].forEach((c, k) => paint[k].set([Math.sqrt(c.r) * 255, Math.sqrt(c.g) * 255, Math.sqrt(c.b) * 255, 255], i * 4));
@@ -129,6 +135,79 @@ export class FarWoods {
     this.mesh = new THREE.Mesh(g, material);
     this.mesh.name = 'far-woods';
     this.mesh.frustumCulled = false;
+    this.pools = new THREE.Mesh(this.poolGeometry(g, slope), this.poolMaterial());
+    this.pools.name = 'far-shade';
+    this.pools.frustumCulled = false;
+    // Over the ground and the blades, under everything else that is see-through.
+    this.pools.renderOrder = -10;
+  }
+
+  private poolGeometry(trees: THREE.InstancedBufferGeometry, slope: Float32Array): THREE.InstancedBufferGeometry {
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1], 3));
+    g.setIndex([0, 2, 1, 0, 3, 2]);
+    g.setAttribute('aAt', trees.getAttribute('aAt'));
+    g.setAttribute('aSize', trees.getAttribute('aSize'));
+    g.setAttribute('aSlope', new THREE.InstancedBufferAttribute(slope, 2));
+    g.instanceCount = trees.instanceCount;
+    return g;
+  }
+
+  private poolMaterial(): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      name: 'far-shade',
+      uniforms: this.uniforms,
+      vertexShader: /* glsl */ `
+        ${MOOD_GLSL}
+        attribute vec4 aAt;
+        attribute vec4 aSize;
+        attribute vec2 aSlope;
+        uniform vec3 uHero;
+        varying vec2 vUv;
+        varying float vDeep;
+        varying float vSeed;
+        void main() {
+          // The shadow map holds 64 m round the hero; far out a pool is smaller than it is worth.
+          float d = distance(aAt.xz, uHero.xz);
+          vDeep = smoothstep(56.0, 72.0, d) * (1.0 - smoothstep(300.0, 460.0, d)) * smoothstep(0.05, 0.3, M_SUN_DIR.y);
+          if (vDeep <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          // It lies on the side away from the sun, longer the lower that stands.
+          vec2 away = -M_SUN_DIR.xz / max(M_SUN_DIR.y, 0.35);
+          float reach = length(away);
+          vec2 way = away / max(reach, 0.001);
+          float r = aSize.x * 0.46;
+          vec2 at = way * position.x * (r + reach * aAt.w * 0.22) + vec2(-way.y, way.x) * position.z * r + away * aAt.w * 0.55;
+          vUv = position.xz;
+          vSeed = aSize.w * 40.0;
+          vec3 p = vec3(aAt.x + at.x, aAt.y + 0.85 + dot(aSlope, at), aAt.z + at.y);
+          vec4 air = moodHaze(p - cameraPosition, cameraPosition.y);
+          vDeep *= 1.0 - 0.55 * air.a;
+          gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        varying vec2 vUv;
+        varying float vDeep;
+        varying float vSeed;
+        void main() {
+          float a = atan(vUv.y, vUv.x);
+          float edge = 0.84 + 0.08 * sin(a * 5.0 + vSeed) + 0.05 * sin(a * 11.0 - vSeed * 1.7);
+          float k = (1.0 - smoothstep(edge - 0.36, edge, length(vUv))) * vDeep;
+          if (k < 0.01) discard;
+          gl_FragColor = vec4(mix(vec3(1.0), vec3(0.27, 0.42, 0.54), k), 1.0);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.ZeroFactor,
+      blendDst: THREE.SrcColorFactor,
+      fog: false,
+      toneMapped: false,
+      side: THREE.DoubleSide,
+    });
+  }
+
+  set hero(at: THREE.Vector3) {
+    this.uniforms.uHero.value.copy(at);
   }
 
   /** From how far out (m) the cards stand in. */
@@ -139,5 +218,7 @@ export class FarWoods {
   dispose(): void {
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
+    this.pools.geometry.dispose();
+    (this.pools.material as THREE.Material).dispose();
   }
 }
