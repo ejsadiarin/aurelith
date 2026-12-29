@@ -96,7 +96,12 @@ export function emberwickPlacements(): Placement[] {
 
 /* ------------------------------------------------------------- villagers */
 
-type Mode = 'idle' | 'walk' | 'flee' | 'hide' | 'return';
+type Mode = 'idle' | 'walk' | 'flee' | 'hide' | 'return' | 'shelter' | 'dry';
+
+/** #139: rain (0–1) from which folk make for a roof, and under which they come out again. */
+const RAIN = { in: 0.3, out: 0.12, hurry: 1.7 };
+/** A dry place near (x, z) that can be walked to in a straight line, clear of `taken`. */
+export type DrySpot = (x: number, z: number, taken: ReadonlyArray<{ x: number; z: number }>) => { x: number; z: number } | null;
 
 /** What drives an anime body (`AnimeHollow`). */
 export interface VillagerBody {
@@ -125,6 +130,8 @@ interface Villager {
   /** Untouchable (#24): nothing ever lowers it; checked by the village test. */
   readonly hp: number;
   rnd: () => number;
+  /** Rain does not drive this one in. */
+  hardy: boolean;
 }
 
 export interface Threat {
@@ -173,11 +180,14 @@ export class Villagers {
   private readonly focus = new THREE.Vector3();
   private calm = CALM_AFTER;
   private alarmed = false;
+  private rain = 0;
+  private asked = false;
 
   constructor(
     private readonly heightAt: (x: number, z: number) => number,
     count = 8,
     readonly site: Site = EMBERWICK_SITE,
+    private readonly dry: DrySpot | null = null,
   ) {
     this.group.name = site.name;
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
@@ -238,6 +248,8 @@ export class Villagers {
         speed: 1.3 + rnd() * 0.4,
         hp: 100,
         rnd,
+        // One in four stays out and likes it.
+        hardy: i % 4 === 3,
       };
       this.list.push(v);
       this.place(v, 0);
@@ -300,7 +312,9 @@ export class Villagers {
     }
   }
 
-  update(dt: number, elapsed: number, focus: THREE.Vector3): void {
+  update(dt: number, elapsed: number, focus: THREE.Vector3, rain = 0): void {
+    this.rain = rain;
+    this.asked = false;
     // Far away: nothing to animate.
     const near = Math.hypot(focus.x - this.site.x, focus.z - this.site.z) < 150;
     this.group.visible = near;
@@ -333,17 +347,39 @@ export class Villagers {
     v.tz = this.site.z + sz + (v.rnd() - 0.5) * 2;
   }
 
+  /** #139: off to a dry place, one of them a frame (it takes some rays); who finds none near walks on and asks again. */
+  private seekDry(v: Villager): boolean {
+    if (this.asked || !this.dry || v.hardy || this.rain < RAIN.in) return false;
+    this.asked = true;
+    const spot = this.dry(v.x, v.z, this.list.filter((o) => o !== v && (o.mode === 'shelter' || o.mode === 'dry')).map((o) => ({ x: o.tx, z: o.tz })));
+    if (!spot) return false;
+    v.mode = 'shelter';
+    v.tx = spot.x;
+    v.tz = spot.z;
+    return true;
+  }
+
   private step(v: Villager, dt: number, elapsed: number): void {
     let moving = false;
     let speed = v.speed;
-    if (v.mode === 'idle' || v.mode === 'hide') {
+    if (v.mode === 'dry') {
+      // Out again one after the other once it eases.
+      if (this.rain < RAIN.out) v.timer -= dt;
+      if (v.timer <= 0) {
+        v.mode = 'return';
+        this.pickStreet(v);
+      }
+    } else if (v.mode === 'idle' || v.mode === 'hide') {
       v.timer -= dt;
-      if (v.mode === 'idle' && v.timer <= 0) {
+      if (v.mode === 'idle' && v.timer <= 0 && !this.seekDry(v)) {
         v.mode = 'walk';
         this.pickStreet(v);
       }
     } else {
+      // Not all at once: each looks up in their own time.
+      if (v.mode === 'walk' && v.rnd() < dt * 0.35) this.seekDry(v);
       if (v.mode === 'flee') speed = 4.6 + v.speed;
+      else if (v.mode === 'shelter') speed *= RAIN.hurry;
       let dx = v.tx - v.x;
       let dz = v.tz - v.z;
       const d = Math.hypot(dx, dz);
@@ -356,8 +392,10 @@ export class Villagers {
         dx = -rz * turn + (rx / r) * d * (1 - r / hub);
         dz = rx * turn + (rz / r) * d * (1 - r / hub);
       }
-      if (d < 0.4) {
-        v.mode = v.mode === 'flee' ? 'hide' : 'idle';
+      if (d < (v.mode === 'shelter' ? 0.12 : 0.4)) {
+        // Under a roof they turn round and look out at it.
+        if (v.mode === 'shelter') v.yaw += Math.PI;
+        v.mode = v.mode === 'flee' ? 'hide' : v.mode === 'shelter' ? 'dry' : 'idle';
         v.timer = 2 + v.rnd() * 5;
       } else {
         const s = Math.min(d, speed * dt);
@@ -432,8 +470,10 @@ export class Villagers {
   greet(id: number, x: number, z: number): void {
     const v = this.list[id];
     if (!v || v.mode === 'flee' || v.mode === 'hide') return;
-    v.mode = 'idle';
-    v.timer = 7;
+    if (v.mode !== 'dry') {
+      v.mode = 'idle';
+      v.timer = 7;
+    }
     v.yaw = Math.atan2(x - v.x, z - v.z);
   }
 

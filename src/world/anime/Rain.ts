@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../noise';
 import { MOOD_GLSL } from './light';
 import { LAMPS, MOOD, mood } from './moods';
+import { RAIN_CELL, RAIN_CELLS, rainUniforms } from './rainRings';
 import { OVERLAY_GLSL, overlayUniforms, waterScene } from './WaterPass';
 
 /**
@@ -22,9 +23,6 @@ export interface RainHost {
   hard(x: number, z: number): boolean;
 }
 
-/** Cells to a side, and metres of one. */
-export const RAIN_CELLS = 48;
-export const RAIN_CELL = 0.6;
 const NONE = -1e4;
 const N = RAIN_CELLS;
 /** New cells cast in a frame (a gallop brings about 15), old ones looked at again, and cells cast in the frame after a jump. */
@@ -232,7 +230,9 @@ export class Rain {
 
   constructor(host: RainHost) {
     this.map = new RainMap(host);
-    this.uniforms = { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS }, uRainMap: { value: this.map.texture }, uRainAt: { value: this.map.at }, uPixel: { value: 0.0012 } };
+    rainUniforms.uRainMap.value = this.map.texture;
+    rainUniforms.uRainAt.value = this.map.at;
+    this.uniforms = { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS }, ...rainUniforms, uPixel: { value: 0.0012 } };
     this.drops = this.makeDrops();
     this.splashes = this.makeSplashes();
     for (const mesh of [this.drops, this.splashes]) {

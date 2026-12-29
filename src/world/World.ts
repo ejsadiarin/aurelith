@@ -78,7 +78,7 @@ import { Steed } from './creatures/Steed';
 import { Verge } from './anime/Verge';
 import { HighbellScene } from './anime/HighbellScene';
 import { BELL, bellGrass, bellPaved } from './highbell';
-import { EMBERWICK, emberwickPlacements, Villagers, type Threat } from './village/Emberwick';
+import { EMBERWICK, emberwickPlacements, Villagers, type DrySpot, type Threat } from './village/Emberwick';
 import type { CutBlade } from '../destruction/cutBlade';
 import type { VillageKind } from './village/prefabs';
 import { Fires } from './village/Fires';
@@ -108,6 +108,9 @@ const SHADOW_RADIUS = 46;
 /** #139: the two great trees: x, z, how far their crowns reach and how high they begin (m). */
 const BIG_CROWNS: ReadonlyArray<readonly [number, number, number, number]> = [[TREE_POS.x, TREE_POS.z, 14, 8], [BELL.hill.x, BELL.hill.z, 11, 6]];
 const _heard = [0, 0];
+const _dryFrom = new THREE.Vector3();
+const _dryTo = new THREE.Vector3();
+const _vecRay = new THREE.Vector3();
 const _near = { weights: mood.weights as Readonly<typeof mood.weights>, brook: 0, shore: 0, fall: 0, homes: 0, night: 0, evening: false, rain: { amount: 0, wet: 0, roof: 0, crown: 0, roofs: 0, leaves: 0, water: 0 } };
 const _threats: Threat[] = [];
 /** How far ahead of the feet a mantle looks for the ledge top (m, #53). */
@@ -326,9 +329,10 @@ export class World {
     this.destruction = new Destruction(this.terrainField, this.valleyPhysics, this.flora, [...VALLEY_PLACEMENTS, ...emberwickPlacements(), ...lastlightPlacements()], !LASTING);
     this.destruction.occupied = (x, z, r) => this.standingAt(x, z, r);
     this.group.add(this.destruction.group);
-    this.villagers = new Villagers((x, z) => this.terrainField.heightAt(x, z));
+    const dry: DrySpot = (x, z, taken) => this.drySpot(x, z, taken);
+    this.villagers = new Villagers((x, z) => this.terrainField.heightAt(x, z), undefined, undefined, dry);
     this.group.add(this.villagers.group);
-    this.townsfolk = new Villagers((x, z) => this.terrainField.heightAt(x, z), 8, LASTLIGHT);
+    this.townsfolk = new Villagers((x, z) => this.terrainField.heightAt(x, z), 8, LASTLIGHT, dry);
     this.group.add(this.townsfolk.group);
     this.group.add(this.fires.group);
     // #23: three spires stand as voxel volumes (carve, bore, slice).
@@ -801,6 +805,36 @@ export class World {
     },
     hard: (x, z) => this.terrainField.pathEdge(x, z) < 0 || Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.plaza,
   });
+
+  /**
+   * #139: the nearest place under an eave, an awning or a bridge with room to stand, and nothing in the way there.
+   * Within 16 m of (x, z); about 150 short rays at most.
+   */
+  private drySpot(x: number, z: number, taken: ReadonlyArray<{ x: number; z: number }>): { x: number; z: number } | null {
+    const physics = this.valleyPhysics;
+    const from = this.terrainField.heightAt(x, z);
+    for (let r = 1; r <= 16; r += 1) {
+      for (let i = 0, n = Math.min(24, 8 + r * 2); i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + r * 0.7;
+        const [px, pz] = [x + Math.sin(a) * r, z + Math.cos(a) * r];
+        const y = this.terrainField.heightAt(px, pz);
+        const over = physics.raycast(_vecRay.set(px, y + 0.6, pz), _up, 7, WALK_BLOCKERS);
+        if (!over || over.distance < 1.5) continue;
+        // On the ground itself, not on a step or in a barrel.
+        if (physics.surfaceBelow(px, pz, y + 1.4, 1.3) > y + 0.12) continue;
+        if (taken.some((t) => Math.hypot(t.x - px, t.z - pz) < 1.1)) continue;
+        // A body's width of room all the way, at the knee and at the chest.
+        _dryFrom.set(x, from + 0.75, z);
+        _dryTo.set(px, y + 0.75, pz);
+        if (physics.sphereCast(_dryFrom, _dryTo, 0.28, WALK_BLOCKERS) < 1) continue;
+        _dryFrom.y += 0.65;
+        _dryTo.y += 0.65;
+        if (physics.sphereCast(_dryFrom, _dryTo, 0.28, WALK_BLOCKERS) < 1) continue;
+        return { x: px, z: pz };
+      }
+    }
+    return null;
+  }
 
   /** #139 (debug): what falls, what is wet, what is over and round the hero, and the cell a drop at (x, z) meets. */
   rainState(x: number, z: number): { hold: WeatherHold; clock: number; amount: number; wet: number; here: number; cover: Rain['map']['cover']; top: number; drawn: boolean } {
@@ -1677,8 +1711,8 @@ export class World {
       if (Math.abs(pull.x) < 1e-3 && Math.abs(pull.v) < 1e-3) pull.x = pull.v = 0;
       this.grass.setAttractor(focus.x, this.heightAt(focus.x, focus.z), focus.z, GATHER_PULL_RADIUS, pull.x);
       this.grass.update(focus, this.viewCamera, dt);
-      this.villagers.update(dt, elapsed, focus);
-      this.townsfolk.update(dt, elapsed, focus);
+      this.villagers.update(dt, elapsed, focus, mood.rain);
+      this.townsfolk.update(dt, elapsed, focus, mood.rain);
       this.creatures?.update(dt, focus, this.viewCamera?.position, mood.night);
       if (this.small) {
         const s = this.smallStir;

@@ -2,6 +2,7 @@
  * The weather (#139), played with fixed steps (production preview, about 25 s):
  *  - a session begins dry and draws nothing of it; the first shower comes when its seed says, builds up and wets the world
  *  - out in the open rain falls and the open rain bed is heard; under a roof of Emberwick nothing falls and the roof is louder
+ *  - most of its folk wait under a roof, somebody stays out
  *  - no weather on the Steppe's snow, in the Training Grounds and while the Warden is up; the setting "always dry" ends it
  *
  *   npm run weather:check    (WEATHER_PORT=4194, SMOKE_URL for a preview that is up)
@@ -79,6 +80,12 @@ try {
     check(s.cover.roof > 0.6 && s.top !== null && s.top > y + 1.5, 'under it nothing falls on the hero', { s, y });
     check(open.rainroof > open.rain, 'and the roof is louder than the open rain', open);
   }
+
+  // The folk go where it is dry, and what is over them is a roof. In Lastlight: no Hollow there to run from.
+  await debug(page, '__a.teleport(-18, 454)');
+  await step(60 * 35);
+  const folk = await debug<{ dry: number; covered: number; all: number }>(page, `(() => { const all = __a.village.townsfolk(), dry = all.filter((v) => v.mode === 'dry'); const covered = dry.filter((v) => { const y = __a.terrain.heightAt(v.x, v.z); return !!__a.physics.raycast({ x: v.x, y: y + 0.6, z: v.z }, { x: 0, y: 1, z: 0 }, 8); }); return { dry: dry.length, covered: covered.length, all: all.length }; })()`);
+  check(folk.dry >= 4 && folk.covered === folk.dry && folk.dry < folk.all, `most of the folk of Lastlight wait under a roof (${folk.dry} of ${folk.all})`, folk);
 
   await debug(page, '__a.teleport(743, -722)');
   await step(60);

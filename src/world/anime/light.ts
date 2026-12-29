@@ -120,6 +120,9 @@ const ANIME_LIGHTS = /* glsl */ `
   vec3 aBase = diffuseColor.rgb;
   float aUp = aNw.y;
   float aWet = M_WET;
+  #ifdef ANIME_REACH
+    aWet *= ANIME_REACH;
+  #endif
   vec3 aSmooth = normalize(nonPerturbedNormal * mat3(viewMatrix));
   if (aWet > 0.004) {
     #ifdef ANIME_THROUGH
