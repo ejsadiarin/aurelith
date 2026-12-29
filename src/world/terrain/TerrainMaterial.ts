@@ -344,7 +344,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
 
   // #240: under the blades it is dim: a pale floor between them looks like carpet.
   float under_ = (1.0 - smoothstep(30.0, 70.0, tDist)) * smoothstep(0.3, 0.8, bare4.a) * (1.0 - snow) * uRing.y * smoothstep(0.62, 0.8, ny);
-  col *= mix(vec3(1.0), vec3(0.56, 0.66, 0.7), under_);
+  col *= mix(vec3(1.0), vec3(0.7, 0.78, 0.8), under_);
 
   // Paths, beds and shores from the authored mask.
   vec4 tMask = texture(uMask, (xz - uMaskT.xy) * uMaskT.zw);
@@ -374,6 +374,8 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     pc = mix(pc, pc * vec3(0.7, 0.64, 0.6), smoothstep(0.6, 0.78, tNoise(xz * 2.6 + 31.0)) * 0.55);
     float creep = smoothstep(0.5, 0.66, tNoise(xz * 1.15 + 17.0) * 0.6 + tNoise(xz * 3.7) * 0.4 + (0.62 - tMask.r) * 0.95) * uRing.y;
     pc = mix(pc, turf.rgb * (0.7 + 0.5 * fineN), creep * 0.85);
+    // Darkened earth turns orange if it keeps all its colour.
+    pc = mix(vec3(dot(pc, vec3(0.36, 0.44, 0.2))), pc, 0.62 + 0.24 * mid_);
     float nearby = exp(-tDist * 0.02);
     if (nearby > 0.08 && uRing.y > 0.5) {
       vec4 peb = tSlabs(xz * 9.5);
