@@ -93,12 +93,12 @@ function plume(): THREE.BufferGeometry {
     m.tri([b[0] - 0.011, 0, b[2]], [b[0] + 0.011, 0, b[2]], e, stem);
     // Barbs both sides of the stalk, long in the middle.
     const [sx, sz] = [-Math.sin(a + 0.5), Math.cos(a + 0.5)];
-    for (let r = 0; r < 12; r++) {
-      const t = 0.56 + (r / 12) * 0.42;
-      const w = 0.092 * Math.sin(((r + 1.6) / 14) * Math.PI) + 0.012;
+    for (let r = 0; r < 7; r++) {
+      const t = 0.54 + (r / 7) * 0.42;
+      const w = 0.12 * Math.sin(((r + 1.3) / 8.4) * Math.PI) + 0.014;
       const p = at(t);
       const q = at(Math.min(1.14, t + 0.15));
-      for (const g of [-1, 1]) m.tri(p, at(t + 0.05), [q[0] + sx * g * w, q[1] - 0.012, q[2] + sz * g * w], pale, tip, 0.6);
+      for (const g of [-1, 1]) m.tri(p, at(t + 0.1), [q[0] + sx * g * w, q[1] - 0.012, q[2] + sz * g * w], pale, tip, 0.6);
     }
   }
   return m.done();

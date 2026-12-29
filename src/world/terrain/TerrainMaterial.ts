@@ -323,10 +323,12 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   if (meadow > 0.01) {
     float fine_ = exp(-tDist * 0.0065);
     float tufts = gNoise(xz * 1.25) * 0.55 * fine_ * fine_ + gNoise(xz * vec2(0.42, 0.5)) * 0.5 * fine_ + gNoise(xz * 0.13 + 19.0) * 0.45;
-    // #240: strokes of single tufts, leaning with the wind, dark at their foot; and flowers as flecks.
-    vec2 st = vec2(xz.x * 0.8 + xz.y * 0.6, xz.y * 0.8 - xz.x * 0.6);
-    float strokes_ = gNoise(st * vec2(0.85, 2.7)) * 0.6 + gNoise(st * vec2(1.9, 5.1) + 7.0) * 0.4 * fine_;
-    tufts += strokes_ * 0.75 * fine_;
+    // #240: single tufts with a dark foot and a pale crown, crisp until they are smaller than a pixel. Drawn long they smear.
+    vec2 tp = xz * vec2(1.35, 1.6) + 0.6 * vec2(gNoise(xz * 0.8), gNoise(xz * 0.8 + 9.0));
+    float grain_ = gNoise(tp) * 0.6 + gNoise(tp * 2.3 + 7.0) * 0.4;
+    float soft_ = 0.05 + tDist * 0.0011;
+    float dabs = smoothstep(0.1 - soft_, 0.1 + soft_, grain_) - 0.9 * smoothstep(0.14 - soft_, 0.14 + soft_, -grain_);
+    tufts = tufts * 0.7 + dabs * 0.5 * fine_;
     vec3 blades_ = col * (1.04 + 0.42 * tufts) * mix(vec3(0.86, 0.96, 0.98), vec3(1.16, 1.07, 0.76), smoothstep(-0.35, 0.5, tufts));
     vec2 inGreen = (xz - vec2(-20.0, 455.0)) / vec2(215.0, 185.0);
     float seedy = smoothstep(1.0, 0.86, length(inGreen)) * smoothstep(0.08, 0.42, gNoise(xz * vec2(0.017, 0.028) + 5.0) + 0.3 * gNoise(xz * 0.09 + 2.0));

@@ -40,10 +40,10 @@ export const LOOKS = {
   mystic: { spray: 7, lo: 0x0e3e60, mid: 0x1c7a86, hi: 0x55d6b8, bark: BARK_NIGHT },
   'mystic-blue': { spray: 7, lo: 0x123a6e, mid: 0x1f6aa0, hi: 0x4fc3d6, bark: BARK_NIGHT },
   umbrella: { spray: 7, lo: 0x113c33, mid: 0x2a623b, hi: 0x74a048, bark: [0x96705e, 0x4c3438] },
-  parasol: { spray: 7, lo: 0x1d4c33, mid: 0x457c35, hi: 0xa6c84e, bark: [0x9a8878, 0x5c4e48] },
+  parasol: { spray: 7, lo: 0x304c2c, mid: 0x557b3a, hi: 0xa9c05a, bark: [0x9a8878, 0x5c4e48] },
   // #239: the same greens seen through sea air: no shade goes black.
-  'coast-green': { spray: 7, lo: 0x1c4a2e, mid: 0x43792f, hi: 0xa9c94a, bark: [0xb29c84, 0x6c5c53] },
-  'coast-deep': { spray: 7, lo: 0x143a30, mid: 0x2d6235, hi: 0x7aa644, bark: [0xab967f, 0x68594f] },
+  'coast-green': { spray: 7, lo: 0x304a28, mid: 0x567a38, hi: 0xabc05a, bark: [0xb29c84, 0x6c5c53] },
+  'coast-deep': { spray: 7, lo: 0x273e28, mid: 0x426338, hi: 0x8aa550, bark: [0xab967f, 0x68594f] },
   birch: { spray: 7, lo: 0x2a5a30, mid: 0x629036, hi: 0xbccc56, bark: [0xe9e4da, 0x8c8a94] },
   pine: { spray: 3, lo: 0x12323f, mid: 0x1f5a5c, hi: 0x4f9c86, bark: BARK },
   'pine-green': { spray: 3, lo: 0x0f3532, mid: 0x25593f, hi: 0x6a944e, bark: BARK },

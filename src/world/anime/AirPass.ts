@@ -37,7 +37,7 @@ const AIR: Record<MoodId, Air> = {
   aurora: { surface: 0.5, mist: 0.7, shafts: 0, beam: 0.1, clouds: 0, aurora: 0.85, steps: 0.35 },
   cloudsea: { surface: 0.4, mist: 0.6, shafts: 0.2, beam: 0.022, clouds: 0.62, aurora: 0, steps: 0 },
   grounds: { surface: 0, mist: 0, shafts: 0, beam: 0.05, clouds: 0, aurora: 0, steps: 0 },
-  coast: { surface: 0.3, mist: 0.36, shafts: 0.05, beam: 0.05, clouds: 0.5, aurora: 0, steps: 0 },
+  coast: { surface: 0.3, mist: 0.36, shafts: 0.05, beam: 0.05, clouds: 0.62, aurora: 0, steps: 0 },
 };
 /** What the hours change (#138). By night every small light tells, and mist holds it. */
 const NIGHT: Partial<Record<MoodId, Partial<Air>>> = {
