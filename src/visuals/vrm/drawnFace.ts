@@ -10,8 +10,8 @@
  *  - the near eye sits further back in profile, behind the bridge of the nose, and
  *    its white ends in a corner, as measured on the drawings (drawn heroes);
  *  - the iris: painted on a card, it stayed nearly round in profile and seemed
- *    to look at the watcher; there it narrows and moves to the front of the eye,
- *    the white behind it, so the eyes look where the head does (drawn heroes);
+ *    to look at the watcher; there it narrows, a tall whole oval,
+ *    little white behind it, so the eyes look where the head does (drawn heroes);
  *  - the open mouth: in profile it was a hole through the face with the sky in
  *    it. It opens about half as far there, and the inside of the mouth comes
  *    forward to fill it, as it is drawn (drawn heroes);
@@ -53,7 +53,7 @@ uniform float uFaceBend;
 uniform float uFaceShut;
 uniform vec2 uFaceLips;
 #ifdef FACE_FAR
-  attribute vec3 faceIris;
+  attribute vec4 faceIris;
 #endif
 #ifdef FACE_LOCKS
   attribute float faceLock;
@@ -88,8 +88,12 @@ vec3 drawnFace( vec3 p ) {
   float near = exp( -dot( q, q ) ) * profile;
   #ifdef FACE_DRAWN
     // Drawn, the eye sits well behind the bridge of the nose, and its white ends in a corner.
-    off.z += ( eye.z * EYE_OPEN * ( eye.z > 0.0 ? 0.35 : 1.0 ) + EYE_BACK * smoothstep( 0.003, 0.016, side * off.x ) ) * near;
-    off.y -= min( eye.y + 0.002, 0.0 ) * 0.72 * smoothstep( -0.011, 0.000, eye.z ) * smoothstep( -0.034, -0.017, eye.y ) * near;
+    off.z += ( eye.z * EYE_OPEN * EYE_LONG + EYE_BACK * smoothstep( 0.003, 0.016, side * off.x ) ) * near;
+    float corner = 1.0;
+    #ifdef FACE_FAR
+      corner -= faceIris.w; // the iris stays a whole oval
+    #endif
+    off.y -= min( eye.y + 0.002, 0.0 ) * 0.72 * smoothstep( -0.011, 0.000, eye.z ) * smoothstep( -0.034, -0.017, eye.y ) * near * corner;
   #else
     off.z += eye.z * near * EYE_OPEN;
   #endif
@@ -107,7 +111,7 @@ vec3 drawnFace( vec3 p ) {
 
   #ifdef FACE_FAR
     float ahead = smoothstep( 0.72, 1.0, abs( round.x ) ) * smoothstep( 0.45, 0.0, round.y ) * step( 0.0, side * off.x ) * hold;
-    off += faceIris * vec3( 1.0, 0.42 + 1.1 * uFaceShut, 1.0 - smoothstep( 0.3, 0.6, uFaceShut ) ) * ahead;
+    off += faceIris.xyz * vec3( 1.0, 0.42 + 1.1 * uFaceShut, 1.0 - smoothstep( 0.3, 0.6, uFaceShut ) ) * ahead;
     // Fully closed, the iris goes back into the head (its own move leads forward, the lash's doesn't), or a laugh lifts its rim over the lid.
     off.z += 0.012 * step( faceIris.z, -0.0001 ) * smoothstep( 0.86, 0.97, uFaceShut );
     off.z += 0.03 * smoothstep( 0.74, 0.86, abs( round.x ) ) * smoothstep( 0.0, 0.012, -side * off.x ) * hold;
@@ -128,7 +132,7 @@ vec3 drawnFace( vec3 p ) {
 export function drawFace(material: MToonMaterial, uniforms: FaceUniforms, tuck: number | 'locks' = 0, open = 0.95, far = false, lips = far): void {
   shareFace(material, uniforms);
   material.vertexShader = material.vertexShader
-    .replace('#include <common>', `#include <common>\n#define EYE_BACK 0.012\n#define EYE_OPEN ${open.toFixed(2)}\n${far ? '#define FACE_FAR\n' : ''}${lips ? '#define FACE_DRAWN\n' : ''}${tuck === 'locks' ? '#define FACE_LOCKS\n' : tuck > 0 ? `#define FACE_TUCK ${tuck.toFixed(3)}\n` : ''}${PARS}`)
+    .replace('#include <common>', `#include <common>\n#define EYE_LONG 0.30\n#define EYE_BACK 0.008\n#define EYE_OPEN ${open.toFixed(2)}\n${far ? '#define FACE_FAR\n' : ''}${lips ? '#define FACE_DRAWN\n' : ''}${tuck === 'locks' ? '#define FACE_LOCKS\n' : tuck > 0 ? `#define FACE_TUCK ${tuck.toFixed(3)}\n` : ''}${PARS}`)
     .replace('#include <skinning_vertex>', 'transformed = drawnFace( transformed );\n#include <skinning_vertex>');
 }
 
@@ -237,7 +241,7 @@ export function measureLocks(geometry: THREE.BufferGeometry, face: FaceUniforms,
 
 /** In profile: how wide the iris stays, how far it moves to the front, how much of the lash before it is drawn in, and how far
  * out and back the lash's outer end goes to close over the white, m. */
-const IRIS = { narrow: 0.5, ahead: 0.002, lash: 0.5, out: 0.016, back: 0.009 };
+const IRIS = { narrow: 0.62, ahead: -0.003, lash: 0.5, out: 0.016, back: 0.005 };
 
 /**
  * For a drawn hero's eyes: how far each point of iris, spark and lash moves
@@ -269,7 +273,7 @@ export function measureIris(geometry: THREE.BufferGeometry, face: FaceUniforms):
     piece.points.push(v);
     pieces.set(root, piece);
   }
-  const out = new Float32Array(position.count * 3);
+  const out = new Float32Array(position.count * 4);
   const middle = new THREE.Vector3().copy(face.uFaceMid.value).add(face.uFaceIris.value);
   for (const side of [-1, 1]) {
     const here = [...pieces.values()].filter(({ box }) => {
@@ -283,19 +287,20 @@ export function measureIris(geometry: THREE.BufferGeometry, face: FaceUniforms):
     const level = Math.min(...round.map(({ box }) => (box.min.y + box.max.y) / 2));
     for (const { points } of round) {
       for (const v of points) {
-        out[v * 3 + 2] = goal + (position.getZ(v) - front) * IRIS.narrow - position.getZ(v);
-        out[v * 3 + 1] = -Math.max(position.getY(v) - level, 0);
+        out[v * 4 + 3] = 1;
+        out[v * 4 + 2] = goal + (position.getZ(v) - front) * IRIS.narrow - position.getZ(v);
+        out[v * 4 + 1] = -Math.max(position.getY(v) - level, 0);
       }
     }
     for (const { points } of here.filter((piece) => !round.includes(piece))) {
       for (const v of points) {
         const end = THREE.MathUtils.smoothstep((position.getX(v) - face.uFaceMid.value.x) * side - face.uFaceIris.value.x, 0.006, 0.02);
-        out[v * 3] = side * end * IRIS.out;
-        out[v * 3 + 2] = Math.max(goal - position.getZ(v), 0) * IRIS.lash + end * IRIS.back;
+        out[v * 4] = side * end * IRIS.out;
+        out[v * 4 + 2] = Math.max(goal - position.getZ(v), 0) * IRIS.lash + end * IRIS.back;
       }
     }
   }
-  geometry.setAttribute('faceIris', new THREE.BufferAttribute(out, 3));
+  geometry.setAttribute('faceIris', new THREE.BufferAttribute(out, 4));
 }
 const _point = new THREE.Vector3();
 
