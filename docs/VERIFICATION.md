@@ -16,7 +16,7 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
 - Clips: `npx tsx scripts/clip.ts <name> -- --frames 60 --fps 30 [--setup "<js>"] [--gif]` →
   `.shots/<name>/frame-*.png` (plus `docs/shots/<name>.gif` with ffmpeg).
 - HUD footprint: `npm run hud:metrics` (asserts total ≤9%, hotbar ≤4.3%, text ≥11px).
-- World map (#137): `npm run map:check` (production preview, real keys and mouse): minimap click and O open it, Esc and O close it, the hero's mark at five places, wheel, drag, two-finger and trackpad pinch, "back to me", click card, the world's trees on the chart, longest paint slice < 25 ms. Pictures → `docs/shots/137/`. `tests/worldMap.test.ts`. The shield and quiver come from `scripts/assets/build-weapons.ts` too (`WORN_MODELS`).
+- World map (#137): `npm run map:check` (production preview, real keys and mouse): minimap click and O open it, Esc and O close it, the hero's mark at five places, wheel, drag, two-finger and trackpad pinch, "back to me", click card, the pin (set, seen in the view, gone on arrival) and travel to a town (#253), the world's trees on the chart, longest paint slice < 25 ms. Pictures → `docs/shots/137/`. `tests/worldMap.test.ts`. The shield and quiver come from `scripts/assets/build-weapons.ts` too (`WORN_MODELS`).
 - Hollow Court (#152): `legend:check` also asserts the place, the leap and the edge. Look: `npx tsx scripts/court-look.ts <name>` (four poses), `scripts/entrance-look.ts <name>` (the entrance, moment by moment) → `.shots/court/`; film with sound: `scripts/sound-reel.ts court`.
 - Water (#153): `npx tsx scripts/water-look.ts <tag> [low,along,down,out,lip1…lip6,wade,ankle,wade-side,stand,swim,swim-side,tread,sprint,away,wave,foes,wet,lake,leap,plunge,dive]`
   (a preview on 4181 or `LOOK_URL`; `LOOK_TIME=day|dawn|gold|night`, `LOOK_HERO=elian`) → `.shots/water/`; no names: the four beach poses. Film: `scripts/sound-reel.ts swim`, which
@@ -201,7 +201,7 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   Lab: `/hero-lab.html?rig=vrm`, `?layout=versus`, `?vrm=/my-hero.vrm`; portraits: `npm run portraits -- --rig vrm`.
 - The mouse outside a fight (#244, #246): `npm run hand:check` (production preview, real buttons): a left click on somebody some way off
   walks there and talks, on nothing it does not swing, near an enemy it strikes; middle click with nobody there locks the view behind the
-  hero at a distance of its own (#249: the wheel still zooms, also in a turn; let go, the old distance is back); a right click marks an enemy, a right drag does not.
+  hero at a distance of its own (#249: the wheel still zooms, also in a turn; let go, the old distance is back; a dash swings it round and the key held keeps its way); a right click marks an enemy, a right drag does not.
 - Camera (#68): `npm run camera:check` (production preview, GPU, Training Grounds, real right-drags and wheel, fixed steps): pitch
   −20°…80° (invert Y), the angle stays through walking and click-to-move (once dragged, the run no longer re-centres it), wheel
   16 → 0.9 m eased with finer steps close up, the head ≈ 58 % of the height at the face (fov 30°), wheel zoom while locked, a lock /

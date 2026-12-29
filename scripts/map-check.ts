@@ -234,9 +234,47 @@ async function main(): Promise<void> {
     await settle(800);
     const overlap = (await map()).boxes.some((a, i, all) => all.some((b, j) => i < j && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h));
     check(!overlap, 'no mark or name covers another');
-    await page.click('.wm-close');
+    // #253: a pin by right click, gone by another; a pin from the card, on the way in the view; a town to travel to.
+    await debug(page, '__a.map.look(0, 60, 0.9)');
     await settle();
+    const pinned = async (): Promise<{ x: number; z: number; name: string | null } | null> => (await debug<{ pin: { x: number; z: number; name: string | null } | null }>(page, '__a.map.state()')).pin;
+    const spot = await debug<{ x: number; y: number }>(page, '__a.map.project(80, 150)');
+    await page.mouse.click(box.x + spot.x, box.y + spot.y, { button: 'right' });
+    await settle();
+    const set = await pinned();
+    check(set !== null && Math.hypot(set.x - 80, set.z - 150) < 2, 'a right click sets a pin there');
+    await page.mouse.click(box.x + spot.x, box.y + spot.y, { button: 'right' });
+    await settle();
+    check((await pinned()) === null, 'another one takes it away');
+    await page.mouse.click(box.x + spot.x, box.y + spot.y);
+    await settle();
+    await page.click('[data-card="pin"]');
+    await settle();
+    await page.click('.wm-close');
+    await settle(600);
     check(!(await map()).open, 'the × closes it');
+    const hero = await player();
+    const says = await page.locator('.pin-sign b').innerText();
+    check(Math.abs(parseInt(says, 10) - Math.hypot(80 - hero.x, 150 - hero.z)) < 8, `the pin stands in the view with the way to it (${says})`);
+    await debug(page, '__a.teleport(80, 152)');
+    await settle(600);
+    check((await pinned()) === null && !(await page.locator('.pin-sign').isVisible()), 'and is gone when the hero is there');
+    // Emberwick last: the first arrival there brings the raid, and nobody travels out of a fight.
+    for (const [id, x, z] of [['lastlight', -20, 460], ['emberwick', 670, 195]] as const) {
+      await page.keyboard.press('Backquote');
+      await settle();
+      await debug(page, `__a.map.look(${x}, ${z}, 0.9)`);
+      await settle();
+      const town = (await map()).boxes.find((b) => b.id === id)!;
+      await page.mouse.click(box.x + town.x + town.w / 2, box.y + town.y + town.h / 2);
+      await settle();
+      await page.click('[data-card="travel"]');
+      await settle(2000);
+      const there = await player();
+      check(Math.hypot(there.x - x, there.z - z) < 30 && !(await map()).open, `the map takes the hero to ${id}`);
+    }
+    await debug(page, '__a.teleport(0, 12)');
+    await settle(900);
 
     // A kindled shrine.
     await debug(page, "__a.siege.begin('verdant')");

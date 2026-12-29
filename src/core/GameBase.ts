@@ -53,6 +53,7 @@ import {
 import { Pilgrim } from '../game/Pilgrim';
 import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
 import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
+import type { Place } from '../ui/map/places';
 import { UI, type QuestState } from '../ui/UI';
 import { STRINGS } from '../ui/strings';
 import { PerfHud } from '../ui/PerfHud';
@@ -528,6 +529,7 @@ export class GameBase {
       onJump: () => this.jump(),
       onPanelOpened: () => this.onPanelOpened(),
       onMapRequest: () => this.toggleMap(),
+      onTravel: (place) => this.travelTo(place),
       onPanelClosed: () => this.onPanelClosed(),
       onReturnToTitle: () => this.returnToTitle(),
       onAutoEquipChanged: (value) => this.setAutoEquip(value),
@@ -1352,6 +1354,10 @@ export class GameBase {
       return;
     }
     this.ui.toggleMap();
+  }
+  /** #253 */
+  protected travelTo(place: Place): void {
+    void place;
   }
   /** `__aurelith.map`. */
   debugMap() {

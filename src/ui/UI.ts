@@ -8,7 +8,10 @@ import type { AssetLoader } from '../assets/AssetLoader';
 import { Creator } from './Creator';
 import { STRINGS } from './strings';
 import { hasPicture, iconFor, paintIcon, pictured } from './icons';
+import { PinBoard } from './map/pin';
+import type { Place } from './map/places';
 import { WorldMap } from './map/WorldMap';
+import { PinSign } from './PinSign';
 import { MapPainting } from './map/Painting';
 import type { WorldTree } from './map/woods';
 import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, type WeaponFamily, type Beside } from '../game/builds';
@@ -104,6 +107,8 @@ export interface UICallbacks {
   onPanelOpened: (panel: PanelName | 'map') => void;
   /** #137: the minimap was clicked. */
   onMapRequest: () => void;
+  /** #253: a town chosen on the map. */
+  onTravel: (place: Place) => void;
   onPanelClosed: () => void;
   onReturnToTitle: () => void;
   onAutoEquipChanged: (value: boolean) => void;
@@ -194,7 +199,9 @@ export class UI {
   private minimap: Minimap | null = null;
   /** #137: the world map, and where the hero stood at the last minimap update. */
   private readonly mapPainting = new MapPainting();
-  readonly worldMap = new WorldMap(this.mapPainting, { opened: () => this.callbacks.onPanelOpened('map'), closed: () => this.callbacks.onPanelClosed() });
+  readonly pins = new PinBoard();
+  readonly pinSign = new PinSign();
+  readonly worldMap = new WorldMap(this.mapPainting, { opened: () => this.callbacks.onPanelOpened('map'), closed: () => this.callbacks.onPanelClosed(), travel: (place) => this.callbacks.onTravel(place) }, this.pins);
   private readonly mapSnapshot = { x: 0, z: 0, facing: 0, lit: { verdant: false, tide: false, sun: false } as Record<ShrineId, boolean> };
   private openPanelName: PanelName | null = null;
   private selectedSkill: SkillId | null = null;
@@ -2660,6 +2667,7 @@ export class UI {
         bossActive: this.quest.bossActive,
         bossDefeated: this.quest.bossDefeated,
         target,
+        pin: this.pins.at,
       },
       elapsed,
     );

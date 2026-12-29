@@ -2,7 +2,7 @@
  * What the world map names (#137). Every position is read from the code that
  * stands the place in the world, so the map follows when a place moves.
  */
-import { TOWN } from '../../world/town';
+import { TOWN, TOWN_START } from '../../world/town';
 import { WORLD_HALF, coastZ, inland, landBox } from '../../world/atlas';
 import { PLACE_SITES, COVE } from '../../world/anime/Places';
 import { LIGHTHOUSE, PIER, SKY_TEMPLE } from '../../world/anime/sites';
@@ -45,6 +45,8 @@ export interface Place {
   /** Its name is written from this zoom on; `Infinity`: the region's name says it. */
   named: number;
   shrine?: ShrineId;
+  /** #253: the map takes the hero here: where they stand and which way they look (atan2(x, z)). */
+  travel?: { x: number; z: number; facing: number };
 }
 
 /** Where the sea meets the land due south of x. */
@@ -62,9 +64,9 @@ export const PLACES: readonly Place[] = [
   { id: 'sun', shrine: 'sun', icon: 'shrine', ...SHRINE_POS.sun, rank: 98, from: 0.45, named: 1.5, name: 'Stone of Embers', line: 'North-west, upon the broken ridge.' },
   { id: 'arch', icon: 'arch', ...CROWN_POS, rank: 90, from: 0.75, named: 1.1, name: 'Crownless Arch', line: 'Walk beneath it once the three Halo Stones burn.' },
   { id: 'court', icon: 'court', x: COURT.x, z: COURT.z, rank: 92, from: 0, named: 0.2, name: 'Hollow Court', line: 'Every champion sent to the Arch is still here.' },
-  { id: 'lastlight', icon: 'village', x: TOWN.x, z: TOWN.z, rank: 95, from: 0, named: 0.5, name: 'Lastlight', line: 'The town round the great circle, where the road begins.' },
-  { id: 'emberwick', icon: 'village', ...SITES.emberwick, rank: 85, from: 0, named: 0.8, name: 'Emberwick Village', line: 'A village that kept its hearths lit: inn, chapel, watchtower and mill.' },
-  { id: 'highbell', icon: 'castle', x: BELL.gate.x, z: BELL.gate.z, rank: 88, from: 0, named: 0.3, name: 'Highbell', line: 'The white castle across the arm of the sea. The big road ends on its bridge.' },
+  { id: 'lastlight', icon: 'village', x: TOWN.x, z: TOWN.z, rank: 95, from: 0, named: 0.5, name: 'Lastlight', line: 'The town round the great circle, where the road begins.', travel: { ...TOWN_START, facing: Math.PI } },
+  { id: 'emberwick', icon: 'village', ...SITES.emberwick, rank: 85, from: 0, named: 0.8, name: 'Emberwick Village', line: 'A village that kept its hearths lit: inn, chapel, watchtower and mill.', travel: { x: SITES.emberwick.x - 10, z: SITES.emberwick.z, facing: Math.PI / 2 } },
+  { id: 'highbell', icon: 'castle', x: BELL.gate.x, z: BELL.gate.z, rank: 88, from: 0, named: 0.3, name: 'Highbell', line: 'The white castle across the arm of the sea. The big road ends on its bridge.', travel: { x: BELL.court.x + 22, z: BELL.court.z, facing: -Math.PI / 2 } },
   { id: 'belltree', icon: 'tree', x: BELL.hill.x, z: BELL.hill.z, rank: 54, from: 0.45, named: 0.7, name: 'The Bell Tree', line: 'A hill with one great tree: the sea on one side, the castle on the other.' },
   { id: 'lighthouse', icon: 'lighthouse', ...LIGHTHOUSE, rank: 76, from: 0, named: 0.21, name: 'Lighthouse', line: 'Its lamp still turns over the Warm Sea.' },
   { id: 'temple', icon: 'temple', ...SKY_TEMPLE, rank: 74, from: 0, named: 0.2, name: 'Sky Temple', line: 'Where the mountain road ends, above the sea of clouds.' },

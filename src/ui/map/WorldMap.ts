@@ -2,7 +2,8 @@
  * The world map (#137): opened from the minimap or its key, over a paused game.
  * The painted ground is made once in idle slices and kept (`Painting.ts`); near
  * in, finer squares of it are painted as they come into view. Drag to pan,
- * wheel, pinch or the buttons to zoom, click a place for its line. No travel.
+ * wheel, pinch or the buttons to zoom, click a place for its line, the towns to go there. A right click, or the card, sets the
+ * player's pin (#253).
  */
 import './worldMap.css';
 import type { ShrineId } from '../../game/types';
@@ -13,6 +14,7 @@ import { layout, type Box, type Wanted } from './layout';
 import { drawMarginArt, MARGIN_X, MARGIN_Z } from './margin';
 import { EXTENT } from './paint';
 import { BASE_PPM, LEVELS, type MapPainting } from './Painting';
+import { distanceText, type Pin, type PinBoard } from './pin';
 import { AREAS, PLACES, type AreaName, type Place } from './places';
 
 export interface MapSnapshot {
@@ -23,6 +25,8 @@ export interface MapSnapshot {
 }
 
 export interface MapHooks {
+  /** #253: the hero is to be taken to a town. */
+  travel(place: Place): void;
   opened(): void;
   closed(): void;
 }
@@ -50,6 +54,9 @@ export class WorldMap {
   private scale = 0.9;
   private snapshot: MapSnapshot = { x: 0, z: 0, facing: 0, lit: { verdant: false, tide: false, sun: false } };
   private chosen: Place | AreaName | null = null;
+  /** Open ground that was clicked. */
+  private spot: { x: number; z: number } | null = null;
+  private flag!: HTMLElement;
   private keyName = 'O';
   /** Where the marks and names lie on screen, for clicks and checks. */
   private hits = new Map<string, Box>();
@@ -62,6 +69,7 @@ export class WorldMap {
   constructor(
     private readonly painting: MapPainting,
     private readonly hooks: MapHooks,
+    private readonly pins: PinBoard,
   ) {
     painting.onPaint = () => this.requestDraw();
   }
@@ -83,7 +91,7 @@ export class WorldMap {
     this.build();
     this.snapshot = { ...snapshot, lit: { ...snapshot.lit } };
     this.visible = true;
-    this.chosen = null;
+    this.chosen = this.spot = null;
     this.painting.urgent = true;
     this.painting.prepare();
     this.root!.classList.add('is-visible');
@@ -132,6 +140,7 @@ export class WorldMap {
       <div class="wm-frame">
         <canvas class="wm-canvas" aria-label="${t.canvas}"></canvas>
         <div class="wm-me" aria-hidden="true"><i></i><svg viewBox="-24 -24 48 48"><defs><radialGradient id="wm-sight"><stop offset="0" stop-color="#bffff0" stop-opacity="0.85"/><stop offset="1" stop-color="#bffff0" stop-opacity="0"/></radialGradient></defs><path class="wm-sight" d="M0 0L-12.500 -20A23.500 23.500 0 0 1 12.500 -20Z" fill="url(#wm-sight)"/><path class="wm-arrow" d="M0 -11L8 8L0 4L-8 8Z"/></svg></div>
+        <div class="wm-pin" aria-hidden="true" hidden><svg viewBox="-12 -24 24 26"><path d="M0 0C-3 -5 -8 -8.500 -8 -14A8 8 0 0 1 8 -14C8 -8.500 3 -5 0 0Z"/><circle cx="0" cy="-14" r="3"/></svg></div>
         <aside class="wm-card" hidden></aside>
         <div class="wm-tools">
           <button type="button" class="wm-round" data-map="in" aria-label="${t.zoomIn}" title="${t.zoomIn}" data-ui><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
@@ -145,6 +154,7 @@ export class WorldMap {
     this.canvas = root.querySelector('canvas')!;
     this.ctx = this.canvas.getContext('2d')!;
     this.marker = root.querySelector('.wm-me')!;
+    this.flag = root.querySelector('.wm-pin')!;
     this.card = root.querySelector('.wm-card')!;
     this.where = root.querySelector('.wm-where')!;
     this.keyChip = root.querySelector('.wm-key')!;
@@ -162,7 +172,21 @@ export class WorldMap {
         button.blur();
       });
     }
+    this.card.addEventListener('click', (event) => {
+      const act = (event.target as HTMLElement).closest<HTMLElement>('[data-card]')?.dataset.card;
+      if (act === 'pin') this.togglePin(this.wanted());
+      else if (act === 'travel' && this.chosen && 'travel' in this.chosen) {
+        const place = this.chosen;
+        this.close();
+        this.hooks.travel(place);
+      }
+    });
     const canvas = this.canvas;
+    canvas.addEventListener('contextmenu', (event) => {
+      const hit = this.hit(event.offsetX, event.offsetY);
+      const place = hit && 'icon' in hit ? hit : null;
+      this.togglePin(place ? { x: place.x, z: place.z, name: place.name } : { ...this.unproject(event.offsetX, event.offsetY), name: null });
+    });
     const held = this.held;
     /** How far the hand has travelled; a press that stays put is a click. */
     let moved = 0;
@@ -204,6 +228,7 @@ export class WorldMap {
       if (!held.delete(event.pointerId) || held.size > 0) return;
       if (moved < 5 && event.type === 'pointerup') {
         this.chosen = this.hit(event.offsetX, event.offsetY);
+        this.spot = this.chosen ? null : this.unproject(event.offsetX, event.offsetY);
         this.showCard();
         this.requestDraw();
       }
@@ -288,6 +313,30 @@ export class WorldMap {
     return { x: (x - this.cx) * this.scale + this.width / 2, y: (z - this.cz) * this.scale + this.height / 2 };
   }
 
+  /** Canvas to world. */
+  private unproject(x: number, y: number): { x: number; z: number } {
+    return { x: this.cx + (x - this.width / 2) / this.scale, z: this.cz + (y - this.height / 2) / this.scale };
+  }
+
+  /** What the card speaks of, as a pin. */
+  private wanted(): Pin | null {
+    const { chosen, spot } = this;
+    return chosen ? { x: chosen.x, z: chosen.z, name: chosen.name } : spot ? { ...spot, name: null } : null;
+  }
+
+  /** A pin set where one stands already (within a few pixels) is taken away. */
+  private pinnedAt(pin: { x: number; z: number }): boolean {
+    const { at } = this.pins;
+    return at !== null && Math.hypot(at.x - pin.x, at.z - pin.z) * this.scale < 12;
+  }
+
+  private togglePin(pin: Pin | null): void {
+    if (!pin) return;
+    this.pins.set(this.pinnedAt(pin) ? null : pin);
+    this.showCard();
+    this.requestDraw();
+  }
+
   private hit(x: number, y: number): Place | AreaName | null {
     let area: AreaName | null = null;
     for (const [id, box] of this.hits) {
@@ -306,18 +355,19 @@ export class WorldMap {
   }
 
   private showCard(): void {
-    const chosen = this.chosen;
+    const t = STRINGS.map;
+    const { spot } = this;
+    const chosen = this.chosen ?? (spot && { ...spot, name: this.pinnedAt(spot) ? t.pinned : t.ground, line: regionAt(spot.x, spot.z).title, icon: 'spot' });
     this.card.hidden = !chosen;
     if (!chosen) return;
-    const t = STRINGS.map;
     const dx = chosen.x - this.snapshot.x;
     const dz = chosen.z - this.snapshot.z;
     const far = Math.hypot(dx, dz);
     const bearing = t.bearings[(Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) + 8) % 8];
     const shrine = 'shrine' in chosen ? chosen.shrine : undefined;
     const state = shrine ? (this.snapshot.lit[shrine] ? t.lit : t.unlit) : '';
-    const distance = 'icon' in chosen ? (far < 12 ? t.here : t.away(far >= 1000 ? `${(far / 1000).toFixed(1)} km` : `${Math.round(far / 5) * 5} m`, bearing)) : '';
-    this.card.innerHTML = `<h3>${chosen.name}</h3><p>${chosen.line}</p>${state || distance ? `<small>${state ? `<b class="${state === t.lit ? 'is-lit' : ''}">${state}</b>` : ''}${distance}</small>` : ''}`;
+    const distance = 'icon' in chosen ? (far < 12 ? t.here : t.away(distanceText(far), bearing)) : '';
+    this.card.innerHTML = `<h3>${chosen.name}</h3><p>${chosen.line}</p>${state || distance ? `<small>${state ? `<b class="${state === t.lit ? 'is-lit' : ''}">${state}</b>` : ''}${distance}</small>` : ''}<div class="wm-acts">${'travel' in chosen && chosen.travel ? `<button type="button" data-card="travel" data-ui>${t.travel}</button>` : ''}<button type="button" data-card="pin" data-ui>${this.pinnedAt(chosen) ? t.unpin : t.pin}</button></div>`;
   }
 
   /* Drawing ------------------------------------------------------------------ */
@@ -368,6 +418,12 @@ export class WorldMap {
     this.marker.style.transform = `translate(${me.x.toFixed(1)}px, ${me.y.toFixed(1)}px)`;
     const angle = Math.atan2(Math.sin(this.snapshot.facing), -Math.cos(this.snapshot.facing));
     this.marker.style.setProperty('--facing', `${angle.toFixed(4)}rad`);
+    const pin = this.pins.at;
+    this.flag.hidden = !pin;
+    if (pin) {
+      const at = this.project(pin.x, pin.z);
+      this.flag.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+    }
   }
 
   private drawNames(ctx: CanvasRenderingContext2D): void {
@@ -379,7 +435,7 @@ export class WorldMap {
       { x: this.width - 70, y: this.height - 160, w: 66, h: 156 },
       { x: 10, y: this.height - 54, w: 190, h: 48 },
     ];
-    if (this.chosen) chrome.push({ x: 14, y: 14, w: 330, h: 130 });
+    if (this.chosen || this.spot) chrome.push({ x: 14, y: 14, w: 330, h: 180 });
 
     const marks: Wanted[] = [];
     for (const place of PLACES) {
@@ -462,6 +518,7 @@ export class WorldMap {
     player: { x: number; z: number };
     boxes: Array<{ id: string } & Box>;
     chosen: string | null;
+    pin: Pin | null;
     tiles: number;
     trees: number;
   } {
@@ -477,6 +534,7 @@ export class WorldMap {
       player: { x: this.snapshot.x, z: this.snapshot.z },
       boxes: [...this.hits].map(([id, box]) => ({ id, ...box })),
       chosen: this.chosen?.id ?? null,
+      pin: this.pins.at,
       tiles: this.painting.painted,
       trees: this.painting.trees,
     };

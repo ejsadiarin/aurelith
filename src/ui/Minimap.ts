@@ -29,6 +29,8 @@ interface MapState {
   bossActive: boolean;
   bossDefeated: boolean;
   target: { x: number; z: number } | null;
+  /** #253: the player's own pin. */
+  pin: { x: number; z: number } | null;
 }
 
 /** The disc as the HUD lays it out (CSS px), and canvas pixels for each. */
@@ -216,6 +218,8 @@ export class Minimap {
     const py = this.n(state.player.z);
     if (waypoint) this.guide(ctx, px, py, this.m(waypoint.x), this.n(waypoint.z), state, elapsed);
 
+    if (state.pin) this.pin(ctx, this.m(state.pin.x), this.n(state.pin.z));
+
     // Current target.
     if (state.target) {
       ctx.beginPath();
@@ -243,6 +247,19 @@ export class Minimap {
     ctx.fillStyle = AETHER;
     ctx.fill(this.arrow);
     ctx.restore();
+  }
+
+  /** The pin where it stands, or on the rim toward it. */
+  private pin(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const away = Math.hypot(x - HALF, y - HALF);
+    const k = Math.min(1, (HALF - 9) / Math.max(away, 1e-3));
+    ctx.beginPath();
+    ctx.arc(HALF + (x - HALF) * k, HALF + (y - HALF) * k, k < 1 ? 4 : 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#e8604a';
+    ctx.strokeStyle = '#fff3dc';
+    ctx.lineWidth = 1.8;
+    ctx.fill();
+    ctx.stroke();
   }
 
   /** The way to the objective: a dotted thread when it is on the disc, a diamond on the rim when not. */

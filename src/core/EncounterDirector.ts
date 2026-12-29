@@ -50,6 +50,9 @@ import { TypedEventBus, type CombatEventMap, type HitWeight } from './events';
 import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { TidalStance } from './TidalStance';
+import { STRINGS } from '../ui/strings';
+import { PIN_REACHED } from '../ui/map/pin';
+import type { Place } from '../ui/map/places';
 
 const PET_LABEL: Partial<Record<CreatureKind, string>> = { cat: 'Pet the cat', dog: 'Pet the dog', fox: 'Pet the fox', horse: 'Stroke the horse', wolf: 'Pet the wolf', rabbit: 'Pet the rabbit', deer: 'Stroke the stag', doe: 'Stroke the deer' };
 
@@ -112,6 +115,7 @@ export class EncounterDirector extends TidalStance {
       this.selectedEnemy?.alive ? { x: this.selectedEnemy.pos.x, z: this.selectedEnemy.pos.z } : null,
       this.elapsed,
     );
+    this.updatePin();
     this.ui.updateDamageNumbers(
       (point) => this.projectWorld(point.x, point.y, point.z),
       dt,
@@ -793,6 +797,71 @@ export class EncounterDirector extends TidalStance {
     this.markHeard = this.elapsed;
     this.audio.cue('warden:fire', { at: _vecA.set(mark.x, this.world.heightAt(mark.x, mark.z) + 1, mark.z) });
     this.shake(0.35, 0.4);
+  }
+
+  private pinHeight = { x: NaN, z: NaN, y: 0 };
+  /** #253: the player's pin in the view, and its end when the hero is there. */
+  private updatePin(): void {
+    const pin = this.trainingRun ? null : this.ui.pins.at;
+    if (!pin) {
+      this.ui.pinSign.update(null, 0, 0, false, 0);
+      return;
+    }
+    const away = Math.hypot(pin.x - this.playerPos.x, pin.z - this.playerPos.z);
+    if (away < PIN_REACHED) {
+      this.ui.pins.set(null);
+      this.ui.showTutorial(STRINGS.map.arrived, 2200);
+      return;
+    }
+    const top = this.pinHeight;
+    if (top.x !== pin.x || top.z !== pin.z) Object.assign(top, { x: pin.x, z: pin.z, y: this.world.heightAt(pin.x, pin.z) + 2.4 });
+    const at = _vecA.set(pin.x, top.y, pin.z).applyMatrix4(this.camera.matrixWorldInverse);
+    const behind = at.z > -0.1;
+    const reach = Math.max(0.1, Math.abs(at.z)) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const px = window.innerHeight / 2 / reach;
+    this.ui.pinSign.update(pin, (behind ? -at.x : at.x) * px, -at.y * px, behind, away);
+  }
+
+  private curtain: HTMLElement | null = null;
+  /** #253: a town chosen on the map: the picture goes dark, the hero stands there, and it comes back. */
+  protected override travelTo(place: Place): void {
+    const to = place.travel;
+    if (!to || !this.pilgrim || this.pilgrim.dead || this.trainingRun || this.curtain) return;
+    if (this.inCombat) {
+      this.ui.showTutorial(STRINGS.map.noTravel, 2600);
+      return;
+    }
+    const curtain = document.createElement('div');
+    curtain.className = 'travel-curtain';
+    document.body.append(curtain);
+    this.curtain = curtain;
+    // Laid out once before it is drawn, or it does not fade.
+    void curtain.offsetWidth;
+    curtain.classList.add('is-drawn');
+    window.setTimeout(() => {
+      if (this.pilgrim && !this.pilgrim.dead && this.mode === 'playing') {
+        this.clearTarget();
+        this.moveTarget = null;
+        this.dash = null;
+        this.jumpOffset = 0;
+        this.jumpVelocity = 0;
+        this.airborne = false;
+        this.resetLocomotion();
+        this.standAt(to.x, to.z);
+        this.playerFacing = to.facing;
+        this.mage.setFacing(to.facing, true);
+        this.loco.reset(to.facing);
+        this.cameraYaw = to.facing + Math.PI;
+        this.steer = null;
+        const pin = this.ui.pins.at;
+        if (pin && Math.hypot(pin.x - place.x, pin.z - place.z) < 60) this.ui.pins.set(null);
+      }
+      window.setTimeout(() => {
+        curtain.classList.remove('is-drawn');
+        window.setTimeout(() => curtain.remove(), 350);
+        this.curtain = null;
+      }, 650);
+    }, 320);
   }
 
   /** Set the hero down somewhere else in the valley, facing north. */

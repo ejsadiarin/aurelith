@@ -210,6 +210,23 @@
   color: #f3e6c4;
 }
 
+.wm-pin { position: absolute; left: 5px; top: 5px; width: 0; height: 0; pointer-events: none; }
+.wm-pin[hidden] { display: none; }
+.wm-pin svg { position: absolute; left: -15px; top: -31px; width: 30px; height: 32px; overflow: visible; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45)); }
+.wm-pin path { fill: #e8604a; stroke: #2a0d08; stroke-width: 1.6; }
+.wm-pin circle { fill: #fff3dc; }
+.wm-acts { display: flex; gap: 8px; margin-top: 10px; }
+.wm-acts button {
+  pointer-events: auto;
+  padding: 7px 13px;
+  border: 1px solid var(--gold-line);
+  background: rgba(240, 221, 176, 0.1);
+  color: #f6ecd2;
+  font: 600 14px/1 var(--sans);
+  cursor: pointer;
+}
+.wm-acts button:hover { background: #f6eccf; color: #1c1a15; }
+
 body.map-open .interaction-prompt,
 body.map-open .tutorial-chip,
 body.map-open .toast-stack,
