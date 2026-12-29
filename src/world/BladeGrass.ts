@@ -487,7 +487,9 @@ export class BladeGrass {
             vec2 at = clamp(vHead.xy * 0.5 + 0.5, 0.01, 0.99);
             if (uLeafCells.y > 1.5) {
               // Quarter of the atlas's seventh cell.
-              vec2 quarter = vec2(mod(vHead.z, 2.0), 1.0 - floor(vHead.z / 2.0)) * 0.5;
+              // Whole again: carried across the face, 3 comes out as 2.9999 here and there, and that is another flower.
+              float kind = floor(vHead.z + 0.5);
+              vec2 quarter = vec2(mod(kind, 2.0), 1.0 - floor(kind / 2.0)) * 0.5;
               vec4 t = texture2D(uLeafTex, (vec2(2.0, 0.0) + quarter + at * 0.5) / uLeafCells);
               vec2 px = fwidth(vHead.xy) * 128.0;
               if (t.a * (1.0 + 0.35 * max(0.0, log2(max(max(px.x, px.y), 1.0)))) < 0.45) discard;
@@ -497,7 +499,7 @@ export class BladeGrass {
         )
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n  vec3 nonPerturbedNormal = normal;');
     };
-    m.customProgramCacheKey = () => 'aurelith-meadow-flowers-4';
+    m.customProgramCacheKey = () => 'aurelith-meadow-flowers-5';
     return m;
   }
 

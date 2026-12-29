@@ -294,6 +294,17 @@ def aqueduct():
     diamond(t, 6.2, -1.7, -3.6, 0.7)
     s.merge(t, np.array([[-1, 0, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]]))
     put("hb-aqueduct", s)
+    # Where a row of them ends: the pier's closed face.
+    s = Soup()
+    box(s, -0.6, 1.5, -1.95, 1.95, -30, -0.02, STONE, 0.1)
+    box(s, -0.7, 1.65, -2.2, 2.2, -7.9, -7.35, BLUE, 0.03)
+    box(s, -0.7, 1.75, -2.3, 2.3, -7.35, -7.0, PALE, 0.04)
+    box(s, -0.6, 1.62, -2.1, 2.1, -1.05, -0.5, BLUE, 0.02)
+    box(s, -0.6, 1.75, -2.2, 2.2, -0.5, 0.02, PALE, 0.03)
+    box(s, 1.0, 1.55, -2.0, 2.0, 0, 0.95, STONE, 0.05)
+    for y in (-1.8, 1.8):
+        box(s, 0.75, 1.65, y - 0.4, y + 0.4, 0, 1.5, PALE, 0.05)
+    put("hb-aqueduct-end", s)
 
 
 def tall_arches():

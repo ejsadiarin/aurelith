@@ -18,7 +18,7 @@ export const BELL = {
   /** The rock the castle leans on. */
   rock: { x0: -854, x1: -776, z0: 462, z1: 664, top: 36 },
   /** Between bay and beach. */
-  headland: { x: -168, z: 842, rx: 50, rz: 66, top: 37 },
+  headland: { x: -168, z: 842, rx: 50, rz: 66, top: 30 },
   /** The crossroads with the tent. */
   cross: { x: -450, z: 612 },
 } as const;
@@ -53,13 +53,13 @@ export function bellGround(x: number, z: number, h: number, sea = 100): number {
 
   const q = Math.hypot((x - headland.x) / headland.rx, (z - headland.z) / headland.rz) + (fbm2(x * 0.03, z * 0.03 + 7, 3) - 0.5) * 0.5;
   if (q < 1 && sea > 0) {
-    // Ledges: it goes up in steps, grass on each.
+    // A green back; the pale rock that breaks out of it is `hb-cliff` (HighbellScene).
     const up = 1 - smoothstep(0.35, 1, q);
     const steps = 5;
     const s = up * steps;
     const ledge = (Math.floor(s) + smoothstep(0.25, 0.8, s - Math.floor(s))) / steps;
     // Its foot stands in the surf, never beyond it.
-    h = Math.max(h, (headland.top * lerp(up, ledge, 0.75) + (noise2(x * 0.11, z * 0.11) - 0.5) * 1.5) * smoothstep(0, 14, sea));
+    h = Math.max(h, (headland.top * lerp(up, ledge, 0.18) + (noise2(x * 0.11, z * 0.11) - 0.5) * 1.5) * smoothstep(0, 14, sea));
   }
 
   // The rock behind the castle: a cliff toward the court, a long back toward the brook.

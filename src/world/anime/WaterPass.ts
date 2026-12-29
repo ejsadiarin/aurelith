@@ -402,6 +402,10 @@ const FRAG = /* glsl */ `
     col *= mix(vec3(1.0), vec3(0.28, 0.6, 0.68), wood);
     #endif
     vec4 air = moodHaze(ray, eye.y);
+    #ifdef SEA
+    // #240: haze takes the land first; by day the sea keeps its own colour to the horizon.
+    air.a *= 1.0 - 0.72 * smoothstep(0.55, 0.7, M_CAUSTIC) * smoothstep(0.2, 0.55, M_SUN_DIR.y);
+    #endif
 
     // How much foam lies here, and how it moves with the water.
     vec2 fp = xz;
@@ -516,9 +520,11 @@ const FRAG = /* glsl */ `
     // Glass green where the sand shines through, emerald over the shelf, then the blue drops away.
     float open2 = dot(own, vec3(0.3333));
     vec3 glassy = open2 * vec3(0.4, 2.0, 1.62), jade = open2 * vec3(0.02, 0.98, 0.78), abyss = open2 * vec3(0.012, 0.21, 0.5);
-    // #239: out there turquoise drifts over the blue, broad as fields.
+    // #240: deep blue lies between two bands of turquoise, one along the shelf and one under the horizon;
+    // over the blue turquoise drifts, broad as fields.
     float drifts = smoothstep(0.32, 0.72, ink(xz * vec2(0.55, 1.0) + vec2(t * 0.8, 0.0), 410.0).a);
-    abyss = mix(abyss * vec3(1.0, 1.15, 1.05), open2 * vec3(0.03, 0.86, 0.92), 0.2 + 0.6 * drifts);
+    float bands = max(smoothstep(4.0, 2.2, deep) * smoothstep(220.0, 90.0, dist), smoothstep(380.0, 700.0, dist + (drifts - 0.5) * 240.0));
+    abyss = mix(abyss * vec3(1.0, 1.6, 1.3), open2 * vec3(0.04, 1.3, 1.24), clamp(0.02 + 0.34 * drifts + bands, 0.0, 1.0));
     float drop_ = smoothstep(1.7, 3.6, deep);
     own = mix(mix(glassy, jade, smoothstep(0.4, 1.7, deep)), abyss, drop_);
     // The bed itself is seen through green glass, greener with every hand of depth.
@@ -606,12 +612,24 @@ const FRAG = /* glsl */ `
 
     #ifdef SEA
     {
-      // #240: white crests far out, short strokes across the wind that come and go.
-      vec2 w = vec2(xz.x * 0.94 + xz.y * 0.34, xz.y * 0.94 - xz.x * 0.34) + vec2(t * 0.9, t * 0.35);
-      float strokes = ink(w * vec2(0.34, 1.0), 9.0).a;
-      float where = ink(w * 0.6 + vec2(0.0, t * 1.4), 130.0).a;
-      float crests = smoothstep(0.66, 0.74, strokes + (where - 0.5) * 0.34) * smoothstep(3.0, 8.0, deep) * smoothstep(30.0, 80.0, dist) * smoothstep(1100.0, 500.0, dist);
-      col = mix(col, M_SUN * 0.86, crests * 0.62 * (1.0 - air.a));
+      // #240: white crests far out, short strokes across the wind that come and go. Drawn, not looked up: at a
+      // slant a texture blurs them away; each is as deep as a pixel or two from where one looks.
+      vec2 w = vec2(xz.x * 0.94 + xz.y * 0.34, xz.y * 0.94 - xz.x * 0.34) + vec2(t * 0.7, t * 0.25);
+      vec2 cell = vec2(17.0, 9.0);
+      float slab = clamp(dist * dist * 0.0009 / max(cameraPosition.y, 4.0), 0.22, 2.6);
+      float where = smoothstep(0.36, 0.62, vnoise(w * 0.013 + 7.0));
+      float crests = 0.0;
+      for (int i = 0; i < 2; i++) {
+        vec2 g = w / cell + float(i) * vec2(0.5, 0.37);
+        vec2 id = floor(g) + float(i) * 37.0;
+        float h1 = hash21(id), h2 = hash21(id + 19.7);
+        vec2 at = (fract(g) - 0.5 - (vec2(h2, h1) - 0.5) * vec2(0.4, 0.4)) * cell;
+        at.y += at.x * at.x * 0.02 + at.x * (h2 - 0.5) * 0.3;
+        float life = smoothstep(0.35, 0.95, sin(t * (0.5 + 0.4 * h2) + h1 * 6.28));
+        crests = max(crests, smoothstep(2.2 + 2.6 * h1, 0.6, abs(at.x)) * smoothstep(slab, slab * 0.35, abs(at.y)) * life * step(0.35, h2));
+      }
+      crests *= where * smoothstep(1.6, 2.6, deep) * smoothstep(26.0, 70.0, dist) * smoothstep(900.0, 420.0, dist);
+      col = mix(col, M_SUN * 0.9, crests * 0.75 * (1.0 - air.a));
     }
     #endif
     vec3 half_ = normalize(M_SUN_DIR - dir);

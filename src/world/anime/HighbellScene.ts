@@ -114,6 +114,8 @@ export class HighbellScene {
     const [ax, az] = [-0.82, 0.572];
     for (let i = 0; i < 5; i++) high.push([-382 + ax * 13 * (i + 0.5), 16.5, 724 + az * 13 * (i + 0.5), Math.atan2(-az, ax)]);
     this.many('hb-aqueduct', high);
+    const along = Math.atan2(-az, ax);
+    this.many('hb-aqueduct-end', [[-382 + ax * 65, 16.5, 724 + az * 65, along], [-382, 16.5, 724, along + Math.PI], [-515 - 19.5 * 13, 24, 452, Math.PI]]);
     this.many('hb-tower', [[-506, 24 - 18.6, 452, 0], [-771, 24 - 12, 452, 0.4, 1.1], [-771, 24 - 12, 704, 1, 1.1]]);
   }
 
@@ -194,11 +196,11 @@ export class HighbellScene {
    */
   private seaward(): void {
     const g = this.host.ground;
-    this.many('hb-garden', [[-512, -0.6, 806, 0.12]]);
+    this.many('hb-garden', [[-520, -0.6, 824, -0.88, 1.25]]);
     // It broke off once, in the middle, and nobody mended it.
     this.many('hb-causeway', Array.from({ length: 11 }, (_, i): At => [-541 - i * 15, 3.2, 802 + Math.sin(i * 0.5) * 1.2, 0]).filter((_, i) => i !== 6));
     this.many('hb-spires', [[-604, -1, 900, 0.4, 1.05], [-430, -1, 950, 2.2, 0.8], [-330, -1.5, 1010, 4.1, 0.62]]);
-    this.many('hb-cliff', [[-738, -1.5, 806, 0.5, 1.05], [-140, -2, 905, -0.5, 0.95], [-560, -1, 1010, 2.8, 0.7]]);
+    this.many('hb-cliff', [[-200, 5, 850, 1.5, 1], [-176, 4, 806, 0.4, 0.62], [-738, -1.5, 806, 0.5, 1.05], [-140, -2, 905, -0.5, 0.95], [-560, -1, 1010, 2.8, 0.7]]);
     this.many('hb-isle', [[-1000, -3, 1650, 0.3, 1.2], [-520, -3, 1900, -0.1, 1.5], [-40, -3, 1720, 0.1, 1.1], [420, -3, 1880, -0.2, 1.4], [900, -3, 1650, -0.4, 1.1]], false, false);
     const on = (x: number, z: number, yaw: number, k = 1): At => [x, g(x, z) - 0.15, z, yaw, k];
     this.many('hb-broken', [on(-352, 748, 0.5), on(-244, 668, -0.7, 0.8), on(-505, 690, 1.1, 1.15), on(-560, 612, 1.9, 0.9), on(-470, 520, 0.4, 1.05)]);

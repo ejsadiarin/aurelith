@@ -40,7 +40,7 @@ export const BEDS: Record<MoodId, Partial<Record<Bed, number>>> = {
   aurora: { coldwind: 0.62 },
   cloudsea: { highwind: 0.55 },
   grounds: { breeze: 0.4 },
-  coast: { breeze: 0.34, morning: 0.2, surf: 0.14, leaves: 0.16 },
+  coast: { leaves: 0.32, breeze: 0.2, morning: 0.18, surf: 0.14 },
 };
 
 /** By night, where a place sounds otherwise then (#138). */

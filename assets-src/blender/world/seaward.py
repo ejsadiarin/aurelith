@@ -11,11 +11,12 @@ import numpy as np
 
 import houses
 from build import lathe
-from cove import bluff, boulder
-from kit import Soup, srgb
+from cove import boulder
+from crag import crag, cut, join, skin
+from kit import Soup, fbm, smooth, srgb
 
-PALE_ROCK = (srgb(0x5E6272), srgb(0xA7A29E), srgb(0xE6DED0))
-GREY_ROCK = (srgb(0x555B6C), srgb(0x8F8E92), srgb(0xCBC6BE))
+PALE_ROCK = (srgb(0x80849A), srgb(0xBDB7B2), srgb(0xF0E8DA))
+GREY_ROCK = (srgb(0x6A7084), srgb(0x9FA09E), srgb(0xD2CEC2))
 
 
 def cypress(H, s, x, y, z, h, seed):
@@ -40,9 +41,15 @@ def cypress(H, s, x, y, z, h, seed):
 def garden(H, put):
     """The arch in the rock (along x, 34 m) and the terrace somebody built on it."""
     r = Soup()
-    bluff(r, 211, 7.6, 6.4, 17, (-13.5, 0, -4), 104, 60, PALE_ROCK)
-    bluff(r, 217, 6.2, 5.6, 16.5, (12.5, 0.5, -4), 100, 60, PALE_ROCK)
-    bluff(r, 223, 21.5, 6.6, 6.2, (-0.5, 0, 9.2), 150, 46, PALE_ROCK)
+    legs = [
+        crag(211, (-14, 0, -4), 6.6, 6.2, 19.4, top=1.2, slope=(-0.05, 0.1), waist=0.22),
+        crag(217, (13, 0.4, -4), 6.0, 5.8, 19.4, top=1.2, slope=(-0.05, 0.1), waist=0.26),
+        crag(223, (-0.5, 0, 6.5), 20.6, 6.6, 9.0, top=1.4, slope=(-0.32, -0.02), m=10),
+        crag(224, (-20, -2, -4), 4.6, 5.0, 10, top=0.3, slope=(0.1, 0.4)),
+        crag(225, (19, 2, -4), 4.6, 5.0, 8, top=0.3, slope=(0.1, 0.4)),
+    ]
+    hole = lambda p: (np.sqrt(((p[:, 0] + 0.6) / 6.6) ** 2 + ((p[:, 2] - 2.4) / 8.6) ** 2) - 1) * 6.4
+    skin(r, cut(join(legs, 1.0), hole, 1.2), (-28, -11, -4), (27, 11, 17.5), 0.62, PALE_ROCK, 21, flutes=0.6, rough=0.42, grain=4.5)
     for i, (x, y, k) in enumerate(((-22, -6, 2.2), (-7, -7, 1.6), (6, 7, 1.9), (19, -5, 2.4), (21, 4, 1.4))):
         boulder(r, 300 + i, (k * 1.3, k, k * 0.8), (x, y, -1.5), PALE_ROCK, 4)
     put("hb-garden-rock", r)
@@ -77,6 +84,10 @@ def garden(H, put):
     box(s, -16.2, -10.3, 2.8, 4.0, top + 5.2, top + 5.9, H.STONE, 0.06)
     for x, y, h, k in ((-18, 0.5, 6.4, 1), (-7.6, -3.2, 7.6, 2), (-6, 4, 5.6, 3), (7, -3.6, 8.2, 4), (11.2, 0, 6.6, 5), (17, 2.6, 7.2, 6), (17.6, -3.4, 5.2, 7)):
         cypress(H, s, x, y, top, h, k)
+    # Broad crowns between them, on bent stems.
+    for i, (x, y, h, k) in enumerate(((-12.6, 0.6, 4.6, 2.3), (-3.4, -2.6, 5.4, 2.6), (6.2, 2.6, 4.8, 2.4), (13.4, 1.4, 5.2, 2.6), (18, -1.6, 3.8, 1.8))):
+        lathe(s, [(0.34, -0.1), (0.22, h * 0.4), (0.18, h)], 7, srgb(0x6B5446), (x, y, top), wob=0.12, seed=70 + i)
+        H.greens(s, [(x, y, top + h), (x + k * 0.7, y + 0.5, top + h - 0.5), (x - k * 0.7, y - 0.4, top + h - 0.3)], k * 0.75, 60 + i)
     H.greens(s, [(-13, 0, top + 0.6), (-3, -4.6, top + 0.5), (5, 4.4, top + 0.6), (15.4, 0.4, top + 0.5), (-19, -4.6, top + 0.4)], 1.3, 5)
     H.greens(s, [(-17, -6.7, top - 1.6), (-6, -6.8, top - 1.4), (2.5, -6.8, top - 1.9), (12, -6.7, top - 1.5), (-10, 6.8, top - 1.6), (8, 6.8, top - 1.6)], 1.1, 9)
     for x, w, h, k in ((-18, 2.2, 5, 1), (-8.5, 2.6, 7, 2), (0.5, 1.8, 4, 3), (10.5, 2.4, 6, 4), (16.5, 1.8, 5, 5)):
@@ -88,7 +99,7 @@ def causeway(H, put):
     """Fifteen metres of low road over the water (along x, its deck at z = 0), on a foot of rock; and where it broke off."""
     r = Soup()
     for i, (x, k) in enumerate(((-6, 2.4), (-1.6, 1.8), (2.6, 2.5), (6.6, 1.9))):
-        boulder(r, 340 + i, (k * 1.25, 3.4, 2.1), (x, 0.2 * (-1) ** i, -3.6), PALE_ROCK, 4)
+        boulder(r, 340 + i, (k * 1.25, 3.3, 1.7), (x, 0.2 * (-1) ** i, -4.3), PALE_ROCK, 4)
     put("hb-causeway-rock", r)
     s = Soup()
     H.arch_wall(s, -7.5, 7.5, -7, -0.2, -2.3, 2.3, [(-4.9, 1.45, -3.1), (0, 1.45, -3.1), (4.9, 1.45, -3.1)], H.STONE, 10, False)
@@ -102,33 +113,37 @@ def causeway(H, put):
 
 
 def spires(put):
+    """Hewn fingers of pale rock, leaning on each other."""
     r = Soup()
-    for i, (x, y, rx, h, lean) in enumerate(((0, 0, 4.6, 36, 0.02), (8.6, 2.5, 3.2, 22, -0.03), (-8, 1.5, 3.4, 25, 0.05), (4.4, -6.5, 2.4, 13, 0.02), (-12.5, -4, 2.4, 12, 0.0), (14, -3, 2.0, 9, 0.03))):
-        # Narrow toward the top: two storeys, the upper one slimmer.
-        bluff(r, 401 + i * 7, rx, rx * 0.86, h * 0.62, (x, y, -4), 64, 50, PALE_ROCK, lean)
-        bluff(r, 402 + i * 7, rx * 0.66, rx * 0.58, h * 0.58, (x + lean * h * 0.6, y, h * 0.62 - 5.6), 56, 46, PALE_ROCK, lean)
-        if h > 20:
-            bluff(r, 403 + i * 7, rx * 0.36, rx * 0.33, h * 0.24, (x + lean * h, y, h * 1.12 - 5.4), 40, 30, PALE_ROCK, lean)
+    f = [crag(401 + i * 7, (x, y, -5), rx, rx * 0.84, h + 5, top=top, slope=(0.03, 0.13), m=7, lean=(lean, 0.01), crown=(1.2, 3.2)) for i, (x, y, rx, h, lean, top) in enumerate((
+        (0, 0, 6.0, 37, 0.01, 0.16), (-2.6, 3.4, 4.8, 28, -0.03, 0.2), (8.4, 2.5, 4.2, 23, -0.04, 0.2), (-8.6, 1.0, 4.4, 26, 0.05, 0.2), (4.6, -5.4, 3.6, 14, 0.02, 0.3), (-13.6, -3, 3.4, 12, 0.04, 0.3), (15.5, -2, 3.0, 9, -0.03, 0.3), (0, 0, 13, 3.4, 0, 0.7)))]
+    skin(r, join(f, 0.9), (-20, -14, -4), (22, 13, 39), 0.72, PALE_ROCK, 40, flutes=0.75, rough=0.5, grain=5.0)
     put("hb-spires-rock", r)
 
 
 def cliff(put):
-    """A headland of pale ledges, 80 m along x, grass on every step."""
+    """A headland of pale slabs, 90 m along x, that lean on a grassy back; one finger stands out of it."""
     r = Soup()
-    for i, (x, y, rx, ry, h) in enumerate(((0, 0, 26, 17, 20), (-21, 3, 17, 13, 13), (22, 2, 18, 13, 14), (-4, 4, 17, 11, 29), (8, 5, 9, 7, 37), (-34, -1, 9, 8, 7), (36, -2, 10, 8, 8), (9, -13, 11, 6, 9), (-14, -12, 10, 6, 8))):
-        bluff(r, 501 + i * 5, rx, ry, h, (x, y, -3), 96 if rx > 12 else 70, 52 if rx > 12 else 42, PALE_ROCK if i % 3 else GREY_ROCK)
+    f = [crag(501 + i * 5, (x, y, -5), rx, ry, h + 5, top=top, slope=slope, m=8, crown=(0.35, 1.1)) for i, (x, y, rx, ry, h, top, slope) in enumerate((
+        (0, 3, 27, 16, 15, 0.7, (0.2, 0.7)), (-20, 2, 18, 13, 17, 0.12, (0.25, 0.8)), (22, 4, 19, 13, 13, 0.6, (0.2, 0.7)), (-5, 4, 16, 11, 25, 0.1, (0.2, 0.7)),
+        (10, 7, 7.5, 6.4, 38, 0.2, (0.05, 0.16)), (16, 5, 6, 5, 25, 0.2, (0.05, 0.2)), (-37, -1, 11, 8, 8, 0.2, (0.3, 0.9)), (39, 0, 12, 9, 7, 0.3, (0.3, 0.9)), (9, -13, 13, 8, 9, 0.2, (0.3, 0.9)), (-13, -11, 12, 7, 11, 0.1, (0.3, 0.9))))]
+    skin(r, join(f, 1.6), (-54, -26, -4), (56, 26, 42), 1.15, PALE_ROCK, 50, flutes=1.0, rough=0.8, grain=9.0)
     put("hb-cliff-rock", r)
 
 
 def isle(put):
-    """Land on the horizon, 300 m wide: broad steps, a few heads of rock."""
+    """Land on the horizon, 340 m wide: long soft backs that end in a pale edge, a few heads of rock."""
     r = Soup()
-    rnd = np.random.default_rng(77)
-    for i in range(11):
-        u = (i / 10) * 2 - 1
-        h = 34 * (1 - abs(u) ** 1.6) * rnd.uniform(0.6, 1.15) + 7
-        k = rnd.uniform(24, 38)
-        bluff(r, 601 + i * 3, k, 24, h, (u * 130 + rnd.uniform(-8, 8), rnd.uniform(-12, 12), -4), 44, 26, GREY_ROCK)
+
+    def f(p):
+        x, y, z = p.T
+        q = np.stack([x, y], -1)
+        d = np.sqrt((x / 158) ** 2 + (y / 40) ** 2) + 0.24 * fbm(q / 60, 1.0, 4, 71)
+        back = 7 + 25 * np.exp(-(((x + 34) / 62) ** 2)) + 13 * np.exp(-(((x - 78) / 34) ** 2)) + 9 * fbm(q / 38, 1.0, 4, 72)
+        return (z + 6 - (back + 6) * smooth(d, 1.0, 0.62)) * 0.6
+
+    heads = [crag(601 + i, (x, y, -5), k, k * 0.8, h + 5, top=0.2, slope=(0.1, 0.4)) for i, (x, y, k, h) in enumerate(((-150, 0, 11, 14), (124, -6, 12, 24), (140, 4, 8, 13), (-62, -26, 14, 21)))]
+    skin(r, join([f, *heads], 3.0), (-184, -52, -4), (184, 52, 48), 3.6, GREY_ROCK, 60, flutes=1.6, rough=1.8, grain=22.0)
     put("hb-isle-rock", r)
 
 

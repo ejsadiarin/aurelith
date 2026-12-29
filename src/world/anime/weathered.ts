@@ -135,6 +135,10 @@ const BASALT = ROCK.replace('0.72 + 0.56 * fineBeds', '0.9 + 0.2 * fineBeds')
 
 /** The Bell Coast's pale rock (#240): grass on its ledges instead of sand, grey lichen, bluish in its cracks. */
 const COAST = ROCK.replace('c * vec3(1.12, 0.92, 0.78)', 'c * vec3(1.05, 0.98, 0.9)')
+  .replace('0.72 + 0.56 * fineBeds', '0.93 + 0.14 * fineBeds')
+  .replace('fineBeds * 0.055', 'fineBeds * 0.012')
+  .replace('0.34 * smoothstep(0.55, 0.85, streak)', '0.2 * smoothstep(0.55, 0.85, streak)')
+  .replace('0.62 * crack', '0.24 * crack')
   .replace('vec3(0.7, 0.56, 0.38) * (0.88 + 0.24 * weNoise(p * 9.0)), dust * 0.72', 'mix(vec3(0.1, 0.2, 0.045), vec3(0.24, 0.36, 0.09), weNoise(p * 2.2)) * (0.8 + 0.4 * weNoise(p * 9.0)), smoothstep(0.4, 0.75, dust + (weFbm(p * 0.35 + 5.0) - 0.5) * 0.9) * smoothstep(2.0, 5.0, p.y) * 0.92')
   .replace('mix(vec3(0.52, 0.54, 0.4), vec3(0.72, 0.5, 0.16), step(0.6, weNoise(p * 0.7)))', 'mix(vec3(0.42, 0.47, 0.36), vec3(0.6, 0.56, 0.42), step(0.6, weNoise(p * 0.7)))');
 

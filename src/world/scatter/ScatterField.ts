@@ -132,12 +132,12 @@ const BARK_GLSL = /* glsl */ `
     if (near_ < 0.01) return vec3(1.0);
     // Along the trunk upward, along a limb outward.
     float out_ = length(p.xz);
-    if (out_ > 0.16 * p.y + 1.1) p = vec3(p.y, out_, atan(p.z, p.x) * min(out_, 5.0));
+    if (out_ > 0.12 * p.y + 3.2) p = vec3(p.y, out_, atan(p.z, p.x) * min(out_, 5.0));
     float warp = bNoise(p * vec3(2.0, 0.8, 2.0)) * 2.4;
-    float ridge = abs(bNoise(vec3(p.x * 9.0 + warp, p.y * 1.5, p.z * 9.0 - warp)) - 0.5) * 2.0;
+    float ridge = abs(bNoise(vec3(p.x * 7.0 + warp, p.y * 0.7, p.z * 7.0 - warp)) - 0.5) * 2.0;
     float fine = bNoise(p * vec3(34.0, 5.0, 34.0));
     float crack = smoothstep(0.0, 0.3, ridge);
-    return mix(vec3(1.0), mix(vec3(0.42, 0.4, 0.44), vec3(1.16, 1.12, 1.04), crack) * (0.84 + 0.32 * fine), near_);
+    return mix(vec3(1.0), mix(vec3(0.6, 0.57, 0.6), vec3(1.14, 1.1, 1.03), crack) * (0.84 + 0.32 * fine), near_);
   }
 `;
 
@@ -212,7 +212,7 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
       .replace('#include <color_fragment>', '#include <color_fragment>\n  // What stands right before the eye thins out instead of filling the picture.\n  float nearK = smoothstep(2.2, 4.8, length(vViewPosition));\n  float grainK = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));\n  if (nearK < 1.0 && grainK >= nearK) discard;\n  // Two stand-ins of one tree share the pixels while one gives way to the other.\n  if (vCross < 1.0 && (vCross > 0.0 ? grainK >= vCross : grainK < -vCross)) discard;\n  diffuseColor.rgb *= mix(vPaint, vTop.rgb, smoothstep(0.5, 0.72, vUpN) * vTop.a);\n  if (vBark.w > 0.5) diffuseColor.rgb *= barkAt(vBark.xyz, length(vViewPosition));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vGlowC;');
   };
-  m.customProgramCacheKey = () => 'aurelith-nature-10';
+  m.customProgramCacheKey = () => 'aurelith-nature-11';
   return m;
 }
 
