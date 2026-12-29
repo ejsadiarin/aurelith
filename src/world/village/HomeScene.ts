@@ -3,6 +3,7 @@ import type * as Rapier from '@dimforge/rapier3d-compat';
 import { damp } from '../../visuals/characters/ProceduralKit';
 import { LAYER, type Physics } from '../../physics/Physics';
 import type { Piece } from '../anime/Places';
+import { roomUniforms } from '../anime/made';
 import { mood } from '../anime/moods';
 import { HOME, homeMesh, homeToWorld, inDoorway } from './home';
 
@@ -55,6 +56,7 @@ export class HomeScene {
     this.door?.position.set(hinge, HOME.floor + 0.02, HOME.halfZ - HOME.wall / 2);
     this.fire?.position.set(HOME.halfX - HOME.wall - 0.3, HOME.floor + 0.24, 0.5);
     this.group.updateMatrixWorld(true);
+    roomUniforms.uRoom.value.set(level + HOME.floor - 0.1, level + HOME.ceiling + 0.08);
 
     const p = new THREE.Vector3();
     const { v, index } = homeMesh();

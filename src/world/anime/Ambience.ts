@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { cloudPicture } from '../cloudPicture';
 import { mulberry32 } from '../noise';
 import { MOOD_GLSL } from './light';
+import { ROOM_GLSL, roomUniforms } from './made';
 import { LAMPS, MOOD, mood, type MoodId } from './moods';
 import { OVERLAY_GLSL, overlayUniforms, waterScene } from './WaterPass';
 
@@ -53,10 +54,11 @@ export class Ambience {
     g.instanceCount = COUNT;
     const material = new THREE.ShaderMaterial({
       name: 'ambience',
-      uniforms: { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS }, uShare: { value: this.shares } },
+      uniforms: { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS }, uShare: { value: this.shares }, ...roomUniforms },
       vertexShader: /* glsl */ `
         ${MOOD_GLSL}
         ${COMMON_VERT}
+        ${ROOM_GLSL}
         varying vec2 vUv;
         varying vec4 vTint;
         varying float vKind;
@@ -97,7 +99,7 @@ export class Ambience {
           vec3 eye = cameraPosition - vec3(0.0, kind == 5.0 ? 1.2 : 2.0, 0.0);
           p = eye + mod(p - eye + box * 0.5, box) - box * 0.5;
           float d = distance(p, cameraPosition);
-          vFade = smoothstep(box.x * 0.5, box.x * 0.36, d) * smoothstep(0.7, 1.9, d) * alive;
+          vFade = smoothstep(box.x * 0.5, box.x * 0.36, d) * smoothstep(0.7, 1.9, d) * alive * (1.0 - roomIn(p));
           float size = 0.034 + 0.02 * aSeed.x;
           vec3 q;
           if (kind < 1.5) {

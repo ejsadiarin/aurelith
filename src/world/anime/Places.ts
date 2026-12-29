@@ -17,7 +17,7 @@ import { LIGHTHOUSE, PIER, PILLARS, SKY_TEMPLE } from './sites';
 import { Bearer } from './Bearer';
 import { CloudSea, FarRanges } from './Far';
 import { MOOD_GLSL } from './light';
-import { hang, withMarks, withSwing } from './made';
+import { hang, withMarks, withRoom, withSwing } from './made';
 import { YARD_PATHS, YARD_THINGS } from '../village/yards';
 import { CLOUD_SEA, LAMPS, MOOD, mood } from './moods';
 import { hullUniforms, OVERLAY_GLSL, overlayUniforms, waterScene } from './WaterPass';
@@ -165,7 +165,7 @@ export class Places {
     for (const [name, of] of Object.entries(HANGS)) for (const part of [name, `${name}-glow`]) if (this.pieces.has(part)) hang(this.pieces.get(part)!.geometry, of);
     const paint = (roughness: number, grain: Parameters<typeof withRockGrain>[1]): THREE.MeshStandardMaterial =>
       withRockGrain(new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness: 0, dithering: true }), grain);
-    this.made = withSwing(withMarks(paint(0.72, { scale: 2.2, strength: 0.18, built: true })));
+    this.made = withSwing(withRoom(withMarks(paint(0.72, { scale: 2.2, strength: 0.18, built: true }))));
     this.cliff = paint(0.95, { scale: 13, strength: 0.28, hew: 0.55 });
     this.glow = withSwing(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5), toneMapped: false }));
     this.crystal = this.crystalMaterial();
