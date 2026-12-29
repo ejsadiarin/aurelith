@@ -221,7 +221,7 @@ export class Mage {
   private palmIntensity = 0;
   /** #148: the head under the free hand, while an animal is petted. */
   /** #239: set by whoever moves the hero while they ride. */
-  readonly saddle: Saddle = { weight: 0, pace: 0, bend: 0, swing: 0, hands: [new THREE.Vector3(), new THREE.Vector3()] };
+  readonly saddle: Saddle = { mounted: false, weight: 0, pace: 0, bend: 0, swing: 0, hands: [new THREE.Vector3(), new THREE.Vector3()] };
   readonly stroke: Stroke = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), tall: false };
   private readonly rigInput: RigInput = {
     speed: 0,
@@ -542,6 +542,11 @@ export class Mage {
    */
   setStance(stance: StanceForce, snap = false): void {
     this.drawing.force(stance, snap);
+  }
+
+  /** #247: both hands are for the reins. */
+  putAway(): void {
+    this.drawing.putAway();
   }
 
   /** #95: draw or put away by hand. */

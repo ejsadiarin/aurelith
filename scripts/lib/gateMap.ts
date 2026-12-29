@@ -249,7 +249,7 @@ export const GATES: readonly Gate[] = [
     // #213: nothing held goes through the body or turns in the hand, on the run and round it.
     id: 'run',
     script: 'run:check',
-    triggers: ['src/visuals/hero/', 'src/visuals/anim/', 'src/visuals/vrm/', 'src/game/Locomotion.ts', 'public/assets/models/hero/', 'scripts/run-check.ts'],
+    triggers: ['src/visuals/hero/', 'src/visuals/anim/', 'src/visuals/vrm/', 'src/game/Locomotion.ts', 'src/game/ride.ts', 'public/assets/models/hero/', 'scripts/run-check.ts'],
     browser: true,
     parallel: true,
   },

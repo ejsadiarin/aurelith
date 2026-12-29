@@ -251,6 +251,27 @@ export class MotionProbe {
     return { hits: [...hits], aim };
   }
 
+  /** 0 on foot … 1 in the saddle. */
+  seated(): number {
+    return this.mage.saddle.weight;
+  }
+
+  /** #247: how far each weapon put away is from its rest place, m; a staff in the saddle floats and is left out. */
+  astray(): Record<string, number> {
+    const rig = this.mage.rig as unknown as { arms: Arms; carry: { mounted: boolean; items: Record<string, Array<{ anchor: THREE.Object3D }>> } } | null;
+    const out: Record<string, number> = {};
+    if (!rig || this.mage.stanceState().drawn > 0) return out;
+    this.mage.root.updateMatrixWorld(true);
+    for (const [family, arm] of Object.entries(rig.arms.families)) {
+      if (family === 'staff' || (family === 'spear' && !rig.carry.mounted)) continue;
+      for (const [i, { object }] of arm.held.entries()) {
+        const item = rig.carry.items[family]?.[i];
+        if (item && object.visible) out[`${family}${i || ''}`] = object.getWorldPosition(_v).distanceTo(item.anchor.getWorldPosition(_w));
+      }
+    }
+    return out;
+  }
+
   /** Perform an ability pose without gameplay. */
   perform(id: string): void {
     this.mage.perform(id as Parameters<Mage['perform']>[0]);

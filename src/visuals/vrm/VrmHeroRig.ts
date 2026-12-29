@@ -261,22 +261,24 @@ export class VrmHeroRig implements HeroBody {
     const arm = this.arms.families[this.family];
     // Long shafts are walked with, not worn: nobody swims (#153) or claps (#207) with one in the hand.
     const gesturing = this.graph.state === 'emote';
-    if (this.family === 'staff' || this.family === 'spear') for (const held of arm.held) held.object.visible = !swims && !gesturing && rides < 0.3;
+    if (this.family === 'staff' || this.family === 'spear') for (const held of arm.held) held.object.visible = !swims && !gesturing;
     this.weaponPose.sheathed = this.carry.atHip(this.family, this.other);
     this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root, this.graph.relaxed && this.family !== 'staff' && this.family !== 'spear' ? undefined : arm.run, input.wanted);
-    if (!swims) this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, this.weaponPose.weight);
+    if (!swims) this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, input.saddle?.mounted ? 1 : this.weaponPose.weight);
     this.upright.update(dt, arm, this.graph, this.root, this.weaponPose.weight);
+    // #247: seated first, so that whatever is worn or on its way home finds the body where it is.
+    if (rides > 0.004 && input.saddle) (this.saddlePose ??= new SaddlePose(this.bones)).lay(input.saddle, this.root, this.carry.hipSword(this.family, this.other));
+    this.carry.mounted = input.saddle?.mounted ?? false;
     if (input.stance) this.carry.update(dt, input.stance, this.family, this.graph, this.root, this.other, swing, this.weaponPose.weight);
-    const strolls = this.graph.relaxed && !swing && !this.graph.upperActive && this.graph.state === 'loco' && this.graph.strolls > 0.5 && !input.stroke?.on;
+    const strolls = rides < 0.01 && this.graph.relaxed && !swing && !this.graph.upperActive && this.graph.state === 'loco' && this.graph.strolls > 0.5 && !input.stroke?.on;
     this.weaponPose.restOn(dt, strolls ? this.carry.hilt(this.family, this.other) : null, this.root);
     if (gesturing) this.graph.setGrip(false, false);
-    this.staff.seat(arm.held[0]);
+    if (!this.carry.shaftAway(this.family)) this.staff.seat(arm.held[0]);
     this.grip.update(dt, this.family === 'twinblades' ? arm.held[1] : undefined, swing);
     this.scabbard.update(dt, arm, swing);
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
     if (this.emptyHands) for (const object of arm.objects) object.visible = false;
     (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);
-    if (rides > 0.004 && input.saddle) (this.saddlePose ??= new SaddlePose(this.bones)).lay(input.saddle, this.root);
     const reeling = (input.stunned ?? 0) > 0;
     if (reeling || this.dizzy) (this.dizzy ??= new DizzyPose((name) => this.bones.get(name))).lay(dt, reeling, input.elapsed);
     this.root.updateWorldMatrix(true, true);

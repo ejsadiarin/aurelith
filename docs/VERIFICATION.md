@@ -92,9 +92,9 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   linked, a surviving Warden wears a scar; contact sheet → `docs/shots/60/`. `ENEMY_ONLY=roster,feet,desync,windup,death,tokens,perf,siege,cleave`.
   Assets: `npm run assets:hollow`. `__a.hollow.{list,feet,fx,kit,force,hold,hit,drive}`, `__a.siege.{begin,state,at}`,
   `__a.spawnEnemy(kind)` with `husk|vanguard|archer|flyer|wisp|golem|warden`.
-- Weapons on the run (#213): `npm run run:check` (production preview, real keys, ~55 s; `RUN_HERO=elian|seraphine|male-fighter|female-mage`, `RUN_ONLY=katana`, `RUN_SHOTS=0`, `RUN_URL`):
+- Weapons on the run (#213): `npm run run:check` (production preview, real keys, ~55 s; `RUN_HERO=elian|seraphine|male-fighter|female-mage`, `RUN_ONLY=katana`, `RUN_PART=run|saddle`, `RUN_SHOTS=0`, `RUN_URL`):
   start, run, turn, jump, stop, walk with every family drawn and away; rays along weapon, scabbard and shield against the posed skin (`__a.motion.through()`): nothing held goes through
-  the body, nothing turns more than 14° in the hand. Pictures → `.shots/run/`. Each weapon's place on the run is `RUN` in `procedural/Arms.ts` (`still`: standing too), carried by
+  the body, nothing turns more than 14° in the hand. Saddle part (#247, ~35 s): every weapon and pair, drawn while getting on, is in its place (`__a.motion.astray()`, m) standing and at a gallop. Pictures → `.shots/run/`. Each weapon's place on the run is `RUN` in `procedural/Arms.ts` (`still`: standing too), carried by
   `WeaponPose.carry`; never leave a weapon to the clip's fists. A clip stretched to our pace can do the splits: look at a new gait from the side at full speed. Film with sound:
   `REEL_HERO=elian npx tsx scripts/sound-reel.ts run 1/2`.
 - Playstyles (#112, #113): `npm run styles:check` (production preview, GPU): takes each of the ten playstyles in the Training Grounds and plays every key with

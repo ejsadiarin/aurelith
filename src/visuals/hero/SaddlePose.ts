@@ -4,6 +4,8 @@ import { setWorld } from './WeaponPose';
 
 /** What the horse under the hero is doing (`PlayerController`). */
 export interface Saddle {
+  /** On the horse, or on the way up; false from the moment they get off. */
+  mounted: boolean;
   /** 0 on foot … 1 seated. */
   weight: number;
   /** Its speed over a gallop, 0…1. */
@@ -24,18 +26,22 @@ const _dir = new THREE.Vector3();
 const _have = new THREE.Quaternion();
 const _turn = new THREE.Quaternion();
 const _axis = new THREE.Vector3();
+/** How the left forearm rises over a katana's hilt; more as the back bends at a gallop. */
+const OVER_HILT = 0.14;
 const X = new THREE.Vector3(1, 0, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 
 /**
  * #239: a hero in the saddle. Thighs along the horse's sides, heels down, hands
  * low at the reins, the back upright at a walk and bent over the neck at a
- * gallop, giving with every stride. Goes on last, over whatever the legs did.
+ * gallop, giving with every stride. Goes on over whatever the legs did, and
+ * before the weapons are put in their places (#247).
  */
 export class SaddlePose {
   constructor(private readonly bones: ReadonlyMap<string, THREE.Bone>) {}
 
-  lay(saddle: Saddle, root: THREE.Object3D): void {
+  /** `hilt`: the sword at the left hip. A longsword's stands where that elbow would be, a katana's points at the hand, which goes over it. */
+  lay(saddle: Saddle, root: THREE.Object3D, hilt: 'katana' | 'longsword' | null = null): void {
     const w = saddle.weight * saddle.weight * (3 - 2 * saddle.weight);
     if (w < 0.004) return;
     root.updateWorldMatrix(true, true);
@@ -53,8 +59,8 @@ export class SaddlePose {
       this.aim(`thigh_${side}`, `calf_${side}`, _dir.set(s * 0.66, -0.56 + swing * 0.03, 0.62), w);
       this.aim(`calf_${side}`, `foot_${side}`, _dir.set(s * 0.07, -0.92, -0.3 - 0.2 * pace), w);
       this.aim(`foot_${side}`, `ball_${side}`, _dir.set(s * 0.2, -0.22, 0.95), w);
-      this.aim(`upperarm_${side}`, `lowerarm_${side}`, _dir.set(s * 0.3, -0.9, 0.22 + 0.3 * pace), w);
-      this.aim(`lowerarm_${side}`, `hand_${side}`, _dir.set(-s * 0.34, -0.2 - 0.12 * pace + swing * 0.05, 0.92), w);
+      this.aim(`upperarm_${side}`, `lowerarm_${side}`, _dir.set(s * (hilt === 'longsword' && side === 'l' ? 0.5 : 0.3), -0.9, 0.22 + 0.3 * pace), w);
+      this.aim(`lowerarm_${side}`, `hand_${side}`, _dir.set(-s * 0.34, (hilt === 'katana' && side === 'l' ? OVER_HILT + 0.56 * pace : -0.2 - 0.12 * pace) + swing * 0.05, 0.92), w);
       // The bones' sides: +x is the body's left, as on the horse.
       this.bones.get(`hand_${side}`)?.getWorldPosition(saddle.hands[s > 0 ? 0 : 1]).sub(root.getWorldPosition(_a));
     }

@@ -258,14 +258,47 @@ export class WeaponCarry {
     return worn.some((family) => family === 'katana' || family === 'longsword');
   }
 
-  /** #238: the sword put away at the left hip, for the free hand to rest on: its node (+Y along the blade) and how far along it, m. */
-  hilt(...worn: Array<WeaponFamily | null>): { at: THREE.Object3D; along: number } | null {
+  /**
+   * #247: in the saddle nothing is walked with: a spear goes on the back, a
+   * staff floats beside the rider, and both hands are for the reins.
+   */
+  mounted = false;
+  private rode = false;
+
+  /** The shaft that is walked with is out of the hand, or on its way back to it. */
+  shaftAway(family: WeaponFamily): boolean {
+    return this.mounted || (walkingStaff(family) && (this.items[family][0]?.left ?? 0) > 0);
+  }
+
+  /** A long shaft leaves the hand for the ride, and comes back to it. */
+  private seat(dt: number, item: Item, family: WeaponFamily, root: THREE.Object3D): void {
+    if (this.mounted !== this.rode) {
+      item.from.p.copy(item.shown.p);
+      item.from.q.copy(item.shown.q);
+      item.left = HOMEWARD;
+      if (this.mounted && family === 'staff') this.floating.release(item.from.p, item.from.q, family);
+    }
+    if (!this.mounted) return;
+    this.move(item, AWAY);
+    if (family !== 'staff') return;
+    item.left = 0;
+    this.floating.update(dt, item.held, family, true, null, root, true);
+  }
+
+  /** #247: which sword hangs there, if it is not worn on the back beside another. */
+  hipSword(...worn: Array<WeaponFamily | null>): 'katana' | 'longsword' | null {
     for (const family of worn) {
       if (family !== 'katana' && family !== 'longsword') continue;
       const item = this.items[family][0];
-      if (item && item.anchor === item.places.own) return { at: item.anchor, along: HILT_REST[family] };
+      if (item && item.anchor === item.places.own) return family;
     }
     return null;
+  }
+
+  /** #238: the sword put away at the left hip, for the free hand to rest on: its node (+Y along the blade) and how far along it, m. */
+  hilt(...worn: Array<WeaponFamily | null>): { at: THREE.Object3D; along: number } | null {
+    const family = this.hipSword(...worn);
+    return family && { at: this.items[family][0].anchor, along: HILT_REST[family] };
   }
 
   /** #176: a weapon is put away and another taken up: both go on from where they are now. */
@@ -317,7 +350,7 @@ export class WeaponCarry {
     const arm = this.arms.families[family];
     const away = stance.relaxed && stance.reach < 0.3;
     // At rest the hands are open, but for the walking staff.
-    graph.setGrip(away ? walkingStaff(family) : arm.fists.r, away ? false : arm.fists.l || this.arms.shield.visible);
+    graph.setGrip(away ? walkingStaff(family) || this.mounted : arm.fists.r, away ? this.mounted : arm.fists.l || this.arms.shield.visible);
     root.updateWorldMatrix(true, false);
     root.getWorldQuaternion(_root);
     _rootInv.copy(_root).invert();
@@ -329,10 +362,12 @@ export class WeaponCarry {
       // Out of the hand into the air, not by way of the back.
       if (item.left > 0) this.floating.release(item.from.p, item.from.q, other);
       item.left = 0;
-      this.floating.update(dt, item.held, other, !stance.relaxed, swing, root);
-    } else this.floating.rest();
+      this.floating.update(dt, item.held, other, !stance.relaxed || (this.mounted && other === 'staff'), swing, root, this.mounted);
+    } else if (!this.mounted || family !== 'staff') this.floating.rest();
     if (this.shield && this.arms.shield.visible) this.move(this.shield, stance);
-    if (walkingStaff(family) && stance.drawn < 1) this.plant(arm.held[0], (1 - stance.drawn) * (1 - taken) ** 3);
+    if (walkingStaff(family)) this.seat(dt, this.items[family][0], family, root);
+    this.rode = this.mounted;
+    if (walkingStaff(family) && !this.mounted && stance.drawn < 1) this.plant(arm.held[0], (1 - stance.drawn) * (1 - taken) ** 3);
     // One that comes out of a scabbard is brought by the hand itself (`move`).
     for (const item of this.items[family]) if (!item.arm || family === 'wand') this.travel(item, dt, root);
     if (other) for (const item of this.items[other]) this.travel(item, dt, root);

@@ -144,6 +144,9 @@ export class PlayerController extends CameraDirector {
     mage.root.position.x += this.seatOff.x * share;
     mage.root.position.z += this.seatOff.y * share;
     const s = mage.saddle;
+    s.mounted = ride.mounted;
+    // #247: every moment, so neither the key nor a blow brings the weapon out up there.
+    if (ride.mounted) mage.putAway();
     s.weight = ride.seated;
     s.pace = this.ridePace;
     s.bend = THREE.MathUtils.clamp(-ride.bend * ride.speed * 0.02, -0.35, 0.35);

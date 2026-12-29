@@ -32,6 +32,8 @@ const FROM: Partial<Record<School, { side: 1 | -1; round?: 1 | -1; up?: number }
   stone: { side: -1 },
   light: { side: 1, up: 0.12 },
 };
+/** Lower beside a rider, who sits: its head over theirs, its foot by the saddle. */
+const BESIDE_RIDER = -0.14;
 /** The right hand holds a weapon: over there it keeps higher and wider. */
 const RIGHT = { up: 0.24, wide: 1.25 };
 /**
@@ -144,7 +146,8 @@ export class FloatingWeapon {
     this.height = y;
   }
 
-  update(dt: number, held: Held, family: 'staff' | 'wand', up: boolean, swing: SwingState | null, root: THREE.Object3D): void {
+  /** `keeps`: it stays at its shoulder (#247: behind a rider is the horse). */
+  update(dt: number, held: Held, family: 'staff' | 'wand', up: boolean, swing: SwingState | null, root: THREE.Object3D, keeps = false): void {
     const object = held.object;
     const hand = object.parent;
     if (!hand) return;
@@ -160,7 +163,7 @@ export class FloatingWeapon {
       this.key = swing.key;
       this.side = from?.side ?? (this.side === 1 ? -1 : 1);
     }
-    if (led) this.quiet = 0;
+    if (led || keeps) this.quiet = 0;
     else if (this.quiet > WANDER) {
       this.quiet = 0;
       this.side = this.side === 1 ? -1 : 1;
@@ -199,8 +202,8 @@ export class FloatingWeapon {
     const z = at[2];
     // It is never still: a slow drift about its place, up and down and nearer and farther.
     const around = ((Math.atan2(x, z) + TAU) % TAU) + Math.sin(this.time * 0.9) * 0.2 * calm;
-    const out = Math.hypot(x, z) * (right ? RIGHT.wide : 1) + Math.sin(this.time * 1.1) * 0.03 * calm;
-    const height = this.chest + at[1] + (right ? RIGHT.up : 0) + (led ? (from?.up ?? 0) : 0) + Math.sin(this.time * 1.7) * 0.045 * calm;
+    const out = Math.hypot(x, z) * (right && !keeps ? RIGHT.wide : 1) + Math.sin(this.time * 1.1) * 0.03 * calm;
+    const height = this.chest + at[1] + (keeps ? BESIDE_RIDER : right ? RIGHT.up : 0) + (led ? (from?.up ?? 0) : 0) + Math.sin(this.time * 1.7) * 0.045 * calm;
     _d.set(to[0] * side + Math.sin(this.time * 1.3) * 0.06 * calm, to[1] + (led && swing ? swing.aim * to[2] : 0), to[2]).normalize();
     const lean = Math.acos(THREE.MathUtils.clamp(_d.y, -1, 1));
     if (lean > pace.lean) {
