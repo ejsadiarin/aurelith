@@ -7,6 +7,8 @@
  *    modelled eye shrinks to a sliver, and a lock hanging over it is tucked back;
  *  - the far eye: past three quarters its lashes would stand out before the
  *    bridge of the nose; they sink behind it (characters built from drawings);
+ *  - the near eye sits further back in profile, behind the bridge of the nose, and
+ *    its white ends in a corner, as measured on the drawings (drawn heroes);
  *  - the iris: painted on a card, it stayed nearly round in profile and seemed
  *    to look at the watcher; there it narrows and moves to the front of the eye,
  *    the white behind it, so the eyes look where the head does (drawn heroes);
@@ -84,7 +86,13 @@ vec3 drawnFace( vec3 p ) {
   vec3 eye = off - vec3( side * abs( uFaceIris.x ), uFaceIris.yz );
   vec3 q = eye / vec3( 0.034, 0.036, 0.04 );
   float near = exp( -dot( q, q ) ) * profile;
-  off.z += eye.z * near * EYE_OPEN;
+  #ifdef FACE_DRAWN
+    // Drawn, the eye sits well behind the bridge of the nose, and its white ends in a corner.
+    off.z += ( eye.z * EYE_OPEN * ( eye.z > 0.0 ? 0.35 : 1.0 ) + EYE_BACK * smoothstep( 0.003, 0.016, side * off.x ) ) * near;
+    off.y -= min( eye.y + 0.002, 0.0 ) * 0.72 * smoothstep( -0.011, 0.000, eye.z ) * smoothstep( -0.034, -0.017, eye.y ) * near;
+  #else
+    off.z += eye.z * near * EYE_OPEN;
+  #endif
   off.y += eye.y * near * 0.16;
 
   #ifdef FACE_LOCKS
@@ -120,7 +128,7 @@ vec3 drawnFace( vec3 p ) {
 export function drawFace(material: MToonMaterial, uniforms: FaceUniforms, tuck: number | 'locks' = 0, open = 0.95, far = false, lips = far): void {
   shareFace(material, uniforms);
   material.vertexShader = material.vertexShader
-    .replace('#include <common>', `#include <common>\n#define EYE_OPEN ${open.toFixed(2)}\n${far ? '#define FACE_FAR\n' : ''}${lips ? '#define FACE_DRAWN\n' : ''}${tuck === 'locks' ? '#define FACE_LOCKS\n' : tuck > 0 ? `#define FACE_TUCK ${tuck.toFixed(3)}\n` : ''}${PARS}`)
+    .replace('#include <common>', `#include <common>\n#define EYE_BACK 0.012\n#define EYE_OPEN ${open.toFixed(2)}\n${far ? '#define FACE_FAR\n' : ''}${lips ? '#define FACE_DRAWN\n' : ''}${tuck === 'locks' ? '#define FACE_LOCKS\n' : tuck > 0 ? `#define FACE_TUCK ${tuck.toFixed(3)}\n` : ''}${PARS}`)
     .replace('#include <skinning_vertex>', 'transformed = drawnFace( transformed );\n#include <skinning_vertex>');
 }
 
@@ -229,7 +237,7 @@ export function measureLocks(geometry: THREE.BufferGeometry, face: FaceUniforms,
 
 /** In profile: how wide the iris stays, how far it moves to the front, how much of the lash before it is drawn in, and how far
  * out and back the lash's outer end goes to close over the white, m. */
-const IRIS = { narrow: 0.5, ahead: 0.007, lash: 0.5, out: 0.005, back: 0.006 };
+const IRIS = { narrow: 0.5, ahead: 0.002, lash: 0.5, out: 0.016, back: 0.009 };
 
 /**
  * For a drawn hero's eyes: how far each point of iris, spark and lash moves
