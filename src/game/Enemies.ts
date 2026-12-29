@@ -23,6 +23,7 @@ import { ProceduralHollow } from '../visuals/hollow/ProceduralHollow';
 import { DeathFx } from '../visuals/hollow/DeathFx';
 import { bakeBody } from '../visuals/hollow/bakeBody';
 import { CutScars } from '../visuals/hollow/CutScars';
+import { EnemySigns, SIGN, signScale, signShare } from '../visuals/hollow/EnemySigns';
 import { HollowProjectiles } from './ai/Projectiles';
 import { assignTokens, circlePoint, separation, type Body2, type TokenCandidate } from './ai/tokens';
 import type { EnemyVisualState } from '../visuals/EnemyModels';
@@ -147,7 +148,7 @@ export interface Enemy {
   state: 'idle' | 'chase' | 'attack' | 'dead';
   isBoss: boolean;
   lod: DetailLod;
-  bar?: EnemyHealthBar;
+  sign?: EnemySign;
   flashTimer: number;
   summons: number;
   specialTimer: number;
@@ -219,11 +220,15 @@ export interface HitInfo {
   source: string;
 }
 
-interface EnemyHealthBar {
-  root: THREE.Group;
-  fill: THREE.Mesh;
-  fillMat: THREE.MeshBasicMaterial;
-  width: number;
+/** #250: what stands over and under one enemy (`EnemySigns`). The ground is measured where the ring last lay. */
+interface EnemySign {
+  x: number;
+  y: number;
+  z: number;
+  slopeX: number;
+  slopeZ: number;
+  /** 0…1: eased from the quiet look to a fight's. */
+  fight: number;
 }
 
 interface Hazard {
@@ -426,9 +431,7 @@ const _corpseQ = new THREE.Quaternion();
 const CUT_BUDGET_MS = 3;
 const _resolved = new THREE.Vector3();
 const _facing = new THREE.Vector3();
-const BAR_BG = new THREE.Color(0x101d24);
-const BAR_HP = new THREE.Color(0x8ef3e2);
-const BAR_GOLD = new THREE.Color(0xf2c978);
+const _up = new THREE.Vector3();
 
 /** #26: the Hollow Warden's eclipse beam (final phase). The game layer draws it, hurts the hero and runs the clash. */
 export interface EclipseBeam {
@@ -440,6 +443,18 @@ export interface EclipseBeam {
 }
 
 export const ECLIPSE = { windup: 1.2, duration: 3.2, turnRate: 0.45, range: 30, halfWidth: 1.4 } as const;
+
+const newSign = (): EnemySign => ({ x: Infinity, y: 0, z: 0, slopeX: 0, slopeZ: 0, fight: 0 });
+
+/** What a creature of the Hollow is called, over its head and on the target plate. */
+export function enemyName(enemy: Enemy): string {
+  if (enemy.kind === 'wisp') return 'Hollow Wisp';
+  if (enemy.kind === 'golem') return 'Mossbound Golem';
+  if (enemy.kind === 'husk') return enemy.elite ? 'Hollow Vanguard' : 'Hollow Husk';
+  if (enemy.kind === 'archer') return 'Hollow Archer';
+  if (enemy.kind === 'flyer') return 'Hollow Ashwing';
+  return 'The Hollow Warden';
+}
 
 function attackIdOf(enemy: Enemy): EnemyAttackId {
   if (enemy.dummy) return 'dummy';
@@ -496,6 +511,8 @@ export class EnemyManager {
   private frame = 0;
   /** #60: bodies cut so far (harness). */
   cutsDone = 0;
+  /** #250 */
+  readonly signs = new EnemySigns();
   private selected: Enemy | null = null;
   private boss: Enemy | null = null;
   private nextId = 1;
@@ -536,7 +553,7 @@ export class EnemyManager {
     scene.add(this.group);
     this.deathFx = new DeathFx<Enemy>((enemy) => this.events.onSoulArrive?.(enemy));
     this.scars = new CutScars(this.group);
-    this.group.add(this.deathFx.group, this.projectiles.group);
+    this.group.add(this.deathFx.group, this.projectiles.group, this.signs.group);
   }
 
   get activeBoss(): Enemy | null {
@@ -710,7 +727,7 @@ export class EnemyManager {
       slideZ: 0,
       blind: 0,
     };
-    enemy.bar = this.createBar(enemy);
+    enemy.sign = newSign();
     this.enemies.push(enemy);
     if (!mark) this.vfx.impact(_v1.set(x, y + config.hover + 0.4, z), 0xffdf9a, 0.5 * config.scale);
     return enemy;
@@ -723,17 +740,13 @@ export class EnemyManager {
     Object.assign(enemy, { kind: 'fighter', fighter, elements: state, radius: 0.45, hp: fighter.hp, maxHp: fighter.maxHp, aggro: true, forcedAggro: true, airHeight: 0, poise: 1, maxPoise: 1 });
     enemy.pos.copy(fighter.pos);
     enemy.home.copy(fighter.pos);
-    if (!bar && enemy.bar) {
-      this.disposeBar(enemy);
-      enemy.bar = undefined;
-    }
+    if (!bar) enemy.sign = undefined;
     return enemy;
   }
 
   /** The duel is over: the entry goes, and whoever aimed at it lets go. */
   removeFighter(enemy: Enemy): void {
     enemy.alive = false;
-    if (enemy.bar) this.disposeBar(enemy);
     this.scars.detach(enemy.model.root);
     enemy.model.dispose();
     this.group.remove(enemy.model.root);
@@ -785,7 +798,6 @@ export class EnemyManager {
       if (!enemy.dummy) continue;
       // Whoever still aims at it (target, lock-on) lets go.
       enemy.alive = false;
-      if (enemy.bar) this.disposeBar(enemy);
       this.scars.detach(enemy.model.root);
       enemy.model.dispose();
       this.group.remove(enemy.model.root);
@@ -1296,7 +1308,7 @@ export class EnemyManager {
       blind: 0,
     };
 
-    if (!isBoss) enemy.bar = this.createBar(enemy);
+    if (!isBoss) enemy.sign = newSign();
     this.enemies.push(enemy);
 
     if (forcedAggro) {
@@ -1769,71 +1781,6 @@ export class EnemyManager {
     if (beam.t >= beam.windup + beam.duration) enemy.eclipse = null;
   }
 
-  private createBar(enemy: Enemy): EnemyHealthBar {
-    const width = enemy.kind === 'golem' ? 1.15 : 0.92;
-    const root = new THREE.Group();
-    root.renderOrder = 40;
-
-    const bgGeo = new THREE.PlaneGeometry(width + 0.06, 0.13);
-    const bgMat = new THREE.MeshBasicMaterial({
-      color: BAR_BG,
-      transparent: true,
-      opacity: 0.9,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const bg = new THREE.Mesh(bgGeo, bgMat);
-    bg.renderOrder = 40;
-    root.add(bg);
-
-    const fillGeo = new THREE.PlaneGeometry(width, 0.07);
-    const fillMat = new THREE.MeshBasicMaterial({
-      color: enemy.kind === 'golem' ? BAR_GOLD : BAR_HP,
-      transparent: true,
-      opacity: 0.98,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const fill = new THREE.Mesh(fillGeo, fillMat);
-    fill.position.z = 0.003;
-    fill.renderOrder = 41;
-    root.add(fill);
-
-    const crestMaterial = new THREE.MeshBasicMaterial({
-      color: enemy.kind === 'golem' ? BAR_GOLD : BAR_HP,
-      transparent: true,
-      opacity: 0.72,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const crest = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.06), crestMaterial);
-    crest.position.set(-(width * 0.5) - 0.105, 0, 0.002);
-    crest.rotation.z = Math.PI / 4;
-    crest.renderOrder = 40;
-    root.add(crest);
-
-    root.visible = false;
-    this.group.add(root);
-    return { root, fill, fillMat, width };
-  }
-
-  private disposeBar(enemy: Enemy): void {
-    if (!enemy.bar) return;
-    this.group.remove(enemy.bar.root);
-    enemy.bar.root.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        child.geometry.dispose();
-        const material = child.material;
-        if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
-        else material.dispose();
-      }
-    });
-    enemy.bar = undefined;
-  }
-
   /** #97: whose shot is landing right now (set only while the hero is being hit by one). */
   shooter: Enemy | null = null;
 
@@ -2197,7 +2144,6 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       }
       // Skinned Hollows fall through their own death clip; the rest tumble (#5).
       if (!enemy.model.falls && enemy.kind !== 'husk' && enemy.kind !== 'archer') this.spawnCorpse(enemy, info);
-      if (enemy.bar) enemy.bar.root.visible = false;
       this.events.onEnemyDeath(enemy);
       if (this.selected === enemy) this.selected = null;
 
@@ -2279,7 +2225,6 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
     for (const enemy of this.enemies) {
       if (!includeBoss && enemy.isBoss) continue;
       this.releaseCorpse(enemy);
-      if (enemy.bar) this.disposeBar(enemy);
       this.scars.detach(enemy.model.root);
       enemy.model.dispose();
       this.group.remove(enemy.model.root);
@@ -2365,6 +2310,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
 
     this.refreshGroup(dt, player);
     this.elements?.chips.begin(elapsed);
+    this.signs.begin();
     this.frame++;
     if (this.pendingCuts.length > 0) this.runCuts();
     for (const enemy of this.enemies) {
@@ -2382,10 +2328,8 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
           const tint = enemy.kind === 'wisp';
           if (this.deathFx.shed(dt, enemy.deathTimer / (enemy.model.slow ?? 1), enemy.model.height, tint, this.ashFrom, _v1)) this.vfx.smoulder(_v1, enemy.model.height);
         }
-        if (enemy.bar) enemy.bar.root.visible = false;
         if (enemy.deathTimer > (enemy.model.lasts ?? 1.65)) {
           this.releaseCorpse(enemy);
-          if (enemy.bar) this.disposeBar(enemy);
           this.scars.detach(enemy.model.root);
           enemy.model.dispose();
           this.group.remove(enemy.model.root);
@@ -2396,7 +2340,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       if (!enemy.alive) continue;
       if (enemy.fighter) {
         this.stepFighter(enemy, enemy.fighter, dt);
-        this.updateBar(enemy, camera);
+        this.updateSign(enemy, camera, dt);
         continue;
       }
       _prev.copy(enemy.pos);
@@ -2404,7 +2348,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       if (enemy.freezeTimer > 0) {
         enemy.freezeTimer = Math.max(0, enemy.freezeTimer - dt);
         enemy.lod.update(camera.position.distanceTo(enemy.pos));
-        this.updateBar(enemy, camera);
+        this.updateSign(enemy, camera, dt);
         continue;
       }
       if (enemy.frozen) {
@@ -2429,7 +2373,7 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
           enemy.model.update(dt, elapsed, _motion);
         }
         enemy.lod.update(camera.position.distanceTo(enemy.pos));
-        this.updateBar(enemy, camera);
+        this.updateSign(enemy, camera, dt);
         continue;
       }
 
@@ -2531,9 +2475,10 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
       }
       enemy.lod.update(camDistance);
 
-      this.updateBar(enemy, camera);
+      this.updateSign(enemy, camera, dt);
     }
     this.elements?.chips.end();
+    this.signs.end();
 
     this.deathFx.update(dt, elapsed, player);
     this.scars.update(dt);
@@ -2606,28 +2551,58 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
     }
   }
 
-  /** Health bar and status chips (#77) over one enemy. */
-  private updateBar(enemy: Enemy, camera: THREE.Camera): void {
-    const top = enemy.pos.y + enemy.model.height;
-    if (enemy.bar) {
+  /** #250: health bar, name and ring; over them the status chips (#77). */
+  private updateSign(enemy: Enemy, camera: THREE.Camera, dt: number): void {
+    const top = enemy.pos.y + enemy.model.height + 0.3;
+    const distance = camera.position.distanceTo(enemy.pos);
+    const scale = signScale(distance);
+    const named = !enemy.dummy && !enemy.fighter;
+    const { sign } = enemy;
+    if (sign) {
       const ratio = THREE.MathUtils.clamp(enemy.hp / enemy.maxHp, 0, 1);
-      const fill = enemy.bar.fill;
-      fill.scale.x = Math.max(0.001, ratio);
-      fill.position.x = -(enemy.bar.width * (1 - ratio)) / 2;
-      enemy.bar.fillMat.color.set(enemy.kind === 'golem' || enemy.dummy ? BAR_GOLD : BAR_HP);
-      enemy.bar.root.position.set(enemy.pos.x, top + 0.42, enemy.pos.z);
-      enemy.bar.root.quaternion.copy(camera.quaternion);
-      const show = enemy.aggro || this.selected === enemy || enemy.hp < enemy.maxHp;
-      enemy.bar.root.visible = show && ratio > 0.001;
+      const hurt = enemy.hp < enemy.maxHp;
+      const fight = enemy.aggro || hurt || this.selected === enemy;
+      const share = signShare(distance, fight);
+      const strong = enemy.elite || enemy.kind === 'golem';
+      // A dummy is no enemy: its bar comes with the first blow, as ever.
+      if (ratio > 0.001 && (fight || named)) {
+        this.signs.bar(enemy.pos.x, top, enemy.pos.z, scale, ratio, strong ? 1.15 : 0.92, named ? enemyName(enemy) : null, enemy.dummy ? 'dummy' : strong ? 'strong' : 'plain', share, fight);
+      }
+      if (named && share > 0) {
+        sign.fight = THREE.MathUtils.damp(sign.fight, fight ? 1 : 0, 5, dt);
+        this.layRing(enemy, sign);
+        this.signs.ring(enemy.pos.x, sign.y, enemy.pos.z, enemy.radius + 0.3, sign.slopeX, sign.slopeZ, share * (0.55 + 0.45 * sign.fight));
+      }
     }
-    // Heroes have a row of their own (`HeadRow`).
-    if (!enemy.fighter) this.elements?.chips.add(enemy.elements, enemy.pos.x, top + 0.42 + 0.24, enemy.pos.z, this.dizzy(enemy) / STUN.full, enemy.slowFactor < 0.95 && enemy.slowTimer > 0);
+    // Heroes have a row of their own (`HeadRow`). Over the sign as the eye sees it, from above too.
+    if (!enemy.fighter) {
+      _up.set(0, 1, 0).applyQuaternion(camera.quaternion).multiplyScalar((named ? SIGN.height : 0.12) * scale + 0.16).add(enemy.pos);
+      this.elements?.chips.add(enemy.elements, _up.x, _up.y + top - enemy.pos.y, _up.z, this.dizzy(enemy) / STUN.full, enemy.slowFactor < 0.95 && enemy.slowTimer > 0);
+    }
+  }
+
+  /** The ground under an enemy, measured again once it has gone a step. */
+  private layRing(enemy: Enemy, sign: EnemySign): void {
+    const { x, z } = enemy.pos;
+    const dx = x - sign.x;
+    const dz = z - sign.z;
+    if (dx * dx + dz * dz < 0.04) return;
+    const reach = enemy.radius + 0.3;
+    const at = (ox: number, oz: number): number => this.world.heightAt(x + ox, z + oz);
+    const [east, west, south, north] = [at(reach, 0), at(-reach, 0), at(0, reach), at(0, -reach)];
+    sign.x = x;
+    sign.z = z;
+    sign.y = Math.max(at(0, 0), (east + west + south + north) / 4);
+    // Beside an edge the ring stays on the side it stands on.
+    sign.slopeX = THREE.MathUtils.clamp((east - west) / (2 * reach), -1, 1);
+    sign.slopeZ = THREE.MathUtils.clamp((south - north) / (2 * reach), -1, 1);
   }
 
   dispose(): void {
     this.clearAllEnemies(true);
     this.deathFx.dispose();
     this.scars.dispose();
+    this.signs.dispose();
     this.projectiles.dispose();
     this.hazardGeo.dispose();
     this.laneGeo.dispose();

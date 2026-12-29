@@ -24,7 +24,7 @@ import { Mage } from '../visuals/Mage';
 import { SpellVfx } from '../visuals/Vfx';
 import { World } from '../world/World';
 import type { BreakableTarget } from '../world/Destruction';
-import { EnemyManager, type Enemy } from '../game/Enemies';
+import { EnemyManager, enemyName, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
 import {
   armouryItem, SLOT_META, SPELLS,
@@ -131,12 +131,7 @@ export class EncounterDirector extends TidalStance {
   protected enemyDisplayName(enemy: Enemy): string {
     if (enemy.dummy) return enemy.dummy.config.name;
     if (enemy.fighter) return enemy.fighter.name;
-    if (enemy.kind === 'wisp') return 'Hollow Wisp';
-    if (enemy.kind === 'golem') return 'Mossbound Golem';
-    if (enemy.kind === 'husk') return enemy.elite ? 'Hollow Vanguard' : 'Hollow Husk';
-    if (enemy.kind === 'archer') return 'Hollow Archer';
-    if (enemy.kind === 'flyer') return 'Hollow Ashwing';
-    return 'The Hollow Warden';
+    return enemyName(enemy);
   }
 
   protected updateCombatState(dt: number): void {
