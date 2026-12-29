@@ -147,7 +147,8 @@ async function main(): Promise<void> {
         await debug(page, `__a.hollow.drive(${id}, ${S.x + 14}, ${S.z}, ${speed})`);
         await debug(page, '__a.pause()');
         const frames: Array<{ feet: V[]; speed: number; x: number; z: number }> = [];
-        const n = Math.min(480, Math.round((22 / speed) * 60));
+        // A slow walker takes few steps: 15 s of them, or two stances decide.
+        const n = Math.min(speed < 1 ? 900 : 480, Math.round((22 / speed) * 60));
         for (let i = 0; i < n; i++) {
           await step(1);
           const feet = await debug<V[]>(page, `__a.hollow.feet(${id})`);
