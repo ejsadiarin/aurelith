@@ -142,12 +142,17 @@ function isOutsideWalkable(x: number, z: number, radius: number): boolean {
   );
 }
 
-/** One eroded, faceted tier of a mesa. Local y runs from 0 to height. */
-function tierGeometry(
+/**
+ * One eroded, faceted tier of a mesa, closed all round: a layer that stands out over the one below is seen from
+ * underneath, and an open one showed the sky through the rock (#241). Local y runs from 0 to height. The big shape
+ * (`body`) is the whole mesa's, so its layers lie on one another; `seed` only chips each edge.
+ */
+export function tierGeometry(
   radiusBottom: number,
   radiusTop: number,
   height: number,
   segments: number,
+  body: number,
   seed: number,
   jitter = 0.08,
 ): THREE.BufferGeometry {
@@ -155,8 +160,9 @@ function tierGeometry(
   const rb = new Float32Array(segments);
   const rt = new Float32Array(segments);
   for (let k = 0; k < segments; k++) {
-    rb[k] = radiusBottom * (1 + (hash1(seed + k * 13 + 1) - 0.5) * jitter * 2);
-    rt[k] = radiusTop * (1 + (hash1(seed + k * 23 + 5) - 0.5) * jitter * 2);
+    const own = 1 + (hash1(body + k * 13 + 1) - 0.5) * jitter * 2;
+    rb[k] = radiusBottom * own * (1 + (hash1(seed + k * 17 + 3) - 0.5) * 0.05);
+    rt[k] = radiusTop * own * (1 + (hash1(seed + k * 23 + 5) - 0.5) * 0.05);
   }
   for (let k = 0; k < segments; k++) {
     const k2 = (k + 1) % segments;
@@ -172,8 +178,9 @@ function tierGeometry(
     const t1z = Math.sin(a1) * rt[k2];
     positions.push(b0x, 0, b0z, t0x, height, t0z, b1x, 0, b1z);
     positions.push(b1x, 0, b1z, t0x, height, t0z, t1x, height, t1z);
-    // Sandy, flat cap. Winding faces upward.
+    // Sandy, flat cap, facing up; and the underside, facing down.
     positions.push(0, height, 0, t1x, height, t1z, t0x, height, t0z);
+    positions.push(0, 0, 0, b0x, 0, b0z, b1x, 0, b1z);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -536,20 +543,22 @@ export class Crags {
         const r0 = radius * this.mesaProfile[i];
         const r1 = radius * this.mesaProfile[i + 1];
         const tierHeight = (f1 - f0) * height;
-        const offsetX = (hash1(seed + i * 17) - 0.5) * radius * 0.07;
-        const offsetZ = (hash1(seed + i * 23 + 3) - 0.5) * radius * 0.07;
+        const offsetX = (hash1(seed + i * 17) - 0.5) * radius * 0.03;
+        const offsetZ = (hash1(seed + i * 23 + 3) - 0.5) * radius * 0.03;
         lastOffsetX = offsetX;
         lastOffsetZ = offsetZ;
+        // Each layer sits a little in the one below; the lowest goes into the ground.
+        const sunk = i === 0 ? 2 : 0.35;
         const color =
           i === this.mesaFractions.length - 2
             ? SAND.pale
             : [SAND.mid, SAND.warm, SAND.light][i % 3];
-        this.stone.add(tierGeometry(r0, r1, tierHeight, 11, seed + i * 41, 0.09), color, {
+        this.stone.add(tierGeometry(r0, r1, tierHeight + sunk, 11, seed, seed + i * 41, 0.09), color, {
           matrix: trs(
             spec.x + offsetX,
-            groundY + f0 * height,
+            groundY + f0 * height - sunk,
             spec.z + offsetZ,
-            baseYaw + i * 0.37,
+            baseYaw,
             0,
             0,
           ),
