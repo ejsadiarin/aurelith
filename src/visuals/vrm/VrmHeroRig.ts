@@ -247,6 +247,7 @@ export class VrmHeroRig implements HeroBody {
     this.graph.relaxed = input.stance?.relaxed ?? false;
     this.graph.update(dt, input);
     this.weaponPose.body(dt, swing, this.graph, this.root);
+    this.gait.scabbard = !this.graph.relaxed && this.carry.atHip(this.family, this.other);
     this.gait.update(dt, this.graph, this.root, !swing && !input.stroke?.on && input.swim === undefined);
     const atEase = this.hasEye && !swing && !input.stroke?.on && !swims && !this.graph.upperActive && this.graph.state === 'loco' && this.graph.runs < 0.3;
     this.viewer.update(dt, atEase ? this.eye : null, this.root);
