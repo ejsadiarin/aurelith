@@ -1,4 +1,4 @@
-import { crownColor, withLeaves } from '../foliage';
+import { crownColor, leafShadow, withLeaves } from '../foliage';
 import { seatFoot, soften, withSoftEdges } from '../softShade';
 import { mood } from '../anime/moods';
 import { GUST_GLSL, gustUniforms } from '../anime/gust';
@@ -50,7 +50,7 @@ function hpOf(kind: ScatterKind, scale: number): number {
 
 /** LOD distances (m, × sqrt(scale)): LOD0 until near, LOD1 until mid, LOD2 until far, then hidden. */
 const LOD: Record<ScatterKind, [number, number, number]> = {
-  tree: [34, 95, 230],
+  tree: [46, 120, 230],
   rock: [22, 70, 260],
   bush: [18, 42, 85],
   mushroom: [14, 28, 40],
@@ -112,15 +112,38 @@ function lookOf(p: Placement): LookId {
   if (p.look && p.look in LOOKS) return p.look as LookId;
   if (p.family === 'umbrella' || p.family === 'birch' || p.family === 'parasol') return p.family;
   const list = REGION_LOOKS[p.region][p.family === 'glowcap' || p.family === 'glowtree' ? 'mushroom' : p.kind];
-  if (p.family.startsWith('pine') && !LOOKS[list[p.tint % list.length]].spray) return 'pine-green';
+  if (p.family.startsWith('pine') && LOOKS[list[p.tint % list.length]].spray !== 3) return 'pine-green';
   return list[p.tint % list.length];
 }
 
 const scatterUniforms = { uCross: { value: 0 }, uHeroAt: { value: new THREE.Vector4(0, -1e4, 0, 0) } };
 
+/** #240: bark: long cracks that wander and join, paler ridges between them. */
+const BARK_GLSL = /* glsl */ `
+  float bHash(vec3 p) { p = fract(p * vec3(0.1031, 0.11369, 0.13787)); p += dot(p, p.yzx + 19.19); return fract((p.x + p.y) * p.z); }
+  float bNoise(vec3 p) {
+    vec3 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(bHash(i), bHash(i + vec3(1, 0, 0)), f.x), mix(bHash(i + vec3(0, 1, 0)), bHash(i + vec3(1, 1, 0)), f.x), f.y),
+               mix(mix(bHash(i + vec3(0, 0, 1)), bHash(i + vec3(1, 0, 1)), f.x), mix(bHash(i + vec3(0, 1, 1)), bHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+  }
+  vec3 barkAt(vec3 p, float far) {
+    float near_ = 1.0 - smoothstep(18.0, 60.0, far);
+    if (near_ < 0.01) return vec3(1.0);
+    // Along the trunk upward, along a limb outward.
+    float out_ = length(p.xz);
+    if (out_ > 0.16 * p.y + 1.1) p = vec3(p.y, out_, atan(p.z, p.x) * min(out_, 5.0));
+    float warp = bNoise(p * vec3(2.0, 0.8, 2.0)) * 2.4;
+    float ridge = abs(bNoise(vec3(p.x * 9.0 + warp, p.y * 1.5, p.z * 9.0 - warp)) - 0.5) * 2.0;
+    float fine = bNoise(p * vec3(34.0, 5.0, 34.0));
+    float crack = smoothstep(0.0, 0.3, ridge);
+    return mix(vec3(1.0), mix(vec3(0.42, 0.4, 0.44), vec3(1.16, 1.12, 1.04), crack) * (0.84 + 0.32 * fine), near_);
+  }
+`;
+
 /** One material for the whole kit: a row of colours per look, wind, moss or snow on top. */
 export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, dithering: true });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, dithering: true, side: THREE.DoubleSide });
   const looks = { value: looksTexture() };
   m.defines = { ...m.defines, LEAF_SPRAY: 'texelFetch(uLooks, ivec2(0, int(aTint.x + 0.5)), 0).a' };
   m.onBeforeCompile = (shader) => {
@@ -128,7 +151,7 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
     shader.uniforms.uWindStrength = wind.uWindStrength;
     shader.uniforms.uLooks = looks;
     Object.assign(shader.uniforms, gustUniforms, wakeUniforms, scatterUniforms);
-    shader.vertexShader = `uniform float uTime;\nuniform float uWindStrength;\nuniform highp sampler2D uLooks;\nattribute vec4 aPaint;\nattribute vec4 aTint;\nuniform float uCross;\nvarying float vCross;\n${WAKE_GLSL}\nuniform vec4 uHeroAt;\nvarying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\n${GUST_GLSL}\n${shader.vertexShader}`.replace(
+    shader.vertexShader = `uniform float uTime;\nuniform float uWindStrength;\nuniform highp sampler2D uLooks;\nattribute vec4 aPaint;\nattribute vec4 aTint;\nuniform float uCross;\nvarying float vCross;\n${WAKE_GLSL}\nuniform vec4 uHeroAt;\nvarying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\nvarying vec4 vBark;\n${GUST_GLSL}\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
       #ifdef USE_INSTANCING
@@ -168,6 +191,7 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
       float lit = 1.0 - aPaint.r;
       vec3 ramp = lit < 0.5 ? mix(lo.rgb, mid, lit * 2.0) : mix(mid, hi, lit * 2.0 - 1.0);
       vGlowC = vec3(0.0);
+      vBark = vec4(position, aPaint.g > 0.45 && aPaint.g < 0.6 ? 1.0 : 0.0);
       if (aPaint.g < 0.12) {
         // Leaves; the inside of the crown is their deepest tone.
         vPaint = aLeaf.z == 0.0 ? aPaint.r > 0.9 ? lo.rgb * 0.62 : aPaint.r > 0.82 ? mix(lo.rgb, mid, 0.5) : mix(mid, hi, 0.35) : ramp;
@@ -184,11 +208,11 @@ export function natureMaterial(wind: WindUniforms): THREE.MeshStandardMaterial {
       }
       vPaint *= vec3(1.0 + aTint.y * 0.12, 1.0, 1.0 - aTint.y * 0.12) * (1.0 + aTint.z * 0.1);`,
     );
-    shader.fragmentShader = `varying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\nvarying float vCross;\n${shader.fragmentShader}`
-      .replace('#include <color_fragment>', '#include <color_fragment>\n  // What stands right before the eye thins out instead of filling the picture.\n  float nearK = smoothstep(2.2, 4.8, length(vViewPosition));\n  float grainK = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));\n  if (nearK < 1.0 && grainK >= nearK) discard;\n  // Two stand-ins of one tree share the pixels while one gives way to the other.\n  if (vCross < 1.0 && (vCross > 0.0 ? grainK >= vCross : grainK < -vCross)) discard;\n  diffuseColor.rgb *= mix(vPaint, vTop.rgb, smoothstep(0.5, 0.72, vUpN) * vTop.a);')
+    shader.fragmentShader = `varying vec4 vBark;\n${BARK_GLSL}\nvarying vec3 vPaint;\nvarying vec4 vTop;\nvarying vec3 vGlowC;\nvarying float vUpN;\nvarying float vCross;\n${shader.fragmentShader}`
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  // What stands right before the eye thins out instead of filling the picture.\n  float nearK = smoothstep(2.2, 4.8, length(vViewPosition));\n  float grainK = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));\n  if (nearK < 1.0 && grainK >= nearK) discard;\n  // Two stand-ins of one tree share the pixels while one gives way to the other.\n  if (vCross < 1.0 && (vCross > 0.0 ? grainK >= vCross : grainK < -vCross)) discard;\n  diffuseColor.rgb *= mix(vPaint, vTop.rgb, smoothstep(0.5, 0.72, vUpN) * vTop.a);\n  if (vBark.w > 0.5) diffuseColor.rgb *= barkAt(vBark.xyz, length(vViewPosition));')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vGlowC;');
   };
-  m.customProgramCacheKey = () => 'aurelith-nature-9';
+  m.customProgramCacheKey = () => 'aurelith-nature-10';
   return m;
 }
 
@@ -263,6 +287,7 @@ export class ScatterField implements ScatterDamage {
   readonly material: THREE.MeshStandardMaterial;
   /** Shape first, then light (`depthFirst`). */
   private readonly passes: THREE.MeshStandardMaterial[];
+  private readonly shade: THREE.MeshDepthMaterial;
   readonly stats = { instances: 0, visible: 0, lod: [0, 0, 0], broken: 0, colliders: 0, sources: 0, buildMs: 0, buckets: 0 };
 
   private readonly count: number;
@@ -314,6 +339,8 @@ export class ScatterField implements ScatterDamage {
     this.material = make();
     const { first, then } = depthFirst(make);
     this.passes = [first, then];
+    const shade = leafShadow('texelFetch(uLooks, ivec2(0, int(aTint.x + 0.5)), 0).a', 'attribute vec4 aTint;\nuniform highp sampler2D uLooks;', { uLooks: { value: looksTexture() } });
+    this.shade = shade;
     // Pick a model per placement; count how many placements can use each geometry.
     const models: KitModel[] = [];
     const kept: Placement[] = [];
@@ -373,6 +400,7 @@ export class ScatterField implements ScatterDamage {
       mesh.renderOrder = -1;
       mesh.name = 'scatter';
       mesh.castShadow = !lodOnly[b];
+      mesh.customDepthMaterial = shade;
       mesh.receiveShadow = true;
       for (const m of [ahead, mesh]) {
         m.count = 0;
@@ -1101,6 +1129,7 @@ export class ScatterField implements ScatterDamage {
     this.group.clear();
     this.material.dispose();
     for (const m of this.passes) m.dispose();
+    this.shade.dispose();
   }
 }
 

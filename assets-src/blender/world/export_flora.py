@@ -92,17 +92,70 @@ def crown_leaves(crown, count, size, rnd, up=0.0):
     keep = rnd.permutation(np.nonzero(depth > 0.5)[0])[:count]
     n = len(keep)
     none = np.zeros((n, 3))
-    return at[keep], nor[keep], size * rnd.uniform(0.78, 1.24, n), t[keep], rnd.random(n), (none, none)
+    # Far off, one soft fall of light over the whole crown: single pale cards read as scales.
+    z = at[keep][:, 2]
+    tone = 0.45 * t[keep] + 0.12 + 0.38 * (z - z.min()) / max(np.ptp(z), 1e-3)
+    return at[keep], nor[keep], size * rnd.uniform(0.78, 1.24, n), tone, rnd.random(n), (none, none)
+
+
+def boughs(crown, count, size, rnd, flat=0.55):
+    """
+    #240: leafy twigs grown out of the crown's lobes, each a card lying along its own way: more reach than the lobe
+    has (a ragged rim), most of them tilted to the light, some crossed by a second so that they have body from the side.
+    """
+    at, nor, size_, tone, turn, U, V = [], [], [], [], [], [], []
+    lobes = crown.lobes
+    area = np.array([(r[0] * r[1] + 2 * r[0] * r[2]) for _, r in lobes])
+    lo = min(c[2] - r[2] for c, r in lobes)
+    hi = max(c[2] + r[2] for c, r in lobes)
+    for k, (c, r) in enumerate(lobes):
+        n = max(5, int(round(count * area[k] / area.sum())))
+        d = plants.fib(n, rnd)
+        d = unit(d + rnd.normal(size=d.shape) * 0.16)
+        own = rnd.uniform(-0.1, 0.1)
+        for q in d:
+            if q[2] < -0.45 and rnd.random() < 0.6:
+                continue
+            # How far out it ends; every eighth reaches past the rest.
+            reach = 0.42 + 0.6 * rnd.random() ** 0.6 if rnd.random() > 0.15 else rnd.uniform(1.05, 1.28)
+            p = c + q * r * reach
+            if any(j != k and np.linalg.norm((p - c2) / r2) < 0.6 for j, (c2, r2) in enumerate(lobes)):
+                continue
+            s = size * rnd.uniform(0.72, 1.25)
+            level = np.array([q[0], q[1], 0]) / max(math.hypot(q[0], q[1]), 0.25)
+            way = unit(level * 0.85 + q * 0.5 + UP * rnd.uniform(-0.3, 0.3) + rnd.normal(size=3) * 0.24)
+            face = unit(UP * flat + q * (1 - flat) + rnd.normal(size=3) * 0.34)
+            face = unit(face - way * np.dot(face, way))
+            side = np.cross(way, face)
+            t = np.clip(0.16 + 0.5 * smooth1(q[2], -0.5, 0.8) + 0.2 * (p[2] - lo) / max(hi - lo, 1e-3) + 0.34 * (reach - 0.8) + own + rnd.normal() * 0.1, 0, 1)
+            light = unit(q * 0.55 + UP * 0.3 + (face if face[2] > 0 else -face) * 0.45)
+            for cross in ((0,) if rnd.random() > 0.42 else (0, 1)):
+                b = side if not cross else unit(side * 0.35 + face * 0.94)
+                at.append(p - way * s * 0.55 * cross * 0.4)
+                size_.append(s * (0.82 if cross else 1))
+                nor.append(light)
+                tone.append(t * (0.86 if cross else 1))
+                turn.append(rnd.random())
+                U.append(b)
+                V.append(way)
+    return tuple(map(np.array, (at, nor, size_, tone, turn))) + ((np.array(U), np.array(V)),)
+
+
+def smooth1(x, a, b):
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
 
 
 def tree(id_, shape, height, spread, seed, count, size, **kw):
     rnd = np.random.default_rng(seed)
     sway = lambda y: (np.maximum(y, 0) / height) ** 1.5 * 0.55
     levels = []
-    for coarse, twigs, lv, k, n, s in ((0.72, 1, 1, 0.8, int(count * 1.9), size * 0.68), (0.42, 0, 1, 0.84, int(count * 0.6), size * 1.16), (0.3, 0, 0, 0.98, int(count * 0.14), size * 2.2)):
+    for coarse, twigs, lv, k, n, s in ((0.8, 2, 0, 0.26, int(count * 2.3), size * 1.0), (0.46, 0, 0, 0.42, int(count * 0.95), size * 1.4), (0.3, 0, 0, 0.7, int(count * 0.36), size * 1.75)):
         wood, crown = plants.tree_parts(shape, height, spread, seed, bark=GREY, coarse=coarse, twigs=twigs, **kw)
-        P, A = solid([(wood, BARK, sway, None), (core(crown, lv, k), FOLIAGE, sway, 0.92)])
-        levels.append((P, A, crown_leaves(crown, n, s, np.random.default_rng(seed + 5))))
+        # Near by one looks in between the twigs: nothing solid there. The cut model is the middle level.
+        P, A = solid([(wood, BARK, sway, None)] + ([] if coarse > 0.7 else [(core(crown, lv, k), FOLIAGE, sway, 0.92)]))
+        far = coarse < 0.4
+        levels.append((P, A, (crown_leaves if far else boughs)(crown, n, s, np.random.default_rng(seed + 5))))
     add(id_, "tree", levels)
 
 
@@ -120,7 +173,7 @@ def elder(id_, seed=17):
     lob.append(((0.4, 0.2, H * 0.91), (R * 0.26, R * 0.26, R * 0.17)))
     sway = lambda y: (np.maximum(y - 6, 0) / H) ** 1.5 * 0.5
     levels = []
-    for sides, rings, twigs, lv, k, count, size in ((11, 22, 3, 1, 0.82, 4600, 0.98), (7, 11, 1, 1, 0.86, 1700, 1.5), (5, 6, 0, 0, 0.98, 420, 2.7)):
+    for sides, rings, twigs, lv, k, count, size in ((11, 22, 4, 0, 0.26, 5600, 1.2), (7, 11, 1, 0, 0.42, 2300, 1.7), (5, 6, 0, 0, 0.7, 800, 2.2)):
         rnd = np.random.default_rng(seed + 1)
         wood = Soup()
         strands = 5
@@ -157,8 +210,8 @@ def elder(id_, seed=17):
                 b = path[n // 2 + j % (n // 2)]
                 plants.tube(wood, plants.curve(b, tip, (tip - b) * 0.4, 5), np.linspace(0.17, 0.04, 5), GREY, 4, lump=0, seed=seed + j)
         crown = Crown(lob, (0, 0, 0), seed)
-        P, A = solid([(wood, BARK, sway, None), (core(crown, lv, k), FOLIAGE, sway, 0.92)])
-        levels.append((P, A, crown_leaves(crown, count, size, np.random.default_rng(seed + 5))))
+        P, A = solid([(wood, BARK, sway, None)] + ([] if sides > 8 else [(core(crown, lv, k), FOLIAGE, sway, 0.92)]))
+        levels.append((P, A, (boughs if sides > 5 else crown_leaves)(crown, count, size, np.random.default_rng(seed + 5))))
     add(id_, "tree", levels)
 
 
@@ -170,10 +223,10 @@ def bush(id_, radius, seed, count, size):
         r = radius * rnd.uniform(0.36, 0.52)
         lob.append(((math.cos(a) * radius * 0.58, math.sin(a) * radius * 0.58, r * 0.62), (r, r, r * 0.7)))
     levels = []
-    for lv, k, n, s in ((1, 0.84, count, size), (0, 0.9, int(count * 0.4), size * 1.5), (0, 1.0, int(count * 0.12), size * 2.4)):
+    for lv, k, n, s in ((0, 0.4, int(count * 1.3), size * 1.2), (0, 0.5, int(count * 0.6), size * 1.65), (0, 0.8, int(count * 0.2), size * 2.0)):
         crown = Crown(lob, (0, 0, 0), seed)
         P, A = solid([(core(crown, lv, k), FOLIAGE, lambda y: y * 0.12, 0.92)])
-        levels.append((P, A, crown_leaves(crown, n, s, np.random.default_rng(seed + 5))))
+        levels.append((P, A, (boughs(crown, n, s, np.random.default_rng(seed + 5), 0.4) if k < 0.8 else crown_leaves(crown, n, s, np.random.default_rng(seed + 5)))))
     add(id_, "bush", levels)
 
 

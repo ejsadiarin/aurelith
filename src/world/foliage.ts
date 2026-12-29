@@ -78,6 +78,8 @@ attribute vec3 aLeafN;
 uniform float uLeafTime;
 uniform float uLeafWind;
 varying vec4 vLeaf;
+varying float vLeafSeed;
+varying float vLeafFlat;
 varying vec3 vLeafN;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
   float leafIs = aLeaf.z == 0.0 ? 0.0 : 1.0;
@@ -88,6 +90,8 @@ varying vec3 vLeafN;`)
   #endif
   vLeaf = vec4(aLeaf.xy, leafIs, leafKind);
   vLeafN = vec3(0.0, 1.0, 0.0);
+  vLeafSeed = 0.0;
+  vLeafFlat = aLeaf.z < 0.0 && leafKind > 6.5 ? 1.0 : 0.0;
   if (leafIs > 0.5) {
     mat3 leafM = mat3(modelMatrix);
     #ifdef USE_INSTANCING
@@ -102,7 +106,7 @@ varying vec3 vLeafN;`)
       float seed = fract(aLeaf.w);
       float gust = sin(uLeafTime * 1.1 + leafP.x * 0.21 + leafP.y * 0.17) * 0.6 + sin(uLeafTime * 2.7 + seed * 9.0) * 0.4;
       float turn = seed * 6.2832;
-      if (leafKind > 3.5) turn = (seed - 0.5) * 0.5;
+      if (leafKind > 3.5 && leafKind < 6.5) turn = (seed - 0.5) * 0.5;
       turn += gust * 0.12 * uLeafWind;
       vec2 open = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * aLeaf.xy;
       open.x += gust * 0.09 * uLeafWind;
@@ -112,10 +116,17 @@ varying vec3 vLeafN;`)
       mvPosition.xyz += normalize(-mvPosition.xyz) * leafS * 0.7 * smoothstep(-0.35, 0.25, leafView.z);
       mvPosition.xy += open * leafS;
       gl_Position = projectionMatrix * mvPosition;
+    } else {
+      // A twig stands as it grew; its tip trembles in the wind.
+      float seed = fract(aLeaf.w);
+      float tremble = sin(uLeafTime * 1.3 + position.x * 0.9 + position.z * 0.7) * 0.6 + sin(uLeafTime * 3.1 + seed * 40.0) * 0.4;
+      mvPosition.xy += vec2(tremble, -0.6 * abs(tremble)) * 0.05 * uLeafWind * -aLeaf.z * (aLeaf.y * 0.5 + 0.5);
+      gl_Position = projectionMatrix * mvPosition;
     }
+    vLeafSeed = fract(aLeaf.w * 7.13);
   }`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec4 vLeaf;\nvarying vec3 vLeafN;\nuniform sampler2D uLeafTex;\nuniform vec2 uLeafCells;\nfloat leafK;\nfloat leafOpen;\nfloat leafWarm;')
+      .replace('#include <common>', '#include <common>\nvarying float vLeafFlat;\nvarying float vLeafSeed;\nvarying vec4 vLeaf;\nvarying vec3 vLeafN;\nuniform sampler2D uLeafTex;\nuniform vec2 uLeafCells;\nfloat leafK;\nfloat leafOpen;\nfloat leafWarm;')
       .replace('#include <color_fragment>', `#include <color_fragment>
   vec3 leafN = normalize(vLeafN);
   leafK = vLeaf.z;
@@ -130,11 +141,19 @@ varying vec3 vLeafN;`)
     vec4 leafT = texture2D(uLeafTex, uv);
     // Far off the mip levels thin out: hold the cover.
     vec2 px = fwidth(vLeaf.xy) * 256.0;
-    float cover = leafT.a * (1.0 + 0.32 * max(0.0, log2(max(max(px.x, px.y), 1.0))));
+    float cover = leafT.a * (1.0 + (kind == 7.0 ? 0.16 : 0.32) * max(0.0, log2(max(max(px.x, px.y), 1.0))));
     if (cover < 0.42) discard;
+    // A twig seen along its own plane is a line, not a leaf.
+    if (vLeafFlat > 0.5 && abs(dot(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), normalize(vViewPosition))) < 0.24) discard;
+    bool twig = kind == 7.0;
     vec3 leafC = diffuseColor.rgb * (0.7 + leafT.r * 0.5 + (leafT.g - 0.5) * 0.16);
     float hue = kind == 1.0 ? 0.1 : 0.34;
     leafC = mix(leafC, leafC * vec3(1.25, 1.02, 0.7), max(leafT.b * 2.0 - 1.0, 0.0) * hue);
+    if (twig) {
+      // Every twig has a green of its own: some to yellow, some to blue; its leaves are pale at the tip, the stem is wood.
+      leafC *= mix(vec3(0.8, 0.97, 1.16), vec3(1.2, 1.05, 0.72), vLeafSeed) * (0.8 + 0.42 * smoothstep(0.35, 0.95, leafT.r));
+      leafC = mix(leafC, vec3(0.06, 0.045, 0.035), step(leafT.r, 0.3));
+    }
     diffuseColor.rgb = mix(leafC, leafC * vec3(0.82, 0.98, 1.2), max(1.0 - leafT.b * 2.0, 0.0) * hue);
     leafWarm = kind == 1.0 ? 1.0 : 0.0;
     leafOpen = 0.9 + 0.12 * smoothstep(-0.7, 0.5, leafN.y);
@@ -146,8 +165,27 @@ varying vec3 vLeafN;`)
       // Mixed geometry (scatter) colours its own crown core.
       .replace('LEAF_CORE', /attribute vec4 aPaint/.test(shader.vertexShader) ? 'vec3(1.0)' : 'vec3(0.62, 0.62, 0.72)');
   };
-  material.customProgramCacheKey = () => `${key}|leaves4`;
+  material.customProgramCacheKey = () => `${key}|leaves5`;
   return material;
+}
+
+/** #240: the shadow of a crown has the outline of its leaves. For instanced kit geometry (`aLeaf`, `aTint`). */
+export function leafShadow(leafSpray: string, declare: string, uniforms: Record<string, THREE.IUniform>): THREE.MeshDepthMaterial {
+  loadSprays();
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, foliageUniforms, uniforms);
+    shader.vertexShader = `attribute vec4 aLeaf;\n${declare}\nvarying vec4 vLeaf;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+  vLeaf = vec4(aLeaf.xy, aLeaf.z == 0.0 ? 0.0 : 1.0, ${leafSpray});`);
+    shader.fragmentShader = `varying vec4 vLeaf;\nuniform sampler2D uLeafTex;\nuniform vec2 uLeafCells;\n${shader.fragmentShader}`.replace('#include <map_fragment>', `#include <map_fragment>
+  if (vLeaf.z > 0.5) {
+    float kind = floor(vLeaf.w + 0.5);
+    vec2 cell = uLeafCells.y > 1.5 ? vec2(mod(kind, 4.0), 1.0 - floor(kind / 4.0)) : vec2(0.0);
+    if (texture2D(uLeafTex, (cell + clamp(vLeaf.xy * 0.5 + 0.5, 0.004, 0.996)) / uLeafCells).a < 0.3) discard;
+  }`);
+  };
+  m.customProgramCacheKey = () => 'aurelith-leaf-shadow-1';
+  return m;
 }
 
 /** Vertices of one canopy blob in a MeshBuilder part (an icosahedron, detail 1). */

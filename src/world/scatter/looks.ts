@@ -8,7 +8,7 @@ import type { ScatterKind } from './rules';
  * assets-src/blender/world/plants.py and the palettes of its scenes.
  */
 export interface Look {
-  /** Leaf spray: 0 broad leaves, 1 blossom, 2 maple, 3 pine, 4 willow. */
+  /** Leaf spray: 0 broad leaves, 1 blossom, 2 maple, 3 pine, 4 willow, 7 a leafy twig (#240). */
   spray: number;
   /** Shade or underside, body, lit top. */
   lo: number;
@@ -26,29 +26,29 @@ const BARK_NIGHT: [number, number] = [0x3c6e8a, 0x16304e];
 const STEM: [number, number] = [0xbfe0f6, 0x5a86c8];
 
 export const LOOKS = {
-  green: { spray: 0, lo: 0x143f30, mid: 0x3d7433, hi: 0x9db84a, bark: BARK },
-  deep: { spray: 0, lo: 0x10352f, mid: 0x285a37, hi: 0x6e9a45, bark: BARK },
-  lime: { spray: 0, lo: 0x1f5232, mid: 0x5f8d35, hi: 0xbccb5e, bark: BARK },
+  green: { spray: 7, lo: 0x174a2e, mid: 0x3f7a30, hi: 0xa6c848, bark: BARK },
+  deep: { spray: 7, lo: 0x113b31, mid: 0x2a6336, hi: 0x74a245, bark: BARK },
+  lime: { spray: 7, lo: 0x23562f, mid: 0x5b8f33, hi: 0xbdd454, bark: BARK },
   cherry: { spray: 1, lo: 0xf08db4, mid: 0xffbdd3, hi: 0xffeaf1, bark: BARK_CHERRY },
   'cherry-pale': { spray: 1, lo: 0xf5a6c6, mid: 0xffd6e3, hi: 0xfff8f9, bark: BARK_CHERRY },
   'cherry-deep': { spray: 1, lo: 0xe06a9c, mid: 0xfb9abf, hi: 0xffd3e2, bark: BARK_CHERRY },
   maple: { spray: 2, lo: 0x8e2032, mid: 0xdb4a2a, hi: 0xffa23e, bark: BARK },
   amber: { spray: 2, lo: 0xa8461e, mid: 0xee8a2a, hi: 0xffd05a, bark: BARK },
-  palm: { spray: 0, lo: 0x1f7a4a, mid: 0x4fb84a, hi: 0xc4e65a, bark: [0xc9a67c, 0x7a5a48] },
-  gold: { spray: 0, lo: 0xa85a1e, mid: 0xeda62e, hi: 0xffe07a, bark: BARK },
-  elder: { spray: 0, lo: 0xb8641c, mid: 0xf4b636, hi: 0xffe98e, bark: [0xb08a68, 0x5a3f42], top: [0x86b84a, 0.7] },
-  mystic: { spray: 0, lo: 0x0e3e60, mid: 0x1c7a86, hi: 0x55d6b8, bark: BARK_NIGHT },
-  'mystic-blue': { spray: 0, lo: 0x123a6e, mid: 0x1f6aa0, hi: 0x4fc3d6, bark: BARK_NIGHT },
-  umbrella: { spray: 0, lo: 0x0f3330, mid: 0x27573a, hi: 0x6c9446, bark: [0x96705e, 0x4c3438] },
-  parasol: { spray: 0, lo: 0x2c5638, mid: 0x4f7f3a, hi: 0xa9c65c, bark: [0x9a8878, 0x5c4e48] },
+  palm: { spray: 7, lo: 0x1f7a4a, mid: 0x4fb84a, hi: 0xc4e65a, bark: [0xc9a67c, 0x7a5a48] },
+  gold: { spray: 7, lo: 0xa85a1e, mid: 0xeda62e, hi: 0xffe07a, bark: BARK },
+  elder: { spray: 7, lo: 0xb8641c, mid: 0xf4b636, hi: 0xffe98e, bark: [0xb08a68, 0x5a3f42], top: [0x86b84a, 0.7] },
+  mystic: { spray: 7, lo: 0x0e3e60, mid: 0x1c7a86, hi: 0x55d6b8, bark: BARK_NIGHT },
+  'mystic-blue': { spray: 7, lo: 0x123a6e, mid: 0x1f6aa0, hi: 0x4fc3d6, bark: BARK_NIGHT },
+  umbrella: { spray: 7, lo: 0x113c33, mid: 0x2a623b, hi: 0x74a048, bark: [0x96705e, 0x4c3438] },
+  parasol: { spray: 7, lo: 0x1d4c33, mid: 0x457c35, hi: 0xa6c84e, bark: [0x9a8878, 0x5c4e48] },
   // #239: the same greens seen through sea air: no shade goes black.
-  'coast-green': { spray: 0, lo: 0x24482f, mid: 0x4a7434, hi: 0x9ab652, bark: [0x94826f, 0x574a44] },
-  'coast-deep': { spray: 0, lo: 0x1b3c30, mid: 0x335d35, hi: 0x6f9246, bark: [0x8c7a6a, 0x51453f] },
-  birch: { spray: 0, lo: 0x2a5230, mid: 0x6c8c38, hi: 0xc2c75c, bark: [0xe9e4da, 0x8c8a94] },
+  'coast-green': { spray: 7, lo: 0x1c4a2e, mid: 0x43792f, hi: 0xa9c94a, bark: [0x94826f, 0x574a44] },
+  'coast-deep': { spray: 7, lo: 0x143a30, mid: 0x2d6235, hi: 0x7aa644, bark: [0x8c7a6a, 0x51453f] },
+  birch: { spray: 7, lo: 0x2a5a30, mid: 0x629036, hi: 0xbccc56, bark: [0xe9e4da, 0x8c8a94] },
   pine: { spray: 3, lo: 0x12323f, mid: 0x1f5a5c, hi: 0x4f9c86, bark: BARK },
   'pine-green': { spray: 3, lo: 0x0f3532, mid: 0x25593f, hi: 0x6a944e, bark: BARK },
   'pine-snow': { spray: 3, lo: 0x123064, mid: 0x3a6fa4, hi: 0xeaf4ff, top: [0xffffff, 0.75], bark: [0x5a5f7c, 0x2a2f4e] },
-  'bush-snow': { spray: 0, lo: 0x2c4f86, mid: 0x86b0da, hi: 0xf4f9ff, top: [0xffffff, 0.6], bark: BARK },
+  'bush-snow': { spray: 7, lo: 0x2c4f86, mid: 0x86b0da, hi: 0xf4f9ff, top: [0xffffff, 0.6], bark: BARK },
   // Stone: creases, body, worn edges, and what grows on top.
   granite: { spray: 0, lo: 0x6d7088, mid: 0xa6a4ae, hi: 0xe6dfd6, top: [0x74b83c, 0.95] },
   sandstone: { spray: 0, lo: 0x7a6470, mid: 0xb89c88, hi: 0xf1ddbe, top: [0x86b545, 0.9] },

@@ -161,6 +161,38 @@ def fern(d, rnd, n):
                 leaf(d, x, y, a + side * 1.0, n * 0.11 * (1 - t * 0.8), int(150 + 80 * t + rnd.uniform(-16, 16)), rnd, shape)
 
 
+def bough(d, rnd, n):
+    """#240: a leafy twig from its foot (bottom, middle) to its tip: side shoots, each with pointed leaves left and right."""
+    shape = blade(0.23, 0.95)
+    shoots = [(0.0, 0.0, 0.82)]
+    for i, (t, long) in enumerate(((0.12, 0.44), (0.28, 0.5), (0.45, 0.42), (0.62, 0.28))):
+        for side in (-1, 1):
+            shoots.append((t + 0.05 * (side > 0) + rnd.uniform(-0.02, 0.02), side * rnd.uniform(0.72, 1.0), long * rnd.uniform(0.85, 1.1)))
+    lines, leaves = [], []
+    for t0, turn, long in shoots:
+        x, y = n * (0.5 + 0.02 * math.sin(t0 * 9)), n * (0.97 - 0.93 * t0)
+        a = -math.pi / 2 + turn
+        count = max(3, int(long * 11))
+        px, py = x, y
+        for k in range(1, count + 1):
+            u = k / count
+            # Shoots bend back toward the tip of the twig.
+            b = a - turn * 0.35 * u
+            qx, qy = px + math.cos(b) * n * long / count * 0.98, py + math.sin(b) * n * long / count * 0.98
+            lines.append((px, py, qx, qy, max(2, int(n * 0.009 * (1 - u * 0.7)))))
+            s = n * rnd.uniform(0.115, 0.155) * (1 - 0.25 * u)
+            for side in (-1, 1):
+                if rnd.random() < 0.93:
+                    leaves.append((u + (0.4 if turn == 0 else 0), qx, qy, b + side * rnd.uniform(0.55, 1.05), s, int(150 + 70 * u + rnd.uniform(-34, 30))))
+            if k == count:
+                leaves.append((1.4, qx, qy, b, s * 1.05, int(225 + rnd.uniform(-20, 20))))
+            px, py = qx, qy
+    for x0, y0, x1, y1, w in lines:
+        d.line([(x0, y0), (x1, y1)], fill=(64, 20, 128, 255), width=w)
+    for _, x, y, a, s, tone in sorted(leaves, key=lambda q: q[0]):
+        leaf(d, x, y, a, s, tone, rnd, shape)
+
+
 def flowers(d, rnd, n):
     """Four flower heads for the meadow: star, daisy, bell, cup (one per quarter)."""
     h = n / 2
@@ -224,7 +256,7 @@ def strokes(n, count, seed, length, width, angle, spread, spike=0.25, spreadtone
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    kinds = [broadleaf, blossom, maple, pine, willow, fern, flowers]
+    kinds = [broadleaf, blossom, maple, pine, willow, fern, flowers, bough]
     atlas = Image.new("RGBA", (N * 4, N * 2), (150, 90, 128, 0))
     for i, k in enumerate(kinds):
         s = spray(k, 11 + i * 7)

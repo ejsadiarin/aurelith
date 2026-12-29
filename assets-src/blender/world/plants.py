@@ -289,7 +289,7 @@ def tree_parts(shape, height, spread, seed, lean=(0.0, 0.0), bark=BARK, trunk=0.
         path = curve(start, end, np.array([out[0] * 0.25, out[1] * 0.25, out[2] * 0.62 + 0.2]), n1)
         if n1 > 4:
             path[1:-1] += rnd.normal(size=(n1 - 2, 3)) * trunk * 0.22
-        w = trunk * rnd.uniform(0.36, 0.52)
+        w = trunk * rnd.uniform(0.4, 0.62)
         tube(wood, path, np.linspace(w, w * 0.28, n1), bark, k_(8, 3), lump=0.1, seed=seed + i, tip=coarse > 0.6)
         for k in range(twigs):
             j = min(4 + k, n1 - 1)
