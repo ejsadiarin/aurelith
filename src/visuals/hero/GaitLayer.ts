@@ -25,8 +25,8 @@ export interface GaitManner {
 export const GAIT_MANNER: Record<'seraphine' | 'elian', GaitManner> = {
   // Light: the hips and wrists carry it. Broad: the shoulders do (#124).
   // A woman walks quietly (owner, 2026-12-29: "she's swinging too much"): less than her clip has.
-  seraphine: { arms: 0.92, shoulders: 0.85, hips: 1.2, walk: { arms: -0.35, shoulders: -0.24, hips: 0 } },
-  elian: { arms: 0.8, shoulders: 1.15, hips: 0.7, walk: { arms: 0.2, shoulders: 0.12, hips: 0.02 } },
+  seraphine: { arms: 0.92, shoulders: 0.85, hips: 1.2, walk: { arms: 0, shoulders: 0, hips: 0 } },
+  elian: { arms: 0.8, shoulders: 1.15, hips: 0.7, walk: { arms: 0, shoulders: 0, hips: 0 } },
 };
 
 /** Seconds of running until the body starts to settle into it, and until it has. */
