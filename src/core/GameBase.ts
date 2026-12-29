@@ -887,6 +887,7 @@ export class GameBase {
     for (const folk of this.world.villagers.group.children) skipUnseen(folk, 3);
     for (const folk of this.world.townsfolk.group.children) skipUnseen(folk, 3);
     this.world.drawCreatures(this.camera.position);
+    this.world.cullScatter(this.camera);
     drawFrame(this.drawPost);
     this.captureRenderInfo();
   }

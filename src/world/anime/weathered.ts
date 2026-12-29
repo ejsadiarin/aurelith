@@ -25,30 +25,43 @@ float weNoise(vec3 p) {
 }
 float weFbm(vec3 p) { return weNoise(p) * 0.53 + weNoise(p * 2.07 + 3.1) * 0.27 + weNoise(p * 4.3 - 5.2) * 0.2; }
 /** Cracks: the seams between broken blocks, open here and shut there. */
-float weCrack(vec3 p, float w) {
-  p += (vec3(weNoise(p * 1.7), weNoise(p * 1.7 + 11.0), weNoise(p * 1.7 + 23.0)) - 0.5) * 0.45;
+/** The two nearest cell hearts to p (their distances squared), and whose cell it is. Not all_: a third cheaper, now and then wrong at an edge. */
+vec2 weCells(vec3 p, out vec3 who, bool all_) {
   vec3 i = floor(p), f = fract(p);
+  who = vec3(0.0);
   float a = 9.0, b = 9.0;
-  for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec3 g = vec3(x, y, z);
-    vec3 o = g + vec3(weHash(i + g), weHash(i + g + 7.1), weHash(i + g + 13.7)) - f;
-    float d = dot(o, o);
-    if (d < a) { b = a; a = d; } else if (d < b) b = d;
-  }
-  return (1.0 - smoothstep(0.0, w, sqrt(b) - sqrt(a))) * smoothstep(0.42, 0.62, weNoise(p * 0.8 + 31.0));
-}
-/** Hewn faces (#240): the plane this point lies on (xyz: how it leans, world space) and how near its edge is (0…1). */
-vec4 weHewn(vec3 p, float edge) {
-  p += (vec3(weNoise(p * 0.9), weNoise(p * 0.9 + 11.0), weNoise(p * 0.9 + 23.0)) - 0.5) * 0.5;
-  vec3 i = floor(p), f = fract(p), who = vec3(0.0);
-  float a = 9.0, b = 9.0;
-  for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-    vec3 g = vec3(x, y, z);
+  // The eight cells round the nearest corner first: after them hardly any other can still hold one of the two nearest.
+  vec3 lean = mix(vec3(-1.0), vec3(1.0), step(0.5, f));
+  for (int n = 0; n < 8; n++) {
+    vec3 g = lean * vec3(n & 1, (n >> 1) & 1, n >> 2);
     vec3 o = g + vec3(weHash(i + g), weHash(i + g + 7.1), weHash(i + g + 13.7)) - f;
     float d = dot(o, o);
     if (d < a) { b = a; a = d; who = i + g; } else if (d < b) b = d;
   }
-  return vec4(vec3(weHash(who + 3.3), weHash(who + 5.9), weHash(who + 9.1)) - 0.5, 1.0 - smoothstep(0.0, edge, sqrt(b) - sqrt(a)));
+  if (all_) for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec3 g = vec3(x, y, z);
+    vec3 gap = max(max(g - f, f - g - 1.0), 0.0);
+    if (dot(gap, gap) >= b || all(greaterThanEqual(g * lean, vec3(0.0)))) continue;
+    vec3 o = g + vec3(weHash(i + g), weHash(i + g + 7.1), weHash(i + g + 13.7)) - f;
+    float d = dot(o, o);
+    if (d < a) { b = a; a = d; who = i + g; } else if (d < b) b = d;
+  }
+  return vec2(a, b);
+}
+float weCrack(vec3 p, float w, bool all_) {
+  p += (vec3(weNoise(p * 1.7), weNoise(p * 1.7 + 11.0), weNoise(p * 1.7 + 23.0)) - 0.5) * 0.45;
+  float open_ = smoothstep(0.42, 0.62, weNoise(p * 0.8 + 31.0));
+  if (open_ <= 0.0) return 0.0;
+  vec3 who;
+  vec2 near = weCells(p, who, all_);
+  return (1.0 - smoothstep(0.0, w, sqrt(near.y) - sqrt(near.x))) * open_;
+}
+/** Hewn faces (#240): the plane this point lies on (xyz: how it leans, world space) and how near its edge is (0…1). */
+vec4 weHewn(vec3 p, float edge, bool all_) {
+  p += (vec3(weNoise(p * 0.9), weNoise(p * 0.9 + 11.0), weNoise(p * 0.9 + 23.0)) - 0.5) * 0.5;
+  vec3 who;
+  vec2 near = weCells(p, who, all_);
+  return vec4(vec3(weHash(who + 3.3), weHash(who + 5.9), weHash(who + 9.1)) - 0.5, 1.0 - smoothstep(0.0, edge, sqrt(near.y) - sqrt(near.x)));
 }
 /** Turn a height, in metres, into a bent normal (view space). */
 vec3 weBump(vec3 n, vec3 view, float h) {
@@ -72,7 +85,7 @@ const ROCK = /* glsl */ `
     float by = p.y + 0.5 * weNoise(p * 0.35) + 0.12 * weNoise(p * 1.7);
     float fineBeds = weNoise(vec3(p.x * 0.12, by * 5.2, p.z * 0.12)) * 0.6 + weNoise(vec3(p.x * 0.3, by * 13.0 + p.x * 0.6, p.z * 0.3)) * 0.4;
     float wall = 1.0 - smoothstep(0.55, 0.9, up);
-    float crack = far_ < 120.0 ? weCrack(p * vec3(0.5, 0.2, 0.5), 0.045) * mid_ : 0.0;
+    float crack = far_ < 120.0 ? weCrack(p * vec3(0.5, 0.2, 0.5), 0.045, true) * mid_ : 0.0;
     float grit = weNoise(p * 24.0);
     float pits = smoothstep(0.7, 0.82, weNoise(p * 5.5 + 2.0)) * smoothstep(0.45, 0.65, broad);
     vec3 c = diffuseColor.rgb;
@@ -148,7 +161,8 @@ const BASALT = ROCK.replace('0.72 + 0.56 * fineBeds', '0.9 + 0.2 * fineBeds')
   .replace('fineBeds * 0.055', 'fineBeds * 0.02');
 
 /** The Bell Coast's pale rock (#240): grass on its ledges instead of sand, grey lichen, bluish in its cracks. */
-const COAST = ROCK.replace('c * vec3(1.12, 0.92, 0.78)', 'c * vec3(1.05, 0.98, 0.9)')
+const COAST = ROCK.replace('0.045, true)', '0.045, false)')
+  .replace('c * vec3(1.12, 0.92, 0.78)', 'c * vec3(1.05, 0.98, 0.9)')
   .replace('0.72 + 0.56 * fineBeds', '0.93 + 0.14 * fineBeds')
   .replace('fineBeds * 0.055', 'fineBeds * 0.012')
   .replace('0.34 * smoothstep(0.55, 0.85, streak)', '0.2 * smoothstep(0.55, 0.85, streak)')
@@ -158,8 +172,8 @@ const COAST = ROCK.replace('c * vec3(1.12, 0.92, 0.78)', 'c * vec3(1.05, 0.98, 0
   // Slabs as big as a door, smaller chips on them, and grain: each keeps its edge until it is thinner than a pixel.
   .replace('vec3 c = diffuseColor.rgb;', `vec3 c = diffuseColor.rgb;
     float slabs_ = exp(-far_ * 0.0035), chips_ = exp(-far_ * 0.016);
-    vec4 big = weHewn(p * vec3(0.42, 0.13, 0.42), 0.05 + far_ * 0.0007);
-    vec4 small = chips_ > 0.05 ? weHewn(p * vec3(1.7, 0.6, 1.7) + 40.0, 0.07 + far_ * 0.002) : vec4(0.0);
+    vec4 big = weHewn(p * vec3(0.42, 0.13, 0.42), 0.05 + far_ * 0.0007, true);
+    vec4 small = chips_ > 0.05 ? weHewn(p * vec3(1.7, 0.6, 1.7) + 40.0, 0.07 + far_ * 0.002, false) : vec4(0.0);
     weLean = big.xyz * 0.72 * slabs_ + small.xyz * 0.55 * chips_;
     c *= 1.0 + (big.x + big.y) * 0.22 * slabs_ + (small.x + small.z) * 0.2 * chips_;
     float lip = weNoise(p * 0.7 + 3.0);
@@ -193,7 +207,7 @@ export function weathered(kind: 'rock' | 'ring' | 'basalt' | 'coast'): THREE.Mes
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = max(metalnessFactor, weMetal * 0.9);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + (viewMatrix * vec4(weLean, 0.0)).xyz);\n  normal = weBump(normal, -vViewPosition, weHeight);');
   };
-  material.customProgramCacheKey = () => `aurelith-weathered-3-${kind}`;
+  material.customProgramCacheKey = () => `aurelith-weathered-4-${kind}`;
   return material;
 }
 

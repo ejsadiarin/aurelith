@@ -1754,6 +1754,19 @@ export class World {
   }
 
   /** Snap the shadow frustum in light space to avoid shimmering edges. */
+  private readonly seen = new THREE.Frustum();
+  private readonly seenFrom = new THREE.Matrix4();
+
+  /** #240: right before a frame is drawn: trees and rocks nobody sees are left out. */
+  cullScatter(camera: THREE.Camera): void {
+    if (!this.scatterField || !this.scatterGroup.visible) return;
+    camera.updateMatrixWorld();
+    this.seen.setFromProjectionMatrix(this.seenFrom.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.sun.updateMatrixWorld();
+    this.sun.shadow.updateMatrices(this.sun);
+    this.scatterField.cull(this.seen, this.sun.shadow.getFrustum());
+  }
+
   private followSun(focus: THREE.Vector3): void {
     const texel = this.shadowTexel;
     this.sunRight.crossVectors(this.sunDir, this.worldUp).normalize();

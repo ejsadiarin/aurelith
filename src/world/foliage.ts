@@ -479,7 +479,7 @@ export function leafyKit(source: THREE.BufferGeometry, count: number, scale: num
 }
 
 /**
- * A flora-kit level as one geometry: its solid part, then its leaves (six
+ * A flora-kit level as one geometry: its solid part, then its leaves (four
  * corners each). `leaf` rows are centre, size, seed, side, up (floraFormat.ts);
  * a leaf with a side and an up is laid out here, the others open in the shader.
  */
@@ -487,7 +487,7 @@ export function withKitLeaves(solid: THREE.BufferGeometry, leaf: Float32Array, l
   const F = 11;
   const total = solid.getAttribute('position').count;
   const n = leaf.length / F;
-  const size = total + n * 6;
+  const size = total + n * 4;
   const grow = <A extends Float32Array | Uint8Array | Int8Array | Uint16Array>(name: string, out: A): A => {
     out.set(solid.getAttribute(name).array as ArrayLike<number>);
     return out;
@@ -499,6 +499,9 @@ export function withKitLeaves(solid: THREE.BufferGeometry, leaf: Float32Array, l
   const edge = grow('aEdge', new Uint16Array(size * 4).fill(65535));
   const card = new Float32Array(size * 4);
   const cardN = new Int8Array(size * 4);
+  // The solid part has a corner of its own per face; a leaf's two faces share theirs.
+  const index = size > 65535 ? new Uint32Array(total + n * 6) : new Uint16Array(total + n * 6);
+  for (let i = 0; i < total; i++) index[i] = i;
   let v = total;
   for (let i = 0; i < n; i++) {
     const o = i * F;
@@ -506,7 +509,8 @@ export function withKitLeaves(solid: THREE.BufferGeometry, leaf: Float32Array, l
     const flat = leaf[o + 5] !== 0 || leaf[o + 6] !== 0 || leaf[o + 7] !== 0;
     const shade = 255 - light[i * 4 + 3] * 2;
     const sway = Math.min(255, Math.max(0, Math.round((leaf[o + 1] / height) ** 1.5 * 140)));
-    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, -1], [1, 1], [-1, 1]]) {
+    index.set([v, v + 1, v + 2, v + 1, v + 3, v + 2], total + i * 6);
+    for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
       for (let k = 0; k < 3; k++) {
         pos[v * 3 + k] = leaf[o + k] + (flat ? (leaf[o + 5 + k] * x + leaf[o + 8 + k] * y) * s : 0);
         normal[v * 3 + k] = light[i * 4 + k] / 127;
@@ -519,6 +523,7 @@ export function withKitLeaves(solid: THREE.BufferGeometry, leaf: Float32Array, l
     }
   }
   const g = new THREE.BufferGeometry();
+  g.setIndex(new THREE.BufferAttribute(index, 1));
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   g.setAttribute('aPaint', new THREE.BufferAttribute(paint, 4, true));

@@ -99,6 +99,7 @@ const _c = new THREE.Color();
 const _up = new THREE.Vector3(0, 1, 0);
 const _q2 = new THREE.Quaternion();
 const _e = new THREE.Euler();
+const _ball = new THREE.Sphere();
 
 /** A stable 0–1 hash of a placement id. */
 function hash01(n: number): number {
@@ -269,6 +270,9 @@ interface Bucket {
   /** Slots written since the last upload. */
   from: number;
   to: number;
+  /** Instances the camera sees, and those the sun's shadow map needs (`cull`): both count from slot 0. */
+  seen: number;
+  shade: number;
 }
 
 /** The healing world: small growth is back after this long (s); trees and rocks follow the slice field's clock. */
@@ -407,12 +411,15 @@ export class ScatterField implements ScatterDamage {
         m.count = 0;
         m.visible = false;
         m.matrixAutoUpdate = false;
-        // Every kind stands all round the viewer: nothing to cull, and a sphere over all of them cost more than it saved.
+        // Every kind stands all round the viewer, so a sphere over all of them never leaves the picture: `cull` goes one by one.
         m.frustumCulled = false;
         this.group.add(m);
       }
       if (lodOnly[b]) this.lod2Buckets.add(b);
-      this.buckets.push({ mesh, first: ahead, owner: new Int32Array(cap), tint, count: 0, dirty: false, from: Infinity, to: 0 });
+      this.buckets.push({ mesh, first: ahead, owner: new Int32Array(cap), tint, count: 0, dirty: false, from: Infinity, to: 0, seen: 0, shade: 0 });
+      const bucket = this.buckets[b];
+      mesh.onBeforeShadow = () => void (mesh.count = bucket.shade);
+      mesh.onAfterShadow = () => void (mesh.count = bucket.seen);
     }
     this.stats.buckets = this.buckets.length;
 
@@ -626,23 +633,86 @@ export class ScatterField implements ScatterDamage {
 
   /** Upload what changed this frame. */
   private flush(): void {
+    for (const bucket of this.buckets) if (bucket.dirty) this.flushOne(bucket);
+  }
+
+  private flushOne(bucket: Bucket): void {
+    bucket.dirty = false;
+    const mesh = bucket.mesh;
+    mesh.count = bucket.first.count = bucket.seen = bucket.shade = bucket.count;
+    mesh.visible = bucket.first.visible = bucket.count > 0;
+    const { from } = bucket;
+    const many = Math.min(bucket.to, bucket.count) - from;
+    bucket.from = Infinity;
+    bucket.to = 0;
+    if (many <= 0) return;
+    // Added to what a frame that was not drawn left behind; three clears the ranges once they are sent.
+    mesh.instanceMatrix.addUpdateRange(from * 16, many * 16);
+    mesh.instanceMatrix.needsUpdate = true;
+    bucket.tint.addUpdateRange(from * 4, many * 4);
+    bucket.tint.needsUpdate = true;
+  }
+
+  /**
+   * #240: right before a frame is drawn: only what the camera sees is drawn, only what the shadow map holds casts.
+   * In every bucket those in view come first, then those that only cast a shadow into it, then the rest.
+   */
+  cull(view: THREE.Frustum, sun: THREE.Frustum): void {
     for (const bucket of this.buckets) {
-      if (!bucket.dirty) continue;
-      bucket.dirty = false;
-      const mesh = bucket.mesh;
-      mesh.count = bucket.first.count = bucket.count;
-      mesh.visible = bucket.first.visible = bucket.count > 0;
-      const { from } = bucket;
-      const many = Math.min(bucket.to, bucket.count) - from;
-      bucket.from = Infinity;
-      bucket.to = 0;
-      if (many <= 0) continue;
-      // Added to what a frame that was not drawn left behind; three clears the ranges once they are sent.
-      mesh.instanceMatrix.addUpdateRange(from * 16, many * 16);
-      mesh.instanceMatrix.needsUpdate = true;
-      bucket.tint.addUpdateRange(from * 4, many * 4);
-      bucket.tint.needsUpdate = true;
+      if (bucket.count === 0) continue;
+      const { mesh, owner } = bucket;
+      const casts = mesh.castShadow;
+      let seen = 0;
+      let end = bucket.count;
+      let shaded = false;
+      for (let k = 0; k < end; ) {
+        const i = owner[k] % this.count;
+        this.sphereOf(i, _ball);
+        const cast = casts && sun.intersectsSphere(_ball);
+        if (view.intersectsSphere(_ball)) {
+          shaded ||= cast;
+          this.swap(bucket, k++, seen++);
+        } else if (cast) k++;
+        else this.swap(bucket, k, --end);
+      }
+      // Of those in view the ones that cast come first, so a wood far off is not sent to the shadow map.
+      let lit = 0;
+      if (shaded && end === seen) {
+        for (let k = 0; k < seen; k++) {
+          this.sphereOf(owner[k] % this.count, _ball);
+          if (sun.intersectsSphere(_ball)) this.swap(bucket, k, lit++);
+        }
+      }
+      if (bucket.dirty) this.flushOne(bucket);
+      bucket.seen = mesh.count = bucket.first.count = seen;
+      bucket.shade = end > seen ? end : lit;
+      bucket.first.visible = seen > 0;
+      mesh.visible = seen > 0 || bucket.shade > 0;
     }
+  }
+
+  private swap(bucket: Bucket, a: number, b: number): void {
+    if (a === b) return;
+    const { owner } = bucket;
+    const i = owner[a];
+    const k = owner[b];
+    owner[a] = k;
+    owner[b] = i;
+    this.slotOf[k] = a;
+    this.slotOf[i] = b;
+    this.writeSlot(bucket, a, k);
+    this.writeSlot(bucket, b, i);
+    bucket.dirty = true;
+  }
+
+  /** The ball round placement `i` as it stands, with room for wind and the leaves' own size. */
+  private sphereOf(i: number, out: THREE.Sphere): void {
+    const near = this.models[i].lods[0].boundingSphere!;
+    const m = this.matrices;
+    const o = i * 16;
+    const { x, y, z } = near.center;
+    out.center.set(m[o] * x + m[o + 4] * y + m[o + 8] * z + m[o + 12], m[o + 1] * x + m[o + 5] * y + m[o + 9] * z + m[o + 13], m[o + 2] * x + m[o + 6] * y + m[o + 10] * z + m[o + 14]);
+    out.radius = near.radius * 1.12 * Math.hypot(m[o], m[o + 1], m[o + 2]) + 1;
   }
 
   /** #128: trees for the isles, lights in the forest: what needs both the kit and the set-pieces. */

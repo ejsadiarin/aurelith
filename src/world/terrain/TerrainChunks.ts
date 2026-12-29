@@ -244,6 +244,8 @@ export class TerrainChunks {
     geometry.boundingBox = new THREE.Box3();
     const mesh = new THREE.Mesh(geometry, this.material);
     mesh.name = 'terrain-chunk';
+    // #240: the dearest shader of all goes after what stands on it, and before the contact shadows (1).
+    mesh.renderOrder = 0.5;
     mesh.matrixAutoUpdate = false;
     mesh.receiveShadow = true;
     mesh.visible = false;

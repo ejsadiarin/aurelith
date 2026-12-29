@@ -30,7 +30,8 @@ const domeVert = /* glsl */ `
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
     vDir = world.xyz - cameraPosition;
-    gl_Position = projectionMatrix * viewMatrix * world;
+    // As far away as anything can be: only where nothing else was drawn.
+    gl_Position = (projectionMatrix * viewMatrix * world).xyww;
   }
 `;
 
@@ -198,14 +199,13 @@ export class Sky {
       fragmentShader: domeFrag,
       side: THREE.BackSide,
       depthWrite: false,
-      depthTest: false,
       fog: false,
       toneMapped: false,
     });
     const dome = new THREE.Mesh(new THREE.SphereGeometry(SKY_RADIUS, 48, 24), this.domeMaterial);
     dome.name = 'sky-dome';
     dome.frustumCulled = false;
-    dome.renderOrder = -1000;
+    dome.renderOrder = 0.6;
     this.follow.add(dome);
     this.cloudUniforms = { ...moodUniforms(), uTime: { value: 0 }, uClouds: { value: null } };
     this.group.add(this.buildClouds());

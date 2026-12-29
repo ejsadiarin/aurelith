@@ -337,7 +337,8 @@ export class UltimateArts extends ControlArts {
       const corona = new THREE.MeshBasicMaterial({ color: 0xffc24a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, fog: false, depthWrite: false, toneMapped: false });
       const a = new THREE.Mesh(disc, black);
       const b = new THREE.Mesh(ring, corona);
-      a.renderOrder = -2;
+      // Solid but without depth: after the sky's dome (0.6), or that would paint over it.
+      a.renderOrder = 0.7;
       b.renderOrder = -1;
       group.add(b, a);
       group.visible = false;
