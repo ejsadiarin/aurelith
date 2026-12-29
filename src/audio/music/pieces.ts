@@ -260,7 +260,10 @@ export const PIECES: Record<MoodId, Piece | null> = {
 
   /** Training Grounds: quiet, so skills are heard. */
   grounds: null,
+  /** The Bell Coast has the valley's piece until it gets one of its own (below). */
+  coast: null,
 };
+PIECES.coast = PIECES.skyfall;
 
 const STEPS: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 

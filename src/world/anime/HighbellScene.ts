@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LAYER, type MeshShape, type Physics } from '../../physics/Physics';
 import { BELL, OUTCROPS } from '../highbell';
+import { weathered } from './weathered';
 import { mulberry32 } from '../noise';
 import { masonry } from './masonry';
 import { mood } from './moods';
@@ -39,6 +40,7 @@ export interface HighbellHost {
 export class HighbellScene {
   readonly group = new THREE.Group();
   private readonly stone = masonry();
+  private readonly cliff = weathered('coast');
   private readonly glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.1, emissive: 0x2b6f93, emissiveIntensity: 0.22 });
 
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly host: HighbellHost) {
@@ -48,15 +50,17 @@ export class HighbellScene {
     this.castle();
     this.road();
     this.falls();
+    this.seaward();
   }
 
   private many(name: string, at: At[], solid: boolean | 'round' = true, shadow = true): void {
     if (at.length === 0) return;
-    for (const part of [name, `${name}-glow`, `${name}-glass`]) {
+    for (const part of [name, `${name}-rock`, `${name}-glow`, `${name}-glass`]) {
       const piece = this.pieces.get(part);
       if (!piece) continue;
-      const own = part === name;
-      const mesh = new THREE.InstancedMesh(piece.geometry, own ? this.stone : part.endsWith('-glass') ? this.glass : this.host.glow, at.length);
+      const rock = part.endsWith('-rock');
+      const own = part === name || rock;
+      const mesh = new THREE.InstancedMesh(piece.geometry, rock ? this.cliff : own ? this.stone : part.endsWith('-glass') ? this.glass : this.host.glow, at.length);
       at.forEach(([x, y, z, yaw, k = 1], i) => {
         _m.compose(_p.set(x, y, z), _q.setFromAxisAngle(_up, yaw), _s.set(k, k, k));
         mesh.setMatrixAt(i, _m);
@@ -182,8 +186,23 @@ export class HighbellScene {
     this.many('hb-tent', [[-428, g(-428, 586), 586, facing(-0.5, 0.85), 1.15]]);
     this.many('hb-millstone', [[-431, g(-431, 648) - 0.1, 648, 0]]);
     OUTCROPS.forEach(([x, z, k, kind], i) => this.host.stand(`cove-rock-${kind}`, x, g(x, z) - 0.25 * k, z, i * 2.3, k));
-    this.host.stand('sea-arch', -540, -1, 850, 0.7, 1);
-    for (const [x, z, k] of [[-655, 875, 1], [-478, 905, 0.8], [-690, 905, 1.3]] as const) this.host.stand('sea-stack', x, -1.5, z, x, k);
+  }
+
+  /**
+   * #240: what one sees from the Bell Tree out to sea: a garden on an arch of rock, a causeway over the inlet's mouth
+   * to pale cliffs, spires in the surf, isles on the horizon; and broken arches and columns about the land.
+   */
+  private seaward(): void {
+    const g = this.host.ground;
+    this.many('hb-garden', [[-512, -0.6, 806, 0.12]]);
+    // It broke off once, in the middle, and nobody mended it.
+    this.many('hb-causeway', Array.from({ length: 11 }, (_, i): At => [-541 - i * 15, 3.2, 802 + Math.sin(i * 0.5) * 1.2, 0]).filter((_, i) => i !== 6));
+    this.many('hb-spires', [[-604, -1, 900, 0.4, 1.05], [-430, -1, 950, 2.2, 0.8], [-330, -1.5, 1010, 4.1, 0.62]]);
+    this.many('hb-cliff', [[-738, -1.5, 806, 0.5, 1.05], [-140, -2, 905, -0.5, 0.95], [-560, -1, 1010, 2.8, 0.7]]);
+    this.many('hb-isle', [[-1000, -3, 1650, 0.3, 1.2], [-520, -3, 1900, -0.1, 1.5], [-40, -3, 1720, 0.1, 1.1], [420, -3, 1880, -0.2, 1.4], [900, -3, 1650, -0.4, 1.1]], false, false);
+    const on = (x: number, z: number, yaw: number, k = 1): At => [x, g(x, z) - 0.15, z, yaw, k];
+    this.many('hb-broken', [on(-352, 748, 0.5), on(-244, 668, -0.7, 0.8), on(-505, 690, 1.1, 1.15), on(-560, 612, 1.9, 0.9), on(-470, 520, 0.4, 1.05)]);
+    this.many('hb-columns', [on(-330, 590, 0.9, 0.9), on(-462, 742, -0.4, 1.1), on(-392, 612, 2.3), on(-600 + 86, 470, 0.2, 1.1)]);
   }
 
   /** Water off the rock beside the gate and from the aqueduct into the inlet. */

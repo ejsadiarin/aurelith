@@ -604,6 +604,16 @@ const FRAG = /* glsl */ `
       col = mix(col, seen, fres);
     } else col = mix(col, M_SKY, fres);
 
+    #ifdef SEA
+    {
+      // #240: white crests far out, short strokes across the wind that come and go.
+      vec2 w = vec2(xz.x * 0.94 + xz.y * 0.34, xz.y * 0.94 - xz.x * 0.34) + vec2(t * 0.9, t * 0.35);
+      float strokes = ink(w * vec2(0.34, 1.0), 9.0).a;
+      float where = ink(w * 0.6 + vec2(0.0, t * 1.4), 130.0).a;
+      float crests = smoothstep(0.66, 0.74, strokes + (where - 0.5) * 0.34) * smoothstep(3.0, 8.0, deep) * smoothstep(30.0, 80.0, dist) * smoothstep(1100.0, 500.0, dist);
+      col = mix(col, M_SUN * 0.86, crests * 0.62 * (1.0 - air.a));
+    }
+    #endif
     vec3 half_ = normalize(M_SUN_DIR - dir);
     // Sparks, not plates: only the finest ripples catch the sun.
     float glint = 0.0;

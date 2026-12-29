@@ -207,4 +207,7 @@ export const HOURS: Record<MoodId, Partial<Record<Phase, Shift>>> = {
   },
   /** The Training Grounds keep their plain daylight: skills are judged there. */
   grounds: {},
+  /** The Bell Coast wakes with the valley and goes to bed with the beach (below). */
+  coast: {},
 };
+HOURS.coast = { dawn: HOURS.skyfall.dawn, gold: HOURS.beach.gold, night: HOURS.beach.night };

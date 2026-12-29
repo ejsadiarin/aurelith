@@ -52,17 +52,30 @@ const COLOR = /* glsl */ `
       vec2 q = lying ? vMaP.xz : maWall;
       float px = max(length(fwidth(q)), 0.0004);
       vec2 id;
-      float seam = maCourses(q, vec2(1.55, 0.66), 0.014, px, id);
+      // Edges are knocked about: the joint wanders and opens at chipped corners.
+      vec2 worn = (vec2(maNoise(q * 5.0), maNoise(q * 5.0 + 17.0)) - 0.5) * 0.05;
+      float chip = smoothstep(0.62, 0.8, maNoise(q * 1.9 + 31.0));
+      float seam = maCourses(q + worn, vec2(1.55, 0.66), 0.013 + 0.03 * chip, px, id);
+      vec2 id2;
+      float bevel = maCourses(q + worn, vec2(1.55, 0.66), 0.075, px, id2) * (1.0 - seam);
       float a = maHash(id + 1.3), b = maHash(id + 8.1);
-      maC *= mix(1.0, 0.86 + 0.24 * a, 1.0 / (1.0 + px * 1.6));
+      maC *= mix(1.0, 0.76 + 0.38 * a, 1.0 / (1.0 + px * 1.6));
       maC = mix(maC, maC * vec3(1.05, 0.95, 0.82), step(0.72, b) * 0.55);
       float weather = maFbm(q * 0.16 + 3.0);
-      maC *= 0.86 + 0.26 * weather;
-      maC *= 1.0 + (maFbm(q * 2.6) - 0.5) * 0.16;
+      maC *= 0.78 + 0.4 * weather;
+      maC *= 1.0 + (maFbm(q * 2.6) - 0.5) * 0.24;
+      float grain = maNoise(q * 26.0) * 0.6 + maNoise(q * 61.0) * 0.4;
+      maC *= 1.0 + (grain - 0.5) * 0.2 * exp(-maFar * 0.05);
+      // Single blocks have gone grey or ochre.
+      maC = mix(maC, maC * vec3(0.78, 0.82, 0.9), step(maHash(id + 21.0), 0.16) * 0.8);
+      maC *= 1.0 - 0.13 * bevel;
       // Rain runs down from every ledge.
-      if (!lying) maC = mix(maC, maC * vec3(0.72, 0.76, 0.82), smoothstep(0.52, 0.78, maNoise(vec2(q.x * 1.1, q.y * 0.07))) * 0.4);
+      if (!lying) maC = mix(maC, maC * vec3(0.72, 0.76, 0.82), smoothstep(0.52, 0.78, maNoise(vec2(q.x * 1.1, q.y * 0.07))) * 0.62);
+      // Moss creeps out of the joints where it is damp, more on what lies flat.
+      float damp = maFbm(q * 0.3 + 40.0) + (lying ? 0.12 : 0.0);
+      maC = mix(maC, mix(vec3(0.1, 0.16, 0.05), vec3(0.24, 0.3, 0.1), grain), smoothstep(0.58, 0.76, damp + 0.16 * (seam + bevel) + 0.1 * (grain - 0.5)) * 0.62);
       maC *= 1.0 - 0.42 * seam;
-      maTilt = vec3(a - 0.5, 0.0, b - 0.5) * 0.05;
+      maTilt = vec3(a - 0.5, 0.0, b - 0.5) * 0.11 + vec3(grain - 0.5) * 0.1 * exp(-maFar * 0.08);
     } else if (vMaA > 0.62) {
       vec2 q = vMaP.xz;
       float px = max(length(fwidth(q)), 0.0004);
@@ -152,6 +165,6 @@ export function masonry(): THREE.MeshStandardMaterial {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = maRough;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + maTilt);');
   };
-  material.customProgramCacheKey = () => 'aurelith-masonry-1';
+  material.customProgramCacheKey = () => 'aurelith-masonry-2';
   return material;
 }

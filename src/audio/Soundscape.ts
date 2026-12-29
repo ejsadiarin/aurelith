@@ -40,6 +40,7 @@ export const BEDS: Record<MoodId, Partial<Record<Bed, number>>> = {
   aurora: { coldwind: 0.62 },
   cloudsea: { highwind: 0.55 },
   grounds: { breeze: 0.4 },
+  coast: { breeze: 0.34, morning: 0.2, surf: 0.14, leaves: 0.16 },
 };
 
 /** By night, where a place sounds otherwise then (#138). */
@@ -48,6 +49,7 @@ export const NIGHT_BEDS: Partial<Record<MoodId, Partial<Record<Bed, number>>>> =
   beach: { surf: 0.5, breeze: 0.12 },
   sakura: { nightingale: 0.2, crickets: 0.16, leaves: 0.1 },
   hearth: { crickets: 0.42 },
+  coast: { crickets: 0.26, surf: 0.16, breeze: 0.2 },
 };
 
 /** Beds that are recordings: the file under `audio/nature`. */
@@ -65,6 +67,7 @@ export const LIVES: Record<MoodId, Partial<Record<Life, number>>> = {
   aurora: { ice: 7.5 },
   cloudsea: { windbell: 12, temple: 38 },
   grounds: { songbird: 14 },
+  coast: { gull: 21, blackbird: 24 },
 };
 
 const NIGHT_LIVES: Partial<Record<MoodId, Partial<Record<Life, number>>>> = {
@@ -72,6 +75,7 @@ const NIGHT_LIVES: Partial<Record<MoodId, Partial<Record<Life, number>>>> = {
   beach: {},
   sakura: { chimes: 13, temple: 46, owl: 40 },
   hearth: { owl: 16, windbell: 21 },
+  coast: { owl: 34 },
 };
 
 /** Lives that are recordings, and how loud. */

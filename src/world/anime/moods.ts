@@ -47,7 +47,7 @@ export interface Mood {
   lamps: number;
 }
 
-export type MoodId = 'skyfall' | 'beach' | 'sakura' | 'hearth' | 'glowcap' | 'aurora' | 'cloudsea' | 'grounds';
+export type MoodId = 'skyfall' | 'beach' | 'sakura' | 'hearth' | 'glowcap' | 'aurora' | 'cloudsea' | 'grounds' | 'coast';
 
 export const MOODS: Record<MoodId, Mood> = {
   /** Halo Fields: a bright morning over the valley. */
@@ -98,6 +98,12 @@ export const MOODS: Record<MoodId, Mood> = {
     zenith: 0x2a7bdc, sky: 0x7cc3f3, horizon: 0xf3f0e6, haze: 0xcfe2f4, hazeSun: 0xfff0d8, hazeFar: 520, hazeStart: 40, hazeMax: 0.92, low: 0, lowHeight: 10,
     cloud: [0x9aa6e0, 0xd8e0f8, 0xfffdf6], cloudAmount: 1, cirrus: 0.6, stars: 0, aurora: 0, glow: 0.4, waterBody: 0x1b86b8, waterClear: 4, caustic: 0.4, lamps: 0.4,
   },
+  /** The Bell Coast (#240): a clear forenoon, everything far away blue, the sea turquoise to the horizon. */
+  coast: {
+    sunDir: [-0.5, 0.72, 0.36], sun: 0xfff6e0, sunPower: 1.16, shade: 0x7f9cd6, bounce: 0xf2e6b8, bouncePower: 0.2,
+    zenith: 0x1a5fc8, sky: 0x4fa6ee, horizon: 0xb4def4, haze: 0x8fc0ec, hazeSun: 0xe6eef0, hazeFar: 640, hazeStart: 70, hazeMax: 0.86, low: 0, lowHeight: 10,
+    cloud: [0x8496d6, 0xc4d2f2, 0xffffff], cloudAmount: 1, cirrus: 0.6, stars: 0, aurora: 0, glow: 0.36, waterBody: 0x10a0c0, waterClear: 6, caustic: 0.7, lamps: 0.35,
+  },
 };
 
 export const REGION_MOOD: Record<RegionId, MoodId> = {
@@ -109,7 +115,7 @@ export const REGION_MOOD: Record<RegionId, MoodId> = {
   whisperwood: 'glowcap',
   'pale-steppe': 'aurora',
   beach: 'beach',
-  'flower-hills': 'skyfall',
+  'flower-hills': 'coast',
   'hot-springs': 'sakura',
   'cloudsea-peaks': 'skyfall',
   mountains: 'skyfall',

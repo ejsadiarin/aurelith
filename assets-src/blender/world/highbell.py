@@ -41,7 +41,8 @@ total = 0
 def put(name, *soups):
     global total
     s = soups[0]
-    wind(s)
+    if not name.endswith("-rock"):
+        wind(s)
     place(s.mesh(name), name=name)
     total += s.tris()
     print(f"{name:14s} {s.tris()}")
@@ -690,6 +691,9 @@ def main():
     kit.fresh(kit.Mood())
     for make in (aqueduct, tall_arches, bridge, lamp, gate, free_arch, towers, town_houses, court, pavilion, small_things):
         make()
+    import seaward
+
+    seaward.make(sys.modules[__name__], put)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=ARGS[0], export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=False, export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_extras=True, export_lights=False)
     print("highbell", total, "triangles")

@@ -25,9 +25,10 @@ const AIR: Record<MoodId, [number, number]> = {
   aurora: [1, 2],
   cloudsea: [0.24, 1],
   grounds: [0, 4],
+  coast: [0.14, 4],
 };
 /** What takes its place by night (#138). */
-const NIGHT_AIR: Partial<Record<MoodId, [number, number]>> = { skyfall: [0.11, 5], beach: [0.02, 5], sakura: [0.09, 5], hearth: [0.05, 5], cloudsea: [0.1, 1] };
+const NIGHT_AIR: Partial<Record<MoodId, [number, number]>> = { skyfall: [0.11, 5], beach: [0.02, 5], coast: [0.09, 5], sakura: [0.09, 5], hearth: [0.05, 5], cloudsea: [0.1, 1] };
 const ORDER = Object.keys(AIR) as MoodId[];
 /** Every place by day, then every place by night. */
 const SLOTS = ORDER.length * 2;
