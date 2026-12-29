@@ -314,7 +314,7 @@ export class TwinArts extends SpearArts {
   // ---- Thunderstep -----------------------------------------------------------------------
 
   /** Wet where the step begins, or the hero is: water carries it. */
-  private wetStart(yaw: number): boolean {
+  protected wetStart(yaw: number): boolean {
     if (this.elements.hero.soaked.t > 0) return true;
     const p = this.playerPos;
     for (let d = 0; d <= FAMILIES.thunderstep.from; d += 1) {

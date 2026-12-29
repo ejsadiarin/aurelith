@@ -43,6 +43,21 @@ describe('level fire (#96)', () => {
     expect(far.y - hill.ground(far.x, far.z)).toBeCloseTo(1.1, 2);
   });
 
+  it('goes straight over a hollow instead of down through it (#242)', () => {
+    const hollow: PathWorld = { ground: (_x, z) => (z > 4 && z < 16 ? -2 : 0), solid: () => 1 };
+    const path = shot('beam', p(0, 0, 18), {}, hollow);
+    for (const d of [2, 6, 10, 14, 18]) {
+      expect(pathPointAt(path, d, p(0, 0, 0)).y).toBeGreaterThan(1);
+      expect(pathPointAt(path, d, p(0, 0, 0)).y).toBeLessThan(1.75);
+    }
+  });
+
+  it('keeps the slope of the ground to its mark, never up into the sky for a step before the feet (#242)', () => {
+    const step: PathWorld = { ground: (_x, z) => (z > 1.5 ? 0.6 : 0), solid: () => 1 };
+    const path = shot('purple', p(0, 0.6, 2), {}, step);
+    expect(pathEnd(path, p(0, 0, 0)).y).toBeLessThan(0.6 + 1.2 + 0.06 * SKILL_RANGE.purple.short);
+  });
+
   it('keeps an enemy hovered at its own height', () => {
     expect(pathEnd(shot('zoltraak', p(0, 1.0, 12)), p(0, 0, 0)).y).toBeCloseTo(1.0, 3);
   });

@@ -166,12 +166,18 @@ export class BladeArts extends ArcaneArts {
     this.airFlip = -1;
     this.jumpCut = true;
     this.hang = this.airY;
+    this.airReach = this.airStop(id, yaw);
+  }
+
+  /** How far a dash begun in the air goes: down at the one it was aimed at and just past them, not over their head. */
+  protected airStop(id: SpellId, yaw: number): number {
     const goes = STEERED[id];
-    if (goes === undefined) return;
-    // Down at the one it was aimed at and just past them, not over their head.
+    let reach = Infinity;
+    if (goes === undefined) return reach;
     const p = this.playerPos;
     _b.set(p.x + Math.sin(yaw) * goes, 0, p.z + Math.cos(yaw) * goes);
-    for (const enemy of this.enemies.enemiesAlongLine(p, _b, AIR.beside)) this.airReach = Math.min(this.airReach, Math.max(AIR.least, distanceXZ(enemy.pos, p) + AIR.past));
+    for (const enemy of this.enemies.enemiesAlongLine(p, _b, AIR.beside)) reach = Math.min(reach, Math.max(AIR.least, distanceXZ(enemy.pos, p) + AIR.past));
+    return reach;
   }
 
   private updateSkyward(b: Running): void {

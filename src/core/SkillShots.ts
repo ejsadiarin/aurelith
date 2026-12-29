@@ -25,6 +25,7 @@ import { FROST } from '../combat/frost';
 import { COVER } from '../combat/elements/CoverField';
 import { WARDS, wallFace } from '../combat/wards';
 import { HANDS } from '../combat/hands';
+import { FAMILIES } from '../combat/families';
 import { SecondHand } from './SecondHand';
 
 
@@ -89,8 +90,9 @@ export class SkillShots extends SecondHand {
   };
   private readonly committedPoint = new THREE.Vector3();
   protected lastSkillShot: SkillShotRecord | null = null;
-  /** #56: the level height of the travel strip this frame (NaN when draped). */
-  private previewLineY = Number.NaN;
+  /** #242: the strip's height at the hero and at its end this frame, or the height a disc lies at. */
+  private lineFrom = 0;
+  private lineTo = 0;
   /** #96: the aimed art's flight, the charge ghost, and the strip handed to the preview. */
   private readonly previewPath = createShotPath();
   private readonly ghostPath = createShotPath();
@@ -318,20 +320,44 @@ export class SkillShots extends SecondHand {
     const aim = this.resolveCurrentAim(aiming.spell, ratio);
     const blocked = !charging && (pilgrim.resting(aiming.spell) || pilgrim.mana < this.costOf(aiming.spell));
     const spell = aiming.spell;
-    // #96: travelling arts show their flight; a dash arrow lies level in flight (#56).
-    const airborne = this.flight.active || this.playerPos.y - this.world.heightAt(this.playerPos.x, this.playerPos.z) > 1.5;
+    this.layLine(spell, aim);
     let path: AimPath | null = null;
-    let lineY = Number.NaN;
     if (isTravelSpell(spell)) path = this.flightStrip(spell, aim, ratio, charging);
     else if (spell === 'bastion' || spell === 'lattice' || spell === 'veil' || spell === 'glacier') {
       // The strip lies where the stone will stand.
       path = this.wallPath(aim, aiming);
       aim.kind = 'line';
-    } else if (airborne) lineY = this.playerPos.y + 0.15;
+    }
     const cam = this.camera.position;
     this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
-    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[spell].color, blocked, dt, this.elapsed, lineY, path);
-    this.previewLineY = lineY;
+    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES[spell].color, blocked, dt, this.elapsed, this.lineFrom, this.lineTo, path);
+  }
+
+  /**
+   * #242: a preview shows the way the art really goes. On the ground: straight from the feet to the ground at its end.
+   * From the air: the diagonal down to where it lands. In flight, and for Aetherstep, level. A disc lies on what was aimed at.
+   */
+  private layLine(spell: AimSpell, aim: AimResult): void {
+    const { x, y, z } = this.playerPos;
+    this.lineFrom = y;
+    if (aim.kind === 'self') {
+      this.lineTo = this.airborne || this.flight.active ? this.world.groundAt(x, z, y, 60) : y;
+      return;
+    }
+    if (aim.kind !== 'line' && aim.kind !== 'arrow') {
+      const on = !aim.clamped && this.cursorPoint(_pt);
+      this.lineTo = this.previewSurfaceAt(aim.pointX, aim.pointZ, on ? Math.max(_pt.y, this.world.heightAt(aim.pointX, aim.pointZ)) : y);
+      return;
+    }
+    if (this.flight.active || (this.airborne && spell === 'step')) this.lineTo = y;
+    else this.lineTo = this.lineEnd(aim, x, z, y, this.airborne);
+  }
+
+  /** The ground a line from (x, y, z) comes to; off a cliff or into one it goes level. */
+  private lineEnd(aim: AimResult, x: number, z: number, y: number, down: boolean): number {
+    const end = this.world.groundAt(aim.pointX, aim.pointZ, y, down ? 60 : 4.4);
+    const most = 0.5 + 0.8 * Math.hypot(aim.pointX - x, aim.pointZ - z);
+    return down || Math.abs(end - y) <= most ? end : y;
   }
 
   /**
@@ -350,7 +376,8 @@ export class SkillShots extends SecondHand {
     const aim = this.resolveCurrentAim('swallow', 0);
     const cam = this.camera.position;
     this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
-    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES.swallow.color, false, dt, this.elapsed, Number.NaN, null);
+    this.layLine('swallow', aim);
+    this.ensureAimPreview().show(aim, this.playerPos.x, this.playerPos.z, AIM_SHAPES.swallow.color, false, dt, this.elapsed, this.lineFrom, this.lineTo, null);
     return true;
   }
 
@@ -367,7 +394,8 @@ export class SkillShots extends SecondHand {
     aim.halfWidth = 0.45;
     const cam = this.camera.position;
     this.ensureAimPreview().setEye(cam.x, cam.y, cam.z);
-    this.ensureAimPreview().show(aim, _throw.x, _throw.z, AIM_SHAPES.lodestone.color, false, dt, this.elapsed, Number.NaN, null);
+    const under = this.world.groundAt(_throw.x, _throw.z, this.playerPos.y);
+    this.ensureAimPreview().show(aim, _throw.x, _throw.z, AIM_SHAPES.lodestone.color, false, dt, this.elapsed, under, this.lineEnd(aim, _throw.x, _throw.z, under, false), null);
   }
 
   /** Elsewhere with the cursor on the stone: it is the stone that goes. */
@@ -401,7 +429,7 @@ export class SkillShots extends SecondHand {
     }
     strip.air = true;
     strip.flat = shot.level;
-    strip.ruled = shot.ruled;
+    strip.drop = strip.xyz[1] - this.world.heightAt(strip.xyz[0], strip.xyz[2]);
     return strip;
   }
 
@@ -435,7 +463,6 @@ export class SkillShots extends SecondHand {
     path.solid = length;
     path.air = false;
     path.flat = false;
-    path.ruled = false;
     return path;
   }
 
@@ -458,9 +485,18 @@ export class SkillShots extends SecondHand {
     const aim = resolveAim(spell, input, this.aimResult);
     if (spell === 'elsewhere' && this.stoneMarked()) this.aimAtStone(aim);
     if (DASHES.has(spell) && aim.length > 0) {
-      const y = this.playerPos.y + 0.9;
-      _from.set(this.playerPos.x, y, this.playerPos.z);
-      _to.set(aim.pointX, y, aim.pointZ);
+      const p = this.playerPos;
+      const strikes = this.airborne && !this.flight.active && spell !== 'step';
+      const goes = strikes ? this.airStop(spell, Math.atan2(aim.dirX, aim.dirZ)) : Infinity;
+      // #242: from wet ground the thunder carries further: the arrow says so.
+      if (spell === 'thunderstep' && this.wetStart(Math.atan2(aim.dirX, aim.dirZ))) {
+        aim.length = aim.reach = aim.range = FAMILIES.thunderstep.wet;
+        aim.pointX = p.x + aim.dirX * aim.length;
+        aim.pointZ = p.z + aim.dirZ * aim.length;
+      }
+      if (goes < aim.length) clipAim(aim, p.x, p.z, goes / aim.length);
+      _from.set(p.x, p.y + 0.9, p.z);
+      _to.set(aim.pointX, (strikes ? this.world.groundAt(aim.pointX, aim.pointZ, p.y + 0.6, 60) : p.y) + 0.9, aim.pointZ);
       const toi = this.world.physics.sphereCast(_from, _to, 0.4, LAYER.STATIC | LAYER.PROP | LAYER.MEMBER);
       if (toi < 1) clipAim(aim, this.playerPos.x, this.playerPos.z, Math.max(0, toi - 0.4 / Math.max(0.01, aim.length)));
     }
@@ -526,7 +562,9 @@ export class SkillShots extends SecondHand {
       shot: { spell: string; end: string; length: number; points: Array<[number, number, number]> } | null;
     };
     drape: () => {
-      lineY: number | null;
+      /** The strip's heights at the hero and at its end. */
+      lineY: number;
+      endY: number;
       hero: { x: number; y: number; z: number };
       disc: Array<{ x: number; z: number; y: number; surface: number; terrain: number }>;
       strip: { x: number; z: number; y: number; terrain: number };
@@ -553,12 +591,11 @@ export class SkillShots extends SecondHand {
         const s = preview.sample();
         const ground = (x: number, z: number): number => this.world.heightAt(x, z);
         const surface = (x: number, z: number): number => {
-          const g = ground(x, z);
-          const top = this.world.physics.surfaceBelow(x, z, g + 60, 60.2, LAYER.STATIC | LAYER.MEMBER);
-          return Math.max(g, top);
+          return this.previewSurfaceAt(x, z, this.lineTo);
         };
         return {
-          lineY: Number.isNaN(this.previewLineY) ? null : this.previewLineY,
+          lineY: this.lineFrom,
+          endY: this.lineTo,
           hero: { x: this.playerPos.x, y: this.playerPos.y, z: this.playerPos.z },
           disc: s.disc.map(([x, y, z]) => ({ x, z, y, surface: surface(x, z), terrain: ground(x, z) })),
           strip: { x: s.strip[0], y: s.strip[1], z: s.strip[2], terrain: ground(s.strip[0], s.strip[2]) },

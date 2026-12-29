@@ -1,21 +1,25 @@
 /**
  * Skill-shot preview decals (#31): a soft painterly area disc, a range ring
  * around the hero, a travel strip (line / dash arrow, with a ghost reach while
- * charging) and an arrow head. Every piece drapes over the surface: vertex
- * heights are re-sampled each frame (#56: terrain *and* formations, ruins and
- * building members) into preallocated buffers (no per-frame allocation). In
- * flight the travel strip lies level at the hero's altitude, where the art
- * actually flies. #62: an art whose flight bends or falls (the Rasengan's
- * throw) hands in its path instead, and the strip
- * follows it: at the path's own heights, or draped. Also hosts the
- * basic-attack range ring.
+ * charging) and an arrow head, in preallocated buffers (no per-frame allocation).
+ * #242: nothing climbs what stands about. A strip is a plank laid from `fromY`
+ * at the hero to `toY` at the end: straight over hollows, a diagonal from the
+ * air, lifted only by ground that comes up through it. A disc lies on the one
+ * surface it was aimed at, a ring on the land. #62: an art whose flight bends
+ * or falls (the Rasengan's throw) hands in its path, drawn at its own heights.
+ * Also hosts the basic-attack range ring.
  */
 import * as THREE from 'three';
 import { PATH_POINTS } from '../game/aimPath';
 import type { AimResult } from '../game/aimShapes';
 import { damp } from './characters/ProceduralKit';
 
-export type HeightSampler = (x: number, z: number) => number;
+export interface PreviewGround {
+  /** The land. */
+  land(x: number, z: number): number;
+  /** The land, or a rock, deck or floor on it whose top is no more than a step over `near`. */
+  surface(x: number, z: number, near: number): number;
+}
 
 /** #62: a flight path for the travel strip, `PATH_POINTS` xyz points from the hand to the landing. */
 export interface AimPath {
@@ -24,21 +28,23 @@ export interface AimPath {
   length: number;
   /** How much of it is drawn solid; the rest is the charge's ghost. */
   solid: number;
-  /** True: a flight, drawn at its own heights and draped where it runs low. False: a ground line. */
+  /** True: a flight, drawn at its own heights. False: a ground line (a wall's foot). */
   air: boolean;
-  /** Level fire: the whole strip lies on the ground, also under the hand it leaves from. */
+  /** Level fire: the strip is the flight's shadow, a plank at the feet's height (`drop` under the flight). */
   flat?: boolean;
-  /** One straight line: drawn at its own heights all the way, never draped. */
-  ruled?: boolean;
+  drop?: number;
   /** #96: why it ends there, for the end mark. */
   end: 'point' | 'surface' | 'range';
 }
 
-/** Below the first height a flight's strip lies on the surface; above the second it is in the air. */
-const DRAPE_BELOW = 1.3;
+/** Above this a flight ends in the air. */
 const AIR_ABOVE = 2.2;
+/** Ground lifts a plank by no more than this: a cliff it goes into. */
+const HUMP = 1.5;
+/** Higher over the land than this and one stands on something. */
+const RAISED = 0.6;
 
-const LIFT = 0.07;
+const LIFT = 0.12;
 const DISC_RINGS = 7;
 const DISC_SEGMENTS = 56;
 const RING_SEGMENTS = 160;
@@ -58,16 +64,22 @@ const INVALID = new THREE.Color(0xff5a46);
 const VERTEX = /* glsl */ `
   attribute vec2 aShape;
   uniform float uKind;
+  uniform vec2 uHero;
   varying vec2 vShape;
   varying vec2 vWorld;
+  varying vec3 vAt;
   void main() {
     vShape = aShape;
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xz;
+    vAt = world.xyz;
     vec4 view = viewMatrix * world;
     // The ring of the reach lies far out, where the ground is drawn coarser than it is and grass stands before it:
     // nearer to the eye by a little, along its own line of sight, it is on top of both.
     if (uKind > 3.5) { float d = length(view.xyz); view.xyz *= 1.0 - clamp(d * 0.07, 0.5, 4.0) / d; }
+    // The other pieces lie in the grass, and its tips would hide them: nearer too, the more the further from the hero,
+    // who is never painted over.
+    else { float d = length(view.xyz); view.xyz *= 1.0 - min(clamp(distance(world.xz, uHero) * 0.6, 0.3, 3.2), d * 0.45) / d; }
     gl_Position = projectionMatrix * view;
   }
 `;
@@ -87,6 +99,9 @@ const FRAGMENT = /* glsl */ `
   uniform float uJoined;
   varying vec2 vShape;
   varying vec2 vWorld;
+  varying vec3 vAt;
+  // A ring over the edge of a cliff would be a line straight up: only what lies is drawn.
+  float lies() { vec3 n = cross(dFdx(vAt), dFdy(vAt)); return smoothstep(0.3, 0.6, abs(n.y) / max(1e-9, length(n))); }
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float noise(vec2 p) {
     vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -110,7 +125,7 @@ const FRAGMENT = /* glsl */ `
       float off = abs(vShape.x * 2.0 - 1.0);
       float core = 1.0 - smoothstep(0.16, 0.42, off);
       float dark = (1.0 - smoothstep(0.3, 1.0, off)) * 0.26;
-      gl_FragColor = vec4(mix(vec3(0.03, 0.03, 0.05), mix(uColor * 1.15, uInvalidColor, uInvalid), core), max(core * 0.58, dark) * uOpacity);
+      gl_FragColor = vec4(mix(vec3(0.03, 0.03, 0.05), mix(uColor * 1.15, uInvalidColor, uInvalid), core), max(core * 0.58, dark) * uOpacity * lies());
       return;
     } else if (uKind < 2.5) {
       float across = abs(vShape.x);
@@ -119,7 +134,7 @@ const FRAGMENT = /* glsl */ `
       float inward = (1.0 - across) * uHalf;
       float thick = min(uHalf * 0.26, ${EDGE.toFixed(2)});
       float edge = 1.0 - smoothstep(thick * 0.45, thick, inward);
-      float fill = 0.15 * grain;
+      float fill = 0.24 * grain;
       float chevron = smoothstep(0.82, 1.0, fract(meters * 0.28 - uTime * 0.9 + across * 0.35)) * 0.32 * (1.0 - uJoined);
       // Under an arrow head the body runs right up to it; else it fades out.
       float tip = mix(smoothstep(0.0, 1.2, uReach - meters), 1.0, uJoined) * smoothstep(0.0, 0.5, meters + 0.12);
@@ -136,7 +151,7 @@ const FRAGMENT = /* glsl */ `
       float slant = (1.0 - across) * wide * uReach / length(vec2(uReach, uHalf));
       float base = across * wide > uBody ? vShape.y * uReach : 9.0;
       float thick = min(uBody * 0.26, ${EDGE.toFixed(2)});
-      alpha = 0.15 * grain + 0.72 * (1.0 - smoothstep(thick * 0.45, thick, min(slant, base)));
+      alpha = 0.24 * grain + 0.72 * (1.0 - smoothstep(thick * 0.45, thick, min(slant, base)));
     }
     vec3 color = mix(uColor, uInvalidColor, uInvalid);
     gl_FragColor = vec4(color * (0.9 + 0.25 * grain), alpha * uOpacity);
@@ -145,6 +160,9 @@ const FRAGMENT = /* glsl */ `
 
 /** Halfway to white: a school's deep colour is lost on sunlit ground. */
 const paler = (hex: number): number => ((hex >> 1) & 0x7f7f7f) + 0x808080;
+
+/** Where the hero stands (x, z), for every piece. */
+const HERO = new THREE.Vector2();
 
 function material(kind: number): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
@@ -157,6 +175,7 @@ function material(kind: number): THREE.ShaderMaterial {
       uOpacity: { value: 0 },
       uTime: { value: 0 },
       uKind: { value: kind },
+      uHero: { value: HERO },
       uSolid: { value: 0 },
       uReach: { value: 1 },
       uHalf: { value: 1 },
@@ -166,7 +185,8 @@ function material(kind: number): THREE.ShaderMaterial {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    blending: kind === 4 ? THREE.NormalBlending : THREE.AdditiveBlending,
+    // Light alone is lost on sunlit grass: what shows a way is painted.
+    blending: kind >= 2 ? THREE.NormalBlending : THREE.AdditiveBlending,
     toneMapped: false,
     polygonOffset: true,
     polygonOffsetFactor: -2,
@@ -291,12 +311,14 @@ export class AimPreview {
   private active = false;
   private disposed = false;
 
-  constructor(private readonly heightAt: HeightSampler) {
+  constructor(private readonly ground: PreviewGround) {
     for (const p of [this.disc, this.range, this.strip, this.head, this.landing, this.cap, this.reach]) this.group.add(p.mesh);
   }
 
-  /** Level height for the travel strip and arrow head (flight, #56), or NaN to drape. */
-  private lineY = Number.NaN;
+  /** The plank: its height at the hero and at its end, and its length. */
+  private fromY = 0;
+  private toY = 0;
+  private long = 1;
   /** #62: the last strip followed a handed-in path. */
   private pathShown = false;
   /** #62: the camera, so a path in the air turns its ribbon toward the eye. */
@@ -308,9 +330,8 @@ export class AimPreview {
   }
 
   /**
-   * Show the preview for an aim result this frame. `lineY` lays the travel
-   * strip level at that height (the hero's altitude in flight) instead of
-   * draping it over the ground.
+   * Show the preview for an aim result this frame: a strip or a fan from
+   * `fromY` at the hero, an end or a disc at `toY`.
    */
   show(
     aim: AimResult,
@@ -320,10 +341,14 @@ export class AimPreview {
     invalid: boolean,
     dt: number,
     time: number,
-    lineY = Number.NaN,
+    fromY: number,
+    toY: number,
     path: AimPath | null = null,
   ): void {
-    this.lineY = lineY;
+    HERO.set(heroX, heroZ);
+    this.fromY = fromY;
+    this.toY = toY;
+    this.long = Math.max(0.01, aim.reach);
     this.pathShown = path !== null && path.air;
     if (this.disposed) return;
     this.active = true;
@@ -337,10 +362,18 @@ export class AimPreview {
     let showCap = false;
     let discX = aim.pointX;
     let discZ = aim.pointZ;
+    // Down out of the air: where the feet come to stand.
+    if (!path && showStrip && !showDisc && fromY - toY > AIR_ABOVE) {
+      showLanding = true;
+      this.layDisc(this.landing, aim.pointX, toY, aim.pointZ, Math.min(1.5, Math.max(0.7, aim.halfWidth)));
+    }
+    let discY = toY;
     if (flight) {
       const q = path.xyz;
       const e = (PATH_POINTS - 1) * 3;
-      const lift = q[e + 1] - this.heightAt(q[e], q[e + 2]);
+      const under = this.ground.surface(q[e], q[e + 2], q[e + 1]);
+      const lift = q[e + 1] - under;
+      discY = under;
       // On a surface (or close over it) the end lies on it; in the air it is a cap.
       const down = lift < AIR_ABOVE && lift > -0.6;
       discX = q[e];
@@ -348,11 +381,11 @@ export class AimPreview {
       showDisc = aim.radius > 0 && down;
       showLanding = aim.radius === 0 && down;
       showCap = !down;
-      if (showLanding) this.layDisc(this.landing, discX, discZ, Math.min(1.5, Math.max(0.7, aim.halfWidth)));
+      if (showLanding) this.layDisc(this.landing, discX, discY, discZ, Math.min(1.5, Math.max(0.7, aim.halfWidth)));
       if (showCap) this.layCap(q[e], q[e + 1], q[e + 2], aim.radius > 0 ? Math.min(aim.radius, 3) : Math.min(1.5, Math.max(0.6, aim.halfWidth)));
     }
     if (aim.fan > 0) this.layFan(heroX, heroZ, aim);
-    else if (showDisc) this.layDisc(this.disc, discX, discZ, aim.radius);
+    else if (showDisc) this.layDisc(this.disc, discX, discY, discZ, aim.radius);
     if (showRange) {
       this.layReach(heroX, heroZ, aim.range);
     }
@@ -400,7 +433,7 @@ export class AimPreview {
    * Basic-attack reach ring around the hero: green-gold when the target is in
    * reach, warm ember when not. `visible` false fades it out.
    */
-  updateReach(visible: boolean, heroX: number, heroZ: number, radius: number, inReach: boolean, dt: number, time: number): void {
+  updateReach(visible: boolean, heroX: number, heroY: number, heroZ: number, radius: number, inReach: boolean, dt: number, time: number): void {
     if (this.disposed) return;
     this.reachTarget = visible ? 1 : 0;
     this.reachOpacity = damp(this.reachOpacity, this.reachTarget, visible ? 14 : 5, dt);
@@ -408,7 +441,7 @@ export class AimPreview {
       this.reach.mesh.visible = false;
       return;
     }
-    this.layRing(this.reach, heroX, heroZ, radius - 0.12, radius + 0.12);
+    this.layRing(this.reach, heroX, heroY, heroZ, radius - 0.12, radius + 0.12);
     this.setVisible(this.reach, true, inReach ? 0x9fe8a0 : 0xffa35c, 0, this.reachOpacity, time);
   }
 
@@ -465,9 +498,38 @@ export class AimPreview {
     u.uTime.value = time;
   }
 
-  private setVertex(pos: Float32Array, index: number, x: number, z: number): void {
+  /** The plank at (x, z), `along` metres from the hero: straight, unless the ground comes up through it. */
+  private plank(x: number, z: number, along: number): number {
+    return this.lifted(x, z, this.fromY + (this.toY - this.fromY) * Math.min(1, along / this.long));
+  }
+
+  private lifted(x: number, z: number, y: number): number {
+    const ground = this.ground.surface(x, z, y);
+    return ground > y && ground - y < HUMP ? ground : y;
+  }
+
+  /** A disc on the surface at `cy`: the land's own slope, but neither up a wall nor down over an edge. */
+  private lie(x: number, z: number, cy: number, away: number, raised: boolean): number {
+    const y = this.ground.surface(x, z, cy);
+    return Math.abs(y - cy) <= (raised ? RAISED : 0.4 + away * 0.8) ? y : cy;
+  }
+
+  /** A ring round the hero lies on the land, or on the rock or deck they stand on. */
+  private ring(x: number, z: number, heroY: number, raised: boolean): number {
+    if (raised) {
+      const y = this.ground.surface(x, z, heroY);
+      if (Math.abs(y - heroY) < HUMP) return y;
+    }
+    return this.ground.land(x, z);
+  }
+
+  private raised(x: number, z: number, y: number): boolean {
+    return y - this.ground.land(x, z) > RAISED;
+  }
+
+  private setVertex(pos: Float32Array, index: number, x: number, z: number, y: number): void {
     pos[index * 3] = x;
-    pos[index * 3 + 1] = (Number.isNaN(this.lineY) ? this.heightAt(x, z) : this.lineY) + LIFT + 0.01;
+    pos[index * 3 + 1] = y + LIFT + 0.01;
     pos[index * 3 + 2] = z;
   }
 
@@ -475,13 +537,17 @@ export class AimPreview {
   private layFan(cx: number, cz: number, aim: AimResult): void {
     const pos = this.disc.positions;
     const yaw = Math.atan2(aim.dirX, aim.dirZ);
-    this.setVertex(pos, 0, cx, cz);
+    const cy = this.fromY;
+    const raised = this.raised(cx, cz, cy);
+    this.setVertex(pos, 0, cx, cz, cy);
     for (let s = 0; s < DISC_SEGMENTS; s++) {
       const u = Math.abs((s / DISC_SEGMENTS) * 2 - 1);
       const a = yaw + (u * 2 - 1) * aim.fan;
       for (let r = 0; r < DISC_RINGS; r++) {
         const d = (aim.radius * (r + 1)) / DISC_RINGS;
-        this.setVertex(pos, 1 + r * DISC_SEGMENTS + s, cx + Math.sin(a) * d, cz + Math.cos(a) * d);
+        const x = cx + Math.sin(a) * d;
+        const z = cz + Math.cos(a) * d;
+        this.setVertex(pos, 1 + r * DISC_SEGMENTS + s, x, z, this.lie(x, z, cy, d, raised));
       }
     }
     this.disc.attribute.needsUpdate = true;
@@ -520,10 +586,11 @@ export class AimPreview {
     this.cap.attribute.needsUpdate = true;
   }
 
-  private layDisc(piece: Piece, cx: number, cz: number, radius: number): void {
+  private layDisc(piece: Piece, cx: number, cy: number, cz: number, radius: number): void {
     const pos = piece.positions;
+    const raised = this.raised(cx, cz, cy);
     pos[0] = cx;
-    pos[1] = this.heightAt(cx, cz) + LIFT;
+    pos[1] = cy + LIFT;
     pos[2] = cz;
     for (let r = 0; r < DISC_RINGS; r++) {
       const rr = (radius * (r + 1)) / DISC_RINGS;
@@ -533,7 +600,7 @@ export class AimPreview {
         const z = cz + Math.sin(a) * rr;
         const i = (1 + r * DISC_SEGMENTS + s) * 3;
         pos[i] = x;
-        pos[i + 1] = this.heightAt(x, z) + LIFT;
+        pos[i + 1] = this.lie(x, z, cy, rr, raised) + LIFT;
         pos[i + 2] = z;
       }
     }
@@ -543,6 +610,8 @@ export class AimPreview {
   /** The ring of the reach: as thick on the screen far out as up close, however flat the eye looks along the ground. */
   private layReach(cx: number, cz: number, radius: number): void {
     const pos = this.range.positions;
+    const heroY = this.fromY;
+    const raised = this.raised(cx, cz, heroY);
     for (let i = 0; i < RING_SEGMENTS; i++) {
       const a = (i / RING_SEGMENTS) * Math.PI * 2;
       const c = Math.cos(a);
@@ -550,20 +619,23 @@ export class AimPreview {
       const dx = cx + c * radius - this.eye.x;
       const dz = cz + s * radius - this.eye.z;
       const flat = Math.hypot(dx, dz) || 1;
-      const up = Math.max(1, this.eye.y - this.heightAt(cx + c * radius, cz + s * radius));
+      const up = Math.max(1, this.eye.y - this.ground.land(cx + c * radius, cz + s * radius));
       const d = Math.hypot(flat, up);
       // How much of its width the eye sees: all of it from the side, a sliver along the line of sight.
       const along = (dx * c + dz * s) / flat;
       const seen = Math.sqrt(1 - along * along + (along * up / d) ** 2) / d;
       const half = Math.min(3.6, Math.max(0.12, REACH_LINE / seen));
-      this.setVertex(pos, i * 2, cx + c * (radius - half), cz + s * (radius - half));
-      this.setVertex(pos, i * 2 + 1, cx + c * (radius + half), cz + s * (radius + half));
+      for (let k = 0; k < 2; k++) {
+        const r = radius + (k === 0 ? -half : half);
+        this.setVertex(pos, i * 2 + k, cx + c * r, cz + s * r, this.ring(cx + c * r, cz + s * r, heroY, raised));
+      }
     }
     this.range.attribute.needsUpdate = true;
   }
 
-  private layRing(p: Piece, cx: number, cz: number, inner: number, outer: number): void {
+  private layRing(p: Piece, cx: number, cy: number, cz: number, inner: number, outer: number): void {
     const pos = p.positions;
+    const raised = this.raised(cx, cz, cy);
     for (let s = 0; s < RING_SEGMENTS; s++) {
       const a = (s / RING_SEGMENTS) * Math.PI * 2;
       const c = Math.cos(a);
@@ -574,7 +646,7 @@ export class AimPreview {
         const z = cz + n * r;
         const i = (s * 2 + k) * 3;
         pos[i] = x;
-        pos[i + 1] = this.heightAt(x, z) + LIFT;
+        pos[i + 1] = this.ring(x, z, cy, raised) + LIFT;
         pos[i + 2] = z;
       }
     }
@@ -595,7 +667,7 @@ export class AimPreview {
         const z = az + pz * side;
         const i = (s * 2 + k) * 3;
         pos[i] = x;
-        pos[i + 1] = (Number.isNaN(this.lineY) ? this.heightAt(x, z) : this.lineY) + LIFT;
+        pos[i + 1] = this.plank(x, z, along) + LIFT;
         pos[i + 2] = z;
       }
     }
@@ -613,9 +685,8 @@ export class AimPreview {
       const cx = q[s * 3];
       const cy = q[s * 3 + 1];
       const cz = q[s * 3 + 2];
-      // How much this row is in the air (0 lies on the surface).
-      const clear = path.air && !path.flat ? cy - this.heightAt(cx, cz) : 0;
-      const air = path.ruled ? 1 : Math.min(1, Math.max(0, (clear - DRAPE_BELOW) / (AIR_ABOVE - DRAPE_BELOW)));
+      const air = path.air && !path.flat ? 1 : 0;
+      const line = cy - (path.flat ? (path.drop ?? 0) : 0);
       const tx = q[b] - q[a];
       const ty = q[b + 1] - q[a + 1];
       const tz = q[b + 2] - q[a + 2];
@@ -648,10 +719,11 @@ export class AimPreview {
         const w = side * (1 - air * 0.4);
         const x = cx + (gx + (fx - gx) * air) * w;
         const z = cz + (gz + (fz - gz) * air) * w;
-        const floor = this.heightAt(x, z);
+        // Level fire's shadow and a wall's foot lie; a flight is where it is, but never under the ground.
+        const y = path.air ? this.lifted(x, z, line + fy * w * air) : this.lie(x, z, cy, Math.abs(w), false);
         const i = (s * 2 + k) * 3;
         pos[i] = x;
-        pos[i + 1] = floor + (cy + fy * w * air - floor) * air + LIFT;
+        pos[i + 1] = y + LIFT;
         pos[i + 2] = z;
       }
     }
@@ -665,7 +737,11 @@ export class AimPreview {
       const half = halfWidth * (1 - along);
       const x = bx + dx * length * along;
       const z = bz + dz * length * along;
-      for (let k = 0; k < 3; k++) this.setVertex(pos, row * 3 + k, x - dz * half * (k - 1), z + dx * half * (k - 1));
+      for (let k = 0; k < 3; k++) {
+        const vx = x - dz * half * (k - 1);
+        const vz = z + dx * half * (k - 1);
+        this.setVertex(pos, row * 3 + k, vx, vz, this.plank(vx, vz, this.long - length * (1 - along)));
+      }
     }
     this.head.attribute.needsUpdate = true;
     const u = this.head.mesh.material.uniforms;

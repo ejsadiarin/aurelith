@@ -118,6 +118,9 @@ export const LEVEL_CLEARANCE = 2.6;
 const ON_GROUND = 0.4;
 /** Level fire reaches its cruising height over at least this distance (m). */
 const EASE_MIN = 3;
+/** A shot that goes on past its mark: its slope is taken over at least this distance (m), and is no steeper than this. */
+const SLOPE_OVER = 10;
+const SLOPE_MOST = 0.3;
 /** Ground rising steeper than this stops level fire (a cliff). */
 const CLIFF = 1.4;
 /** The first metres out of the hand are not tested against solids. */
@@ -136,7 +139,7 @@ export interface ShotPath {
   /** The cursor is farther than the art reaches. */
   beyond: boolean;
   range: number;
-  /** Level fire: it rides the terrain at body height. */
+  /** Level fire: straight on at body height; only ground that comes up above that line lifts it (#242). */
   level: boolean;
   /** One straight line, whatever the ground does. */
   ruled: boolean;
@@ -187,6 +190,9 @@ const curve = {
   c0: 0,
   c1: 0,
   ease: 1,
+  /** Level fire: the ground line, from under the hand to the mark's ground: its height there and its rise per metre. */
+  base: 0,
+  rise: 0,
   /** Horizontal distance hand → `to`. */
   flat: 1,
   world: null as unknown as PathWorld,
@@ -205,7 +211,8 @@ function evaluate(u: number, out: PathPoint): PathPoint {
   if (curve.level) {
     const k = Math.min(1, (u * curve.flat) / curve.ease);
     const s = k * k * (3 - 2 * k);
-    out.y = curve.world.ground(out.x, out.z) + curve.c0 + (curve.c1 - curve.c0) * s;
+    // A ruler laid from the hand to the mark: over a hollow it goes straight, a hump lifts it.
+    out.y = Math.max(curve.base + curve.rise * u * curve.flat, curve.world.ground(out.x, out.z)) + curve.c0 + (curve.c1 - curve.c0) * s;
   }
   return out;
 }
@@ -259,6 +266,10 @@ export function buildShotPath(req: ShotRequest, world: PathWorld, out: ShotPath)
   curve.c0 = from.y - world.ground(from.x, from.z);
   curve.c1 = to.y - world.ground(to.x, to.z);
   curve.ease = Math.max(EASE_MIN, Math.min(flat, range));
+  curve.base = world.ground(from.x, from.z);
+  // What goes on past its mark does not take a pebble right before the feet for a slope.
+  curve.rise = (world.ground(to.x, to.z) - curve.base) / (through ? Math.max(flat, SLOPE_OVER) : flat);
+  if (through) curve.rise = Math.max(-SLOPE_MOST, Math.min(SLOPE_MOST, curve.rise));
 
   if (through) {
     // Stretch the far end out to the full range.
@@ -276,6 +287,7 @@ export function buildShotPath(req: ShotRequest, world: PathWorld, out: ShotPath)
     to.z = from.z + dz * k;
     to.y = curve.level ? world.ground(to.x, to.z) + curve.c1 : from.y + dy * k;
     flat *= k;
+    curve.rise = (world.ground(to.x, to.z) - curve.base) / flat;
   }
   curve.flat = flat;
 

@@ -331,11 +331,12 @@ async function main(): Promise<void> {
 
     }
 
-    // ---- #56: previews drape over formations; in flight lines lie level at the hero ------
+    // ---- #56, #242: a disc lies on what it was aimed at and climbs nothing; a dash goes straight ------
     {
       mkdirSync('docs/shots/56', { recursive: true });
       interface Drape {
-        lineY: number | null;
+        lineY: number;
+        endY: number;
         hero: { x: number; y: number; z: number };
         disc: Array<{ x: number; z: number; y: number; surface: number; terrain: number }>;
         strip: { x: number; z: number; y: number; terrain: number };
@@ -356,12 +357,48 @@ async function main(): Promise<void> {
       await debug(page, '__a.clearCamera()');
       if (!d) fail('drape: no preview sample');
       else {
-        const errs = d.disc.map((v) => Math.abs(v.y - v.surface));
-        const onRock = d.disc.filter((v) => v.surface - v.terrain > 1.5).length;
-        const worst = Math.max(...errs);
-        if (worst <= 0.3 && onRock > 0) ok(`Starfall preview drapes over the slab: ${onRock}/${d.disc.length} sampled vertices sit on the rock (up to ${Math.max(...d.disc.map((v) => v.surface - v.terrain)).toFixed(1)} m above the terrain), worst error ${worst.toFixed(2)} m`);
-        else fail(`drape: worst vertex error ${worst.toFixed(2)} m, ${onRock} on the rock`);
+        // Radius 4.1: a hill's slope at most, never the slab's wall.
+        const worst = Math.max(...d.disc.map((v) => Math.abs(v.y - d.endY)));
+        if (worst <= 3.7) ok(`Starfall's circle beside the slab stays on the ground it was aimed at (furthest vertex ${worst.toFixed(2)} m from its middle's height)`);
+        else fail(`Starfall's circle climbs: a vertex ${worst.toFixed(2)} m from its middle's height`);
       }
+      const was = await debug<{ family: string; bar: Array<string | null> }>(page, '({ family: __a.builds.state().family, bar: __a.loadout.get() })');
+      // Flashcut: a plank on the ground, and from a jump the diagonal the hero then really flies.
+      await debug(page, `(async () => { __a.training.reset(); __a.builds.wield('katana'); __a.teleport(${hero.x}, ${hero.z}); __a.loadout.set(0, 'flashcut'); })()`);
+      await step(20, true);
+      for (const air of [false, true]) {
+        if (air) {
+          await page.keyboard.press('Space');
+          await step(20, true);
+        }
+        await cursor(target.x, target.z);
+        await step(1, true);
+        await page.keyboard.press('KeyQ');
+        await step(2, true);
+        const from = await debug<{ x: number; y: number; z: number }>(page, '__a.state().player.pos');
+        const line = (await debug<{ preview: { points: Array<[number, number, number]> } | null }>(page, '__a.aim.path()')).preview?.points ?? [];
+        const [a, b] = [line[0], line[line.length - 1]];
+        const bend = Math.max(...line.map(([x, y, z]) => Math.abs(y - (a[1] + ((b[1] - a[1]) * Math.hypot(x - a[0], z - a[2])) / Math.hypot(b[0] - a[0], b[2] - a[2])))));
+        await page.mouse.down();
+        await step(1, true);
+        await page.mouse.up();
+        let off = 0;
+        let last = from;
+        for (let i = 0; i < 60; i++) {
+          await step(1);
+          const at = await debug<{ x: number; y: number; z: number }>(page, '__a.state().player.pos');
+          if (Math.hypot(at.x - last.x, at.z - last.z) > 0.2) {
+            const d = Math.hypot(at.x - from.x, at.z - from.z) / Math.hypot(b[0] - from.x, b[2] - from.z);
+            off = Math.max(off, Math.abs(at.y - (from.y + (b[1] - from.y) * Math.min(1, d))));
+          }
+          last = at;
+        }
+        const say = `Flashcut ${air ? 'from the air' : 'on the ground'}: preview from ${a[1].toFixed(2)} to ${b[1].toFixed(2)} m, bent by ${bend.toFixed(2)} m, the dash at most ${off.toFixed(2)} m off it`;
+        if (bend < 0.25 && off < 0.6 && (!air || a[1] - b[1] > 0.6)) ok(say);
+        else fail(say);
+        await step(60);
+      }
+      await debug(page, `(async () => { __a.builds.wield('${was.family}'); ${JSON.stringify(was.bar)}.forEach((art, i) => __a.loadout.set(i, art)); })()`);
       await step(20);
 
       // Flight: take wing, rise, aim Zoltraak. #96 replaced the level strip:

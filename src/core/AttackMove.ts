@@ -39,6 +39,9 @@ interface ChaseState {
   time: number;
 }
 
+/** What stands no higher than this over a preview's line is floor to it (m). */
+const PREVIEW_STEP = 0.4;
+
 /**
  * Auto-attack (#31, double click since #103): the basic-attack reach ring, and attack-move
  * (walk into reach of the locked Hollow or clicked prop, then keep striking on
@@ -56,19 +59,21 @@ export class AttackMove extends EncounterDirector {
   protected lastChaseEnd: ChaseEnd | null = null;
 
   /**
-   * #56: the height a preview decal drapes onto: the terrain, or the top of a
-   * voxel formation, ruin, crag or building member above it (not trees or
-   * debris, which would make a disc jump onto a canopy or a pebble).
+   * What a preview lies on (#56, #242): the terrain, or a rock's top, deck or floor no
+   * more than a step over `near`. Never whatever stands overhead: a dash's arrow ran up a tree.
    */
-  private previewSurfaceAt(x: number, z: number): number {
+  protected previewSurfaceAt(x: number, z: number, near: number): number {
     const ground = this.world.heightAt(x, z);
-    const top = this.world.physics.surfaceBelow(x, z, ground + 60, 60.2, LAYER.STATIC | LAYER.MEMBER);
-    return top > ground ? top : ground;
+    const from = near + PREVIEW_STEP;
+    if (from <= ground) return ground;
+    const top = this.world.physics.surfaceBelow(x, z, from, from - ground, LAYER.STATIC | LAYER.MEMBER);
+    // Begun inside a trunk or a wall: that is no floor.
+    return top > ground && top < from - 1e-3 ? top : ground;
   }
 
   protected ensureAimPreview(): AimPreview {
     if (!this.aimPreview) {
-      const preview = new AimPreview((x, z) => this.previewSurfaceAt(x, z));
+      const preview = new AimPreview({ land: (x, z) => this.world.heightAt(x, z), surface: (x, z, near) => this.previewSurfaceAt(x, z, near) });
       this.scene.add(preview.group);
       this.aimPreview = preview;
       this.disposers.push(() => {
@@ -140,7 +145,7 @@ export class AttackMove extends EncounterDirector {
     const active = this.chase;
     const held = this.heldReach();
     const showRing = Boolean(this.pilgrim && !this.pilgrim.dead) && (active !== null || this.ringTimer > 0 || held !== null);
-    preview.updateReach(showRing, this.playerPos.x, this.playerPos.z, this.basicReach(), held ?? this.ringInReach, dt, this.elapsed);
+    preview.updateReach(showRing, this.playerPos.x, this.playerPos.y, this.playerPos.z, this.basicReach(), held ?? this.ringInReach, dt, this.elapsed);
   }
 
   /** #103: a held attack key asks for the ring: whether something is in reach, or null. */
