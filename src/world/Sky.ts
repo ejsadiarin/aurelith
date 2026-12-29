@@ -87,11 +87,11 @@ const domeFrag = /* glsl */ `
       col = mix(col, M_CLOUD_HI, w * smoothstep(0.03, 0.2, h) * M_CIRRUS);
     }
     if (M_RAIN > 0.004 && h > 0.0) {
-      // #139: a ceiling of heavy clouds: broad dark bellies with torn edges, pale gaps between them.
+      // #139: a ceiling of heavy clouds: broad dark bellies with torn edges, pale gaps between them; pale over the horizon too, where the far peaks melt into it.
       vec2 p = dir.xz / (up + 0.24) * 1.15 + vec2(M_TIME * 0.012, M_TIME * 0.005);
       p += 0.5 * vec2(vnoise(p * 0.9 + 3.0), vnoise(p * 0.9 + 21.0));
       float f = vnoise(p) * 0.5 + vnoise(p * 2.1 + 5.0) * 0.24 + vnoise(p * 4.6 + 9.0) * 0.14 + vnoise(p * 10.0 + 2.0) * 0.08 + vnoise(p * 21.0 + 6.0) * 0.04;
-      col = mix(col, mix(mix(M_CLOUD_LO, M_CLOUD_MID, smoothstep(0.34, 0.48, f)), M_CLOUD_HI, smoothstep(0.47, 0.57, f)), M_RAIN * smoothstep(0.015, 0.16, h) * 0.9);
+      col = mix(col, mix(mix(M_CLOUD_LO, M_CLOUD_MID, smoothstep(0.34, 0.48, f)), M_CLOUD_HI, smoothstep(0.47, 0.57, f)), M_RAIN * smoothstep(0.07, 0.27, h) * 0.9);
     }
     float sd = max(dot(dir, M_SUN_DIR), 0.0);
     col += M_SUN * (smoothstep(0.35, 0.6, pow(sd, 2600.0)) * 5.0 + pow(sd, 380.0) * 0.8) * M_GLOW;
