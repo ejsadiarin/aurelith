@@ -6,13 +6,16 @@ SERAPHINE = dict(
     px=981.0,  # her height, sole to crown: the measure of the pictures
     sole={2: 1000.0, 3: 1000.0, 6: 1000.0},
     middle={2: dict(front=260, left=620, back=980), 3: dict(front=264, left=626, back=979), 6: dict(front=251, left=598, back=983)},
-    head=dict(at=(281, 765, 1235), scale=2.235, y0=12, r0=19.0), body=3, closed=False)
+    head=dict(at=(281, 765, 1235), scale=2.235, y0=12, r0=19.0), face=dict(crown=19.0, chin=151.0, small=1.0, by="both"), body=3, closed=False)
 ELIAN = dict(
     files={1: "01-base-layer.png", 2: "02-inner-outfit.png", 3: "03-full-outfit-and-head.png", 4: "04-heads.png", 5: "05-clothes-hands-boots.png", 6: "06-outfit-refined.png"},
     px=981.0,
     sole={2: 994.0, 3: 997.0, 6: 1004.0},
     middle={2: dict(front=239.5, left=605, back=967), 3: dict(front=220, left=590, back=933), 6: dict(front=238.5, left=610, back=989)},
-    head=dict(at=(229, 645, 1129), scale=2.84, y0=496, r0=166.0), body=6, closed=True)
+    head=dict(at=(229, 645, 1129), scale=2.84, y0=496, r0=166.0, wide=225),
+    # His head is built 6 % smaller and his eyes sit higher than drawn, both on purpose (docs/CHARACTERS.md): face-diff.py lays him over the drawing by the chin alone,
+    # in profile sideways by nose and lips, for the chin stands forward on purpose too.
+    face=dict(crown=26.4, chin=166.4, small=0.94, by="chin", lay=(126, 146)), body=6, closed=True)
 
 
 def layout(folder):

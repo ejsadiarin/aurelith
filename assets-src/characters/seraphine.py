@@ -1156,6 +1156,9 @@ def boots():
 FACEW = [[52, 47], [68, 45.5], [80, 44], [92, 42.3], [104, 39.6], [112, 37.4], [119, 35.2], [126, 31.8], [131, 28.4], [136, 23.8], [140, 18.8], [144.5, 11.6], [147.5, 6.4], [150, 2.6], [151, 0.8]]
 #        row   the profile's edge in the side view, z
 PROFILE = [[78, 571], [92, 572.5], [101, 575.4], [106, 574], [111, 571.4], [115, 568.4], [118.4, 566.4], [121.5, 569.6], [125, 573.4], [129, 573.6], [132, 575.4], [135, 575.8], [139, 579.4], [144, 580.6], [147.5, 581.6], [150, 584]]
+if not BASE:  # #248: her nose as sheet 04 has it from the side, a hollow bridge and the tip a little higher; the creator's faces stay as they were approved
+    PROFILE = [q for q in PROFILE if not 101 < q[0] < 125] + [[106, 576.4], [109, 574.4], [112, 569.8], [114.5, 566.9], [116.6, 566.8], [118.4, 567.4], [121.5, 570.4]]
+    PROFILE.sort()
 EYE = (20.6, 101.9)  # off, row
 EYES = 1.07  # their size against the sheet's: at the game's distance they read smaller
 IRIS = (6.1 * EYES, 6.75 * EYES)
@@ -1191,6 +1194,8 @@ def face():
         # The eyes where they are drawn, narrow, their outer corners high.
         g = np.exp(-(((np.abs(off(out)) - EYE[0]) / 19) ** 4) - ((r - ey) / 15) ** 4)
         out[..., 1] += g * (-(EYE[1] - ey) + (r - ey) * 0.15 + (np.abs(off(out)) - EYE[0]) * 0.07) * S
+        if not BASE:  # the nose's tip up to its row on the sheet: the base body's lies lower, and depth alone doesn't lift it
+            out[..., 1] += 1.6 * S * np.exp(-((off(out) / 7) ** 2) - ((row(out) - 119.5) / 4.6) ** 2) * (out[..., 2] < 0)
         # The profile to the sheet's: the nose thin, the rest over the breadth of the face.
         a, r = np.abs(off(out)), row(out)
         d = np.interp(r, side[:, 0], side[:, 1]) * smooth(r, 74, 84)

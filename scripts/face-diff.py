@@ -10,21 +10,26 @@ L = layout(D)
 HEAD = L["head"]
 W, H, HIGH, MID = 1155, 1100, 0.42, 1.54  # the pictures of sheet-look.ts: metres of a figure 1.72 m tall
 PX = H / HIGH * 1.72 / L["px"]  # of a picture to one row of the figure's sheet
-ROW0 = L["sole"][min(L["sole"])] - MID / 1.72 * L["px"]  # the row at the picture's middle
+ROW0 = L["sole"][L["body"]] - MID / 1.72 * L["px"]  # the row at the picture's middle
 Y = lambda r: H / 2 + (r - ROW0) * PX
-CROWN, CHIN = HEAD["r0"], 151.0
-TALL = (CHIN - CROWN) * PX  # crown to chin, px
+FACE = L["face"]
+CHIN = FACE["chin"]
+DOWN = CHIN - 151.0  # the rows below are hers
+TALL = (CHIN - FACE["crown"]) * FACE["small"] * PX  # crown to chin, px
 ANGLE = sys.argv[3] if len(sys.argv) > 3 else "face34"
 VIEWS = {"face": "front", ANGLE: "angle", "faceleft": "side"}
 
 
 def pictures():
     sheet = Image.open(f"{D}/{L['files'][4]}").convert("RGB")
-    k = PX / HEAD["scale"]
+    k = PX / HEAD["scale"] * FACE["small"]
     for (v, name), cx in zip(VIEWS.items(), HEAD["at"]):
         cy = HEAD["y0"] + (ROW0 - HEAD["r0"]) * HEAD["scale"]
         box = (cx - W / 2 / k, cy - H / 2 / k, cx + W / 2 / k, cy + H / 2 / k)
-        yield v, name, sheet.transform((W, H), Image.EXTENT, box, Image.BICUBIC), Image.open(f".shots/look/{N}-{v}.png").convert("RGB")
+        alone = Image.new("RGB", sheet.size, sheet.getpixel((4, 4)))  # without the heads beside it
+        wide = HEAD.get("wide", 260)
+        alone.paste(sheet.crop((max(cx - wide, 0), 0, cx + wide, sheet.height)), (max(cx - wide, 0), 0))
+        yield v, name, alone.transform((W, H), Image.EXTENT, box, Image.BICUBIC), Image.open(f".shots/look/{N}-{v}.png").convert("RGB")
 
 
 def parts(im):
@@ -51,7 +56,7 @@ def edge(p, y, x, way, stop=14, over=False):
         if off and off <= 5 and p["skin"][y, x] is False:
             continue
     beyond = slice(last + 1, last + 26) if way > 0 else slice(max(last - 25, 0), last)
-    return None if not over and p["hair"][y, beyond].mean() > 0.35 else last
+    return None if not over and max(p["hair"][y, beyond].mean(), p["dark"][y, beyond].mean()) > 0.35 else last
 
 
 def ink(im, y, x, way, reach):
@@ -68,19 +73,26 @@ def ink(im, y, x, way, reach):
 def landmarks(im, p, name):
     """Rows of the iris' middle and of the chin's lowest skin: what the views are registered by, for they were drawn a few rows apart."""
     e = eye(p, 1, name)
-    a = p["skin"]
-    x = W // 2 if name == "front" else None
-    if x is None:  # under the mouth: the first skin from the left, a little way in
-        run = np.nonzero(np.convolve(a[int(Y(138))], np.ones(60), "same") > 52)[0]
-        x = int(run[0]) + (30 if name == "side" else 50)
-    col = np.asarray(im.convert("L")).astype(float)[int(Y(139)) : int(Y(158)), x - 3 : x + 4].mean(1)
-    fall = np.nonzero(np.median(col[:15]) - col > 24)[0]
-    return e["y"], Y(139) + (fall[0] if len(fall) else np.nan)
+    grey = np.asarray(im.convert("L")).astype(float)
+    top = int(Y(CHIN - 12))
+    if name == "front":
+        xs = [W // 2]
+    else:  # the lowest point is searched from the chin's front inwards
+        run = np.nonzero(np.convolve(p["skin"][top], np.ones(60), "same") > 52)[0]
+        xs = range(int(run[0] + 2.5 * PX), int(run[0] + 13 * PX), 3) if len(run) else [W // 2]
+    best = (np.nan, xs[0])
+    for x in xs:
+        col = grey[top : int(Y(CHIN + 3)), x - 3 : x + 4].mean(1)
+        fall = np.nonzero(np.median(col[:15]) - col > 24)[0]
+        if len(fall):  # the middle of the ink
+            low = top + fall[0] + int(np.argmin(col[fall[0] : fall[0] + int(2 * PX)]))
+            best = best if low <= best[0] else (low, x)
+    return e["y"], best[0]
 
 
 def eye(p, side, name):
     """Iris and lash of one eye: middles and sizes, rows and px."""
-    y0, y1 = int(Y(84)), int(Y(116))
+    y0, y1 = int(Y(84 + DOWN * 0.4)), int(Y(116 + DOWN * 0.4))
     m = p["iris"][y0:y1].copy()
     cut = W // 2 if name == "front" else None
     if name == "front":
@@ -112,13 +124,13 @@ total = {}
 for i, (v, name, a, b) in enumerate(pictures()):
     P = [parts(a), parts(b)]
     (e0, c0), (e1, c1) = landmarks(a, P[0], name), landmarks(b, P[1], name)
-    up = ((e0 - e1) + (c0 - c1)) / 2  # the drawing is laid over the model by eye and chin
+    up = ((e0 - e1) + (c0 - c1)) / 2 if FACE["by"] == "both" else c0 - c1  # the drawing is laid over the model by eye and chin, or by the chin alone
     print(f"\n{name}: drawing's eye at row {ROW0 + (e0 - H / 2) / PX:.1f}, chin {ROW0 + (c0 - H / 2) / PX:.1f}; model's eye {ROW0 + (e1 - H / 2) / PX:.1f}, chin {ROW0 + (c1 - H / 2) / PX:.1f}; moved {-up / PX:+.1f} rows")
     a = a.transform((W, H), Image.AFFINE, (1, 0, 0, 0, 1, up), Image.BICUBIC)
     P[0] = parts(a)
     lines = []
-    rows = np.arange(109 if name == "side" else 118, 150.5 if name != "angle" else 145, 1.5)
-    between = [np.mean([eye(p, s, name)["x"] for s in (-1, 1)]) if name == "angle" else 0 for p in P]
+    rows = np.arange(109 if name == "side" else 121 if name == "front" else 125, 150.5 if name != "angle" else 147, 1.5) + DOWN
+    far = [eye(p, -1, name)["x"] if name == "angle" else 0 for p in P]
     start = dict(front=W // 2 + 12, angle=None, side=None)[name]
     for way in ((-1, 1) if name == "front" else (-1,)):
         tracks = [[], []]
@@ -127,29 +139,41 @@ for i, (v, name, a, b) in enumerate(pictures()):
             for t, p, im in ((0, P[0], a), (1, P[1], b)):
                 if start is not None:
                     x = start
-                elif name == "angle":  # between the eyes: clear of the locks on both sides
-                    x = int(between[t]) + 24
+                elif name == "angle":  # the far cheek's line: down from under the far eye, each row from the one before
+                    x = int(next((q for q in reversed(tracks[t]) if q is not None), far[t]) + (5 * PX if tracks[t] else 0))
+                    tracks[t].append(ink(im, y, x, way, int(16 * PX)))
+                    continue
                 else:  # the first skin right of the ground or the far lock, well inside
                     run = np.nonzero(np.convolve(p["skin"][y], np.ones(60), "same") > 52)[0]
                     if not len(run):
                         tracks[t].append(None); continue
                     x = int(run[0]) + 20
-                e = edge(p, y, x, way, over=name == "angle")
-                if name == "front" and r > 124:
-                    j = ink(im, y, x + way * 40 if r < 142 else x, way, 330)
+                e = edge(p, y, x, way)
+                if name == "front" and r > 124 + DOWN:
+                    j = ink(im, y, x + way * 40 if r < 142 + DOWN else x, way, 330)
                     e = j if j is not None and (e is None or abs(j - W / 2) < abs(e - W / 2)) else e
                     if e is not None and p["hair"][y, min(e, e + way * 24) : max(e, e + way * 24)].mean() > 0.35:
                         e = None
                 tracks[t].append(e)
+        # A row whose gap leaps away from its neighbours' met another edge (neck, lock, mouth): not scored.
+        gap = np.array([np.nan if None in q else q[1] - q[0] for q in zip(*tracks)], float) / TALL * 100
+        for k in range(len(rows)):
+            near = np.delete(gap[max(k - 4, 0) : k + 5], min(k, 4))
+            if np.isfinite(gap[k]) and np.isfinite(near).any() and abs(gap[k] - np.nanmedian(near)) > 5:
+                tracks[0][k] = tracks[1][k] = None
         lines.append((way, tracks))
     if name != "front":  # depth has no mark of its own on the sheet: the whole line is laid over the other, only its shape is scored
         t = lines[0][1]
-        gaps = [q - p for p, q in zip(*t) if p is not None and q is not None]
+        low, high = FACE.get("lay", (0, 999)) if name == "side" else (0, 999)
+        gaps = [q - p for r, p, q in zip(rows, *t) if p is not None and q is not None and low <= r <= high]
         over = int(round(np.median(gaps)))
         print(f"  the drawing's face is moved {over / PX:+.1f} px of the sheet sideways")
         a = a.transform((W, H), Image.AFFINE, (1, 0, -over, 0, 1, 0), Image.BICUBIC)
         P[0] = parts(a)
         t[0] = [None if p is None else p + over for p in t[0]]
+    if name == "side":
+        nose = [min((x, r) for r, x in zip(rows, k) if x is not None and r < CHIN - 24) for k in lines[0][1]]
+        print(f"  nose's tip: row {nose[0][1]:.1f} drawn, {nose[1][1]:.1f} the model's ({(nose[1][1] - nose[0][1]) * PX / TALL * 100:+.1f} %); out {(nose[0][0] - nose[1][0]) / TALL * 100:+.1f} %")
     both = Image.blend(a, b, 0.5)
     both = Image.blend(both, Image.new("RGB", both.size, "white"), 0.55)
     draw = ImageDraw.Draw(both)
