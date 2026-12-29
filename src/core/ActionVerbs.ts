@@ -8,7 +8,6 @@ import { LOCOMOTION } from '../game/Locomotion';
 import { AttackMove, type ChaseEnd } from './AttackMove';
 import { PLAYER_BOUNDS, dampAngle, distanceXZ } from './GameSupport';
 import type { ActionId } from '../combat/abilityAnims';
-import { CAMERA } from './cameraRig';
 import { keyLabel } from './bindings';
 
 /**
@@ -183,15 +182,14 @@ export class ActionVerbs extends AttackMove {
     }
   }
 
-  private ownDistance = 0;
   /**
    * #246, #249: the view stays behind the hero, on foot and in the saddle, and comes to one distance; the wheel
    * still zooms from there. Let go, the distance chosen before it is back.
    */
   protected toggleViewLock(): void {
     this.viewLocked = !this.viewLocked;
-    if (this.viewLocked) this.ownDistance = this.cameraDistanceTarget;
-    this.cameraDistanceTarget = this.viewLocked ? CAMERA.viewLocked : this.ownDistance;
+    if (this.viewLocked) this.settleDistance(this.cameraDistanceTarget);
+    else this.cameraDistanceTarget = this.ownDistance;
     this.audio.ui();
     this.showPlayerStatus(this.viewLocked ? 'VIEW LOCKED' : 'VIEW FREE');
   }

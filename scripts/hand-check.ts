@@ -77,22 +77,56 @@ try {
     return Math.abs((await yaw()) - from);
   };
   await step(60);
+  const chosen = (): Promise<number> => d('__a.cameraState().chosen');
+  const stands = (): Promise<number> => d('__a.cameraState().distance');
+  const wheel = async (delta: number, times: number): Promise<void> => {
+    for (let i = 0; i < times; i++) {
+      await page.mouse.wheel(0, delta);
+      await step(3);
+    }
+  };
   const loose = await run('KeyA');
+  await wheel(100, 2);
+  const own = await chosen();
   await page.mouse.move(700, 300);
   await click('middle');
   await step(60);
   const held = await run('KeyA');
   const back = await run('KeyS');
+  // #249: one distance, whatever it was before; the wheel still zooms, also in a turn, and the old one comes back.
+  const locked = await chosen();
+  const there = await stands();
+  await wheel(100, 2);
+  const out = await chosen();
+  await wheel(-100, 4);
+  const near = await chosen();
+  const from = await yaw();
+  await page.keyboard.down('KeyA');
+  for (let i = 0; i < 9; i++) {
+    await page.mouse.wheel(0, i % 2 ? 100 : -100);
+    await step(10);
+  }
+  await page.keyboard.up('KeyA');
+  const zooming = Math.abs((await yaw()) - from);
+  check(Math.abs(locked - own) > 2 && Math.abs(there - locked) < 0.4, `the locked view comes to its own distance (${own.toFixed(1)} m chosen, ${there.toFixed(1)} m locked)`);
+  check(out > locked + 1 && near < locked - 1, `the wheel zooms in a locked view (${near.toFixed(1)} to ${out.toFixed(1)} m)`);
+  check(zooming > 0.6, `zooming does not hold up the turn (${zooming.toFixed(2)} rad)`);
   check(loose < 0.02 && held > 0.6, `middle click with nobody there: the view turns with the hero (${loose.toFixed(2)} rad free, ${held.toFixed(2)} locked)`);
   check(back < 0.5, `running at the camera does not swing it about (${back.toFixed(2)} rad)`);
   await click('middle');
   await step(60);
   check((await run('KeyA')) < 0.02, 'a second middle click lets the view go');
+  check(Math.abs((await chosen()) - own) < 0.01, 'and the distance chosen before is back');
 
   await openGame(page, url, 'play=1&training=1&seed=5&debug=1&mute=1&quality=low');
   await waitForPlaying(page, { timeout: 90_000 });
   await d(`(async () => { __a.pause(); __a.training.panel(false); __a.training.clear(); __a.teleport(0, 18); __a.training.spawn('sentinel', 0, 10); __a.view({ yaw: 0, pitch: 0.4 }); await __a.step(90, { render: false }); await __a.step(2); })()`);
   const lock = (): Promise<number | null> => d('__a.verbs.state().lock');
+  // #249: a view locked before the fight, then an enemy marked and let go: its distance is still there.
+  await d('(async () => { __a.teleport(0, 60); await __a.step(10); })()');
+  await click('middle');
+  const before249 = await d<number>('__a.cameraState().chosen');
+  await d('(async () => { __a.teleport(0, 18); __a.view({ yaw: 0, pitch: 0.4 }); await __a.step(90, { render: false }); await __a.step(2); })()');
   const e = await d<{ pos: { x: number; y: number; z: number } }>('__a.state().enemies[0]');
   const p = (await at(e.pos.x, e.pos.y + 1, e.pos.z))!;
   await page.mouse.move(p.clientX, p.clientY);
@@ -106,6 +140,7 @@ try {
   check(dragged === null && (await lock()) !== null, 'a right click on an enemy marks them; a right drag over them does not');
   await click('middle');
   check((await lock()) === null, 'middle click lets the mark go');
+  check((await d<number>('__a.cameraState().chosen')) === before249, `after the mark the locked view has its distance again (${before249.toFixed(1)} m)`);
   before = await swings();
   await click('left');
   check((await swings()) > before, 'with an enemy there the left click strikes');

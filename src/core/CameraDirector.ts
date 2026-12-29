@@ -214,7 +214,8 @@ export class CameraDirector extends GameBase {
       this.cameraYaw += this.viewTurn * dt;
     } else this.viewTurn = 0;
     // Eased in log space, so the last metre to the face is as smooth as the first ten.
-    const goal = wanted + (this.flightCameraPull + this.lockPull * (1 - this.giantPull) + 4.4 * this.giantPull + this.rideShare * (Math.min(0, 6.4 - wanted) * 0.7 + 1.3 * this.ridePace)) * farness(wanted);
+    // In the saddle it stands nearer, by 2.4 m at most: from the usual distance out the wheel moves it as on foot.
+    const goal = wanted + (this.flightCameraPull + this.lockPull * (1 - this.giantPull) + 4.4 * this.giantPull + this.rideShare * (THREE.MathUtils.clamp((6.4 - wanted) * 0.7, -2.4, 0) + 1.3 * this.ridePace)) * farness(wanted);
     this.cameraDistance = Math.exp(THREE.MathUtils.damp(Math.log(this.cameraDistance), Math.log(goal), this.flight.active ? 4.2 : 8, dt));
 
     // Auto re-centre behind a click-to-move run after 2 s without camera input.

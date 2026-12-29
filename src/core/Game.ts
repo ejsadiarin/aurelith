@@ -307,8 +307,8 @@ export class Game extends SettingsLayer {
     this.cameraYaw = 0;
     this.cameraPitch = this.trainingRun ? CAMERA.defaultPitch : CAMERA.startPitch;
     this.cameraChosen = false;
-    this.cameraDistance = this.defaultCameraDistance;
-    this.cameraDistanceTarget = this.defaultCameraDistance;
+    this.settleDistance(this.defaultCameraDistance);
+    this.cameraDistance = this.cameraDistanceTarget;
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.dash = null;

@@ -181,7 +181,7 @@ export class SettingsLayer extends TrainingMode {
       this.invertY = c.invertY;
       if (changed === null || changed.has('controls.cameraDistance')) {
         this.defaultCameraDistance = c.cameraDistance;
-        this.cameraDistanceTarget = c.cameraDistance;
+        this.settleDistance(c.cameraDistance);
       }
       this.baseFov = c.fov;
       this.cameraSmoothing = c.cameraSmoothing;

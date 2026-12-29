@@ -201,7 +201,7 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   Lab: `/hero-lab.html?rig=vrm`, `?layout=versus`, `?vrm=/my-hero.vrm`; portraits: `npm run portraits -- --rig vrm`.
 - The mouse outside a fight (#244, #246): `npm run hand:check` (production preview, real buttons): a left click on somebody some way off
   walks there and talks, on nothing it does not swing, near an enemy it strikes; middle click with nobody there locks the view behind the
-  hero; a right click marks an enemy, a right drag does not.
+  hero at a distance of its own (#249: the wheel still zooms, also in a turn; let go, the old distance is back); a right click marks an enemy, a right drag does not.
 - Camera (#68): `npm run camera:check` (production preview, GPU, Training Grounds, real right-drags and wheel, fixed steps): pitch
   −20°…80° (invert Y), the angle stays through walking and click-to-move (once dragged, the run no longer re-centres it), wheel
   16 → 0.9 m eased with finer steps close up, the head ≈ 58 % of the height at the face (fov 30°), wheel zoom while locked, a lock /

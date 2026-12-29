@@ -652,8 +652,8 @@ export class EncounterDirector extends TidalStance {
     this.cameraYaw = 0;
     this.cameraPitch = CAMERA.defaultPitch;
     this.cameraChosen = false;
-    this.cameraDistance = this.defaultCameraDistance;
-    this.cameraDistanceTarget = this.defaultCameraDistance;
+    this.settleDistance(this.defaultCameraDistance);
+    this.cameraDistance = this.cameraDistanceTarget;
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.dash = null;
@@ -1335,8 +1335,8 @@ export class EncounterDirector extends TidalStance {
     this.cameraYaw = 0;
     this.cameraPitch = CAMERA.defaultPitch;
     this.cameraChosen = false;
-    this.cameraDistance = this.defaultCameraDistance;
-    this.cameraDistanceTarget = this.defaultCameraDistance;
+    this.settleDistance(this.defaultCameraDistance);
+    this.cameraDistance = this.cameraDistanceTarget;
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
     this.dash = null;

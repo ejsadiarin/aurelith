@@ -561,7 +561,8 @@ export class InputController extends SkillShots {
       if (this.lockTarget?.alive && this.cameraFollowsMark) return;
       // #68: zoom. Each notch is a ratio, so steps are fine close up.
       this.cameraDistanceTarget = zoomDistance(this.cameraDistanceTarget, wheelNotches(event.deltaY, event.deltaMode));
-      this.cameraInputTimer = 0;
+      // #249: zooming does not hold up a locked view's turn.
+      if (!this.viewLocked) this.cameraInputTimer = 0;
       this.pointerDirty = true;
     };
 

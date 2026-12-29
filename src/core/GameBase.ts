@@ -182,6 +182,8 @@ export class GameBase {
   protected cameraFollowsMark = false;
   /** #246: the view stays behind the hero as they turn, with no enemy marked. */
   protected viewLocked = false;
+  /** #249: the distance that comes back when the locked view is let go, m. */
+  protected ownDistance = 9.8;
   /** #178: seconds left of a look at the mark, asked for with one key. */
   protected lookLeft = 0;
   /** #152: a giant stands near: 0–1, how much the camera gives way to hold all of it. */
@@ -228,6 +230,12 @@ export class GameBase {
 
   /** #57: the key label of an action as currently bound (for hints and tutorials). */
   private readonly footingSpot: Footing = { x: 0, y: 0, z: 0 };
+
+  /** #249: a distance the player chose, or the usual one; a locked view keeps its own and has this one back later. */
+  protected settleDistance(own: number): void {
+    this.ownDistance = own;
+    this.cameraDistanceTarget = this.viewLocked ? CAMERA.viewLocked : own;
+  }
 
   /**
    * Where the hero stands now: projectiles, beams and slashes pass it as
