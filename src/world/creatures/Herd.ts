@@ -25,6 +25,8 @@ export interface Coat {
   parts?: Partial<Record<number, number>>;
   /** Longest fur, in the body's own units (0: none). */
   fur: number;
+  /** 1: groomed, its hair barely seen and no fold drawn in; the wild ones: 0. */
+  sleek?: number;
 }
 /** nose, iris, pupil, glint, lid, mouth, horn, beak, skin, mane, whisker */
 const PARTS = [0, 0x2a1e24, 0, 0x120c14, 0xffffff, 0x241820, 0x8a3a44, 0x4a3a38, 0xf2a53c, 0xe39a8e, 0x2a1e28, 0xfff6ec];
@@ -48,6 +50,11 @@ const _p = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
+const _p0 = new THREE.Vector3();
+const _f0 = new THREE.Vector3();
+const _f1 = new THREE.Vector3();
+const _f2 = new THREE.Vector3();
+const _f3 = new THREE.Vector3();
 
 const POSE_GLSL = /* glsl */ `
   uniform highp sampler2D uPoses;
@@ -94,14 +101,14 @@ const CELLS_GLSL = /* glsl */ `
 /** What is painted finer than the mesh: short hair, rows of feathers, wet noses and eyes. */
 function detail(shader: Shader): void {
   shader.vertexShader = `attribute vec3 aGroom;\nvarying vec3 vGroom;\nvarying vec3 vRest;\n${shader.vertexShader}`.replace('#include <color_vertex>', '#include <color_vertex>\nvGroom = aGroom;\nvRest = position;');
-  shader.fragmentShader = `varying vec3 vGroom;\nvarying vec3 vRest;\n${CELLS_GLSL}\n${shader.fragmentShader}`
+  shader.fragmentShader = `uniform float uSleek;\nvarying vec3 vGroom;\nvarying vec3 vRest;\n${CELLS_GLSL}\n${shader.fragmentShader}`
     .replace(
       '#include <color_fragment>',
       `#include <color_fragment>
       if (vGroom.y < 0.5) {
         // Hair lies along the body: long, thin cells.
         vec2 lie = strand(vRest * vec3(58.0, 44.0, 17.0));
-        diffuseColor.rgb *= 0.86 + 0.24 * lie.y - 0.1 * smoothstep(0.35, 0.75, lie.x);
+        diffuseColor.rgb *= mix(0.86 + 0.24 * lie.y - 0.1 * smoothstep(0.35, 0.75, lie.x), 0.99 + 0.03 * lie.y, uSleek);
         if (vGroom.z > 0.05) {
           // Feathers in staggered rows, each pale at its rim.
           vec2 q = vec2(abs(vRest.x) * 11.0, vRest.z * 9.0 + abs(vRest.x) * 2.0);
@@ -113,7 +120,7 @@ function detail(shader: Shader): void {
         }
       } else if (vGroom.y > 9.5 && vGroom.y < 10.5) {
         vec2 lock_ = strand(vRest * vec3(40.0, 13.0, 40.0));
-        diffuseColor.rgb *= 0.7 + 0.75 * lock_.y * smoothstep(0.7, 0.1, lock_.x);
+        diffuseColor.rgb *= mix(0.7 + 0.75 * lock_.y * smoothstep(0.7, 0.1, lock_.x), 0.94 + 0.1 * lock_.y, uSleek);
       }`,
     )
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  if (vGroom.y > 3.5 && vGroom.y < 4.5) totalEmissiveRadiance += vec3(0.55);\n  if (vGroom.y > 1.5 && vGroom.y < 2.5) totalEmissiveRadiance += diffuseColor.rgb * 0.22;');
@@ -253,9 +260,10 @@ export class Herd {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, dithering: true });
     material.onBeforeCompile = (shader) => {
       pose(shader, true);
+      shader.uniforms.uSleek = { value: paint.sleek ?? 0 };
       detail(shader);
     };
-    material.customProgramCacheKey = () => 'aurelith-creature-4';
+    material.customProgramCacheKey = () => 'aurelith-creature-5';
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     depth.onBeforeCompile = (shader) => pose(shader, false);
     depth.customProgramCacheKey = () => 'aurelith-creature-depth-1';
@@ -472,6 +480,38 @@ export class Herd {
     add(this.posesB[i], left);
     _m.fromArray(this.places, i * 16);
     return out.applyMatrix4(_m);
+  }
+
+  /** The body at rest (`locate`'s space) → the world, for things that ride on `bone` of animal `i`. */
+  frame(i: number, bone: string, out: THREE.Matrix4): THREE.Matrix4 {
+    this.locate(i, bone, _p0.set(0, 0, 0), _f0);
+    this.locate(i, bone, _p0.set(1, 0, 0), _f1).sub(_f0);
+    this.locate(i, bone, _p0.set(0, 1, 0), _f2).sub(_f0);
+    this.locate(i, bone, _p0.set(0, 0, 1), _f3).sub(_f0);
+    return out.makeBasis(_f1, _f2, _f3).setPosition(_f0);
+  }
+
+  /** Its points at rest, those of `part` 0 (the bare body). */
+  bare(): Float32Array {
+    const [at, groom] = [this.mesh.geometry.getAttribute('position'), this.mesh.geometry.getAttribute('aGroom')];
+    const back = this.packed.clone().invert();
+    const out: number[] = [];
+    for (let i = 0; i < at.count; i++) if (groom.getY(i) < 0.5) out.push(..._p0.fromBufferAttribute(at, i).applyMatrix4(back));
+    return new Float32Array(out);
+  }
+
+  /** Leave out the triangles of `part` that lie where `where` says (at rest): something else is worn there. */
+  strip(part: number, where: (at: THREE.Vector3) => boolean): void {
+    const g = this.mesh.geometry;
+    const [at, groom, index] = [g.getAttribute('position'), g.getAttribute('aGroom'), g.index!.array];
+    const back = this.packed.clone().invert();
+    const kept: number[] = [];
+    for (let t = 0; t < index.length; t += 3) {
+      const v = index[t];
+      if (Math.round(groom.getY(v)) === part && where(_p0.fromBufferAttribute(at, v).applyMatrix4(back))) continue;
+      kept.push(v, index[t + 1], index[t + 2]);
+    }
+    g.setIndex(kept);
   }
 
   private commit(): void {

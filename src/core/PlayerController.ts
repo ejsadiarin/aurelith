@@ -18,6 +18,7 @@ import { STRINGS } from '../ui/strings';
 import { FEELING_LASTS, FEELINGS, GESTURES, type Feeling, type Gesture } from '../game/emotes';
 import { FightSense, FLIGHT_RULE, flightRefusal, type FlightClaim } from '../game/travel';
 import { Ride, RIDE } from '../game/ride';
+import { footSurface } from '../audio/matter';
 import { Swim, SWIM, type SwimIntent } from '../game/Swim';
 import { Wading, type WaderState } from './Wading';
 
@@ -71,6 +72,9 @@ export class PlayerController extends CameraDirector {
   private readonly saddleAt = new THREE.Vector3();
   private horsePitch = 0;
   private lastSeatY = 0;
+  /** From the hero's feet to under the saddle: on a slope the horse's back is not above its own place. */
+  private readonly seatOff = new THREE.Vector2();
+  private readonly reinHands: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
   private seatSwing = 0;
   private hoofs = 0;
 
@@ -124,7 +128,11 @@ export class PlayerController extends CameraDirector {
     if (ride.mounted && steed) {
       const pitch = this.airborne ? THREE.MathUtils.clamp(this.jumpVelocity * 0.045, -0.3, 0.34) : Math.atan(this.groundGrade) * 0.8;
       this.horsePitch = THREE.MathUtils.damp(this.horsePitch, pitch, 8, dt);
-      steed.carry(this.playerPos, ride.heading, ride.speed, this.horsePitch, -ride.bend * ride.speed * 0.012, dt, this.saddleAt);
+      const { hands } = mage.saddle;
+      for (const k of [0, 1] as const) this.reinHands[k].copy(hands[k]).add(this.playerPos);
+      for (const at of this.reinHands) at.set(at.x + this.seatOff.x, at.y + this.lastSeatY - SEAT_HIPS, at.z + this.seatOff.y);
+      steed.carry(this.playerPos, ride.heading, ride.speed, this.horsePitch, -ride.bend * ride.speed * 0.012, ride.seated > 0.7 ? this.reinHands : null, dt, this.saddleAt);
+      this.seatOff.set(this.saddleAt.x - this.playerPos.x, this.saddleAt.z - this.playerPos.z);
       const y = this.saddleAt.y - this.playerPos.y;
       const v = dt > 0 ? (y - this.lastSeatY) / dt : 0;
       this.lastSeatY = y;
@@ -132,6 +140,8 @@ export class PlayerController extends CameraDirector {
       this.hoofbeats(dt);
     }
     const { share, hop } = ride.rise;
+    mage.root.position.x += this.seatOff.x * share;
+    mage.root.position.z += this.seatOff.y * share;
     const s = mage.saddle;
     s.weight = ride.seated;
     s.pace = this.ridePace;
@@ -154,7 +164,9 @@ export class PlayerController extends CameraDirector {
 
   /** One hoof on what is under it. */
   protected hoofFall(loud: number): void {
-    void loud;
+    const at = this.playerPos;
+    if (this.inWater) this.audio.cue('step:water', { at, gain: 0.8 + loud });
+    else this.audio.cue(/stone|wood/.test(footSurface(this.world.groundMatter(at.x, at.z, at.y))) ? 'hoof:hard' : 'hoof:soft', { at, gain: 0.6 + loud * 0.7 });
   }
 
   /** `__aurelith.motion` (#76): per-frame pose recording for `npm run motion:probe`. */

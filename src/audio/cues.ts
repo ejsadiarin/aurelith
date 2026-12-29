@@ -1084,6 +1084,9 @@ export const CUES: Record<string, AudioCue> = {
   'step:grass': { release: L([s('step_grass', 0.32)]), priority: 0, tier: 'step' },
   'step:stone': { release: L([s('step_stone', 0.3)]), priority: 0, tier: 'step' },
   'step:dirt': { release: L([s('step_dirt', 0.3)]), priority: 0, tier: 'step' },
+  // #239: a hoof on turf and on stone: heavier than a foot, short, with the ground in it.
+  'hoof:soft': { release: L([s('step_dirt', 0.5, { rate: 0.72 }), s('soft_heavy', 0.3, { rate: 1.1 })], [sub(120, 62, 0.16, 0.07)]), priority: 0, tier: 'step' },
+  'hoof:hard': { release: L([s('step_stone', 0.5, { rate: 1.12 }), s('step_wood', 0.4, { rate: 1.3 })], [sub(150, 80, 0.1, 0.05)]), priority: 0, tier: 'step' },
   'step:wood': { release: L([s('step_wood', 0.32)]), priority: 0, tier: 'step' },
   // #153: in the water: a foot, a splash, a whole body, a swimmer's pull.
   'step:water': { release: L([s('drip', 0.35, { rate: 0.9 }), s('splash', 0.3, { rate: 1.35 })]), priority: 0, tier: 'step' },

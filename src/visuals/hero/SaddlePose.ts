@@ -12,6 +12,8 @@ export interface Saddle {
   bend: number;
   /** The back's rise and fall just now, −1…1. */
   swing: number;
+  /** Left and right hand, from the hero's own place (written by the pose). */
+  hands: [THREE.Vector3, THREE.Vector3];
 }
 
 const _root = new THREE.Quaternion();
@@ -48,11 +50,13 @@ export class SaddlePose {
     this.turn('Head', X, (-0.18 * pace + swing * 0.02) * w);
     for (const side of ['l', 'r'] as const) {
       const s = this.sideOf(`thigh_${side}`);
-      this.aim(`thigh_${side}`, `calf_${side}`, _dir.set(s * 0.5, -0.56 + swing * 0.03, 0.7), w);
-      this.aim(`calf_${side}`, `foot_${side}`, _dir.set(s * 0.02, -0.92, -0.32 - 0.2 * pace), w);
+      this.aim(`thigh_${side}`, `calf_${side}`, _dir.set(s * 0.66, -0.56 + swing * 0.03, 0.62), w);
+      this.aim(`calf_${side}`, `foot_${side}`, _dir.set(s * 0.07, -0.92, -0.3 - 0.2 * pace), w);
       this.aim(`foot_${side}`, `ball_${side}`, _dir.set(s * 0.2, -0.22, 0.95), w);
       this.aim(`upperarm_${side}`, `lowerarm_${side}`, _dir.set(s * 0.3, -0.9, 0.22 + 0.3 * pace), w);
       this.aim(`lowerarm_${side}`, `hand_${side}`, _dir.set(-s * 0.34, -0.2 - 0.12 * pace + swing * 0.05, 0.92), w);
+      // The bones' sides: +x is the body's left, as on the horse.
+      this.bones.get(`hand_${side}`)?.getWorldPosition(saddle.hands[s > 0 ? 0 : 1]).sub(root.getWorldPosition(_a));
     }
   }
 
