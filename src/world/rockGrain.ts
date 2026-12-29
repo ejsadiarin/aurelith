@@ -106,7 +106,11 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     moss = max(moss, smoothstep(0.6, 0.72, s.a * 0.6 + t.a * 0.4) * smoothstep(-0.2, 0.3, up) * 0.6);
     rc = mix(rc, mix(vec3(0.09, 0.16, 0.05), vec3(0.3, 0.38, 0.1), t.a) * (0.8 + 0.5 * t.r), moss * 0.85);
     diffuseColor.rgb = rc;
-    grainH = (s.r - 0.5) * 0.9 + (s.g - 0.5) * 0.2 + (course - 0.5) * 0.35 * wall - gap * 0.5 + (t.r - 0.5) * 0.24 * gMid + (t.g - 0.5) * 0.07 * gNear + moss * 0.12;
+    // #251: the relief is taken from pixel to pixel: off the sharp strokes every edge was a dark dash two pixels wide. It has the
+    // strokes eight pixels soft, and the small ones only near the eye; the paint above stays crisp.
+    vec4 sh = texture2D(uStrokes, gp.zy, 3.0) * gw.x + texture2D(uStrokes, gp.xz, 3.0) * gw.y + texture2D(uStrokes, gp.xy, 3.0) * gw.z;
+    float bedH = abs(fract(vGrainP.y * 0.25 + (drift - 0.5) * 4.0 + (sh.a - 0.5) * 1.3) - 0.5) * 2.0;
+    grainH = (sh.r - 0.5) * 0.8 + (sh.g - 0.5) * 0.15 - smoothstep(0.7, 1.0, bedH) * wall * 0.3 + ((t.r - 0.5) * 0.16 + (t.g - 0.5) * 0.05) * gNear;
     grainK = 0.4 + 0.6 * gMid;` : ''}
     ${built ? `
     float bFar = length(vViewPosition);
@@ -145,15 +149,15 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     vec3 gR1 = cross(gDy, normal), gR2 = cross(normal, gDx);
     float gDet = dot(gDx, gR1);
     vec3 gG = sign(gDet) * (dFdx(grainH) * gR1 + dFdy(grainH) * gR2) * grainK;
-    // A steep step in one pixel is a seam of the picture, not of the stone.
+    // A steep step in one pixel is a seam of the picture, not of the stone: the steeper, the less of it is believed.
     float gL = length(gG) / max(abs(gDet), 1e-6);
-    vec3 gNew = abs(gDet) * normal - gG * min(1.0, 1.1 / max(gL, 1e-3));
+    vec3 gNew = abs(gDet) * normal - gG / (1.0 + gL * gL * 0.8);
     // A far rail thinner than a pixel has no slope to ask for: 0 / 0 there was a white cloud in the bloom (#235).
     float gLen = length(gNew);
     if (gLen > 1e-9 && gLen < 1e9) normal = gNew / gLen;
   }`);
     }
   };
-  material.customProgramCacheKey = () => `${key}|strokes4-${o.scale}-${o.strength}-${hew}-${built}`;
+  material.customProgramCacheKey = () => `${key}|strokes5-${o.scale}-${o.strength}-${hew}-${built}`;
   return material;
 }
