@@ -215,11 +215,11 @@ const COMMON = /* glsl */ `
     return texelFetch(uRainMap, ivec2(c), 0);
   }
   /** A drop is the light round it: the pale sky, and lamps that shine through it. */
-  vec3 dropLight(vec3 p) { return M_HORIZON * 0.92 + M_SUN * 0.16 + moodLamps(p, vec3(0.0)) * 3.2; }
+  vec3 dropLight(vec3 p) { return M_HORIZON * (0.92 + 0.9 * M_CLOSE) + M_SUN * 0.16 + moodLamps(p, vec3(0.0)) * 3.2; }
 `;
 
 /** Streaks at the highest setting; two in five stay within some metres of the eye. */
-const DROPS = 5200;
+const DROPS = 6400;
 
 export class Rain {
   readonly map: RainMap;
@@ -264,8 +264,9 @@ export class Rain {
           float near_ = step(aSeed.w, 0.42);
           float pick = fract(aSeed.w * 37.7 + aSeed.y * 5.1);
           vec3 box = mix(vec3(42.0, 20.0, 42.0), vec3(15.0, 11.0, 15.0), near_);
-          // One soft slant for all of them, swinging slowly with the wind.
-          vec3 v = vec3(1.0 + 0.5 * sin(M_TIME * 0.23), -8.6 - 1.8 * aSeed.x, 0.45 + 0.3 * sin(M_TIME * 0.17 + 1.0));
+          // One soft slant for nearly all of them, swinging slowly with the wind; no two fall quite alike.
+          float own = fract(aSeed.w * 91.3 + aSeed.x * 3.7);
+          vec3 v = vec3(2.3 + 0.7 * sin(M_TIME * 0.23), -8.6 - 1.8 * aSeed.x, 1.1 + 0.4 * sin(M_TIME * 0.17 + 1.0)) + vec3(own - 0.5, 0.0, 0.5 - own) * 0.9;
           vec3 p = aSeed.xyz * box + v * M_TIME;
           vec3 eye = cameraPosition + vec3(0.0, box.y * 0.16, 0.0);
           p = eye + mod(p - eye + box * 0.5, box) - box * 0.5;
@@ -273,16 +274,18 @@ export class Rain {
           // The heavier it rains the more of them; a crown lets few through.
           float much = M_RAIN * (p.y < cell.g && (cell.a < 7.5 || cell.a > 15.5) ? 0.16 : 1.0);
           float d = distance(p, cameraPosition);
-          float shown = step(pick, much) * step(cell.r + 0.04, p.y) * smoothstep(0.5, 1.6, d) * smoothstep(box.x * 0.5, box.x * 0.36, d);
+          float shown = step(pick, much) * step(cell.r + 0.04, p.y) * smoothstep(0.8, 4.0, d) * smoothstep(box.x * 0.5, box.x * 0.36, d);
           vec3 dir = normalize(v);
           vec3 side = normalize(cross(dir, p - cameraPosition));
-          float wide = mix(0.0019, 0.0034, aSeed.z);
+          // Few heavy drops, many fine ones.
+          float heavy = own * own * own;
+          float wide = mix(0.0019, 0.0046, heavy);
           float least = uPixel * d * 0.55;
           float thin = min(1.0, wide / least);
-          float long_ = mix(0.5, 0.26, near_) * (0.7 + 0.6 * aSeed.y);
+          float long_ = mix(0.62, 0.3, near_) * (0.5 + 1.1 * fract(own * 7.3));
           vec3 q = p - dir * position.y * long_ + side * position.x * max(wide, least);
           vUv = position.xy;
-          vTint = vec4(dropLight(p), shown * mix(0.42, 0.5, near_) * (0.35 + 0.65 * thin));
+          vTint = vec4(dropLight(p), shown * mix(0.36, 0.95, heavy) * (0.42 + 0.58 * thin));
           gl_Position = vTint.a > 0.004 ? projectionMatrix * viewMatrix * vec4(q, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
         }`,
         /* glsl */ `
@@ -357,10 +360,10 @@ export class Rain {
             }
           } else if (life < 1.0) {
             float size = (kind > 1.5 ? 0.75 : kind > 0.5 ? 1.0 : 0.6) * (0.75 + 0.5 * seed);
-            if (up > 0.5) q += (r * position.x * 0.085 + vec3(0.0, position.y * 0.12, 0.0)) * size;
+            if (up > 0.5) q += (r * position.x * 0.1 + vec3(0.0, position.y * 0.15, 0.0)) * size;
             else q += vec3(position.x, 0.0, position.y) * 0.1 * size + vec3(0.0, 0.015, 0.0);
             // Water has rings of its own; grass swallows them.
-            a = up > 0.5 ? 0.62 : kind > 0.5 && kind < 1.5 ? 0.4 : 0.0;
+            a = up > 0.5 ? 0.9 : kind > 0.5 && kind < 1.5 ? 0.5 : 0.0;
           }
           vTint = vec4(dropLight(p + vec3(0.0, 0.05, 0.0)), a * shown);
           gl_Position = vTint.a > 0.004 ? projectionMatrix * viewMatrix * vec4(q, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);

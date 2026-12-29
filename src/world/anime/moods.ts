@@ -350,7 +350,7 @@ export class MoodState {
     M[26] = time;
     M[57] = x;
     M[58] = z;
-    rainLight(M, this.rain, this.wet);
+    rainLight(M, this.rain, this.wet, this.night);
     if (this.gloom > 0) {
       const dark = 1 - 0.72 * this.gloom;
       for (const at of [0, 4, 8, 12, 16, 28, 32, 36, 40, 44, 48]) for (let i = 0; i < 3; i++) M[at + i] *= dark * (1 - this.dread * DUSK[i]);

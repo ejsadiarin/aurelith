@@ -17,7 +17,17 @@ const CLOSED: ReadonlyArray<readonly [at: number, k: number, much: number]> = [
   [48, 1.14, 0.88],
 ];
 
-export function rainLight(M: Float32Array, rain: number, wet: number): void {
+/**
+ * A rainy night (linear): one cold blue-grey family, lighter than a clear night because the low clouds hold what light
+ * there is. The place keeps a fifth of its own tone. The lamps' light stays nearer to them, so each is a warm island.
+ */
+const NIGHT_SKY = [0.112, 0.18, 0.26] as const;
+const NIGHT_SHADE = [0.115, 0.19, 0.25] as const;
+const NIGHT_MOON = [0.13, 0.215, 0.29] as const;
+const NIGHT_BOUNCE = [0.05, 0.09, 0.11] as const;
+
+/** `night`: its share of the hour (0–1). */
+export function rainLight(M: Float32Array, rain: number, wet: number, night = 0): void {
   M[24] = rain;
   M[47] = wet;
   if (rain <= 0) return;
@@ -34,6 +44,9 @@ export function rainLight(M: Float32Array, rain: number, wet: number): void {
   const warm = Math.max(0, r * 1.18 - b);
   b += warm * 0.85;
   r -= warm * 0.22;
+  r += (NIGHT_SKY[0] - r) * 0.8 * night;
+  g += (NIGHT_SKY[1] - g) * 0.8 * night;
+  b += (NIGHT_SKY[2] - b) * 0.8 * night;
   for (const [at, k, much] of CLOSED) {
     const t = rain * much;
     M[at] += (r * k - M[at]) * t;
@@ -53,6 +66,16 @@ export function rainLight(M: Float32Array, rain: number, wet: number): void {
     M[at] -= over * 0.18;
     M[at + 2] += over * 0.5;
   }
+  const cold = rain * night;
+  if (cold > 0) {
+    for (let i = 0; i < 3; i++) {
+      M[i] += (NIGHT_MOON[i] - M[i]) * 0.8 * cold;
+      M[4 + i] += (NIGHT_SHADE[i] - M[4 + i]) * 0.8 * cold;
+      M[8 + i] += (NIGHT_BOUNCE[i] - M[8 + i]) * 0.8 * cold;
+    }
+  }
+  M[59] = cold;
+  M[15] *= 1 + 0.9 * cold; // pale mist in the distance
   M[3] *= 1 - 0.95 * rain; // disc and halo
   M[31] *= 1 - rain; // stars
   M[35] *= 1 - 0.55 * rain; // high cloud

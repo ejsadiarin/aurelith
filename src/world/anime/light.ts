@@ -42,6 +42,8 @@ uniform vec4 uLamp[${LAMP_MAX * 2}];
 #define M_WATER uMood[13].rgb
 #define M_WATER_K uMood[13].a
 #define M_CAUSTIC uMood[14].x
+// Rain by night (0–1): lamps light less far.
+#define M_CLOSE uMood[14].w
 #define M_ELDER uMood[15]
 /** Haze between the eye and a point \`ray\` away (world space): rgb and amount. */
 vec4 moodHaze(vec3 ray, float eyeY) {
@@ -80,11 +82,12 @@ vec3 wetMirror(vec3 p, vec3 r, float calm) {
 vec3 moodLamps(vec3 p, vec3 n) {
   vec3 sum = vec3(0.0);
   int count = int(uMood[6].w);
+  float close_ = 1.0 - 0.36 * M_CLOSE;
   for (int i = 0; i < ${LAMP_MAX}; i++) {
     if (i >= count) break;
     vec3 to = uLamp[i * 2].xyz - p;
     float d = length(to);
-    float reach = uLamp[i * 2].w;
+    float reach = uLamp[i * 2].w * close_;
     if (d > reach) continue;
     float fall = 1.0 - d / reach;
     sum += uLamp[i * 2 + 1].rgb * fall * fall * smoothstep(-0.35, 0.55, dot(n, to / d));
@@ -127,7 +130,9 @@ const ANIME_LIGHTS = /* glsl */ `
   if (aWet > 0.004) {
     #ifdef ANIME_THROUGH
       // Leaves and blades go deeper and quieter, the yellow first.
-      aBase = mix(aBase, vec3(dot(aBase, vec3(0.3, 0.55, 0.15))), 0.24 * aWet) * mix(vec3(1.0), vec3(0.68, 0.8, 0.86), aWet);
+      aBase = mix(aBase, vec3(dot(aBase, vec3(0.3, 0.55, 0.15))), (0.24 + 0.24 * M_CLOSE) * aWet) * mix(vec3(1.0), vec3(0.68, 0.8, 0.86), aWet);
+      // Under the lilac light of a wet evening green would turn khaki: it leans to blue instead.
+      aBase *= mix(vec3(1.0), vec3(0.72, 1.04, 1.6), aWet * M_RAIN * smoothstep(1.1, 1.35, M_SHADE.r / max(M_SHADE.g, 1e-3)));
     #else
       // By the shape, not the grain: a rough face that is wet has one sheen, no crackle.
       aWet *= smoothstep(-0.2, 0.45, aSmooth.y);

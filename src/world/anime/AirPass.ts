@@ -184,10 +184,12 @@ class GlowMap {
     this.at.z = Math.round(hero.y);
     let n = 0;
     const power = MOOD[51];
+    // #139: on a rainy night the light stays round its lamp.
+    const close = 1 - 0.36 * MOOD[59];
     const put = (l: Glow, k: number): void => {
       const half = SPAN / 2 + l.reach;
       if (n >= MAX || !Number.isFinite(l.y) || Math.abs(l.x - hero.x) > half || Math.abs(l.z - hero.z) > half) return;
-      this.spot.setXYZW(n, l.x, l.z, l.reach, l.y);
+      this.spot.setXYZW(n, l.x, l.z, l.reach * close, l.y);
       this.tint.setXYZW(n, l.color.r * k, l.color.g * k, l.color.b * k, (l.x * 0.37 + l.z * 0.71) % 1);
       n++;
     };
