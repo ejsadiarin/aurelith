@@ -746,16 +746,15 @@ export class World {
 
   private horse: Steed | null = null;
 
-  /** #239: the hero's own horse; null until its body is loaded, and outside the valley. */
+  /** #239: the hero's own horse, in the valley and in the Training Grounds; null until its body is loaded. */
   get steed(): Steed | null {
-    return this.zoneId === 'valley' ? this.horse : null;
+    return this.horse;
   }
 
   raiseSteed(model: GLTF | undefined): void {
     if (this.horse || !model) return;
     this.horse = new Steed(model);
     this.group.add(this.horse.group);
-    this.valleyGroups.push(this.horse.group);
   }
 
   /** Debug surface of the animals (#140). */

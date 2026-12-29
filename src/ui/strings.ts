@@ -57,6 +57,7 @@ export const STRINGS = {
     without: (name: string, arts: readonly string[]) => `${name} fights without ${arts.join(', ')}.`,
     noUltimate: 'No Ultimates in a duel yet.',
     noFlight: 'Nobody flies in a duel.',
+    noRide: 'No horses in a duel.',
     you: 'You',
     summary: 'After the duel',
     skill: 'Skill',
