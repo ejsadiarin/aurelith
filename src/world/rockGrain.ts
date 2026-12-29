@@ -12,7 +12,9 @@ import * as THREE from 'three';
  */
 const blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1);
 blank.needsUpdate = true;
-const shared = { uStrokes: { value: blank as THREE.Texture }, uStrokesOn: { value: 0 } };
+const flat = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1);
+flat.needsUpdate = true;
+const shared = { uStrokes: { value: blank as THREE.Texture }, uStrokesOn: { value: 0 }, uSlopes: { value: flat as THREE.Texture } };
 let asked = false;
 
 export interface GrainOptions {
@@ -26,6 +28,54 @@ export interface GrainOptions {
   built?: boolean;
 }
 
+/** Texels along the slope picture, and what a full byte stands for (rise per repeat of the strokes). */
+const SLOPES = { size: 256, most: 12 } as const;
+
+/**
+ * #251: how the hewn planes of the strokes (R) lean, worked out once from a softened copy: x and y in R and G. Asked for from pixel to
+ * pixel in the shader, a slope comes in blocks of two, and close by in steps of the picture's 256 greys: dashes and stairs on every
+ * cliff.
+ */
+function slopesOf(image: CanvasImageSource): THREE.DataTexture {
+  const n = SLOPES.size;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = n;
+  const c = canvas.getContext('2d', { willReadFrequently: true })!;
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(image, 0, 0, n, n);
+  const pixels = c.getImageData(0, 0, n, n).data;
+  let h = new Float32Array(n * n);
+  for (let i = 0; i < h.length; i++) h[i] = pixels[i * 4] / 255;
+  // Three passes of a box, wrapped at the edges: near enough to a bell.
+  const wrap = (i: number): number => (i + n) % n;
+  for (let pass = 0; pass < 3; pass++) for (const [ox, oy] of [[1, 0], [0, 1]]) {
+    const out = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      let sum = 0;
+      for (let k = -2; k <= 2; k++) sum += h[wrap(y + k * oy) * n + wrap(x + k * ox)];
+      out[y * n + x] = sum / 5;
+    }
+    h = out;
+  }
+  const bytes = new Uint8Array(n * n * 4);
+  const byte = (v: number): number => Math.round(127.5 + 127.5 * Math.max(-1, Math.min(1, v / SLOPES.most)));
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    // Rows of a canvas run down, those of a texture up.
+    const at = ((n - 1 - y) * n + x) * 4;
+    bytes[at] = byte(((h[y * n + wrap(x + 1)] - h[y * n + wrap(x - 1)]) * n) / 2);
+    bytes[at + 1] = byte(((h[wrap(y - 1) * n + x] - h[wrap(y + 1) * n + x]) * n) / 2);
+    bytes[at + 2] = bytes[at + 3] = 255;
+  }
+  const texture = new THREE.DataTexture(bytes, n, n);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 function load(): void {
   if (asked || typeof document === 'undefined') return;
   asked = true;
@@ -34,6 +84,7 @@ function load(): void {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = 4;
     shared.uStrokes.value = t;
+    shared.uSlopes.value = slopesOf(t.image as CanvasImageSource);
     shared.uStrokesOn.value = 1;
   });
 }
@@ -60,7 +111,7 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     vGrainN = mat3(instanceMatrix) * objectNormal;
   #endif`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGrainP;\nvarying vec3 vGrainN;\nuniform sampler2D uStrokes;\nuniform float uStrokesOn;\nfloat grainH;\nfloat grainK;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGrainP;\nvarying vec3 vGrainN;\nuniform sampler2D uStrokes;\nuniform sampler2D uSlopes;\nvec3 grainG;\nuniform float uStrokesOn;\nfloat grainH;\nfloat grainK;')
       .replace('#include <color_fragment>', `#include <color_fragment>
   grainH = 0.0;
   grainK = 0.0;
@@ -106,11 +157,9 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     moss = max(moss, smoothstep(0.6, 0.72, s.a * 0.6 + t.a * 0.4) * smoothstep(-0.2, 0.3, up) * 0.6);
     rc = mix(rc, mix(vec3(0.09, 0.16, 0.05), vec3(0.3, 0.38, 0.1), t.a) * (0.8 + 0.5 * t.r), moss * 0.85);
     diffuseColor.rgb = rc;
-    // #251: the relief is taken from pixel to pixel: off the sharp strokes every edge was a dark dash two pixels wide. It has the
-    // strokes eight pixels soft, and the small ones only near the eye; the paint above stays crisp.
-    vec4 sh = texture2D(uStrokes, gp.zy, 3.0) * gw.x + texture2D(uStrokes, gp.xz, 3.0) * gw.y + texture2D(uStrokes, gp.xy, 3.0) * gw.z;
-    float bedH = abs(fract(vGrainP.y * 0.25 + (drift - 0.5) * 4.0 + (sh.a - 0.5) * 1.3) - 0.5) * 2.0;
-    grainH = (sh.r - 0.5) * 0.8 + (sh.g - 0.5) * 0.15 - smoothstep(0.7, 1.0, bedH) * wall * 0.3 + ((t.r - 0.5) * 0.16 + (t.g - 0.5) * 0.05) * gNear;
+    // #251: which way the hewn planes lean, metres of rise per metre, from the picture made for it (slopesOf).
+    vec2 gX = texture2D(uSlopes, gp.zy).rg * 2.0 - 1.004, gY = texture2D(uSlopes, gp.xz).rg * 2.0 - 1.004, gZ = texture2D(uSlopes, gp.xy).rg * 2.0 - 1.004;
+    grainG = (vec3(0.0, gX.y, gX.x) * gw.x + vec3(gY.x, 0.0, gY.y) * gw.y + vec3(gZ.x, gZ.y, 0.0) * gw.z) * ${f((SLOPES.most * 0.8) / o.scale)};
     grainK = 0.4 + 0.6 * gMid;` : ''}
     ${built ? `
     float bFar = length(vViewPosition);
@@ -142,7 +191,18 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
     grainH = (wood * fibre * 0.05 + pale * ((u.a - 0.5) * 0.05 + (u.r - 0.5) * 0.02) + rest * ((u.r - 0.5) * 0.06 + (u.g - 0.5) * 0.03)) * bNear;
     grainK = bNear;` : ''}
   }`);
-    if (cliff || built) {
+    if (cliff) {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying mat3 vGrainM;')
+        .replace('#include <project_vertex>', '#include <project_vertex>\n  vGrainM = normalMatrix;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying mat3 vGrainM;')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  if (grainK > 0.0) {
+    vec3 gG = vGrainM * grainG * grainK;
+    normal = normalize(normal - gG + normal * dot(gG, normal));
+  }`);
+    } else if (built) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   if (grainK > 0.0) {
     vec3 gDx = dFdx(-vViewPosition), gDy = dFdy(-vViewPosition);
@@ -158,6 +218,6 @@ export function withRockGrain<T extends THREE.MeshStandardMaterial>(material: T,
   }`);
     }
   };
-  material.customProgramCacheKey = () => `${key}|strokes5-${o.scale}-${o.strength}-${hew}-${built}`;
+  material.customProgramCacheKey = () => `${key}|strokes6-${o.scale}-${o.strength}-${hew}-${built}`;
   return material;
 }

@@ -28,7 +28,7 @@ export const GAIT_MANNER: Record<'seraphine' | 'elian', GaitManner> = {
   // Light: the hips and wrists carry it. Broad: the shoulders do (#124).
   // At a walk the townsfolk's clip swings by itself (`STROLL` in `manner.ts`).
   seraphine: { arms: 0.92, shoulders: 0.85, hips: 1.2, wide: 0.05, walk: { arms: 0, shoulders: 0, hips: 0 } },
-  elian: { arms: 0.8, shoulders: 1.15, hips: 0.7, wide: 0.01, walk: { arms: 0, shoulders: 0, hips: 0 } },
+  elian: { arms: 0.8, shoulders: 1.15, hips: 0.7, wide: -0.04, walk: { arms: 0, shoulders: 0, hips: 0 } },
 };
 
 /** Seconds of running until the body starts to settle into it, and until it has. */

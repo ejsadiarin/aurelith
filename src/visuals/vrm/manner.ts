@@ -507,7 +507,7 @@ const POWER: Manner = {
         f.soft(SOFT.him);
       }
       // Arms carried off a broad back; running, the elbows stay by the ribs (#243).
-      const wide = [0.09, 0.03, 0.02][run];
+      const wide = [0.09, -0.05, -0.06][run];
       f.turn('arm_l', 'z', wide);
       f.turn('arm_r', 'z', -wide);
       f.feet.l.out = f.feet.r.out = f.feet.l.knee = f.feet.r.knee = [0.05, 0.04, 0.02][run];

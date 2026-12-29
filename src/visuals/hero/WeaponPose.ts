@@ -47,7 +47,7 @@ const STANCE_UNTIL = 2.4;
 const STANCE_AGAIN = { speed: 0.5, after: 0.32 };
 const RUN_SWING = 0.4;
 /** How much further out a hand swings past a scabbard at its hip, m. */
-const PAST_SHEATH = 0.15;
+const PAST_SHEATH = 0.1;
 /** Behind the hand: a low arm lies along the swings' own rule for the elbow, which then turns over from one frame to the next. */
 const RUN_ELBOW = new THREE.Vector3(-0.75, -0.3, -0.8);
 /** Seconds the torso and feet take back to the clip. */
