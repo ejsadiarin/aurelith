@@ -293,6 +293,11 @@ export class Herd {
     [this.ones[a], this.ones[b]] = [this.ones[b], this.ones[a]];
   }
 
+  /** Animal `i` is this big from now on. */
+  scale(i: number, to: number): void {
+    this.scales[i] = to;
+  }
+
   /** Draw only the first `n`. */
   show(n: number): void {
     this.shown = n;

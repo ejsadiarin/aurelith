@@ -80,6 +80,7 @@ interface Layer {
   beyond?: number;
   /** Not grown but set: x, z, scale. */
   fixed?: Array<[number, number, number]>;
+  look?: string;
   /** Small things only grow thick in the heart of their land: share kept elsewhere. */
   edge?: number;
 }
@@ -222,7 +223,7 @@ export const BIOMES: Biome[] = [
     // #239: flat-topped trees by themselves and in rows, dark bushes in drifts, dark woods where the land rises.
     region: 'flower-hills',
     layers: [
-      { name: 'bell-great-trees', kind: 'tree', families: ['oak'], spacing: 1, density: 0, scale: [1, 1], clearance: 1, radius: 6, destructible: true, fixed: [[BELL.hill.x, BELL.hill.z, 1.05], [-484, 566, 1.0]] },
+      { name: 'bell-great-trees', kind: 'tree', families: ['elder'], spacing: 1, density: 0, scale: [1, 1], clearance: 1, radius: 6, destructible: true, fixed: [[BELL.hill.x, BELL.hill.z, 0.78], [-484, 566, 0.66]], look: 'coast-deep' },
       { name: 'bell-parasols', kind: 'tree', families: ['parasol'], spacing: 19, density: 0.7, clump: { freq: 0.014, min: 0.42 }, scale: [0.75, 1.25], clearance: 1, radius: 2.4, maxSlope: 28, pathGap: 4, destructible: true },
       { name: 'bell-woods', kind: 'tree', families: ['parasol', 'oak', 'parasol', 'round', 'pine'], spacing: 9, density: 0.85, clump: { freq: 0.012, min: 0.6 }, scale: [0.55, 1.1], clearance: 1, radius: 2.4, maxSlope: 30, pathGap: 14, destructible: true },
       { name: 'bell-thickets', kind: 'bush', families: ['bush'], spacing: 3.4, density: 0.8, clump: { freq: 0.03, min: 0.6 }, scale: [1.1, 2.4], clearance: 0.6, radius: 1, pathGap: 3 },
@@ -321,7 +322,7 @@ export function scatter(seed: number, sampler: ScatterSampler, regions?: readonl
         layer.fixed.forEach(([x, z, scale], i) => {
           if (Math.abs(x) > extent || Math.abs(z) > extent) return;
           spatialAdd(spatial, x, z, layer.radius * scale);
-          out.push({ id: placementId(index, i, 0), family: layer.families[i % layer.families.length], kind: layer.kind, x, z, yaw: i * 2.1 + 0.6, scale, tint: i * 137, region: biome.region, destructible: Boolean(layer.destructible) });
+          out.push({ id: placementId(index, i, 0), family: layer.families[i % layer.families.length], kind: layer.kind, x, z, yaw: i * 2.1 + 0.6, scale, tint: i * 137, region: biome.region, destructible: Boolean(layer.destructible), look: layer.look });
         });
         continue;
       }

@@ -9,6 +9,7 @@
  *
  * Origin at the feet, facing +Z.
  */
+import { SaddlePose } from '../hero/SaddlePose';
 import { BodyLook } from './bodyLook';
 import { DizzyPose } from '../anim/Dizzy';
 import { PetHand } from '../hero/PetHand';
@@ -247,18 +248,19 @@ export class VrmHeroRig implements HeroBody {
     this.graph.relaxed = input.stance?.relaxed ?? false;
     this.graph.update(dt, input);
     this.weaponPose.body(dt, swing, this.graph, this.root);
-    this.gait.update(dt, this.graph, this.root, !swing && !input.stroke?.on && input.swim === undefined);
+    const rides = input.saddle?.weight ?? 0;
+    this.gait.update(dt, this.graph, this.root, !swing && !input.stroke?.on && input.swim === undefined && rides < 0.01);
     const atEase = this.hasEye && !swing && !input.stroke?.on && !swims && !this.graph.upperActive && this.graph.state === 'loco' && this.graph.runs < 0.3;
     this.viewer.update(dt, atEase ? this.eye : null, this.root);
     this.petHand?.lean(this.root);
     this.footIk.update(dt, {
-      weight: input.grounded && input.flight < 0.1 && this.graph.feetPlanted ? 1 : 0,
+      weight: input.grounded && input.flight < 0.1 && this.graph.feetPlanted && rides < 0.01 ? 1 : 0,
       idle: input.speed < 0.05 && this.graph.state === 'loco',
     });
     const arm = this.arms.families[this.family];
     // Long shafts are walked with, not worn: nobody swims (#153) or claps (#207) with one in the hand.
     const gesturing = this.graph.state === 'emote';
-    if (this.family === 'staff' || this.family === 'spear') for (const held of arm.held) held.object.visible = !swims && !gesturing;
+    if (this.family === 'staff' || this.family === 'spear') for (const held of arm.held) held.object.visible = !swims && !gesturing && rides < 0.3;
     this.weaponPose.sheathed = this.carry.atHip(this.family, this.other);
     this.weaponPose.arms(dt, this.graph.relaxed ? undefined : arm.twoHand, swing, this.graph, input.speed, this.root, this.graph.relaxed && this.family !== 'staff' && this.family !== 'spear' ? undefined : arm.run, input.wanted);
     if (!swims) this.staff.update(dt, arm.held[0], this.family, this.graph, this.root, input.speed, this.weaponPose.weight);
@@ -273,6 +275,7 @@ export class VrmHeroRig implements HeroBody {
     if (this.family === 'bow') this.arms.bow.update(dt, input.bow?.nocked ?? false, this.arms.stringHand.getWorldPosition(this.stringAt), input.bow?.aimed ?? false, this.root);
     if (this.emptyHands) for (const object of arm.objects) object.visible = false;
     (this.petHand ??= new PetHand(this.bones)).update(dt, input.stroke, this.root);
+    if (rides > 0.004 && input.saddle) (this.saddlePose ??= new SaddlePose(this.bones)).lay(input.saddle, this.root);
     const reeling = (input.stunned ?? 0) > 0;
     if (reeling || this.dizzy) (this.dizzy ??= new DizzyPose((name) => this.bones.get(name))).lay(dt, reeling, input.elapsed);
     this.root.updateWorldMatrix(true, true);
@@ -297,6 +300,7 @@ export class VrmHeroRig implements HeroBody {
   }
 
   private petHand: PetHand | null = null;
+  private saddlePose: SaddlePose | null = null;
 
   resetSprings(): void {
     this.weaponPose.reset();

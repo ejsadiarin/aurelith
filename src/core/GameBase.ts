@@ -689,7 +689,9 @@ export class GameBase {
     this.ui.setMapTrees(this.world.mapTrees());
     this.world.raiseSmallLife();
     const bodies = await Promise.all(KINDS.map(async (kind) => [kind, await this.assets.load<GLTF>(`creature-${kind}`)] as const));
-    this.world.raiseCreatures(new Map(bodies.filter((b): b is [CreatureKind, GLTF] => b[1] !== null)));
+    const alive = new Map(bodies.filter((b): b is [CreatureKind, GLTF] => b[1] !== null));
+    this.world.raiseCreatures(alive);
+    this.world.raiseSteed(alive.get('horse'));
     await sheets;
     // Rehearse every VFX once far below the world so lazily-made materials
     // exist for the compile; they expire unseen.

@@ -973,7 +973,7 @@ function rawHeight(x: number, z: number): number {
   h = shoreHeight(x, z, h);
   // Rivers end at the sea: no banks run on under it.
   const d = z > 300 ? inland(x, z) : 100;
-  return bellGround(x, z, d < -16 ? h : lerp(h, waterside(x, z, h), smoothstep(-16, 6, d)));
+  return bellGround(x, z, d < -16 ? h : lerp(h, waterside(x, z, h), smoothstep(-16, 6, d)), d);
 }
 
 /** Emberwick's shelf, and the beds and banks of brooks, rivers and lakes. */

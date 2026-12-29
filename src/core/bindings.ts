@@ -28,6 +28,7 @@ export type ActionId =
   | 'descend'
   | 'interact'
   | 'companion'
+  | 'ride'
   | 'attack'
   | 'lockOn'
   | 'lookAtMark'
@@ -115,6 +116,8 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'interact', label: 'Interact', group: 'Movement', context: 'field', defaultCode: 'KeyG' },
   // #148: feed an animal; near a companion, follow or wait at home.
   { id: 'companion', label: 'Feed an animal · companion: follow or go home', group: 'Movement', context: 'field', defaultCode: 'KeyJ' },
+  // #239: call the horse and get on; again to get off.
+  { id: 'ride', label: 'Ride: call your horse · get off', group: 'Movement', context: 'field', defaultCode: 'KeyM' },
   // #69: the basic attack (towards the cursor, or at the locked target); held, it keeps attacking.
   { id: 'attack', label: 'Attack (also left click; hold to keep attacking)', group: 'Combat', context: 'always', defaultCode: 'KeyV' },
   // #15 action verbs. #103: the mouse locks on; no key does unless the player binds one.

@@ -127,6 +127,9 @@ export class InputController extends SkillShots {
       case 'interact':
         this.interact();
         break;
+      case 'ride':
+        this.toggleRide();
+        break;
       case 'companion':
         this.companionKey();
         break;

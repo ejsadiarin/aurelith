@@ -16,7 +16,7 @@ export const BELL = {
   /** The gate stands on the west side of the court and looks east. */
   gate: { x: -762, z: 560 },
   /** The rock the castle leans on. */
-  rock: { x0: -858, x1: -776, z0: 415, z1: 705, top: 36 },
+  rock: { x0: -854, x1: -776, z0: 462, z1: 664, top: 36 },
   /** Between bay and beach. */
   headland: { x: -168, z: 842, rx: 50, rz: 66, top: 37 },
   /** The crossroads with the tent. */
@@ -35,8 +35,8 @@ export function inletAt(x: number, z: number): number {
   return w > 0 ? w * 6 : w;
 }
 
-/** The land as the coast wants it; `h` elsewhere. */
-export function bellGround(x: number, z: number, h: number): number {
+/** The land as the coast wants it; `h` elsewhere. `sea`: metres inland of the waterline. */
+export function bellGround(x: number, z: number, h: number, sea = 100): number {
   if (x < -900 || x > -90 || z < 380 || z > 930) return h;
   const { hill, court, bridge, rock, headland } = BELL;
 
@@ -44,23 +44,24 @@ export function bellGround(x: number, z: number, h: number): number {
   if (hd < 78) h = lerp(h, hill.top - hd * 0.16 + (noise2(x * 0.09, z * 0.09) - 0.5) * 0.9, 1 - smoothstep(5, 76, hd));
 
   const q = Math.hypot((x - headland.x) / headland.rx, (z - headland.z) / headland.rz) + (fbm2(x * 0.03, z * 0.03 + 7, 3) - 0.5) * 0.5;
-  if (q < 1) {
+  if (q < 1 && sea > 0) {
     // Ledges: it goes up in steps, grass on each.
     const up = 1 - smoothstep(0.35, 1, q);
     const steps = 5;
     const s = up * steps;
     const ledge = (Math.floor(s) + smoothstep(0.25, 0.8, s - Math.floor(s))) / steps;
-    h = Math.max(h, headland.top * lerp(up, ledge, 0.75) + (noise2(x * 0.11, z * 0.11) - 0.5) * 1.5);
+    // Its foot stands in the surf, never beyond it.
+    h = Math.max(h, (headland.top * lerp(up, ledge, 0.75) + (noise2(x * 0.11, z * 0.11) - 0.5) * 1.5) * smoothstep(0, 14, sea));
   }
 
   // The rock behind the castle: a cliff toward the court, a long back toward the brook.
   if (x < rock.x1 + 12 && z > rock.z0 - 60 && z < rock.z1 + 60) {
     const wob = (fbm2(x * 0.05 + 9, z * 0.05, 3) - 0.5) * 16;
     const face = 1 - smoothstep(rock.x1 - 16, rock.x1, x + wob * 0.35);
-    const back = smoothstep(rock.x0 - 34, rock.x0 + 14, x + wob);
+    const back = smoothstep(rock.x0 - 6, rock.x0 + 22, x + wob * 0.5);
     const ends = smoothstep(rock.z0 - 50, rock.z0 + 22, z + wob) * (1 - smoothstep(rock.z1 - 22, rock.z1 + 50, z + wob));
     const top = rock.top + (fbm2(x * 0.021, z * 0.021 + 4, 2) - 0.5) * 16;
-    h = lerp(h, Math.max(h, top), face * back * ends);
+    h = lerp(h, Math.max(h, top), face * back * ends * smoothstep(6, 40, sea));
   }
 
   // The court, and level ground from it to the foot of the rock; its edge over the water is a wall.
@@ -68,6 +69,7 @@ export function bellGround(x: number, z: number, h: number): number {
   const seaward = x > court.x ? 1 : 0;
   let level = 1 - smoothstep(court.r + 3, court.r + (seaward ? 8 : 34), cd);
   if (x < court.x && x > rock.x1 - 4) level = Math.max(level, 1 - smoothstep(118, 150, Math.abs(z - court.z)));
+  level *= smoothstep(0, 5, sea);
   if (level > 0) h = lerp(h, court.level - 0.12, level);
 
   // Where the bridge lands on the near side.

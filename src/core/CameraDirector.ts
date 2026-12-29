@@ -101,9 +101,13 @@ export class CameraDirector extends GameBase {
   /** #238: how far the camera is down beside the legs (0–1). A fight, a lock, a giant or flying keeps the wide view. */
   private lowness = 0;
 
+  /** #239: 0 on foot … 1 in the saddle: the view sits higher and farther back, more so at a gallop. */
+  protected rideShare = 0;
+  protected ridePace = 0;
+
   private pivotOffset(distance: number, out: THREE.Vector3): THREE.Vector3 {
     const far = farness(distance);
-    return out.set(this.cameraHead.x * (1 - far), THREE.MathUtils.lerp(this.cameraHead.y, CAMERA.bodyHeight, far) - portraitDrop(distance, this.cameraPitch) - CAMERA.low.drop * this.lowness, this.cameraHead.z * (1 - far));
+    return out.set(this.cameraHead.x * (1 - far), THREE.MathUtils.lerp(this.cameraHead.y, CAMERA.bodyHeight, far) - portraitDrop(distance, this.cameraPitch) - CAMERA.low.drop * this.lowness + 0.75 * this.rideShare, this.cameraHead.z * (1 - far));
   }
 
   /** The lowest the camera may be at (x, z), coming from height `fromY`. */
@@ -194,7 +198,7 @@ export class CameraDirector extends GameBase {
       }
     }
     // Eased in log space, so the last metre to the face is as smooth as the first ten.
-    const goal = wanted + (this.flightCameraPull + this.lockPull * (1 - this.giantPull) + 4.4 * this.giantPull) * farness(wanted);
+    const goal = wanted + (this.flightCameraPull + this.lockPull * (1 - this.giantPull) + 4.4 * this.giantPull + this.rideShare * (1.7 + 1.5 * this.ridePace)) * farness(wanted);
     this.cameraDistance = Math.exp(THREE.MathUtils.damp(Math.log(this.cameraDistance), Math.log(goal), this.flight.active ? 4.2 : 8, dt));
 
     // Auto re-centre behind a click-to-move run after 2 s without camera input.

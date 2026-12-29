@@ -71,6 +71,8 @@ import { CharacterMover, LAYER, Physics, WALK_BLOCKERS, type Rapier } from '../p
 import { BatchObject, groupParts, type BatchPart } from '../destruction/Batches';
 import { LASTLIGHT, lastlightPlacements } from './village/Lastlight';
 import { TOWN, TOWN_START } from './town';
+import { inView } from '../core/frameMatrices';
+import { Steed } from './creatures/Steed';
 import { Verge } from './anime/Verge';
 import { HighbellScene } from './anime/HighbellScene';
 import { BELL, bellGrass, bellPaved } from './highbell';
@@ -742,6 +744,20 @@ export class World {
     this.creatures.group.visible = this.zoneId === 'valley';
   }
 
+  private horse: Steed | null = null;
+
+  /** #239: the hero's own horse; null until its body is loaded, and outside the valley. */
+  get steed(): Steed | null {
+    return this.zoneId === 'valley' ? this.horse : null;
+  }
+
+  raiseSteed(model: GLTF | undefined): void {
+    if (this.horse || !model) return;
+    this.horse = new Steed(model);
+    this.group.add(this.horse.group);
+    this.valleyGroups.push(this.horse.group);
+  }
+
   /** Debug surface of the animals (#140). */
   get wildlife(): Creatures | null {
     return this.creatures;
@@ -861,6 +877,7 @@ export class World {
   /** Right before a frame: the animals that are in it. */
   drawCreatures(eye: THREE.Vector3): void {
     this.creatures?.draw(eye);
+    this.horse?.draw(eye, inView);
   }
 
   /** Trampling (#20): enemies near by part the grass. */

@@ -9,6 +9,7 @@
  * Origin at the feet, facing +Z. `root.rotation.y` is the facing; the player
  * controller owns `root.rotation.x/z` (lean) and `root.scale` (squash).
  */
+import type { Saddle } from './hero/SaddlePose';
 import type { Stroke } from './hero/PetHand';
 import type { Gesture } from '../game/emotes';
 import type { Mood } from './vrm/VrmFace';
@@ -219,6 +220,8 @@ export class Mage {
   private spellGlow = 0;
   private palmIntensity = 0;
   /** #148: the head under the free hand, while an animal is petted. */
+  /** #239: set by whoever moves the hero while they ride. */
+  readonly saddle: Saddle = { weight: 0, pace: 0, bend: 0, swing: 0 };
   readonly stroke: Stroke = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), tall: false };
   private readonly rigInput: RigInput = {
     speed: 0,
@@ -846,6 +849,7 @@ export class Mage {
     input.dive = motion.dive ?? 0;
     input.wet = motion.wet;
     input.stroke = this.stroke;
+    input.saddle = this.saddle;
     this.stunned = input.dead ? 0 : Math.max(0, this.stunned - dt);
     input.stunned = this.stunned;
     input.charge = this.chargeSpell ? this.chargeRatio : 0;

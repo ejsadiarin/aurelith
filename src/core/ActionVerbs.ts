@@ -267,6 +267,8 @@ export class ActionVerbs extends AttackMove {
   /** #87: the one evade (Shift, or the second key): 3.4 m, i-frames, perfect-dodge window. */
   protected override performEvade(dirX?: number, dirZ?: number): boolean {
     const pilgrim = this.pilgrim;
+    // Held, the same key is the gallop.
+    if (this.ride.mounted) return false;
     if (this.swim.active && pilgrim && !pilgrim.dead && this.mode === 'playing' && !this.ui.hasOpenPanel()) {
       if (!this.swimDive()) return false;
       this.dodgeIframes = VERBS.iframes;

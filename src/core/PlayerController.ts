@@ -17,6 +17,7 @@ import { MotionProbe } from '../debug/MotionProbe';
 import { STRINGS } from '../ui/strings';
 import { FEELING_LASTS, FEELINGS, GESTURES, type Feeling, type Gesture } from '../game/emotes';
 import { FightSense, FLIGHT_RULE, flightRefusal, type FlightClaim } from '../game/travel';
+import { Ride, RIDE } from '../game/ride';
 import { Swim, SWIM, type SwimIntent } from '../game/Swim';
 import { Wading, type WaderState } from './Wading';
 
@@ -31,6 +32,8 @@ const _claim: FlightClaim = { training: false, sandbox: false, stones: 0, sealed
 const GLIDE_LEAN = [0.3, 0.5] as const;
 /** Height (m) the double jump's flip turns about. */
 const FLIP_PIVOT = 0.95;
+/** #239: from the hero's feet to where they sit, m. */
+const SEAT_HIPS = 0.86;
 /** How firmly a hang catches the hero (1/s, critically damped). */
 const HANG_RATE = 11;
 const _moved = new THREE.Vector3();
@@ -62,6 +65,97 @@ export class PlayerController extends CameraDirector {
   private readonly squashSpring = spring();
   /** An art holds the hero in the air at this height (the Grand Circle); null: they fall as usual. */
   protected hang: number | null = null;
+
+  /** #239: the hero's horse. */
+  protected readonly ride = new Ride();
+  private readonly saddleAt = new THREE.Vector3();
+  private horsePitch = 0;
+  private lastSeatY = 0;
+  private seatSwing = 0;
+  private hoofs = 0;
+
+  /** M: the horse comes, or is let go. */
+  protected toggleRide(): void {
+    const pilgrim = this.pilgrim;
+    if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || pilgrim.dead) return;
+    if (this.ride.mounted) return this.getOff();
+    const why = this.fight.on
+      ? 'Not in a fight. Your horse keeps away until it is over.'
+      : !this.world.steed
+        ? 'Your horse cannot come here.'
+        : this.swim.active || this.airborne || this.flight.active || this.mantle || this.dash || this.mage.rootLocked || (this.wading?.depth ?? 0) > 0.6
+          ? 'Your horse needs firm ground beside you.'
+          : null;
+    if (why) {
+      this.ui.showTutorial(why, 3200);
+      this.audio.ui();
+      return;
+    }
+    if (!this.mage.tryCancelAction()) return;
+    this.moveTarget = null;
+    this.ride.mount(this.playerFacing, Math.min(this.loco.speed, 3));
+    this.vfx.flightBurst(_airJumpAt.copy(this.playerPos).setY(this.playerPos.y + 0.8), 0xd9ccff, 0.8);
+    this.audio.jump();
+    this.fireHint('ride', `${this.keyOf('dash')} held is a gallop, ${this.keyOf('jump')} a leap, ${this.keyOf('ride')} gets you off.`, 5200);
+  }
+
+  /** Off the horse, by choice or because something happened. */
+  protected getOff(): void {
+    if (!this.ride.mounted) return;
+    const { heading, speed } = this.ride;
+    this.ride.dismount();
+    this.world.steed?.release();
+    // Down on its left side, still with some of its way.
+    const side = this.collideMove(this.playerPos.x + Math.cos(heading) * 0.85, this.playerPos.z - Math.sin(heading) * 0.85);
+    this.playerPos.x = side.x;
+    this.playerPos.z = side.z;
+    this.loco.carry(heading, Math.min(speed, 4));
+  }
+
+  /** The horse under the hero: where it stands now, and the hero on it. Returns how high they sit. */
+  private updateRide(dt: number): number {
+    const { ride, mage } = this;
+    ride.seat(dt);
+    const steed = this.world.steed;
+    if (ride.mounted && (!steed || this.pilgrim?.dead || this.flight.active || this.swim.active || this.fight.on)) this.getOff();
+    if (steed?.update(dt, (x, z, y) => this.world.groundAt(x, z, y))) this.vfx.flightBurst(_airJumpAt.set(steed.at.x, steed.at.y + 0.9, steed.at.z), 0xd9ccff, 0.6);
+    this.rideShare = ride.seated;
+    this.ridePace = Math.min(1, ride.speed / RIDE.gallop);
+    if (ride.mounted && steed) {
+      const pitch = this.airborne ? THREE.MathUtils.clamp(this.jumpVelocity * 0.045, -0.3, 0.34) : Math.atan(this.groundGrade) * 0.8;
+      this.horsePitch = THREE.MathUtils.damp(this.horsePitch, pitch, 8, dt);
+      steed.carry(this.playerPos, ride.heading, ride.speed, this.horsePitch, -ride.bend * ride.speed * 0.012, dt, this.saddleAt);
+      const y = this.saddleAt.y - this.playerPos.y;
+      const v = dt > 0 ? (y - this.lastSeatY) / dt : 0;
+      this.lastSeatY = y;
+      this.seatSwing = THREE.MathUtils.damp(this.seatSwing, THREE.MathUtils.clamp(v * 0.7, -1, 1), 14, dt);
+      this.hoofbeats(dt);
+    }
+    const { share, hop } = ride.rise;
+    const s = mage.saddle;
+    s.weight = ride.seated;
+    s.pace = this.ridePace;
+    s.bend = THREE.MathUtils.clamp(-ride.bend * ride.speed * 0.02, -0.35, 0.35);
+    s.swing = this.seatSwing;
+    return share * (this.lastSeatY - SEAT_HIPS) + hop;
+  }
+
+  /** Four beats to a stride at a gallop, dust under them. */
+  private hoofbeats(dt: number): void {
+    const { speed } = this.ride;
+    if (speed < 0.6 || this.airborne) return;
+    this.hoofs += dt * (speed < 3 ? 2.2 : speed < 6 ? 3.2 : 1.9 + speed * 0.09) * (speed < 6 ? 1 : 3);
+    if (this.hoofs < 1) return;
+    this.hoofs -= 1;
+    const loud = 0.35 + 0.5 * this.ridePace;
+    this.hoofFall(loud);
+    if (speed > 6 && !this.inWater) this.vfx.jumpDust(_airJumpAt.copy(this.playerPos).addScaledVector(_moved.set(Math.sin(this.ride.heading), 0, Math.cos(this.ride.heading)), -0.7), 0xe4d2ae, 0.35 + 0.3 * this.ridePace);
+  }
+
+  /** One hoof on what is under it. */
+  protected hoofFall(loud: number): void {
+    void loud;
+  }
 
   /** `__aurelith.motion` (#76): per-frame pose recording for `npm run motion:probe`. */
   debugMotion(): MotionProbe {
@@ -222,6 +316,8 @@ export class PlayerController extends CameraDirector {
 
   /** Ground grade (rise over run) along a heading, sampled ±0.9 m. */
   protected sampleGrade(heading: number): number {
+    // On a bridge or a floor the land below says nothing.
+    if (this.playerPos.y > this.world.heightAt(this.playerPos.x, this.playerPos.z) + 0.5) return 0;
     const ax = Math.sin(heading) * 0.9;
     const az = Math.cos(heading) * 0.9;
     const ahead = this.world.heightAt(this.playerPos.x + ax, this.playerPos.z + az);
@@ -251,7 +347,10 @@ export class PlayerController extends CameraDirector {
     const grounded = !this.airborne;
     const walk = this.held('walk');
     this.groundGrade = grounded ? this.sampleGrade(this.loco.heading) : 0;
-    if (this.gliding) this.loco.glide(intent, dt);
+    if (this.ride.mounted) {
+      this.ride.step({ dirX: intent.dirX, dirZ: intent.dirZ, magnitude: intent.magnitude, gallop: shift, walk, grounded, grade: this.groundGrade }, dt);
+      this.loco.carry(this.ride.heading, this.ride.speed);
+    } else if (this.gliding) this.loco.glide(intent, dt);
     else this.loco.step(
       {
         dirX: intent.dirX,
@@ -332,7 +431,7 @@ export class PlayerController extends CameraDirector {
     const currentGround = this.world.heightAt(this.playerPos.x, this.playerPos.z);
     const terrainNext = this.world.heightAt(nextX, nextZ);
     // Keep the pilgrim off near-vertical cliff faces; rolling slopes are fine.
-    if (grounded && run > 1e-5 && (terrainNext - currentGround) / run > 2.1) {
+    if (grounded && terrainNext > this.playerPos.y && run > 1e-5 && (terrainNext - currentGround) / run > 2.1) {
       this.loco.halt();
       this.moveTarget = null;
       nextX = this.playerPos.x;
@@ -351,6 +450,10 @@ export class PlayerController extends CameraDirector {
 
   /** No arts, no blows and no guard while swimming; says so. */
   protected override afloat(quiet = false): boolean {
+    if (this.ride.mounted) {
+      if (!quiet) this.fireHint('ride-arms', `Both hands are on the reins. ${this.keyOf('ride')} gets you off.`, 3600);
+      return true;
+    }
     if (!this.swim.active) return false;
     if (!quiet) this.fireHint('swim', 'Both arms are busy. Shift dives, Space leaps from the water.', 4200);
     return true;
@@ -522,6 +625,9 @@ export class PlayerController extends CameraDirector {
 
   /** Clear locomotion, jump and lean state (new journey, respawn, teleport). */
   protected resetLocomotion(): void {
+    if (this.ride.mounted) this.ride.dismount();
+    this.ride.seated = 0;
+    this.world.steed?.hide();
     this.mage?.abortActions();
     this.loco.reset(this.playerFacing);
     this.jumpWindup = 0;
@@ -631,7 +737,7 @@ export class PlayerController extends CameraDirector {
     const [upright, flat] = SWIM.lift;
     const lift = this.swim.active ? upright + (flat - upright) * Math.max(this.swim.stretched, this.swim.under) : 0;
     this.swimLift = THREE.MathUtils.damp(this.swimLift, lift, this.airborne ? 9 : 5, dt);
-    this.mage.root.position.y += this.swimLift;
+    this.mage.root.position.y += this.swimLift + this.updateRide(dt);
     this.mage.setFacing(this.playerFacing, false);
 
     // Whole-body lean: into acceleration, into the slope, with the jump arc
@@ -696,23 +802,23 @@ export class PlayerController extends CameraDirector {
     const dashU = this.dash ? Math.min(1, this.dash.t / this.dash.dur) : 1;
     this.mage.update(dt, this.elapsed, {
       strafe: this.holdsFacing() || this.dash !== null || this.loco.pivoting,
-      speed: this.flight.active ? this.flightSpeed : this.playerSpeed,
+      speed: this.flight.active ? this.flightSpeed : this.ride.seated > 0.3 ? 0 : this.playerSpeed,
       casting: this.castTimer > 0 ? this.castKind : null,
       hurt: this.hurtTimer > 0,
       flight: this.flightAmount,
       flightBank: this.flightBank,
       flightPitch: this.flightPitch,
-      air: this.airborne && !this.flight.active && !this.leap ? 1 : 0,
+      air: this.airborne && !this.flight.active && !this.leap && !this.ride.mounted ? 1 : 0,
       airVelocity: this.jumpVelocity,
       glide: this.gliding,
       lunge: this.dash ? 1 - dashU * 0.5 : 0,
-      grounded: !this.airborne || this.flight.active || this.leap !== null,
+      grounded: !this.airborne || this.flight.active || this.leap !== null || this.ride.mounted,
       verticalSpeed: this.airborne ? this.jumpVelocity : 0,
       dashing: this.dash !== null && !this.dash.skill,
       accel: this.loco.accel,
       // While a reversal skids the key is still held (#235).
       wanted: this.loco.pivoting ? 0.01 : this.loco.wanted,
-      engaged: !this.swim.active && (this.weaponWanted() || this.flight.active),
+      engaged: !this.swim.active && !this.ride.mounted && (this.weaponWanted() || this.flight.active),
       swim: this.swim.active ? Math.max(this.swim.stretched, this.swim.under) : undefined,
       dive: this.swim.under,
       // #82: a duel goes on over the fallen.
@@ -762,7 +868,7 @@ export class PlayerController extends CameraDirector {
 
   /** #163: jump held in a fall opens the glide; letting go, a rise or anything that moves the hero ends it. */
   private updateGlide(): void {
-    const free = this.airborne && !this.leap && this.hang === null && !this.dash && this.airFlip < 0;
+    const free = this.airborne && !this.ride.mounted && !this.leap && this.hang === null && !this.dash && this.airFlip < 0;
     const wants = this.carriedDown || this.held('jump');
     const was = this.gliding;
     this.gliding = free && wants && this.jumpVelocity <= 0 && canGlide(this.jumpVelocity, was ? 0 : this.clearance(), was);
@@ -898,6 +1004,7 @@ export class PlayerController extends CameraDirector {
     ) {
       return;
     }
+    if (this.airborne && this.ride.mounted && this.coyoteTimer <= 0) return;
     if (this.airborne && this.coyoteTimer <= 0) {
       // About to land: buffer the jump instead of taking wing.
       const ground = this.groundHere();
@@ -955,7 +1062,7 @@ export class PlayerController extends CameraDirector {
     this.airborne = true;
     this.airY = Math.max(this.playerPos.y, ground);
     this.jumpFromY = this.airY;
-    this.jumpVelocity = LOCOMOTION.jump.velocity;
+    this.jumpVelocity = this.ride.mounted ? RIDE.leap : LOCOMOTION.jump.velocity;
     this.jumpOffset = this.airY - ground + 0.001;
     this.jumpCut = false;
     this.jumpCutAllowed = this.held('jump');
@@ -966,6 +1073,7 @@ export class PlayerController extends CameraDirector {
   }
 
   protected toggleFlight(): void {
+    this.getOff();
     if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || this.pilgrim.dead) {
       return;
     }
