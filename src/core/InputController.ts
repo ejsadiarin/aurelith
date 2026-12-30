@@ -147,7 +147,7 @@ export class InputController extends SkillShots {
       return;
     }
     // Folk walk on.
-    if (errand.thing.folk !== undefined && this.world.townsfolk.face(errand.thing.folk, _errandAt)) errand.to.set(_errandAt.x, errand.to.y, _errandAt.z);
+    if (errand.thing.folk !== undefined && this.world.talk.face(errand.thing.folk, _errandAt)) errand.to.set(_errandAt.x, errand.to.y, _errandAt.z);
   }
 
   /** Where the cursor was last looked up from, and its ray. */

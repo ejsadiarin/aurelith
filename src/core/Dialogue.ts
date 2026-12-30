@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { FOLK } from '../world/town';
 
 /**
  * Talking to somebody (#235): who it is, which line is up, and how far the view
@@ -8,6 +7,8 @@ import { FOLK } from '../world/town';
  * step, a fight or Escape ends it.
  */
 export interface DialogueHost {
+  /** Who they are and what they say. */
+  voice(id: number): { name: string; trade: string; lines: readonly string[] };
   /** The speaker's face, world; false when they are gone. */
   face(id: number, out: THREE.Vector3): boolean;
   show(line: { name: string; trade: string; text: string; last: boolean } | null): void;
@@ -53,7 +54,7 @@ export class Dialogue {
   next(): void {
     if (!this.open) return;
     this.line++;
-    if (this.line >= FOLK[this.id].lines.length) this.end();
+    if (this.line >= this.host.voice(this.id).lines.length) this.end();
     else this.tell();
   }
 
@@ -64,7 +65,7 @@ export class Dialogue {
   }
 
   private tell(): void {
-    const who = FOLK[this.id];
+    const who = this.host.voice(this.id);
     this.host.show({ name: who.name, trade: who.trade, text: who.lines[this.line], last: this.line === who.lines.length - 1 });
   }
 

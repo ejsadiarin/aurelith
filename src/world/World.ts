@@ -76,7 +76,7 @@ import { LASTLIGHT, lastlightPlacements } from './village/Lastlight';
 import { HOME, homeGrass, insideHome } from './village/home';
 import { HomeScene } from './village/HomeScene';
 import { damp } from '../visuals/characters/ProceduralKit';
-import { TOWN, TOWN_START } from './town';
+import { FOLK, TOWN, TOWN_START } from './town';
 import { inView } from '../core/frameMatrices';
 import { Steed } from './creatures/Steed';
 import { Verge } from './anime/Verge';
@@ -87,6 +87,7 @@ import { KingdomBlocks } from './kingdom/KingdomBlocks';
 import { KINGDOM, type Royal, type Stand } from './kingdom/plan';
 import type { Crowd } from './kingdom/Crowd';
 import type { Person } from './kingdom/people';
+import type { Voice } from './kingdom/voices';
 import type { WhiteDragon } from './kingdom/WhiteDragon';
 import { EMBERWICK, emberwickPlacements, Villagers, type DrySpot, type Threat } from './village/Emberwick';
 import type { CutBlade } from '../destruction/cutBlade';
@@ -176,6 +177,9 @@ const LASTING = typeof location !== 'undefined' && /[?&]debug=1/.test(location.s
 
 /** What goes through a world that does not break. */
 const UNTOUCHED: Erasure = { step: () => false };
+
+/** From this number on somebody who talks is one of Caldrath's people. */
+const CITIZEN = 1000;
 
 /** As bright as it was, a little more, in the colour of lamps; `k` of the way there. */
 function lamplit(c: THREE.Color, k: number): void {
@@ -708,6 +712,22 @@ export class World {
   }
 
   private peopleAsked = false;
+
+  /** Whoever can be spoken to: Lastlight's folk by their place in `FOLK`, Caldrath's people from `CITIZEN` on. */
+  readonly talk = {
+    nearest: (x: number, z: number, reach: number): { id: number; distance: number } | null => {
+      const other = this.citizens?.nearest(x, z, reach);
+      return other ? { id: other.id + CITIZEN, distance: other.distance } : this.townsfolk.nearest(x, z, reach);
+    },
+    face: (id: number, out: THREE.Vector3): boolean => (id >= CITIZEN ? (this.citizens?.face(id - CITIZEN, out) ?? false) : this.townsfolk.face(id, out)),
+    greet: (id: number, x: number, z: number): void => (id >= CITIZEN ? this.citizens?.greet(id - CITIZEN, x, z) : this.townsfolk.greet(id, x, z)),
+    voice: (id: number): Voice => (id >= CITIZEN && this.citizens ? this.citizens.voice(id - CITIZEN) : FOLK[id]),
+    /** Everybody worth a look for whoever clicks. */
+    each: (visit: (id: number) => void): void => {
+      for (let id = 0; id < FOLK.length; id++) visit(id);
+      if (this.citizens) for (const id of this.citizens.talkers()) visit(id + CITIZEN);
+    },
+  };
 
   peopleCaldrath(make: (people: readonly Person[], ground: (x: number, z: number) => number) => Crowd): Crowd {
     this.citizens = make(this.people, (x, z) => this.terrainField.heightAt(x, z));

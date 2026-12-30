@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { momentOf, outNow, type Moment } from '../src/world/kingdom/people';
+import { voiceOf } from '../src/world/kingdom/voices';
 import { kingdomPlan } from '../src/world/kingdom/plan';
 import { Terrain, VALLEY_LAYOUT } from '../src/world/Terrain';
 
@@ -46,5 +47,14 @@ describe("Caldrath's people (#266)", () => {
       if (things.some((s) => Math.abs(s.x - m.x) < 0.45 && Math.abs(s.z - m.z) < 0.45)) bad++;
     }
     expect(bad).toBe(0);
+  });
+
+  it('everybody has a name, a trade and at least two things to say', () => {
+    for (const p of people) {
+      const v = voiceOf(p);
+      expect(v.name && v.trade).toBeTruthy();
+      expect(v.lines.length).toBeGreaterThan(1);
+    }
+    expect(new Set(people.map((p) => voiceOf(p).name)).size).toBeGreaterThan(25);
   });
 });

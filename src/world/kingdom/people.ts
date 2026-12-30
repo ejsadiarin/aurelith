@@ -29,6 +29,8 @@ export interface Person {
   walk?: Walk;
   /** On the street from one hour to another; without: always. */
   hours?: readonly [number, number];
+  /** Stands behind a stall. */
+  sells?: true;
   seed: number;
 }
 
@@ -180,7 +182,10 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], mar
     const stand = (ahead: number, side: number, turn: number, who: Who): void => {
       people.push({ who, x: s.x + fx * ahead - fz * side, z: s.z + fz * ahead + fx * side, yaw: s.yaw + turn, hours: [7, 20.5], seed: seed() });
     };
-    if (!big) stand(-0.75, (rnd() - 0.5) * 0.8, 0, pick(TOWN));
+    if (!big) {
+      stand(-0.75, (rnd() - 0.5) * 0.8, 0, pick(TOWN));
+      people[people.length - 1].sells = true;
+    }
     if (rnd() < (big ? 0.9 : 0.62)) {
       const ahead = big ? 4.2 : 2;
       const side = (rnd() - 0.5) * 1.4;

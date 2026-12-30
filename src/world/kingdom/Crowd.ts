@@ -8,6 +8,7 @@ import { AnimeHollow } from '../../visuals/hollow/AnimeHollow';
 import { dye, toneOf, type Dye } from '../../visuals/hollow/dye';
 import { faceUniforms } from '../../visuals/vrm/drawnFace';
 import { momentOf, outNow, type Moment, type Person, type Who } from './people';
+import { voiceOf, type Voice } from './voices';
 
 /** Metres from the eye: a body of its own up to `near`, then two lighter drawings of the crowd, then nobody. */
 const REACH = { near: 17, leave: 20, mid: 46, far: 185 } as const;
@@ -69,8 +70,14 @@ interface Soul {
   y: number;
   size: number;
   late: number;
+  /** Spoken to: seconds they still stay with whoever it is, and which way they look. */
+  held: number;
+  /** The hero is in their way. */
+  waits: boolean;
+  facing: number;
   far: number;
-  out: boolean;
+  /** On the street at this hour. */
+  abroad: boolean;
   body: AnimeHollow | null;
   tone: Dye;
 }
@@ -95,10 +102,12 @@ export class Crowd {
   private readonly cast = new Map<Who, Cast>();
   private readonly pool = new Map<Who, AnimeHollow[]>();
   private readonly near: Soul[] = [];
+  /** Milliseconds each kind took to prepare. */
+  private readonly took = new Map<Who, number>();
   private made = 0;
   private clock = 0;
   private hour = 12;
-  private readonly eye = new THREE.Vector3(0, -1e4, 0);
+  private readonly hero = new THREE.Vector3(0, -1e4, 0);
 
   constructor(people: readonly Person[], ground: (x: number, z: number) => number, private readonly kit: AnimeKitData) {
     this.group.name = 'crowd';
@@ -108,8 +117,11 @@ export class Crowd {
       y: person.y ?? ground(person.x, person.z) + PAVED,
       size: 0.95 + hash01(person.seed * 3.17) * 0.1,
       late: 0,
+      held: 0,
+      waits: false,
+      facing: 0,
       far: Infinity,
-      out: true,
+      abroad: true,
       body: null,
       tone: toneOf(person.seed, PLAIN.has(person.who), new THREE.Vector4()),
     }));
@@ -123,7 +135,9 @@ export class Crowd {
     const template = this.kit.templates[who];
     if (!template || this.cast.has(who)) return;
     await MeshoptSimplifier.ready;
+    const from = performance.now();
     this.cast.set(who, this.bake(who, template));
+    this.took.set(who, Math.round(performance.now() - from));
   }
 
   private bake(who: Who, template: AnimeTemplate): Cast {
@@ -213,35 +227,87 @@ export class Crowd {
   update(dt: number, elapsed: number, hour: number, hero: THREE.Vector3): void {
     this.clock = elapsed;
     this.hour = hour;
+    this.hero.copy(hero);
     for (const soul of this.near) {
       const { now, person, body } = soul;
       if (!body) continue;
-      if (now.moving) {
+      const walking = now.moving || soul.waits;
+      soul.waits = false;
+      if (soul.held > 0) {
+        soul.held -= dt;
+        soul.late += dt;
+        now.moving = false;
+        now.yaw = soul.facing;
+      } else if (walking) {
+        now.moving = true;
         const [dx, dz] = [hero.x - now.x, hero.z - now.z];
         const ahead = dx * Math.sin(now.yaw) + dz * Math.cos(now.yaw);
         if (ahead > 0 && ahead < 1.3 && Math.abs(dx * Math.cos(now.yaw) - dz * Math.sin(now.yaw)) < 0.6 && Math.abs(hero.y - soul.y) < 2) {
           soul.late += dt;
+          soul.waits = true;
           now.moving = false;
         }
       }
       body.root.position.set(now.x, soul.y, now.z);
-      body.root.rotation.y = now.yaw;
+      const { rotation } = body.root;
+      rotation.y += Math.atan2(Math.sin(now.yaw - rotation.y), Math.cos(now.yaw - rotation.y)) * (1 - Math.exp(-9 * dt));
       body.update(dt, elapsed, { moving: now.moving, speed: now.moving ? (person.walk?.speed ?? 0) : 0, distance: soul.far });
     }
   }
 
+  /** Whoever stands nearest within reach and can be spoken to. */
+  nearest(x: number, z: number, reach: number): { id: number; distance: number } | null {
+    let best: { id: number; distance: number } | null = null;
+    for (const soul of this.near) {
+      const distance = Math.hypot(soul.now.x - x, soul.now.z - z);
+      if (distance < (best?.distance ?? reach)) best = { id: this.souls.indexOf(soul), distance };
+    }
+    return best;
+  }
+
+  /** The middle of somebody's face; false once they are too far to talk. */
+  face(id: number, out: THREE.Vector3): boolean {
+    const soul = this.souls[id];
+    if (!soul?.body) return false;
+    const head = soul.body.root.getObjectByName('Head');
+    if (!head) return false;
+    head.getWorldPosition(out);
+    out.y += 0.06;
+    return true;
+  }
+
+  /** Those near enough to be spoken to. */
+  *talkers(): Generator<number> {
+    for (const soul of this.near) yield this.souls.indexOf(soul);
+  }
+
+  greet(id: number, x: number, z: number): void {
+    const soul = this.souls[id];
+    if (!soul) return;
+    soul.held = 2.5;
+    soul.facing = Math.atan2(x - soul.now.x, z - soul.now.z);
+  }
+
+  voice(id: number): Voice {
+    return voiceOf(this.souls[id].person);
+  }
+
   /** Right before a frame is drawn. */
   cull(eye: THREE.Vector3, seen: THREE.Frustum, shade: THREE.Frustum): void {
-    this.eye.copy(eye);
     for (const { drawings } of this.cast.values()) for (const d of drawings) d.used = 0;
     let wish: Soul | null = null;
+    let best = Infinity;
     for (const soul of this.souls) {
       const { person, now } = soul;
       // Far ones are asked where they are only now and then: nobody can see it.
       if (soul.far > REACH.far + 60 && (person.seed + Math.floor(this.clock * 4)) % 16 !== 0) continue;
       momentOf(person, this.clock - soul.late, now);
+      if (soul.held > 0 || soul.waits) now.moving = false;
+      if (soul.held > 0) now.yaw = soul.facing;
       const d = Math.hypot(now.x - eye.x, now.z - eye.z, soul.y - eye.y);
       soul.far = d;
+      // Whoever stands by the hero has a body too, however far off the camera is.
+      const close = Math.min(d, Math.hypot(now.x - this.hero.x, now.z - this.hero.z, soul.y - this.hero.y) + 6);
       if (d > REACH.far) {
         if (soul.body) this.release(soul);
         continue;
@@ -251,19 +317,22 @@ export class Crowd {
       _ball.radius = 1.4;
       const visible = seen.intersectsSphere(_ball);
       // Nobody comes or goes while one looks at them, unless far away.
-      if (soul.out !== outNow(person, this.hour) && (!visible || d > 90)) soul.out = !soul.out;
-      if (!soul.out) {
+      if (soul.abroad !== outNow(person, this.hour) && (!visible || d > 90)) soul.abroad = !soul.abroad;
+      if (!soul.abroad) {
         if (soul.body) this.release(soul);
         continue;
       }
       if (soul.body) {
-        if (d < REACH.leave) {
+        if (close < REACH.leave) {
           soul.body.root.visible = visible || shade.intersectsSphere(_ball);
           continue;
         }
         this.release(soul);
       }
-      if (d < REACH.near && (!wish || d < wish.far)) wish = soul;
+      if (close < REACH.near && (!wish || close < best)) {
+        wish = soul;
+        best = close;
+      }
       if (!visible && (d > REACH.mid || !shade.intersectsSphere(_ball))) continue;
       const found = this.castOf(person.who);
       if (!found) continue;
@@ -333,6 +402,8 @@ export class Crowd {
     const { body } = soul;
     if (!body) return;
     body.root.visible = false;
+    soul.waits = false;
+    soul.held = 0;
     const who = body.variant as Who;
     (this.pool.get(who) ?? this.pool.set(who, []).get(who)!).push(body);
     soul.body = null;
@@ -340,14 +411,15 @@ export class Crowd {
   }
 
   /** For checks: who is near, how many are drawn, and the triangles of the light drawings. */
-  state(): { people: number; bodies: number; drawn: number[]; triangles: Record<string, number[]>; near: Array<{ who: Who; x: number; z: number; far: number }> } {
+  state(): { people: number; bodies: number; drawn: number[]; triangles: Record<string, number[]>; near: Array<{ who: Who; x: number; z: number; far: number; moving: boolean; yaw: number }>; walker: { x: number; z: number; yaw: number } | null; dressing: Record<string, number> } {
     const drawn = [0, 0];
+    const walker = this.souls.filter((s) => s.now.moving && s.abroad).sort((a, b) => a.far - b.far)[0]?.now;
     const triangles: Record<string, number[]> = {};
     for (const [who, { drawings }] of this.cast) {
       triangles[who] = drawings.map((d) => (d.mesh.geometry.index?.count ?? 0) / 3);
       drawings.forEach((d, i) => (drawn[i] += d.used));
     }
-    return { people: this.souls.length, bodies: this.near.length, drawn, triangles, near: this.near.map(({ person, now, far }) => ({ who: person.who, x: now.x, z: now.z, far })) };
+    return { people: this.souls.length, bodies: this.near.length, drawn, triangles, near: this.near.map(({ person, now, far }) => ({ who: person.who, x: now.x, z: now.z, far, moving: now.moving, yaw: now.yaw })), walker: walker ? { x: walker.x, z: walker.z, yaw: walker.yaw } : null, dressing: Object.fromEntries(this.took) };
   }
 
   dispose(): void {

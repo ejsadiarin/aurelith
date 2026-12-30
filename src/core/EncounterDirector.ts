@@ -15,7 +15,6 @@ import { townStalls } from '../world/village/Lastlight';
 import { HOME, homeOffer, insideHome, REST_SPOTS, type RestSpot } from '../world/village/home';
 import { Dialogue } from './Dialogue';
 import { CompanionKeeper } from './CompanionKeeper';
-import { FOLK } from '../world/town';
 import { EMBERWICK } from '../world/village/Emberwick';
 import { CAMERA } from './cameraRig';
 import * as THREE from 'three';
@@ -296,8 +295,8 @@ export class EncounterDirector extends TidalStance {
     // #233: the folk of Lastlight have a word for whoever stops by.
     if (this.dialogue.open) target = null;
     else if (!target && !this.inCombat && !this.flight.active) {
-      const near = this.world.townsfolk.nearest(this.playerPos.x, this.playerPos.z, 2.8);
-      if (near) target = { kind: 'talk', label: `Talk to ${FOLK[near.id].name}`, distance: near.distance, folk: near.id };
+      const near = this.world.talk.nearest(this.playerPos.x, this.playerPos.z, 2.8);
+      if (near) target = { kind: 'talk', label: `Talk to ${this.world.talk.voice(near.id).name}`, distance: near.distance, folk: near.id };
     }
     this.setInteractPrompt(target, second);
     if (target?.kind === 'shrine') {
@@ -307,7 +306,8 @@ export class EncounterDirector extends TidalStance {
 
   /** #235: eye to eye with whoever is spoken to. */
   protected readonly dialogue = new Dialogue({
-    face: (id, out) => this.world.townsfolk.face(id, out),
+    voice: (id) => this.world.talk.voice(id),
+    face: (id, out) => this.world.talk.face(id, out),
     show: (line) => this.ui.setDialogue(line, this.keyOf('interact')),
   });
 
@@ -325,8 +325,8 @@ export class EncounterDirector extends TidalStance {
       dialogue.end();
       return;
     }
-    this.world.townsfolk.greet(dialogue.with, this.playerPos.x, this.playerPos.z);
-    if (this.world.townsfolk.face(dialogue.with, _vecA)) this.playerFacing = Math.atan2(_vecA.x - this.playerPos.x, _vecA.z - this.playerPos.z);
+    this.world.talk.greet(dialogue.with, this.playerPos.x, this.playerPos.z);
+    if (this.world.talk.face(dialogue.with, _vecA)) this.playerFacing = Math.atan2(_vecA.x - this.playerPos.x, _vecA.z - this.playerPos.z);
   }
 
   /** #236: the couch or the bed the hero has gone to; null on their feet. */
@@ -439,11 +439,11 @@ export class EncounterDirector extends TidalStance {
     };
     this.groundLootStore?.each((pile) => look('loot', pile.x, this.world.heightAt(pile.x, pile.z) + 0.3, pile.z, 0.8));
     if (this.world.zone !== 'valley' || this.activeShrine || !this.pilgrim) return best;
-    for (let id = 0; id < FOLK.length; id++) {
-      if (!this.world.townsfolk.face(id, _vecB)) continue;
+    this.world.talk.each((id) => {
+      if (!this.world.talk.face(id, _vecB)) return;
       const { x, y, z } = _vecB;
       for (const down of [0.05, 0.6, 1.2]) look('talk', x, y - down, z, down ? 0.45 : 0.3, id);
-    }
+    });
     const { home } = this.world;
     if (home) {
       const { x, y, z } = home.doorAt(_vecB);
