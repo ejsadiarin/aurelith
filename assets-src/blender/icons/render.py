@@ -1,4 +1,4 @@
-"""The things on the icon sheet as pictures: the nine weapon models, and worn things and food modelled here.
+"""The things on the icon sheet as pictures: the nine weapon models, and worn things, food and finds modelled here.
 
   /usr/bin/node --import tsx scripts/assets/icons/things.ts [names…]
 
@@ -657,7 +657,163 @@ def apple(p):
     return rotation(0, 6, 12), (1.0, 0.45, 0.3)
 
 
-THINGS = {f.__name__: f for f in (offhand, robe, circlet, charm, draught, fish, meat, apple)}
+# -- finds (#236) --------------------------------------------------------
+
+def facets(name, verts, faces, mats, which):
+    """A flat-shaded solid whose face i wears mats[which[i]]."""
+    o = mesh(name, verts, faces, mats[0], smooth=False)
+    for m in mats[1:]:
+        o.data.materials.append(m)
+    for poly, k in zip(o.data.polygons, which):
+        poly.material_index = k
+    return o
+
+
+def glass(p):
+    """Hollow Glass: a shard of smoked glass and its splinter, the Hollow's teal still in it and an ember in its crack."""
+    deep = material("h-deep", 0x142B31, 0.55, 0.06, coat=1)
+    smoke = material("h-smoke", 0x2A4C55, 0.55, 0.07, glow=0.05, coat=1)
+    teal = material("h-teal", 0x2F918E, 0.4, 0.05, glow=0.3, coat=1)
+    pale = material("h-pale", 0x74D6CC, 0.3, 0.08, glow=0.35, coat=1)
+    edge = material("h-edge", 0xB4EEE6, 0.6, 0.12, glow=0.4)
+    ember = material("h-ember", (1.0, 0.07, 0.003, 1), 0, 0.4, glow=0.95)
+    # The broken outline, clockwise from the tip; two points of the ridge stand proud of it.
+    rim = [(0.12, 1.02), (0.3, 0.5), (0.5, 0.16), (0.44, -0.34), (0.16, -0.92), (-0.1, -0.66), (-0.42, -0.5), (-0.34, 0.04), (-0.3, 0.46)]
+    a, b, back = (0.01, -0.27, 0.36), (0.04, -0.25, -0.3), (0.02, 0.16, -0.05)
+
+    def piece(name, mats_front, matrix):
+        verts = [(x, 0.0, z) for x, z in rim] + [a, b, back]
+        A, B, C, n = len(rim), len(rim) + 1, len(rim) + 2, len(rim)
+        front = [(0, A, 1), (1, A, 2), (2, A, B), (2, B, 3), (3, B, 4), (4, B, 5), (5, B, 6), (6, B, 7), (7, B, A), (7, A, 8), (8, A, 0)]
+        faces = front + [(i, (i + 1) % n, C) for i in range(n)]
+        o = facets(name, verts, faces, [deep, smoke, teal, pale], mats_front + [0] * n)
+        o.matrix_world = matrix
+        lines = [wire(name + "-rim", [(x, 0.0, z) for x, z in rim], 0.017, edge, closed=True, segments=8)]
+        for path in ((rim[0], a, b, rim[4]), (rim[2], a, rim[7]), (b, rim[6])):
+            pts = [q if len(q) == 3 else (q[0], 0.0, q[1]) for q in path]
+            lines.append(wire(name + "-ridge", pts, 0.008, edge, segments=8))
+        for o in lines:
+            o.matrix_world = matrix
+
+    piece("shard", [1, 2, 3, 1, 0, 2, 1, 0, 2, 3, 1], Matrix.Identity(4))
+    crack = [(-0.03, -0.262, 0.2), (0.1, -0.23, 0.07), (-0.02, -0.268, -0.04), (0.06, -0.258, -0.18), (0.0, -0.235, -0.36), (0.1, -0.15, -0.54)]
+    wire("crack", crack, lambda t: 0.036 * math.sin(math.pi * (0.06 + 0.9 * t)) + 0.006, ember, segments=8)
+    wire("branch", [(-0.02, -0.268, -0.04), (-0.13, -0.19, -0.12), (-0.17, -0.14, -0.24)], lambda t: 0.016 * (1 - t) + 0.003, ember, segments=8)
+    piece("splinter", [2, 3, 1, 2, 1, 0, 1, 2, 0, 1, 2], Matrix.Translation((0.55, -0.12, -0.62)) @ rotation(0, 38, 0) @ Matrix.Scale(0.4, 4))
+    return rotation(14, 20, 6), (0.25, 0.95, 0.85)
+
+
+def shell(p):
+    """Sunshell: the scallop of `props/sunshell.py`, its nine ribs and growth rings in the same colours, hinge down."""
+    ribs, reach, span, k = 9, 0.13, math.radians(150), 7.5
+    # The finishing pass lifts pale things: painted a shade deeper than the prop.
+    bands = [Vector(srgb(c)[:3]) for c in (0xE2B98C, 0xC86A36, 0xE6C597)]
+    cols, rows = ribs * 16, 60
+
+    def point(t, u):
+        rib = abs(math.sin(u * math.pi * ribs)) ** 0.7
+        a = -span / 2 + span * u
+        r = reach * t * (1 + 0.075 * rib * t) * (1 - 0.16 * abs(2 * u - 1) ** 3)
+        h = 0.062 * math.sin(math.pi * min(1, t * 0.93 + 0.07) ** 0.72) * (1 - 0.62 * abs(2 * u - 1) ** 2.4) * (0.72 + 0.28 * rib) + 0.006
+        return (k * math.sin(a) * r, k * (-math.cos(a) * r + reach * 0.45), k * h)
+
+    verts, tints, faces = [], [], []
+    for j in range(rows + 1):
+        t = 0.06 + 0.94 * j / rows
+        ring = min(2, int(j / rows * 3))
+        for i in range(cols + 1):
+            u = i / cols
+            verts.append(point(t, u))
+            rib = abs(math.sin(u * math.pi * ribs)) ** 0.5
+            line = 0.74 if j % 10 == 9 else 1.0
+            tints.append(bands[ring] * ((0.44 + 0.56 * rib) * line))
+    n = cols + 1
+    for j in range(rows):
+        for i in range(cols):
+            faces.append((j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i))
+    pearl = material("pearl", 0xF6D9B4, 0, 0.26, coat=0.7)
+    tree = pearl.node_tree
+    b = next(q for q in tree.nodes if q.type == "BSDF_PRINCIPLED")
+    attr = tree.nodes.new("ShaderNodeAttribute")
+    attr.attribute_name = "tint"
+    tree.links.new(attr.outputs["Color"], b.inputs["Base Color"])
+    o = mesh("valve", verts, faces, pearl)
+    layer = o.data.color_attributes.new("tint", "FLOAT_COLOR", "POINT")
+    for i, c in enumerate(tints):
+        layer.data[i].color = (*c, 1)
+    mod = o.modifiers.new("t", "SOLIDIFY")
+    mod.thickness, mod.offset = 0.06, 0
+    ear = material("ear", 0xCFA072, 0, 0.3, coat=0.6)
+    hinge = k * reach * 0.45
+    for s in (-1, 1):
+        outline = [(0, -0.026), (0.034 * s, 0.01), (0.03 * s, 0.032), (0, 0.03)]
+        pts = [(x * k, hinge + (y - 0.018) * k) for x, y in outline][:: s]
+        m = len(pts)
+        both = [(x, y, z) for z in (0.0, 0.14) for x, y in pts]
+        sides = [(i, (i + 1) % m, m + (i + 1) % m, m + i) for i in range(m)]
+        mesh("ear", both, [tuple(range(m))[::-1], tuple(range(m, 2 * m)), *sides], ear, smooth=False, bevel=0.02)
+    wire("edge", [point(1.0, i / cols) for i in range(cols + 1)], 0.022, material("lip", 0xEBD3AE, 0, 0.3, coat=0.6), segments=8)
+    stand = Matrix.Rotation(math.pi, 4, "Y") @ Matrix.Rotation(math.pi / 2, 4, "X")
+    return rotation(20, -16, -8) @ stand, (1.0, 0.66, 0.36)
+
+
+def mooncap(p):
+    """Mooncaps: the tuft of `props/mooncap.py`, three pale caps with freckles, lit from within."""
+    k = 8.0
+    stem = material("m-stem", 0x948D80, 0, 0.6)
+    under = material("m-gills", 0x9FE2FF, 0, 0.5, glow=1.1)
+    dot = material("m-dot", 0xF4FBFF, 0, 0.3, glow=0.9)
+
+    def skin(z0, z1):
+        """Pale blue, deeper at the crown, lighting itself most at the brim."""
+        m = material(f"m-cap-{z0:.2f}", 0x9FD6F2, 0, 0.3, coat=0.35)
+        tree = m.node_tree
+        b = next(q for q in tree.nodes if q.type == "BSDF_PRINCIPLED")
+        tex, sep, rise, ramp = (tree.nodes.new(q) for q in ("ShaderNodeTexCoord", "ShaderNodeSeparateXYZ", "ShaderNodeMapRange", "ShaderNodeValToRGB"))
+        rise.inputs["From Min"].default_value, rise.inputs["From Max"].default_value = z0, z1
+        tree.links.new(tex.outputs["Object"], sep.inputs[0])
+        tree.links.new(sep.outputs[2], rise.inputs["Value"])
+        tree.links.new(rise.outputs[0], ramp.inputs[0])
+        e = ramp.color_ramp.elements
+        while len(e) < 3:
+            e.new(0.5)
+        for el, (pos, col) in zip(e, [(0.0, 0xB6EAFF), (0.34, 0x3D93C8), (1.0, 0x163F72)]):
+            el.position, el.color = pos, srgb(col)
+        tree.links.new(ramp.outputs[0], b.inputs["Base Color"])
+        tree.links.new(ramp.outputs[0], b.inputs["Emission Color"])
+        b.inputs["Emission Strength"].default_value = 0.16
+        return m
+
+    def one(at, height, cap, lean):
+        def bend(z):
+            return Vector((at[0] + lean[0] * z * z, at[1] + lean[1] * z * z, 0)) * k
+
+        def turned(name, profile, mat, **kw):
+            line = smooth_line([(r, 0, z) for r, z in profile], 5)
+            rings = []
+            for q in line:
+                c = bend(q.z)
+                rings.append([(c.x + math.cos(i / 48 * TAU) * max(0.0004, q.x) * k, c.y + math.sin(i / 48 * TAU) * max(0.0004, q.x) * k, q.z * k) for i in range(48)])
+            return tube(name, rings, mat, caps=True, **kw)
+
+        r = 0.017 + cap * 0.08
+        turned("stem", [(r * 1.6, 0), (r * 1.1, height * 0.2), (r * 0.82, height * 0.6), (r, height * 0.92)], stem)
+        z = height * 0.84
+        turned("gills", [(cap * 0.2, z + cap * 0.06), (cap * 0.88, z - cap * 0.03), (cap * 0.9, z + cap * 0.02)], under)
+        turned("cap", [(cap * 0.86, z - cap * 0.02), (cap, z + cap * 0.06), (cap * 0.97, z + cap * 0.26), (cap * 0.8, z + cap * 0.52), (cap * 0.5, z + cap * 0.72), (cap * 0.16, z + cap * 0.81), (0.0, z + cap * 0.82)], skin(z * k, (z + cap * 0.82) * k))
+        c = bend(z)
+        for a, t, s in ((-1.85, 0.52, 0.17), (-0.7, 0.72, 0.12), (-2.6, 0.76, 0.11), (-0.95, 0.22, 0.1), (0.6, 0.55, 0.13)):
+            x, y = c.x + math.cos(a) * cap * t * k, c.y + math.sin(a) * cap * t * k
+            h = (z + cap * (0.9 - 0.53 * t * t)) * k
+            ball("dot", (x, y, h), cap * s * k, dot, (1, 1, 0.45))
+
+    one((0, 0), 0.2, 0.085, (0.5, -0.3))
+    one((0.09, -0.02), 0.125, 0.058, (1.6, -0.6))
+    one((-0.082, -0.012), 0.085, 0.045, (-2.6, -1.0))
+    return rotation(0, 0, 23), (0.35, 0.74, 1.0)
+
+
+THINGS = {f.__name__: f for f in (offhand, robe, circlet, charm, draught, fish, meat, apple, glass, shell, mooncap)}
 
 
 def thing(name, out):
