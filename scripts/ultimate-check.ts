@@ -568,18 +568,30 @@ async function main(): Promise<void> {
 
     /* ---- 8. Balance ------------------------------------------------------------ */
     if (want('balance')) {
+      // One cast is a throw of the dice (87 to 128 % for the same skill, by what ran before): three
+      // casts each without a critical blow, which is worth 1.75 to 2.5 times as much and says nothing about the skill.
       const per = async (setup: string, cast: () => Promise<void>, source: string, id: string): Promise<number> => {
+        const plain: number[] = [];
+        for (let seed = 1; seed <= 9 && plain.length < 3; seed++) {
+          const value = await once(seed, setup, cast, source, id);
+          if (value !== null) plain.push(value);
+        }
+        if (plain.length < 3) fail(`balance ${id}: critical blows in nearly every cast`);
+        return plain.reduce((a, b) => a + b, 0) / Math.max(1, plain.length);
+      };
+      const once = async (seed: number, setup: string, cast: () => Promise<void>, source: string, id: string): Promise<number | null> => {
         const P = await enter(true);
+        await debug(page, `__a.setSeed(${seed})`);
         await debug(page, `__a.training.spawn('sentinel', ${P.x}, ${P.z - 10})`);
         await resetStats();
         await debug(page, setup.replaceAll('$X', String(P.x)).replaceAll('$Z', String(P.z)));
         await step(6);
         await debug(page, `__a.aim.cursor(${P.x}, ${P.z - 10})`);
         await cast();
-        await step(150);
+        await step(150, false);
         const st = await stats();
-        const crits = st.log.filter((l) => l.source === source && l.crit).reduce((a, l) => a + l.amount * (1 - 1 / 2), 0);
-        const dmg = dmgOf(st, source) - crits;
+        if (st.log.some((l) => l.source === source && l.crit)) return null;
+        const dmg = dmgOf(st, source);
         const cost = await debug<number>(page, `__a.arts.cost('${id}')`);
         const mine = st.log.filter((l) => l.source === source);
         console.log(`     ${id}: cost ${cost}, ${mine.length} hits [${mine.slice(0, 12).map((l) => Math.round(l.amount) + (l.crit ? '!' : '')).join(' ')}] other sources ${JSON.stringify(st.perSpell.filter((p) => p.source !== source).map((p) => `${p.source}:${Math.round(p.damage)}`))}`);
