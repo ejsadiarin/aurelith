@@ -14,6 +14,8 @@ import sys
 import numpy as np
 from PIL import Image
 
+import hand
+
 from kit import RGB, ARM, DOLL, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, relief, round_ear, rounded, rounder, sample, smooth, swell, tress, to_line, unit
 
 SEA = "--seaside" in sys.argv  # dressed for the beach; its colours: lagoon (the first), ivory, coral, midnight
@@ -237,6 +239,8 @@ def body(own=False):
             bend = smooth(r, 372, 392) * (1 - smooth(r, 418, 440)) + smooth(r, 512, 528) * (1 - smooth(r, 552, 572))
             v = ease(v, f, bend * (arm < 0.05), 16)
             v = ease(v, f, smooth(a, 56, 66) * (1 - smooth(a, 92, 102)) * smooth(r, 205, 222) * (1 - smooth(r, 268, 290)) * smooth(zed(v), 634, 644), 10)  # behind the armpit
+        if BASE and own and not WEAR:
+            v = hand.shaped("elian", v, f, uv)
         n = calm(v, f, 6 if own else 20)
         return dict(v=v, f=f, n=n, uv=uv, w0=w0, arm=arm, along=along)
     keep = (row(v[f]).min(1) < 877) & (row(v[f]).max(1) > 146)
@@ -372,6 +376,8 @@ def seaside():
 
         hidden = outfits.hidden("his " + WEAR, r, along)[f].all(1)
         keep &= row(v[f]).max(1) < 560
+    if BASE and not WEAR:
+        bare = hand.painted("elian", bare)
     model.forms = lambda q: bare(q) / SKIN
     chart("body", *([1100 if WEAR else 1500] * 2), bare)
     put("bare", v, f[keep & ~throat & ~hidden], uv, "body", ww, "skin", n=n, extra=dict(arm=along), keep=False)
@@ -397,6 +403,7 @@ def seaside():
         return own["v"], w0, arm
     if BASE:
         trunks(own, w0)
+        hand.clothes("elian", sys.modules[__name__], own["v"], w0)
         return own["v"], w0, arm
 
     # ---- the shirt: it hangs from chest and shoulders, wider than he is

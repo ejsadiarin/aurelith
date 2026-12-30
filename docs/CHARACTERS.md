@@ -100,6 +100,9 @@ repo, `references/2026-12-26-code-made-pilot/`. What it does better, and where i
   bent by the same move, so lids still close and all 36 faces work with every mood. A narrower eye needs an iris a little lower than round, or it shows over the closed lid.
   `scripts/face-sheet.ts` lays faces, moods and angles out on one sheet in a few seconds. `tests/faceFeatures.test.ts` finds folds.
 - **The seat** (`full`, `wide` in `body`): one long curve with the back and the thigh, moved straight back; a hill pushed out along the normals looked stuck on. The fold follows the form.
+- **By hand in Blender** (optional, #262): `scripts/hand-model.sh make seraphine|elian` writes `~/personal/aurelith-models/<who>.blend` (once, it never overwrites), `open` opens it,
+  `take` builds the body with it as `.cache/hand-<who>.vrm`. Sculpt the object `Body` without adding or deleting points, paint on the picture `Paint` (see-through; save the picture too), any other
+  mesh is a garment and follows the body by itself. Only `take` uses it: normal builds and outfits stand on the bodies as the scripts make them. `hand.py`, `hand_blend.py`.
 - **Outfits** (`assets-src/characters/outfits.py`, `--base --wear traveller`): every garment a part of its own over the base body, the skin under it left out. `Cutter` lays cloth from breast
   to breast and thigh to thigh; `piped` sews a cord along a cut edge (a painted trim shows the triangles' saw there; keep the cloth `even` under the cord). Part and chart names must not
   meet the hair's (`tail` is the ponytail's). Short split skirts hang from `Flap_<side>s<i>` bones: `OpenCoat.ts` slides them aside for a raised thigh and lets a thigh that swings

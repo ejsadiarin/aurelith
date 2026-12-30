@@ -12,6 +12,8 @@ import sys
 import numpy as np
 from PIL import Image
 
+import hand
+
 from kit import ARM, DOLL, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, relief, round_ear, rounder, sample, shrink, smooth, spread, swell, tress, to_line, unit, wiggle
 
 SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivory, lagoon, coral, midnight
@@ -269,6 +271,8 @@ def body():
         v[:, 0] += np.sign(v[:, 0]) * S * 2.6 * np.exp(-(((r - 446) / 34) ** 2)) * smooth(a, 40, 74) * (1 - k_[:, 0])  # and the hip goes with it
         lean = a - np.interp(r, [203, 335, 434], [65, 107, 152])
         v = v * (1 - k_) + k_ * swell(v0, n, lean, r, [(4, 226, 14, 18, 1.0, 0)], S)
+    if BASE and not WEAR:
+        v = hand.shaped("seraphine", v, f, uv)
     n = calm(v, f, 22)
     if BASE:  # the light falls on each form of its own there; arms and legs stay smooth
         k = smooth(row(v), 214, 230) * (1 - smooth(row(v), 284, 296)) * (arm < 0.2)
@@ -1522,6 +1526,8 @@ def bare_skin(bv, bw, b, under, shod=False):
         c = mixed(c, SKIN_LOW, 0.5 * smooth(q.n[:, 1], -0.2, -0.7) * (r > 930))
         return c
 
+    if BASE and not WEAR:
+        bare = hand.painted("seraphine", bare)
     model.forms = lambda q: bare(q) / SKIN
     chart("body", *([1100 if shod else 1500] * 2), bare)
     feet_ = r[f].min(1) > 884
@@ -1836,6 +1842,7 @@ if __name__ == "__main__":
         outfits.wear(WEAR, sys.modules[__name__], bv, bw, arm, bodied)
     elif BASE:
         underwear(bv, bw, arm, bodied)
+        hand.clothes("seraphine", sys.modules[__name__], bv, bw)
     elif SEA:
         seaside(bv, bw, arm, bodied)
     elif OUTFIT != "base":
