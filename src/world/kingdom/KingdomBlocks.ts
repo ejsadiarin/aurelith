@@ -2,9 +2,12 @@ import * as THREE from 'three';
 import type { MeshShape, Physics } from '../../physics/Physics';
 import { masonry } from '../anime/masonry';
 import type { Person } from './people';
-import { faceOf, FACE, kingdomPlan, TONE, type Block, type Paving, type Royal, type Shape, type Stand } from './plan';
+import { AXIS, faceOf, FACE, FINISHED, KINGDOM, kingdomPlan, TONE, type Block, type Paving, type Royal, type Shape, type Stand } from './plan';
 
 const CELL = 128;
+
+/** The finished street, and the castle with its landing: metres toward the gate, half as wide. */
+const FLOORED = [FINISHED, { from: -31, to: 60.2, half: 16 }];
 
 /** Unit shapes standing on y = 0, one metre each way. */
 function unit(shape: Shape): THREE.BufferGeometry {
@@ -90,11 +93,38 @@ export class KingdomBlocks {
   /** Slabs laid on the land, a hand above it: only to look at. */
   private pave(paving: readonly Paving[], ground: (x: number, z: number) => number): void {
     const cells = new Map<string, number[]>();
-    const quad = (a: number[], b: number[], c: number[], d: number[]): void => {
+    const { x: cx, z: cz } = KINGDOM.capital;
+    const along = ([x, z]: number[]): number => (x - cx) * AXIS.x + (z - cz) * AXIS.z;
+    const beside = ([x, z]: number[]): number => -(x - cx) * AXIS.z + (z - cz) * AXIS.x;
+    /** The part of a convex piece on which `side` is not negative. */
+    const cut = (shape: number[][], side: (p: number[]) => number): number[][] =>
+      shape.flatMap((p, i) => {
+        const q = shape[(i + 1) % shape.length];
+        const [m, n] = [side(p), side(q)];
+        const t = m / (m - n);
+        const edge = m < 0 !== n < 0 ? [[p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]] : [];
+        return m < 0 ? edge : [p, ...edge];
+      });
+    /** Paves round what has a floor of its own: two floors at one height show through each other in torn seams. */
+    const quad = (a: number[], b: number[], c: number[], d: number[]): void => around([a, b, c, d], 0);
+    const around = (shape: number[][], k: number): void => {
+      if (shape.length < 3) return;
+      if (k === FLOORED.length) return lay(shape);
+      const { from, to, half } = FLOORED[k];
+      const [f, s] = [shape.map(along), shape.map(beside)];
+      if (Math.max(...f) <= from || Math.min(...f) >= to || Math.max(...s) <= -half || Math.min(...s) >= half) return around(shape, k + 1);
+      around(cut(shape, (p) => from - along(p)), k + 1);
+      around(cut(shape, (p) => along(p) - to), k + 1);
+      const middle = cut(cut(shape, (p) => along(p) - from), (p) => to - along(p));
+      around(cut(middle, (p) => beside(p) - half), k + 1);
+      around(cut(middle, (p) => -half - beside(p)), k + 1);
+    };
+    const lay = (shape: number[][]): void => {
+      const [a] = shape;
       const key = `${Math.floor(a[0] / (CELL * 2))},${Math.floor(a[1] / (CELL * 2))}`;
       let out = cells.get(key);
       if (!out) cells.set(key, (out = []));
-      for (const [x, z] of [a, b, c, a, c, d]) out.push(x, ground(x, z) + 0.12, z);
+      for (let i = 2; i < shape.length; i++) for (const [x, z] of [a, shape[i - 1], shape[i]]) out.push(x, ground(x, z) + 0.12, z);
     };
     for (const p of paving) {
       if ('r' in p) {

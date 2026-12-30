@@ -208,7 +208,8 @@ const COLOR = /* glsl */ `
       }
       maC *= 0.93 + 0.14 * maFbm(maWall * 1.3 + vMaP.y);
     }
-    diffuseColor.rgb = maC;
+    // Paint brighter than white is a light of its own (light.ts): no pale stone may get there by its grain, or single ones glow at night.
+    diffuseColor.rgb = min(maC, max(vec3(0.96), diffuseColor.rgb));
   }`;
 
 /**
@@ -235,7 +236,7 @@ export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
     shader.uniforms.maSlab = { value: KINDS[kind].slab };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;\nvarying float vMaOwn;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;\n  vMaOwn = 0.0;\n#ifdef USE_INSTANCING\n  vMaOwn = fract(sin(dot(floor(instanceMatrix[3].xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);\n  // Laid slabs run on from one bay of a bridge to the next.\n  if (abs(vMaA - 0.75) < 0.1) vMaP.xz += instanceMatrix[3].xz;\n#endif');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;\n  vMaOwn = 0.0;\n#ifdef USE_INSTANCING\n  vMaOwn = fract(sin(dot(floor(instanceMatrix[3].xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);\n  // Laid slabs count from the world, turned pieces too: they run on from bay to bay and from a street into its square.\n  if (abs(vMaA - 0.75) < 0.1) vMaP.xz = (instanceMatrix * vec4(position, 1.0)).xz;\n#endif');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)
@@ -243,6 +244,6 @@ export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + maTilt);');
   };
-  material.customProgramCacheKey = () => 'aurelith-masonry-7';
+  material.customProgramCacheKey = () => 'aurelith-masonry-8';
   return material;
 }
