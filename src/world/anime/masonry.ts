@@ -39,6 +39,22 @@ float maCourses(vec2 q, vec2 size, float joint, float px, out vec2 id) {
   float dv = min(inV, 1.0 - inV) * size.y;
   return max(maLine(du, joint, px), maLine(dv, joint, px));
 }
+/** Cells in uneven pairs: x its own number, y the way to the nearer edge in cells, negative towards the lower one. */
+vec2 maPairs(float x, float salt) {
+  float pair = floor(x * 0.5);
+  float cut = 0.37 + 0.26 * maHash(vec2(pair, salt));
+  float at = x * 0.5 - pair;
+  float right = step(cut, at);
+  float from = right * cut, to = mix(cut, 1.0, right);
+  float low = at - from, high = to - at;
+  return vec2(pair * 2.0 + right, (low < high ? -low : high) * 2.0);
+}
+/** A few slabs have lost a corner: e the way to the nearer edges in metres, rough a chance along the break. */
+float maBroken(vec2 id, vec2 e, float rough, float px) {
+  float pick = maHash(id * 1.7 + sign(e) * 0.31 + 4.1);
+  float size = step(0.86, pick) * (0.07 + 0.9 * (pick - 0.86)) * (0.55 + 0.9 * rough);
+  return (1.0 - smoothstep(-px, px, abs(e.x) + abs(e.y) * 1.4 - size)) * step(0.001, size) * min(1.0, 0.12 / px);
+}
 `;
 
 const COLOR = /* glsl */ `
@@ -79,41 +95,57 @@ const COLOR = /* glsl */ `
       // Moss creeps out of the joints where it is damp, more on what lies flat.
       float damp = maFbm(q * 0.3 + 40.0) + (lying ? 0.12 : 0.0);
       // The castle is kept clean: moss only at the foot of a wall (its own y = 0 is the ground) and on ledges.
-      damp += maCalm * (0.33 * (1.0 - smoothstep(-0.5, 2.4, vMaP.y)) - 0.24);
+      damp += maCalm * (0.44 * (1.0 - smoothstep(-0.5, 2.4, vMaP.y)) - 0.24);
       maC = mix(maC, mix(vec3(0.1, 0.16, 0.05), vec3(0.24, 0.3, 0.1), grain), smoothstep(0.58, 0.76, damp + 0.16 * (seam + bevel) + 0.1 * (grain - 0.5)) * mix(0.62, 0.42, maCalm));
       maC *= 1.0 - mix(0.42, 0.24, maCalm) * seam;
       maTilt = vec3(a - 0.5, 0.0, b - 0.5) * mix(0.11, 0.045, maCalm) + vec3(grain - 0.5) * 0.1 * exp(-maFar * 0.08);
     } else if (vMaA > 0.62) {
+      // One chance decides where a joint wanders and opens.
       vec2 q = vMaP.xz;
       float px = max(length(fwidth(q)), 0.0004);
-      vec2 id;
-      float seam = maCourses(q, vec2(2.1, 1.24), 0.018, px, id);
+      float chip = maNoise(q * 3.4 + 31.0);
+      const vec2 SLAB = vec2(1.26, 0.75);
+      q += (chip - 0.5) * 0.03;
+      float open = 0.007 + 0.011 * chip;
+      vec2 row = maPairs(q.y / SLAB.y, 5.3);
+      vec2 col = maPairs(q.x / SLAB.x + maHash(vec2(row.x, 3.7)) * 2.0, row.x);
+      vec2 id = vec2(col.x, row.x);
+      vec2 e = vec2(col.y, row.y) * SLAB;
+      float seam = max(maLine(e.x, open, px), maLine(e.y, open, px));
+      seam = max(seam, 0.7 * maBroken(id, e, chip, px));
       float a = maHash(id + 2.3), b = maHash(id + 6.1);
-      maC *= 0.86 + 0.24 * a;
-      maC = mix(maC, maC * vec3(0.9, 0.95, 1.06), step(0.66, b) * 0.5);
-      maC *= 0.86 + 0.28 * maFbm(q * 0.6 + 9.0);
-      maC *= 1.0 - 0.5 * seam;
+      // Far off the single slabs sink into one floor before they could flicker.
+      float near = 1.0 - smoothstep(0.25, 0.9, px);
+      maC *= 0.98 + 0.17 * (a - 0.5) * near;
+      maC = mix(maC, maC * vec3(0.92, 0.96, 1.04), step(0.72, b) * 0.5 * near);
+      maC *= 0.86 + 0.28 * (maNoise(q * 0.6 + 9.0) * 0.65 + maNoise(q * 1.7 + 14.0) * 0.35);
+      maC *= 1.0 - 0.46 * seam;
       maRough = 0.72;
     } else if (vMaA > 0.38) {
       vec2 q = vMaP.xz;
       float r = length(q);
       float px = max(length(fwidth(q)), 0.0004);
       float ang = atan(q.y, q.x) / 6.2831853 + 0.5;
-      const float W = 2.55;
-      float ring = floor(r / W);
-      float n = max(6.0, floor(6.2831853 * (ring + 0.5) * W / 3.6));
-      float u = ang * n + maHash(vec2(ring, 3.0));
-      vec2 id = vec2(ring, mod(floor(u), n));
-      float eR = min(fract(r / W), 1.0 - fract(r / W)) * W;
-      float eA = min(fract(u), 1.0 - fract(u)) * 6.2831853 * r / n;
-      float seam = max(maLine(eR, 0.03, px), maLine(eA, 0.03, px));
+      const float W = 1.35;
+      float chip = maNoise(q * 3.4 + 31.0);
+      float open = 0.009 + 0.012 * chip;
+      // Rings of uneven depth, slabs of uneven length; the joint wanders a little.
+      vec2 ring = maPairs((r + (chip - 0.5) * 0.03) / W, 5.3);
+      float n = 2.0 * max(3.0, floor(3.14159265 * (ring.x + 0.5) * W / 1.8));
+      vec2 cell = maPairs(mod(ang * n + maHash(vec2(ring.x, 3.0)) * 2.0, n), ring.x);
+      vec2 id = vec2(ring.x, cell.x);
+      vec2 e = vec2(cell.y * 6.2831853 * r / n, ring.y * W);
+      float seam = max(maLine(e.x, open, px), maLine(e.y, open, px));
+      seam = max(seam, 0.7 * maBroken(id, e, chip, px));
       float a = maHash(id + 0.7), b = maHash(id + 9.3);
-      maC *= 0.8 + 0.3 * a;
-      maC = mix(maC, maC * vec3(1.06, 0.96, 0.84), step(0.7, b) * 0.6);
-      maC = mix(maC, maC * vec3(0.86, 0.94, 1.08), step(b, 0.2) * 0.6);
+      // Far off the single slabs sink into one floor before they could flicker.
+      float near = 1.0 - smoothstep(0.3, 1.1, px);
+      maC *= 0.95 + 0.2 * (a - 0.5) * near;
+      maC = mix(maC, maC * vec3(1.05, 0.97, 0.87), step(0.72, b) * 0.5 * near);
+      maC = mix(maC, maC * vec3(0.9, 0.95, 1.05), step(b, 0.2) * 0.5 * near);
       maC *= 0.84 + 0.3 * maFbm(q * 0.45);
-      maC *= 1.0 + (maFbm(q * 3.0) - 0.5) * 0.14;
-      maC *= 1.0 - 0.55 * seam;
+      maC *= 1.0 + (maNoise(q * 3.0) * 0.7 + maNoise(q * 6.3 + 7.3) * 0.3 - 0.5) * 0.12;
+      maC *= 1.0 - 0.5 * seam;
       // Inlay: two rings, four roads to the sides, the eight-pointed star.
       vec3 blue = vec3(0.032, 0.036, 0.27) * (0.8 + 0.5 * maFbm(q * 0.9 + 4.0));
       vec3 gold = vec3(0.5, 0.33, 0.085) * (0.8 + 0.4 * maNoise(q * 2.0));
@@ -177,13 +209,13 @@ export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
     shader.uniforms.maCalm = { value: KINDS[kind].calm };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;\n#ifdef USE_INSTANCING\n  // Laid slabs run on from one bay of a bridge to the next.\n  if (abs(vMaA - 0.75) < 0.1) vMaP.xz += instanceMatrix[3].xz;\n#endif');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = maRough;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + maTilt);');
   };
-  material.customProgramCacheKey = () => 'aurelith-masonry-3';
+  material.customProgramCacheKey = () => 'aurelith-masonry-4';
   return material;
 }
