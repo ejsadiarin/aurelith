@@ -89,6 +89,13 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'enemy-man2', url: 'assets/models/enemies/man2.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
   { id: 'enemy-woman', url: 'assets/models/enemies/woman.vrm', kind: 'vrm', group: 'lazy', bytes: 239_000 },
   { id: 'enemy-woman2', url: 'assets/models/enemies/woman2.vrm', kind: 'vrm', group: 'lazy', bytes: 239_000 },
+  // #264: Caldrath's people, loaded when somebody comes there (`prepareFolk`).
+  { id: 'enemy-guard', url: 'assets/models/enemies/guard.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
+  { id: 'enemy-knight', url: 'assets/models/enemies/knight.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
+  { id: 'enemy-pupil', url: 'assets/models/enemies/pupil.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
+  { id: 'enemy-pupilf', url: 'assets/models/enemies/pupilf.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
+  { id: 'enemy-noble', url: 'assets/models/enemies/noble.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
+  { id: 'enemy-noblef', url: 'assets/models/enemies/noblef.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
   { id: 'hollow-anims', url: 'assets/models/hollow/anims.glb', kind: 'gltf', group: 'lazy', bytes: 672_000 },
   { id: 'hollow-husk', url: 'assets/models/hollow/husk.glb', kind: 'gltf', group: 'lazy', bytes: 115_000 },
   { id: 'hollow-archer', url: 'assets/models/hollow/archer.glb', kind: 'gltf', group: 'lazy', bytes: 120_000 },
@@ -127,7 +134,7 @@ export const ASSETS: readonly AssetEntry[] = [
   // The house one can walk into (#236): assets-src/blender/world/home.py.
   { id: 'world-home', url: 'assets/world/home.glb', kind: 'gltf', group: 'boot', bytes: 306_000 },
   // Highbell (#239): assets-src/blender/world/highbell.py.
-  { id: 'world-highbell', url: 'assets/world/highbell.glb', kind: 'gltf', group: 'boot', bytes: 1663600 },
+  { id: 'world-highbell', url: 'assets/world/highbell.glb', kind: 'gltf', group: 'boot', bytes: 2279472 },
   // Caldrath (#265): assets-src/blender/world/caldrath.py.
   { id: 'world-caldrath', url: 'assets/world/caldrath.glb', kind: 'gltf', group: 'boot', bytes: 1239884 },
   { id: 'world-caldrath-castle', url: 'assets/world/caldrath-castle.glb', kind: 'gltf', group: 'boot', bytes: 4929112 },

@@ -24,8 +24,11 @@ import { retargetClips } from '../vrm/retarget';
 import { HOLLOW_EMBER } from './HollowKit';
 
 export type AnimeVariant = 'husk' | 'huskf' | 'vanguard' | 'archer' | 'golem' | 'warden' | 'wisp' | 'flyer' | FolkVariant;
-/** The people of Emberwick, on the same rig. */
-export type FolkVariant = 'man' | 'man2' | 'woman' | 'woman2';
+/** The people of Emberwick, and those of Caldrath, on the same rig. */
+export type FolkVariant = 'man' | 'man2' | 'woman' | 'woman2' | CaldrathVariant;
+/** #264: a city guard, an officer, two pupils of the academy, two wealthy citizens: loaded by `prepareFolk` when somebody comes there. */
+export type CaldrathVariant = 'guard' | 'knight' | 'pupil' | 'pupilf' | 'noble' | 'noblef';
+export const CALDRATH_FOLK: readonly CaldrathVariant[] = ['guard', 'knight', 'pupil', 'pupilf', 'noble', 'noblef'];
 
 /** Turns (radians) added to bones in every clip: + pitches forward. `[pitch, yaw, roll]`, the right side mirrored. */
 type Posture = Partial<Record<string, readonly [number, number, number]>>;
@@ -56,6 +59,9 @@ const HUNCH: Posture = {
 };
 const LOOM: Posture = { spine_01: [0.05, 0, 0], spine_03: [0.08, 0, 0], neck_01: [0.02, 0, 0], Head: [0.02, 0, 0] };
 
+/** Drilled: the chest up, the chin level. */
+const UPRIGHT: Posture = { spine_01: [-0.03, 0, 0], spine_03: [-0.05, 0, 0], neck_01: [0.03, 0, 0], Head: [0.04, 0, 0] };
+
 const FOLK: Omit<Spec, 'height'> = { moves: { idle: 'Idle_Talking_Loop', walk: 'Walk_Loop', run: 'Jog_Fwd_Loop', attack: 'Interact' }, posture: {}, glow: 0, pace: 0.8 };
 
 export const SPECS: Record<AnimeVariant, Spec> = {
@@ -71,7 +77,16 @@ export const SPECS: Record<AnimeVariant, Spec> = {
   man2: { ...FOLK, height: 1.8, moves: { ...FOLK.moves, idle: 'Idle_FoldArms_Loop' } },
   woman: { ...FOLK, height: 1.7 },
   woman2: { ...FOLK, height: 1.66, moves: { ...FOLK.moves, idle: 'Idle_Loop' } },
+  guard: { ...FOLK, height: 1.88, moves: { ...FOLK.moves, idle: 'Idle_Loop' }, posture: UPRIGHT, pace: 0.55 },
+  knight: { ...FOLK, height: 1.74, moves: { ...FOLK.moves, idle: 'Idle_Loop' }, posture: UPRIGHT, pace: 0.65 },
+  pupil: { ...FOLK, height: 1.76 },
+  pupilf: { ...FOLK, height: 1.63 },
+  noble: { ...FOLK, height: 1.82, moves: { ...FOLK.moves, idle: 'Idle_FoldArms_Loop' }, pace: 0.7 },
+  noblef: { ...FOLK, height: 1.69 },
 };
+
+/** Bodies of women: they walk softly, their covered skin draws back, their scalp is painted. */
+const WOMEN: ReadonlySet<AnimeVariant> = new Set(['woman', 'woman2', 'knight', 'pupilf', 'noblef']);
 
 /** The hair's two places on every sheet (`scripts/assets/lib/enemies.ts`), in its 1024 px. */
 /** The skin's place on the sheet (texels). */
@@ -197,14 +212,51 @@ export function animeKit(): AnimeKitData | null {
   return kit;
 }
 
-export async function prepareAnimeKit(assets: AssetLoader): Promise<AnimeKitData | null> {
-  if (kit) return kit;
-  const variants = Object.keys(SPECS) as AnimeVariant[];
+let booting: Promise<AnimeKitData | null> | null = null;
+
+/** The Hollow and Emberwick's people, at boot. Caldrath's come later (`prepareFolk`). */
+export function prepareAnimeKit(assets: AssetLoader): Promise<AnimeKitData | null> {
+  booting ??= (async () => {
+    const variants = (Object.keys(SPECS) as AnimeVariant[]).filter((v) => !(CALDRATH_FOLK as readonly AnimeVariant[]).includes(v));
+    const templates: AnimeKitData['templates'] = {};
+    await fill(assets, variants, templates);
+    if (Object.keys(templates).length > 0) kit = { templates };
+    // Without a kit the next call tries again.
+    else booting = null;
+    return kit;
+  })();
+  return booting;
+}
+
+const asked = new Map<AnimeVariant, Promise<void>>();
+
+/**
+ * #264: load and prepare more people into the same kit, one step per task, so that no frame hangs; asking twice is free.
+ * Null without the anime kit (`?rig=classic`, no files). A body whose file is missing stays out of `templates`.
+ */
+export async function prepareFolk(assets: AssetLoader, variants: readonly FolkVariant[]): Promise<AnimeKitData | null> {
+  await booting;
+  if (!kit) return null;
+  const { templates } = kit;
+  const fresh = variants.filter((v) => !templates[v] && !asked.has(v));
+  if (fresh.length > 0) {
+    const work = fill(assets, fresh, templates);
+    for (const v of fresh) asked.set(v, work);
+  }
+  await Promise.all(variants.map((v) => asked.get(v)));
+  // One that failed may be asked for again.
+  for (const v of variants) if (!templates[v]) asked.delete(v);
+  return kit;
+}
+
+/** Lets a frame pass: the screen keeps moving. */
+const breathe = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
+async function fill(assets: AssetLoader, variants: AnimeVariant[], templates: AnimeKitData['templates']): Promise<void> {
   const [anims, ...sources] = await Promise.all([assets.load<GLTF>('hero-anims'), ...variants.map((v) => assets.load<VrmSource>(`enemy-${v}`))]);
-  if (!anims) return null;
+  if (!anims) return;
   const mats = createHeroMaterials();
   const cel = new CelKit();
-  const templates: AnimeKitData['templates'] = {};
   for (const [i, variant] of variants.entries()) {
     const source = sources[i];
     if (!source) continue;
@@ -214,12 +266,9 @@ export async function prepareAnimeKit(assets: AssetLoader): Promise<AnimeKitData
       console.warn(`AURELITH assets: the ${variant} body can't be used; keeping its stand-in`, error);
     }
     // One body per task, so the boot screen keeps moving.
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await breathe();
   }
   disposeHeroMaterials(mats);
-  if (Object.keys(templates).length === 0) return null;
-  kit = { templates };
-  return kit;
 }
 
 async function prepare(variant: AnimeVariant, source: VrmSource, anims: GLTF, mats: HeroMaterials, cel: CelKit): Promise<AnimeTemplate> {
@@ -246,16 +295,16 @@ async function prepare(variant: AnimeVariant, source: VrmSource, anims: GLTF, ma
   if (drawn) {
     measureLocks(mesh.geometry, drawn.uniforms, isHair);
     // The winged one's horns grow out of the skull there.
-    if (variant === 'woman' || variant === 'woman2' || variant === 'wisp') paintScalp(mesh.geometry, drawn.uniforms, isHair);
+    if (WOMEN.has(variant) || variant === 'wisp') paintScalp(mesh.geometry, drawn.uniforms, isHair);
   }
-  if (variant === 'woman' || variant === 'woman2') tuckSkin(mesh);
+  if (WOMEN.has(variant)) tuckSkin(mesh);
   mesh.geometry.computeBoundingBox();
   const rawHeight = (mesh.geometry.boundingBox as THREE.Box3).max.y;
   dress(surface, outline, rawHeight, spec.glow);
 
   const names = new Set([...COMMON, ...Object.values(spec.moves), ...(variant === 'warden' ? ['Fixing_Kneeling'] : [])]);
   const wanted = anims.animations.filter((clip) => names.has(clip.name));
-  const clips = new Map(retargetClips({ root: anims.scene, clips: wanted }, { root: model, nodes, stance: variant === 'golem' ? 1.25 : 0.95, manner: variant === 'woman' || variant === 'woman2' ? TOWNSWOMAN : undefined }).map((clip) => [clip.name, clip]));
+  const clips = new Map(retargetClips({ root: anims.scene, clips: wanted }, { root: model, nodes, stance: variant === 'golem' ? 1.25 : 0.95, manner: WOMEN.has(variant) ? TOWNSWOMAN : undefined }).map((clip) => [clip.name, clip]));
   for (const clip of clips.values()) bend(clip, spec.posture, clip.name === 'LayToIdle' || clip.name === 'Death01' ? 0.4 : 1);
 
   const scale = spec.height / bodyHeight(bones, rawHeight);

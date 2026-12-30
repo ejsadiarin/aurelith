@@ -6,8 +6,8 @@ import { ASSETS } from './AssetManifest';
  * browser's cache is filled: whoever needs a file loads it as before, and a missing one is noticed there.
  */
 const AT_BOOT = /^(creature-.+|terrain-.+)$/;
-/** The anime bodies: not for who plays the older heroes (`?rig=classic`). */
-const ANIME = /^(vrm-(seraphine|elian)|boss-warden|enemy-.+)$/;
+/** The anime bodies: not for who plays the older heroes (`?rig=classic`). Caldrath's people come when somebody goes there (`prepareFolk`). */
+const ANIME = /^(vrm-(seraphine|elian)|boss-warden|enemy-(?!(guard|knight|pupilf?|noblef?)$).+)$/;
 
 const LOOSE = [
   'assets/world/flora.bin',

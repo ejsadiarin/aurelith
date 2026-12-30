@@ -9,20 +9,21 @@
 import type { Grade, Joints, Recipe, Rgb, Stop, Suit, Tile } from '../build-vrm';
 import type { Shape, V3 } from './reshape';
 import type { Tailor, UvRect, Weights } from './tailor';
+import { caldrathRecipes } from './caldrath';
 
-interface Paint {
+export interface Paint {
   ramp: (stops: Stop[], keep?: number) => Grade;
   multiply: (color: string) => Grade;
   swatches: (...colors: string[]) => Grade;
   coatCloth: (dark: string, mid: string, light: string, trim: string, lining?: string) => Grade;
 }
-type Rect = (x: number, y: number, w: number, h: number) => UvRect;
+export type Rect = (x: number, y: number, w: number, h: number) => UvRect;
 
 const SRC = '.cache/assets-src/vrm/x';
-const M_HAIR = `${SRC}/hairsample_male/HairSample_Male.vrm`;
-const M_BASE = `${SRC}/base_male/Base_Male.vrm`;
-const F_COAT = `${SRC}/avatarsample_d_darkness/AvatarSample_D_Darkness.vrm`;
-const F_DRESS = `${SRC}/hairsample_female/HairSample_Female.vrm`;
+export const M_HAIR = `${SRC}/hairsample_male/HairSample_Male.vrm`;
+export const M_BASE = `${SRC}/base_male/Base_Male.vrm`;
+export const F_COAT = `${SRC}/avatarsample_d_darkness/AvatarSample_D_Darkness.vrm`;
+export const F_DRESS = `${SRC}/hairsample_female/HairSample_Female.vrm`;
 
 /** Smooth noise over a tile, 0..1. */
 function noise(x: number, y: number): number {
@@ -59,7 +60,7 @@ function stained(grade: Grade, ink: [number, number, number], dirt: number, vein
 
 const INK: [number, number, number] = [30, 20, 38];
 
-interface Look {
+export interface Look {
   skin: string;
   eyes: [string, string];
   hair: Stop[];
@@ -77,7 +78,7 @@ interface Look {
 }
 
 /** One 1024 sheet for the whole body. The glow of the eyes is read from the rectangle 640..768 × 0..128. */
-function sheet(p: Paint, name: string, look: Look): Recipe['sheets'] {
+export function sheet(p: Paint, name: string, look: Look): Recipe['sheets'] {
   const worn = (grade: Grade, ink: [number, number, number], dirt: number, veins = 0): Grade => (look.folk ? grade : stained(grade, ink, dirt, veins));
   const skin = worn(p.multiply(look.skin), INK, 0.8, look.veins ?? 1);
   const cloth = look.tops ?? look.shoes;
@@ -101,17 +102,17 @@ function sheet(p: Paint, name: string, look: Look): Recipe['sheets'] {
   return [{ name: `${name}_01_CLOTH`, size: [1024, 1024], doubleSided: true, shade: [0.56, 0.48, 0.68], shadeShift: -0.05, outlineWidth: 0.075, quality: 86, tiles }];
 }
 
-const COAT_UV = (rect: Rect): UvRect => rect(194, 834, 828, 156);
-const swatch = (rect: Rect, k: number): UvRect => rect(192 + 104 * k + 16, 998, 72, 20);
+export const COAT_UV = (rect: Rect): UvRect => rect(194, 834, 828, 156);
+export const swatch = (rect: Rect, k: number): UvRect => rect(192 + 104 * k + 16, 998, 72, 20);
 const GLOW = (rect: Rect): UvRect => rect(656, 16, 96, 32);
 
-const keep = (body: number, hair = 0.4) => ({ keep: (m: string): number => (/HAIR/.test(m) ? hair : /Face_00|FaceMouth/.test(m) ? 0.6 : /EYE|FACE/.test(m) ? 1 : body) });
+export const keep = (body: number, hair = 0.4) => ({ keep: (m: string): number => (/HAIR/.test(m) ? hair : /Face_00|FaceMouth/.test(m) ? 0.6 : /EYE|FACE/.test(m) ? 1 : body) });
 const mix = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 /* ---- pieces ------------------------------------------------------------ */
 
 /** Where the skull is: its middle and half sizes after the reshape by `s`. */
-function skull(t: Tailor, s = 0.93): { c: V3; r: V3; w: Weights } {
+export function skull(t: Tailor, s = 0.93): { c: V3; r: V3; w: Weights } {
   const head = t.joint('C_Head');
   return { c: [0, head.at[1] + 0.092 * s, head.at[2] - 0.012 * s], r: [0.099 * s, 0.128 * s, 0.121 * s], w: [[head.node, 1]] };
 }
@@ -262,7 +263,7 @@ function cloak(t: Tailor, rect: Rect, hem: number, width: number, torn: number):
 const rgb = (c: string): Rgb => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as Rgb;
 
 /** Where a point lies: along an arm or leg (0 at its root, 1 at the wrist or ankle), or on the trunk. */
-function place(joint: Joints): (p: V3) => { part: 'arm' | 'leg' | 'trunk' | 'hand'; u: number; round: number } {
+export function place(joint: Joints): (p: V3) => { part: 'arm' | 'leg' | 'trunk' | 'hand'; u: number; round: number } {
   const [arm, hand] = [Math.abs(joint('L_UpperArm')[0]), Math.abs(joint('L_Hand')[0])];
   const [armY, armZ] = [joint('L_LowerArm')[1], joint('L_LowerArm')[2]];
   const chest = joint('C_Chest')[1];
@@ -476,6 +477,7 @@ export function enemyRecipes(p: Paint): Record<string, Recipe> {
     tailor: (t, rect) => hipCoat(t, rect, { hem: 0.13, flare: 0.17, front: 0.001, torn: 0, w: [0.128, 0.112] }),
   });
   return {
+    ...caldrathRecipes(p),
     man: man('man', brown, '#ffe4d0', ['#4a3322', '#8a6a48', '#d2b88c'], ['#2e2620', '#5c4c3e'], true),
     man2: man('man2', ash, '#f0cdb0', ['#26382e', '#4e6b5c', '#a8bc9c'], ['#2c241e', '#54463a'], false),
     woman: woman('woman', brown, '#ffe6d6', ['#5c2a2c', '#a85850', '#e8b8a0']),
