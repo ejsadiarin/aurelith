@@ -143,6 +143,8 @@ export class Soundscape {
   private around: Surroundings | null = null;
   /** #139: the music steps back a little when it rains. */
   private readonly veil: GainNode;
+  /** The tune's way into the hall, by the music's volume. */
+  readonly hall: GainNode;
   private nextDrop = 0;
   readonly stats: { open: Partial<Record<Bed, number>>; lives: number } = { open: {}, lives: 0 };
 
@@ -162,7 +164,10 @@ export class Soundscape {
     air.gain.value = 0.16;
     this.nature.connect(air);
     air.connect(reverb);
-    this.music = new Music(ctx, this.tune, reverb);
+    // The hall hears the tune before its volume: it has one of its own, or music turned off would still echo.
+    this.hall = ctx.createGain();
+    this.hall.connect(reverb);
+    this.music = new Music(ctx, this.tune, this.hall);
   }
 
   /** What is around now; call as often as you like. */

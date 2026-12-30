@@ -337,6 +337,8 @@ export class AudioDirector {
     const now = scape.nature.context.currentTime;
     scape.nature.gain.setTargetAtTime(NATURE_GAIN * this.volumes.ambience, now, ramp);
     scape.tune.gain.setTargetAtTime(TUNE_GAIN * this.volumes.music, now, ramp);
+    // As loud as it was tuned at the music's usual 0.8.
+    scape.hall.gain.setTargetAtTime(this.volumes.music / 0.8, now, ramp);
   }
 
   /** What is around the listener; `calm` is the score's own say. */
