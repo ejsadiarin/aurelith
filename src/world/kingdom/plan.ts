@@ -199,7 +199,7 @@ export interface Pool {
   inner: number;
 }
 
-export const TONE = { stone: 0xcfcabd, stone2: 0xc2b9a6, stone3: 0xb4b5b8, roof: 0x5f6f8c, roof2: 0x77584c, wall: 0xbdb8ab, royal: 0xe9e2d2, royalRoof: 0xc9a14a, noble: 0xd6d8dc, nobleRoof: 0x3f5596, knightsRoof: 0x8e4238, dark: 0x343843, cloth: 0xd98b35, folk: 0xf6efe0, leaf: 0x6fa04a, leaf2: 0x4f8a4a, field: 0xd9bf5c, trunk: 0x6b4d38, pupil: 0x3e74c8, blossom: 0xf0b7c6 };
+export const TONE = { stone: 0xcfcabd, stone2: 0xc2b9a6, stone3: 0xb4b5b8, roof: 0x5f6f8c, roof2: 0x77584c, wall: 0xbdb8ab, royal: 0xe9e2d2, royalRoof: 0xc9a14a, noble: 0xd6d8dc, nobleRoof: 0x3f5596, knightsRoof: 0x8e4238, dark: 0x343843, cloth: 0xd98b35, folk: 0xf6efe0, leaf: 0x6fa04a, leaf2: 0x4f8a4a, field: 0xd9bf5c, trunk: 0x6b4d38, pupil: 0x2f5a43, blossom: 0xf0b7c6 };
 const ROOFS = new Set<number>([TONE.roof, TONE.roof2, TONE.royalRoof, TONE.nobleRoof, TONE.knightsRoof]);
 const PLAIN = new Set<number>([TONE.dark, TONE.cloth, TONE.folk, TONE.leaf, TONE.leaf2, TONE.field, TONE.trunk, TONE.pupil, TONE.blossom]);
 export const RANKS = [0xb8b8b8, 0x3d62b8, 0x76489c, 0xa93434, 0x24242a];
@@ -570,7 +570,7 @@ function academy(cx: number, cz: number, g: Ground, add: Add, tower: Tower, figu
   // The Oath Wall: every graduate's name (the owner's yes, 2026-12-30).
   for (const q of [-1, 0, 1]) add('box', ...raised(to(-25 + Math.abs(q) * 1.6, q * 11), y - 1), 1.4, 6.5, 10.4, -a - q * 0.28, TONE.royal);
   for (const q of [-1, 1]) for (const f of [-14, 5, 22]) add('round', ...raised(to(f, q * 21), y), 0.7, 3.4, 0.7, 0, TONE.trunk), add('round', ...raised(to(f, q * 21), y + 2.8), 5, 4.4, 5, 0, TONE.leaf);
-  // Pupils at drill, in rows, in the academy's own blue and white.
+  // Pupils at drill, in rows, in the ivory and pine green of their uniform.
   for (let i = 0; i < 6; i++) for (let k = 0; k < 7; k++) figure(...to(-16 + i * 4.5, -13.5 + k * 4.5), i % 3 ? TONE.pupil : TONE.folk);
 }
 const tuple = ([x, z]: [number, number], g: Ground): [number, number, number] => [x, g(x, z), z];
