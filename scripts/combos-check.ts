@@ -44,7 +44,10 @@ try {
       const seen: Result[] = [];
       for (const drill of DRILLS) {
         const tries: Result[] = [];
-        for (const seed of [1, 2, 3]) {
+        const most = ALLOWED[style.id] ?? MOST;
+        for (let seed = 1; seed <= 12; seed++) {
+          // Three tries; too much in those may be one critical blow (24 tries of the same combo: 15 to 61 %), so then nine more.
+          if (seed === 4 && tries.reduce((n, r) => n + r.taken, 0) / tries.length <= most) break;
           tries.push(await debug<Result>(page, `(async () => {
             const keys = ${JSON.stringify(combo.keys)};
             __a.setSeed(${seed * 77}); __a.rival.fresh(); __a.rival.force({ idle: true, drill: '${drill}' });
