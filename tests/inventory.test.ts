@@ -105,7 +105,7 @@ describe('backpack (#58)', () => {
     const v7 = { ...Pilgrim.makeStarterSave(), version: 7, inventory: items } as SaveData;
     delete v7.bag;
     const migrated = migrateSave(v7)!;
-    expect(migrated.version).toBe(19);
+    expect(migrated.version).toBe(20);
     expect('inventory' in migrated).toBe(false);
     expect(migrated.bag).toEqual(bagFromLegacy(items));
     const pilgrim = new Pilgrim(migrated, 'mage');
