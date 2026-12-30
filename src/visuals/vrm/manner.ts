@@ -428,10 +428,10 @@ const GRACE: Manner = {
       f.turn('chest', 'x', -0.012 - 0.01 * breath);
       f.turn('neck', 'x', 0.012 + 0.008 * breath);
       if (calm) {
-        f.turn('chest', 'x', -0.032 * breath);
-        f.turn('neck', 'x', 0.029 * air(f.u, 0.025));
-        f.turn('shoulder_l', 'z', 0.013 * air(f.u, 0.035));
-        f.turn('shoulder_r', 'z', -0.013 * air(f.u, 0.035));
+        f.turn('chest', 'x', -0.039 * breath);
+        f.turn('neck', 'x', 0.0355 * air(f.u, 0.025));
+        f.turn('shoulder_l', 'z', 0.016 * air(f.u, 0.035));
+        f.turn('shoulder_r', 'z', -0.016 * air(f.u, 0.035));
       }
       if (f.clip === 'Yes' || f.clip === 'Idle_Talking_Loop') return;
       f.hangArm('l', 0.235, 0.01 + 0.006 * breath);
