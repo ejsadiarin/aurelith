@@ -197,7 +197,7 @@ def heroine(w):
     k = smooth(w.r, 372, 396)[:, None] * (w.t < -0.5)[:, None]
     w.b = dict(w.b, n=unit(n + (calm(v, f, 90) - n) * k))
     end = np.minimum(np.where(w.t < -0.5, w.r - 157, (1.89 - w.t) * 109), 890 - w.r)
-    w.shell("suit", np.where((w.t > -0.5) & (w.t < 0.3), 12, end), 1.6, (1800, 1800), h.suit, "cloth")
+    w.shell("suit", np.where((w.t > -0.5) & (w.t < 0.3), 12, end), 0.6, (1800, 1800), h.suit, "cloth")
     h.girdle(w.v, w.w, w.arm)
     if "COAT" in os.environ:  # her standard look goes without (owner, 2026-12-30), as her sheet 02 has it; COAT=1: with the long coat
         h.coat(w.v, w.w, w.arm)
