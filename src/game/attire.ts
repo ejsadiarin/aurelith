@@ -44,7 +44,7 @@ export const attireFor = (hero: HeroId, attire: unknown): Attire => WARDROBE[her
 /** The parts of an outfit that take a colour of their own, what they are painted in at first, and how light that paint is (measured, linear). */
 export const PARTS: Record<HeroId, Record<Attire, ReadonlyArray<{ name: string; colour: string; light: number }>>> = {
   seraphine: {
-    traveller: [{ name: 'Coat and sleeves', colour: '#98447b', light: 0.136 }, { name: 'Dress and boots', colour: '#412750', light: 0.055 }],
+    traveller: [{ name: 'Top and sleeves', colour: '#98447b', light: 0.136 }, { name: 'Leggings and boots', colour: '#412750', light: 0.055 }],
     seaside: [{ name: 'Swimsuit', colour: '#fcf8f2', light: 0.93 }, { name: 'Skirt', colour: '#62c6ba', light: 0.5 }],
     field: [{ name: 'Coat and sleeves', colour: '#7e3c62', light: 0.09 }, { name: 'Leggings and steel', colour: '#33253c', light: 0.05 }],
     town: [{ name: 'Bodice and skirt', colour: '#98447b', light: 0.136 }, { name: 'Corset and sleeves', colour: '#412750', light: 0.055 }],

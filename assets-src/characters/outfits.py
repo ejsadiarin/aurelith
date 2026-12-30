@@ -199,7 +199,7 @@ def heroine(w):
     end = np.minimum(np.where(w.t < -0.5, w.r - 157, (1.89 - w.t) * 109), 890 - w.r)
     w.shell("suit", np.where((w.t > -0.5) & (w.t < 0.3), 12, end), 1.6, (1800, 1800), h.suit, "cloth")
     h.girdle(w.v, w.w, w.arm)
-    if "BARE" not in os.environ:  # BARE=1: suit, belt and boots alone, as her sheet 02 has them
+    if "COAT" in os.environ:  # her standard look goes without (owner, 2026-12-30), as her sheet 02 has it; COAT=1: with the long coat
         h.coat(w.v, w.w, w.arm)
     h.boots()
     w.skin("heroine")
