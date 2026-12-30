@@ -11,6 +11,8 @@ import { BELL } from '../../world/highbell';
 import plan from '../../world/plan.json';
 import { REGIONS, SITES, type RegionId } from '../../world/regions';
 import { CROWN_POS, SHRINE_POS, TREE_POS, WATERFALL_POS } from '../../world/Terrain';
+import { KINGDOM, onAxis, SQUARES, VILLAGES } from '../../world/kingdom/plan';
+import type { SheetId } from './sheets';
 import type { ShrineId } from '../../game/types';
 
 export type PlaceIcon =
@@ -28,7 +30,22 @@ export type PlaceIcon =
   | 'waterfall'
   | 'torii'
   | 'ring'
-  | 'bridge';
+  | 'bridge'
+  | 'market'
+  | 'academy'
+  | 'stadium'
+  | 'gate'
+  | 'lookout'
+  | 'mill'
+  | 'horse'
+  | 'harbour'
+  | 'smiths'
+  | 'quarry'
+  | 'vines'
+  | 'camp'
+  | 'houses'
+  | 'square'
+  | 'ranks';
 
 export interface Place {
   id: string;
@@ -58,6 +75,7 @@ function shore(x: number): number {
 
 const [sx0, sx1, sz0, sz1] = landBox('springs');
 
+/** The first page's places. */
 export const PLACES: readonly Place[] = [
   { id: 'verdant', shrine: 'verdant', icon: 'shrine', ...SHRINE_POS.verdant, rank: 100, from: 0.45, named: 1.5, name: 'Stone of Moss', line: 'South-west among the blossom trees.' },
   { id: 'tide', shrine: 'tide', icon: 'shrine', ...SHRINE_POS.tide, rank: 99, from: 0.45, named: 1.5, name: 'Stone of Tide', line: 'East, beneath the falling water.' },
@@ -81,7 +99,7 @@ export const PLACES: readonly Place[] = [
 ];
 
 export interface AreaName {
-  id: RegionId | 'sea';
+  id: RegionId | 'sea' | 'kingdom' | 'kings-road';
   name: string;
   line: string;
   x: number;
@@ -113,3 +131,68 @@ export const AREAS: readonly AreaName[] = [
   area('sundered-spires', 0, -150, 40, 0.55, 2.4),
   { id: 'sea', name: 'The Warm Sea', line: 'Clear shallows, islands, and the last of the old sun on the water.', x: 130, z: 1085, rank: 45, from: 0, to: 1.6 },
 ];
+
+/* The kingdom of knights ---------------------------------------------------- */
+
+/** How each village shows and what one hears of it; names are the plan's working names. */
+const TRADES: Record<(typeof VILLAGES)[number]['id'], [icon: PlaceIcon, line: string]> = {
+  mill: ['mill', 'Two rows of houses down to the brook, and corn as far as the road.'],
+  horses: ['horse', 'Long stables round an open green. Every knight’s horse was a foal here.'],
+  harbour: ['harbour', 'A quay on the Warm Sea and three piers. The capital eats what lands here.'],
+  smiths: ['smiths', 'Three chimneys that never go cold. The kingdom’s steel comes from here.'],
+  quarry: ['quarry', 'The white stone of the walls was cut from this hillside.'],
+  vines: ['vines', 'Terraces that fan along the slope and look at the evening.'],
+  front: ['camp', 'The last palisade before the west, and those who keep it.'],
+};
+const square = (id: (typeof SQUARES)[number]['id']): { x: number; z: number } => {
+  const [x, z] = SQUARES.find((s) => s.id === id)!.at;
+  return { x, z };
+};
+const along = (f: number, s = 0): { x: number; z: number } => {
+  const [x, z] = onAxis(f, s);
+  return { x, z };
+};
+const { capital: CAP } = KINGDOM;
+
+/** The kingdom's page. The castle's mark stands at the foot of what is drawn there. */
+export const KINGDOM_PLACES: readonly Place[] = [
+  { id: 'castle', icon: 'castle', x: CAP.x, z: CAP.z + 59, rank: 100, from: 0, named: 0.4, name: 'Royal Castle', line: 'The seat of the crown, on its hill above every roof.' },
+  { id: 'market', icon: 'market', ...square('market'), rank: 96, from: 0, named: 0.6, name: 'Great Market', line: 'Two rings of stalls round two fountains, on the way from the gate to the castle.' },
+  { id: 'academy', icon: 'academy', ...square('school'), rank: 95, from: 0, named: 0.6, name: 'Knights’ Academy', line: 'Here a pupil becomes a knight. The oaths are carved on a wall in the park.' },
+  { id: 'stadium', icon: 'stadium', ...square('lists'), rank: 94, from: 0, named: 0.6, name: 'Stadium', line: 'The year’s tournaments, and the Knights’ Festival.' },
+  { id: 'gate', icon: 'gate', ...along(CAP.r + 16), rank: 93, from: 0, named: 0.6, name: 'City Gate', line: 'Two stone knights as tall as towers stand before it.' },
+  { id: 'lookout', icon: 'lookout', ...along(KINGDOM.lookout.at), rank: 84, from: 0, named: 0.55, name: 'The Lookout', line: 'Where the King’s Road tops its hill and the whole city opens.' },
+  ...VILLAGES.map((v, i): Place => ({ id: `village-${v.id}`, icon: TRADES[v.id][0], x: v.x, z: v.z, rank: 90 - i, from: 0, named: 0.3, name: v.name, line: TRADES[v.id][1] })),
+  { id: 'ranks', icon: 'ranks', ...square('ranks'), rank: 62, from: 1.15, named: 1.15, name: 'Five Ranks', line: 'A column for each rank of knighthood, the highest nearest the castle.' },
+  { id: 'crafts', icon: 'square', ...square('crafts'), rank: 60, from: 0.85, named: 0.95, name: 'Guilds’ Square', line: 'Smiths, weavers and carpenters work round this fountain.' },
+  { id: 'fair', icon: 'square', ...square('fair'), rank: 59, from: 0.85, named: 0.95, name: 'Festival Square', line: 'One great knight of stone, and room to dance round him.' },
+  { id: 'nobles', icon: 'houses', ...square('nobles'), rank: 58, from: 1.15, named: 1.3, name: 'Noble Houses', line: 'Gardens and blossom trees inside the inner wall.' },
+];
+
+export const KINGDOM_AREAS: readonly AreaName[] = [
+  { id: 'kingdom', name: 'Caldrath', line: 'White walls, and an oath on every one.', x: CAP.x, z: CAP.z - CAP.r - 44, rank: 90, from: 0, to: 1.1 },
+  { id: 'kings-road', name: 'King’s Road', line: 'One straight road to the castle.', ...along(850, 42), rank: 60, from: 0.55, to: 3 },
+  { id: 'sea', name: 'The Warm Sea', line: 'Clear shallows, islands, and the last of the old sun on the water.', x: -1330, z: 1110, rank: 45, from: 0, to: 1.6 },
+];
+
+/** A sign at the edge of a page that leads to the other one. */
+export interface PageSign {
+  id: string;
+  to: SheetId;
+  name: string;
+  x: number;
+  z: number;
+  /** Which way it points from there: -1 west, 1 east. */
+  way: -1 | 1;
+}
+
+export interface PageMarks {
+  places: readonly Place[];
+  areas: readonly AreaName[];
+  sign: PageSign;
+}
+
+export const MARKS: Readonly<Record<SheetId, PageMarks>> = {
+  world: { places: PLACES, areas: AREAS, sign: { id: 'sign:kingdom', to: 'kingdom', name: 'Caldrath', x: -985, z: KINGDOM.view.z, way: -1 } },
+  kingdom: { places: KINGDOM_PLACES, areas: KINGDOM_AREAS, sign: { id: 'sign:world', to: 'world', name: 'Highbell', x: -800, z: KINGDOM.view.z, way: 1 } },
+};

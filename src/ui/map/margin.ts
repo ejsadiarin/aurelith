@@ -6,6 +6,7 @@
  */
 import { coastZ, WORLD_HALF } from '../../world/atlas';
 import { fbm2, hash3, smoothstep } from '../../world/noise';
+import { past, type Sheet } from './sheets';
 
 type Rgb = readonly [number, number, number];
 
@@ -15,14 +16,10 @@ const PAPER: Rgb = [233, 223, 196];
 const SEA: Rgb = [112, 172, 178];
 const SEA_FAR: Rgb = [163, 196, 186];
 
-/** How far the washes are painted, in world halves. */
-export const MARGIN_X = 4;
-export const MARGIN_Z = 1.6;
-
 /** The colour of the ground past the edge; the painting fades into exactly this. */
-export function marginColour(x: number, z: number, out: number[]): number[] {
-  // How far past the known square, 0 at its edge.
-  const far = smoothstep(0, WORLD_HALF * 1.6, Math.max(Math.abs(x), Math.abs(z)) - WORLD_HALF);
+export function marginColour(sheet: Sheet, x: number, z: number, out: number[]): number[] {
+  // How far past the known land, 0 at its edge.
+  const far = smoothstep(0, WORLD_HALF * 1.6, past(sheet, x, z));
   const billow = smoothstep(0.34, 0.7, fbm2(x * 0.0034 + 11, z * 0.0052 - 4, 3));
   const sea = smoothstep(-40, 50, z - coastZ(x) + (fbm2(x * 0.009, z * 0.009, 3) - 0.5) * 60);
   for (let k = 0; k < 3; k++) {
@@ -35,15 +32,16 @@ export function marginColour(x: number, z: number, out: number[]): number[] {
 }
 
 /** Paint the washes into a small canvas that is stretched over the whole margin. */
-export function* paintMargin(ctx: CanvasRenderingContext2D): Generator<void, void> {
+export function* paintMargin(sheet: Sheet, ctx: CanvasRenderingContext2D): Generator<void, void> {
   const { width, height } = ctx.canvas;
+  const { x0, z0, x1, z1 } = sheet.margin;
   const image = ctx.createImageData(width, height);
   const c = [0, 0, 0];
   for (let py = 0; py < height; py++) {
-    const z = ((py + 0.5) / height - 0.5) * 2 * MARGIN_Z * WORLD_HALF;
+    const z = z0 + ((py + 0.5) / height) * (z1 - z0);
     for (let px = 0; px < width; px++) {
-      const x = ((px + 0.5) / width - 0.5) * 2 * MARGIN_X * WORLD_HALF;
-      marginColour(x, z, c);
+      const x = x0 + ((px + 0.5) / width) * (x1 - x0);
+      marginColour(sheet, x, z, c);
       image.data.set([c[0], c[1], c[2], 255], (py * width + px) * 4);
     }
     yield;
@@ -94,22 +92,22 @@ function cloud(x: number, z: number, w: number, seed: number): Cloud {
 }
 
 /** The line work, built once, in world metres. */
-export function marginArt(): MarginArt {
-  const E = WORLD_HALF;
+export function marginArt(sheet: Sheet): MarginArt {
+  const { margin } = sheet;
+  const [cx, cz] = [(sheet.x0 + sheet.x1) / 2, (sheet.z0 + sheet.z1) / 2];
+  const wide = (sheet.x1 - sheet.x0) / 2;
   const clouds: Cloud[] = [];
   const waves = new Path2D();
   const CELL = 140;
-  const across = Math.ceil((E * MARGIN_X) / CELL);
-  const down = Math.ceil((E * MARGIN_Z) / CELL);
-  for (let j = -down; j <= down; j++) {
-    for (let i = -across; i <= across; i++) {
+  for (let j = Math.floor(margin.z0 / CELL); j <= Math.ceil(margin.z1 / CELL); j++) {
+    for (let i = Math.floor(margin.x0 / CELL); i <= Math.ceil(margin.x1 / CELL); i++) {
       const x = (i + (j & 1) * 0.5 + (hash3(i, j, 1, 67) - 0.5) * 0.7) * CELL;
       const z = (j + (hash3(i, j, 2, 67) - 0.5) * 0.7) * CELL;
-      const past = Math.max(Math.abs(x), Math.abs(z)) - E;
-      if (past < -110) continue;
+      const out = past(sheet, x, z);
+      if (out < -110) continue;
       const pick = hash3(i, j, 3, 67);
       if (z > coastZ(x) - 120) {
-        if (past < 45 || z < coastZ(x) + 40 || pick > 0.3) continue;
+        if (out < 45 || z < coastZ(x) + 40 || pick > 0.3) continue;
         for (let k = 0; k < 2; k++) {
           const wx = x + k * 26;
           const wz = z + k * 17;
@@ -120,10 +118,10 @@ export function marginArt(): MarginArt {
         continue;
       }
       // Thick along the edge, so it closes over the painting's rim; farther out in banks with open sky between.
-      const edge = past < 80;
+      const edge = out < 80;
       const bank = fbm2(x * 0.0021 - 7, z * 0.0034 + 3, 2);
       // Inside the rim only a few, where they hide its straight edge.
-      if (edge ? pick > (past < -40 ? 0.45 : 0.8) : bank < 0.57 || pick > 0.55) continue;
+      if (edge ? pick > (out < -40 ? 0.45 : 0.8) : bank < 0.57 || pick > 0.55) continue;
       const size = edge ? 58 + 64 * hash3(i, j, 4, 67) : 34 + 200 * Math.max(0, bank - 0.55) + 36 * hash3(i, j, 4, 67);
       clouds.push(cloud(x, z, size, i * 733 + j));
     }
@@ -133,11 +131,11 @@ export function marginArt(): MarginArt {
   // Bearing lines: two roses out in the margin, their rays short of the known world.
   const bearings = new Path2D();
   for (const side of [-1, 1]) {
-    const x = side * E * 1.62;
-    const z = E * 0.08;
+    const x = cx + side * (wide + WORLD_HALF * 0.62);
+    const z = cz + WORLD_HALF * 0.08;
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * Math.PI * 2;
-      const reach = E * (k % 2 ? 0.38 : 0.6);
+      const reach = WORLD_HALF * (k % 2 ? 0.38 : 0.6);
       bearings.moveTo(x, z);
       bearings.lineTo(x + Math.cos(a) * reach, z + Math.sin(a) * reach);
     }
@@ -150,10 +148,9 @@ export function marginArt(): MarginArt {
 }
 
 /** Over the painting, with the context in world metres; `s` is screen px a metre; the box is what is in view. */
-export function drawMarginArt(ctx: CanvasRenderingContext2D, art: MarginArt, s: number, x0: number, z0: number, x1: number, z1: number): void {
-  const E = WORLD_HALF;
+export function drawMarginArt(ctx: CanvasRenderingContext2D, sheet: Sheet, art: MarginArt, s: number, x0: number, z0: number, x1: number, z1: number): void {
   // Nothing of it reaches this far in.
-  if (x0 > -E + 200 && x1 < E - 200 && z0 > -E && z1 < E) return;
+  if (x0 > sheet.x0 + 200 && x1 < sheet.x1 - 200 && z0 > sheet.z0 && z1 < sheet.z1) return;
   ctx.save();
   ctx.strokeStyle = 'rgba(112, 92, 52, 0.2)';
   ctx.lineWidth = 1 / s;

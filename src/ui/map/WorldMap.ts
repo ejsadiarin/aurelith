@@ -3,19 +3,21 @@
  * The painted ground is made once in idle slices and kept (`Painting.ts`); near
  * in, finer squares of it are painted as they come into view. Drag to pan,
  * wheel, pinch or the buttons to zoom, click a place for its line, the towns to go there. A right click, or the card, sets the
- * player's pin (#253).
+ * player's pin (#253). The kingdom has a page of its own (#265): the names over the chart, or the sign at its edge, turn to it.
  */
 import './worldMap.css';
 import type { ShrineId } from '../../game/types';
 import { regionAt } from '../../world/regions';
 import { STRINGS } from '../strings';
-import { drawCartouche, drawCompass, drawGroundLines, drawMark, drawName, drawScale, MARK, setNameStyle, type NameStyle } from './draw';
+import { drawCartouche, drawCompass, drawMark, drawName, drawScale, drawSign, MARK, setNameStyle, SIGN_STYLE, type NameStyle } from './draw';
+import { CREST_PATH, drawCrest, SHIELD_PATH } from './drawKingdom';
 import { layout, type Box, type Wanted } from './layout';
-import { drawMarginArt, MARGIN_X, MARGIN_Z } from './margin';
-import { EXTENT } from './paint';
-import { BASE_PPM, LEVELS, type MapPainting } from './Painting';
+import type { MapBook } from './MapBook';
+import { drawMarginArt } from './margin';
+import type { MapPainting } from './Painting';
 import { distanceText, type Pin, type PinBoard } from './pin';
-import { AREAS, PLACES, type AreaName, type Place } from './places';
+import { MARKS, type AreaName, type PageSign, type Place } from './places';
+import { pageAt, past, type SheetId } from './sheets';
 
 export interface MapSnapshot {
   x: number;
@@ -56,6 +58,7 @@ export class WorldMap {
   private chosen: Place | AreaName | null = null;
   /** Open ground that was clicked. */
   private spot: { x: number; z: number } | null = null;
+  private page: SheetId = 'world';
   private flag!: HTMLElement;
   private keyName = 'O';
   /** Where the marks and names lie on screen, for clicks and checks. */
@@ -67,11 +70,15 @@ export class WorldMap {
   private readonly held = new Map<number, { x: number; y: number }>();
 
   constructor(
-    private readonly painting: MapPainting,
+    private readonly book: MapBook,
     private readonly hooks: MapHooks,
     private readonly pins: PinBoard,
   ) {
-    painting.onPaint = () => this.requestDraw();
+    book.onPaint = () => this.requestDraw();
+  }
+
+  private get painting(): MapPainting {
+    return this.book.page(this.page);
   }
 
   get isOpen(): boolean {
@@ -91,9 +98,8 @@ export class WorldMap {
     this.build();
     this.snapshot = { ...snapshot, lit: { ...snapshot.lit } };
     this.visible = true;
-    this.chosen = this.spot = null;
-    this.painting.urgent = true;
-    this.painting.prepare();
+    this.page = pageAt(snapshot.x, snapshot.z);
+    this.begin();
     this.root!.classList.add('is-visible');
     document.body.classList.add('map-open');
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -109,6 +115,40 @@ export class WorldMap {
     this.hooks.opened();
   }
 
+  /** Take up the page: whatever was chosen on the other is forgotten, its painting comes first. */
+  private begin(): void {
+    this.chosen = this.spot = null;
+    this.painting.urgent = true;
+    this.painting.prepare();
+    for (const tab of this.root!.querySelectorAll<HTMLElement>('[data-page]')) {
+      const on = tab.dataset.page === this.page;
+      tab.classList.toggle('is-on', on);
+      tab.setAttribute('aria-pressed', String(on));
+    }
+  }
+
+  /** Turn to a page: round the hero if they are on it, else the whole of it. */
+  private turn(page: SheetId): void {
+    if (page === this.page) return;
+    this.painting.urgent = false;
+    this.page = page;
+    this.book.rest(page);
+    this.begin();
+    if (page === pageAt(this.snapshot.x, this.snapshot.z)) {
+      this.scale = this.clampScale(Math.min(this.width, this.height) / FIRST_VIEW);
+      this.cx = this.snapshot.x;
+      this.cz = this.snapshot.z;
+    } else {
+      const { x0, z0, x1, z1 } = this.painting.sheet;
+      this.scale = this.clampScale(0);
+      this.cx = (x0 + x1) / 2;
+      this.cz = (z0 + z1) / 2;
+    }
+    this.clampCentre();
+    this.showCard();
+    this.requestDraw();
+  }
+
   close(): void {
     if (!this.visible) return;
     this.visible = false;
@@ -116,8 +156,9 @@ export class WorldMap {
     document.body.classList.remove('map-open');
     this.held.clear();
     this.painting.urgent = false;
-    // Squares not yet painted are not wanted any more.
+    // Squares not yet painted are not wanted any more; a page the hero is not on rests.
     this.painting.drop();
+    this.book.rest(pageAt(this.snapshot.x, this.snapshot.z));
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     this.hooks.closed();
   }
@@ -134,6 +175,10 @@ export class WorldMap {
     root.innerHTML = `
       <header class="wm-head">
         <h2>${t.title}</h2>
+        <nav class="wm-pages" aria-label="${t.pages}">
+          <button type="button" data-page="world" data-ui>${t.pageWorld}</button>
+          <button type="button" data-page="kingdom" data-ui><svg viewBox="-14 -19 28 38" aria-hidden="true"><path class="wm-shield" d="${SHIELD_PATH}"/><path class="wm-crest" fill-rule="evenodd" d="${CREST_PATH}"/></svg>${t.pageKingdom}</button>
+        </nav>
         <p class="wm-where"></p>
         <button type="button" class="wm-round wm-close" aria-label="${t.close}" title="${t.close}" data-ui><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
@@ -164,6 +209,12 @@ export class WorldMap {
   private bind(root: HTMLElement): void {
     root.querySelector('.wm-close')!.addEventListener('click', () => this.close());
     root.addEventListener('contextmenu', (event) => event.preventDefault());
+    for (const tab of root.querySelectorAll<HTMLButtonElement>('[data-page]')) {
+      tab.addEventListener('click', () => {
+        this.turn(tab.dataset.page as SheetId);
+        tab.blur();
+      });
+    }
     for (const button of root.querySelectorAll<HTMLButtonElement>('[data-map]')) {
       button.addEventListener('click', () => {
         const act = button.dataset.map;
@@ -200,7 +251,7 @@ export class WorldMap {
     canvas.addEventListener('pointermove', (event) => {
       const finger = held.get(event.pointerId);
       if (!finger) {
-        canvas.classList.toggle('on-place', this.hit(event.offsetX, event.offsetY) !== null);
+        canvas.classList.toggle('on-place', this.hit(event.offsetX, event.offsetY) !== null || this.onSign(event.offsetX, event.offsetY));
         return;
       }
       const dx = event.clientX - finger.x;
@@ -226,7 +277,8 @@ export class WorldMap {
     });
     const release = (event: PointerEvent): void => {
       if (!held.delete(event.pointerId) || held.size > 0) return;
-      if (moved < 5 && event.type === 'pointerup') {
+      if (moved < 5 && event.type === 'pointerup' && this.onSign(event.offsetX, event.offsetY)) this.turn(MARKS[this.page].sign.to);
+      else if (moved < 5 && event.type === 'pointerup') {
         this.chosen = this.hit(event.offsetX, event.offsetY);
         this.spot = this.chosen ? null : this.unproject(event.offsetX, event.offsetY);
         this.showCard();
@@ -269,17 +321,20 @@ export class WorldMap {
   /* The view ---------------------------------------------------------------- */
 
   private clampScale(s: number): number {
-    const least = Math.min(this.width, this.height) / (EXTENT * 2);
+    const { x0, z0, x1, z1 } = this.painting.sheet;
+    const least = Math.min(this.width / (x1 - x0), this.height / (z1 - z0));
     return Math.min(MOST, Math.max(least, s));
   }
 
   private clampCentre(): void {
-    const limit = (value: number, span: number): number => {
-      const room = Math.max(0, EXTENT - span / 2 / this.scale);
-      return Math.min(room, Math.max(-room, value));
+    const limit = (value: number, from: number, to: number, span: number): number => {
+      const middle = (from + to) / 2;
+      const room = Math.max(0, (to - from) / 2 - span / 2 / this.scale);
+      return Math.min(middle + room, Math.max(middle - room, value));
     };
-    this.cx = limit(this.cx, this.width);
-    this.cz = limit(this.cz, this.height);
+    const { x0, z0, x1, z1 } = this.painting.sheet;
+    this.cx = limit(this.cx, x0, x1, this.width);
+    this.cz = limit(this.cz, z0, z1, this.height);
   }
 
   /** Move the chart by screen pixels. */
@@ -301,6 +356,7 @@ export class WorldMap {
   }
 
   private backToMe(): void {
+    this.turn(pageAt(this.snapshot.x, this.snapshot.z));
     this.scale = this.clampScale(Math.max(this.scale, Math.min(this.width, this.height) / FIRST_VIEW));
     this.cx = this.snapshot.x;
     this.cz = this.snapshot.z;
@@ -337,13 +393,19 @@ export class WorldMap {
     this.requestDraw();
   }
 
+  private onSign(x: number, y: number): boolean {
+    const box = this.hits.get(MARKS[this.page].sign.id);
+    return box !== undefined && x >= box.x && y >= box.y && x <= box.x + box.w && y <= box.y + box.h;
+  }
+
   private hit(x: number, y: number): Place | AreaName | null {
+    const { places, areas } = MARKS[this.page];
     let area: AreaName | null = null;
     for (const [id, box] of this.hits) {
       if (x < box.x || y < box.y || x > box.x + box.w || y > box.y + box.h) continue;
-      const place = PLACES.find((p) => p.id === id.replace(/^name:/, ''));
+      const place = places.find((p) => p.id === id.replace(/^name:/, ''));
       if (place) return place;
-      area ??= AREAS.find((a) => `area:${a.id}` === id) ?? null;
+      area ??= areas.find((a) => `area:${a.id}` === id) ?? null;
     }
     return area;
   }
@@ -397,24 +459,27 @@ export class WorldMap {
     const z0 = this.cz - this.height / 2 / s;
     const x1 = x0 + this.width / s;
     const z1 = z0 + this.height / s;
-    if (x0 < -EXTENT || z0 < -EXTENT || x1 > EXTENT || z1 > EXTENT) ctx.drawImage(painting.margin, -EXTENT * MARGIN_X, -EXTENT * MARGIN_Z, EXTENT * MARGIN_X * 2, EXTENT * MARGIN_Z * 2);
-    ctx.drawImage(painting.base, -EXTENT, -EXTENT, EXTENT * 2, EXTENT * 2);
-    const needed = s * this.dpr;
-    if (needed > BASE_PPM * 1.3 && painting.ready) {
-      const level = LEVELS.find((ppm) => ppm >= needed * 0.75) ?? LEVELS[LEVELS.length - 1];
-      painting.drop(painting.drawTiles(ctx, level, s, x0, z0, x1, z1));
-    }
-    drawMarginArt(ctx, painting.art, s, x0, z0, x1, z1);
-    drawGroundLines(ctx, painting.lines, s);
+    const squares = painting.drawGround(ctx, s, s * this.dpr, x0, z0, x1, z1);
+    if (squares) painting.drop(squares);
+    drawMarginArt(ctx, painting.sheet, painting.art, s, x0, z0, x1, z1);
+    painting.drawLines(ctx, s, x0, z0, x1, z1);
     ctx.restore();
 
-    const margin = this.width / 2 - (this.cx + EXTENT) * s;
-    if (margin > 200) drawCartouche(ctx, margin / 2, this.height * 0.34, margin, STRINGS.map.cartouche);
+    const margin = this.width / 2 - (this.cx - painting.sheet.x0) * s;
+    if (this.page === 'kingdom') {
+      if (margin > 130) {
+        const size = Math.min(92, margin * 0.5);
+        drawCartouche(ctx, margin / 2 + 6, this.height * 0.4, margin * 1.12, STRINGS.map.cartoucheKingdom);
+        drawCrest(ctx, margin / 2 + 6, this.height * 0.4 - Math.min(34, margin / 8) * 2.1 - size * 0.62, size);
+      }
+    } else if (margin > 200) drawCartouche(ctx, margin / 2, this.height * 0.34, margin, STRINGS.map.cartouche);
     this.drawNames(ctx);
     drawCompass(ctx, this.width - 56, 66, 28);
     drawScale(ctx, 26, this.height - 26, s);
 
     const me = this.project(this.snapshot.x, this.snapshot.z);
+    // On the other page the hero is nowhere.
+    this.marker.hidden = past(painting.sheet, this.snapshot.x, this.snapshot.z) > 0;
     this.marker.style.transform = `translate(${me.x.toFixed(1)}px, ${me.y.toFixed(1)}px)`;
     const angle = Math.atan2(Math.sin(this.snapshot.facing), -Math.cos(this.snapshot.facing));
     this.marker.style.setProperty('--facing', `${angle.toFixed(4)}rad`);
@@ -428,6 +493,7 @@ export class WorldMap {
 
   private drawNames(ctx: CanvasRenderingContext2D): void {
     const s = this.scale;
+    const { places, areas, sign } = MARKS[this.page];
     const screen: Box = { x: 4, y: 4, w: this.width - 8, h: this.height - 8 };
     // Ground the compass, the buttons, the scale and the card hold.
     const chrome: Box[] = [
@@ -438,7 +504,7 @@ export class WorldMap {
     if (this.chosen || this.spot) chrome.push({ x: 14, y: 14, w: 330, h: 180 });
 
     const marks: Wanted[] = [];
-    for (const place of PLACES) {
+    for (const place of places) {
       if (s < place.from && place !== this.chosen) continue;
       const at = this.project(place.x, place.z);
       if (at.x < -20 || at.y < -20 || at.x > this.width + 20 || at.y > this.height + 20) continue;
@@ -446,6 +512,9 @@ export class WorldMap {
       marks.push({ id: place.id, rank: place === this.chosen ? 1000 : place.rank, spots: [{ x: at.x - half, y: at.y - half, w: half * 2, h: half * 2 }] });
     }
     const taken: Box[] = [];
+    // The way to the other page lies over everything.
+    const board = this.signBox(ctx, sign);
+    if (board) taken.push(board);
     const shown = layout(marks, taken);
 
     const me = this.project(this.snapshot.x, this.snapshot.z);
@@ -458,7 +527,7 @@ export class WorldMap {
       setNameStyle(ctx, style);
       return { w: ctx.measureText(text).width + 8, h: style.size + 6 };
     };
-    for (const area of AREAS) {
+    for (const area of areas) {
       if (s < area.from || s > area.to) continue;
       const sea = area.id === 'sea';
       const style: NameStyle = {
@@ -468,13 +537,18 @@ export class WorldMap {
         ink: sea ? '#f4fbf4' : '#34301f',
         halo: sea ? 'rgba(36, 88, 104, 0.75)' : 'rgba(251, 245, 228, 0.88)',
       };
+      if (area.id === 'kingdom') {
+        style.size += 7;
+        style.font = `600 ${style.size}px "El Messiri", serif`;
+        style.spacing = '4px';
+      }
       const { w, h } = wordBox(area.name, style);
       const at = this.project(area.x, area.z);
       const spots = [[0, 0], [0, -30], [0, 30], [-w * 0.55, 0], [w * 0.55, 0], [0, -60], [0, 60]].map(([dx, dy]) => ({ x: at.x + dx - w / 2, y: at.y + dy - h / 2, w, h }));
       styles.set(`area:${area.id}`, { text: area.name, style });
       names.push({ id: `area:${area.id}`, rank: 200 + area.rank, spots });
     }
-    for (const place of PLACES) {
+    for (const place of places) {
       if (!shown.has(place.id) || (s < place.named && place !== this.chosen) || (place.named === Infinity && place !== this.chosen)) continue;
       const style: NameStyle = { font: '600 13.5px "Saira Semi Condensed", sans-serif', size: 13.5, spacing: '0.4px', ink: '#2f2b1d', halo: 'rgba(251, 245, 228, 0.92)' };
       const { w, h } = wordBox(place.name, style);
@@ -495,19 +569,37 @@ export class WorldMap {
       drawName(ctx, entry.text, box.x + box.w / 2, box.y + box.h / 2 + 1, entry.style);
     }
     // Lower ranks first, so the chosen and the shrines lie on top.
-    for (const place of [...PLACES].sort((a, b) => a.rank - b.rank)) {
+    for (const place of [...places].sort((a, b) => a.rank - b.rank)) {
       const box = shown.get(place.id);
       if (!box) continue;
       drawMark(ctx, place.icon, box.x + box.w / 2, box.y + box.h / 2, place.shrine ? this.snapshot.lit[place.shrine] : false, place === this.chosen);
     }
     ctx.letterSpacing = '0px';
     this.hits = new Map([...shown, ...written]);
+    if (!board) return;
+    drawSign(ctx, sign.name, board, sign.way);
+    if (sign.to === 'kingdom') drawCrest(ctx, board.x + 40, board.y + board.h / 2, board.h - 7);
+    this.hits.set(sign.id, board);
+  }
+
+  /** Where the sign to the other page hangs, if in view. */
+  private signBox(ctx: CanvasRenderingContext2D, sign: PageSign): Box | null {
+    setNameStyle(ctx, SIGN_STYLE);
+    const w = Math.ceil(ctx.measureText(sign.name).width) + (sign.to === 'kingdom' ? 72 : 48);
+    const h = 32;
+    const at = this.project(sign.x, sign.z);
+    const x = sign.way < 0 ? at.x - w : at.x;
+    if (x + w < 40 || at.y < 0 || x > this.width - 40 || at.y > this.height) return null;
+    return { x: Math.min(this.width - w - 10, Math.max(10, x)), y: at.y - h / 2, w, h };
   }
 
   /* Checks ------------------------------------------------------------------- */
 
   state(): {
     open: boolean;
+    page: SheetId;
+    /** What each page's painting took and holds (ms, MB). */
+    pages: Partial<Record<SheetId, { ready: boolean; paintMs: number; megabytes: number }>>;
     ready: boolean;
     openMs: number;
     longestSlice: number;
@@ -522,12 +614,18 @@ export class WorldMap {
     tiles: number;
     trees: number;
   } {
+    const of = (id: SheetId): { ready: boolean; paintMs: number; megabytes: number } => {
+      const { ready, spent, megabytes } = this.book.page(id);
+      return { ready, paintMs: spent, megabytes };
+    };
     return {
       open: this.visible,
+      page: this.page,
+      pages: { world: of('world'), ...(this.book.begun ? { kingdom: of('kingdom') } : {}) },
       ready: this.painting.ready,
       openMs: this.openMs,
-      longestSlice: this.painting.longestSlice,
-      paintMs: this.painting.spent,
+      longestSlice: this.book.longestSlice,
+      paintMs: this.book.spent,
       scale: this.scale,
       centre: { x: this.cx, z: this.cz },
       size: { w: this.width, h: this.height },
@@ -540,8 +638,9 @@ export class WorldMap {
     };
   }
 
-  /** Put the view on a point (checks and pictures). */
+  /** Put the view on a point, on its page if this one doesn't hold it (checks and pictures). */
   look(x: number, z: number, scale: number): void {
+    if (past(this.painting.sheet, x, z) > 0) this.turn(pageAt(x, z));
     this.scale = this.clampScale(scale);
     this.cx = x;
     this.cz = z;

@@ -6,11 +6,12 @@
  */
 import * as THREE from 'three';
 import type { ShrineId } from '../game/types';
-import { drawGroundLines, drawMark } from './map/draw';
-import { drawMarginArt, MARGIN_X, MARGIN_Z } from './map/margin';
-import { EXTENT } from './map/paint';
-import { BASE_PPM, LEVELS, type MapPainting } from './map/Painting';
-import { PLACES } from './map/places';
+import { KINGDOM } from '../world/kingdom/plan';
+import { drawMark } from './map/draw';
+import { drawMarginArt } from './map/margin';
+import type { MapBook } from './map/MapBook';
+import { MARKS } from './map/places';
+import { pageAt, type SheetId } from './map/sheets';
 
 export interface MapLocations {
   start: THREE.Vector3;
@@ -43,6 +44,8 @@ const PAD = 20;
 const WORLD_EXTENT = 102;
 /** Out in the open world (#136): the land this far round the player. */
 const ROAM_EXTENT = 210;
+/** In the streets of the capital: near enough to tell one from the next. */
+const CITY_EXTENT = 132;
 /** Beyond this the map goes with the player instead of staying on the valley. */
 const ROAM_FROM = 128;
 /** Half a mark on the disc (the chart's marks, smaller). */
@@ -71,12 +74,15 @@ export class Minimap {
   private paintedZ = 0;
   private paintedExtent = 0;
   private paintedVersion = -1;
+  /** The page the hero is on. */
+  private page: SheetId = 'world';
+  private paintedPage: SheetId = 'world';
   private paintedFlags = -1;
 
   constructor(
     canvas: HTMLCanvasElement,
     private readonly locations: MapLocations,
-    private readonly painting: MapPainting,
+    private readonly book: MapBook,
   ) {
     canvas.width = canvas.height = VIEW * RES;
     this.layer = document.createElement('canvas');
@@ -111,7 +117,8 @@ export class Minimap {
   /** Compose the still ground round the middle: painting, ways, places, shrines. */
   private compose(state: MapState): void {
     const ctx = this.layerContext;
-    const { painting } = this;
+    const painting = this.book.page(this.page);
+    this.paintedPage = this.page;
     const s = this.scale;
     const size = VIEW + PAD * 2;
     this.paintedX = this.midX;
@@ -131,19 +138,15 @@ export class Minimap {
     ctx.translate(size / 2 - this.midX * s, size / 2 - this.midZ * s);
     ctx.scale(s, s);
     ctx.imageSmoothingQuality = 'high';
-    const past = x0 < -EXTENT || z0 < -EXTENT || x1 > EXTENT || z1 > EXTENT;
-    if (past) ctx.drawImage(painting.margin, -EXTENT * MARGIN_X, -EXTENT * MARGIN_Z, EXTENT * MARGIN_X * 2, EXTENT * MARGIN_Z * 2);
-    ctx.drawImage(painting.base, -EXTENT, -EXTENT, EXTENT * 2, EXTENT * 2);
     // Near in (the valley), or before the whole chart is done: finer squares of just this ground.
-    const needed = s * RES;
-    if (needed > BASE_PPM * 1.3 || !painting.ready) painting.drawTiles(ctx, LEVELS[0], s, x0, z0, x1, z1, true);
-    drawMarginArt(ctx, painting.art, s, x0, z0, x1, z1);
-    drawGroundLines(ctx, painting.lines, s);
+    painting.drawGround(ctx, s, s * RES, x0, z0, x1, z1, true);
+    drawMarginArt(ctx, painting.sheet, painting.art, s, x0, z0, x1, z1);
+    painting.drawLines(ctx, s, x0, z0, x1, z1);
     ctx.restore();
 
     const lx = (x: number): number => size / 2 + (x - this.midX) * s;
     const lz = (z: number): number => size / 2 + (z - this.midZ) * s;
-    for (const place of PLACES) {
+    for (const place of MARKS[this.page].places) {
       // Shrines are drawn with their state below; the small sights only when zoomed to the valley.
       if (place.shrine || (place.from > s && place.rank < 80)) continue;
       const x = lx(place.x);
@@ -151,6 +154,7 @@ export class Minimap {
       if (x < -10 || z < -10 || x > size + 10 || z > size + 10) continue;
       this.mark(ctx, place.icon, x, z, false, PLACE_SCALE);
     }
+    if (this.page !== 'world') return;
     for (const id of SHRINES) {
       const at = this.locations.shrines[id];
       this.mark(ctx, 'shrine', lx(at.x), lz(at.z), state.lit[id], SHRINE_SCALE);
@@ -172,14 +176,17 @@ export class Minimap {
     // Zoom out as the player nears the ring; beyond it the map goes along.
     const reach = Math.max(Math.abs(state.player.x), Math.abs(state.player.z));
     const roams = reach > ROAM_FROM;
-    const desired = roams ? ROAM_EXTENT : Math.max(WORLD_EXTENT, reach * 1.15 + 12);
+    this.book.approach(state.player.x, state.player.z);
+    this.page = pageAt(state.player.x, state.player.z);
+    const inCity = Math.hypot(state.player.x - KINGDOM.capital.x, state.player.z - KINGDOM.capital.z) < KINGDOM.capital.r + 30;
+    const desired = inCity ? CITY_EXTENT : roams ? ROAM_EXTENT : Math.max(WORLD_EXTENT, reach * 1.15 + 12);
     if (Math.abs(desired - this.extent) > this.extent * 0.04) this.extent = desired;
     this.midX = roams ? state.player.x : 0;
     this.midZ = roams ? state.player.z : 0;
 
     const flags = (state.lit.verdant ? 1 : 0) | (state.lit.tide ? 2 : 0) | (state.lit.sun ? 4 : 0);
     const moved = Math.max(Math.abs(this.midX - this.paintedX), Math.abs(this.midZ - this.paintedZ)) * this.scale;
-    if (this.extent !== this.paintedExtent || flags !== this.paintedFlags || this.painting.version !== this.paintedVersion || moved > PAD - 2) {
+    if (this.extent !== this.paintedExtent || flags !== this.paintedFlags || this.book.page(this.page).version !== this.paintedVersion || this.page !== this.paintedPage || moved > PAD - 2) {
       this.paintedFlags = flags;
       this.compose(state);
     }

@@ -14,6 +14,10 @@ export const STRINGS = {
   map: {
     title: 'World Map',
     cartouche: ['The Lands of', 'the Hollow Sun', 'in its last light'] as const,
+    cartoucheKingdom: ['The Kingdom of', 'Caldrath', 'land of the white walls'] as const,
+    pages: 'Pages of the map',
+    pageWorld: 'The Hollow Sun',
+    pageKingdom: 'Caldrath',
     canvas: 'A painted map of the world. Drag to pan, wheel to zoom.',
     open: 'World map',
     close: 'Close the map',

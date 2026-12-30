@@ -12,7 +12,7 @@ import { PinBoard } from './map/pin';
 import type { Place } from './map/places';
 import { WorldMap } from './map/WorldMap';
 import { PinSign } from './PinSign';
-import { MapPainting } from './map/Painting';
+import { MapBook } from './map/MapBook';
 import type { WorldTree } from './map/woods';
 import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, type WeaponFamily, type Beside } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
@@ -30,7 +30,7 @@ import { CHARGE_THRESHOLD, type ChargeSpell } from '../game/aimShapes';
 import { HERO_FULL, HERO_PORTRAITS } from './portraits';
 import type { Enemy } from '../game/Enemies';
 import type { Vector3 } from 'three';
-import { regionAt } from '../world/regions';
+import { regionAt, REGIONS } from '../world/regions';
 import {
   RARITIES,
   RARITY_META,
@@ -202,10 +202,10 @@ export class UI {
   private pilgrim: Pilgrim | null = null;
   private minimap: Minimap | null = null;
   /** #137: the world map, and where the hero stood at the last minimap update. */
-  private readonly mapPainting = new MapPainting();
+  private readonly mapBook = new MapBook();
   readonly pins = new PinBoard();
   readonly pinSign = new PinSign();
-  readonly worldMap = new WorldMap(this.mapPainting, { opened: () => this.callbacks.onPanelOpened('map'), closed: () => this.callbacks.onPanelClosed(), travel: (place) => this.callbacks.onTravel(place) }, this.pins);
+  readonly worldMap = new WorldMap(this.mapBook, { opened: () => this.callbacks.onPanelOpened('map'), closed: () => this.callbacks.onPanelClosed(), travel: (place) => this.callbacks.onTravel(place) }, this.pins);
   private readonly mapSnapshot = { x: 0, z: 0, facing: 0, lit: { verdant: false, tide: false, sun: false } as Record<ShrineId, boolean> };
   private openPanelName: PanelName | null = null;
   private selectedSkill: SkillId | null = null;
@@ -856,8 +856,8 @@ export class UI {
   }
 
   attachMinimap(locations: MapLocations): void {
-    this.minimap = new Minimap(this.minimapCanvas, locations, this.mapPainting);
-    this.mapPainting.warm();
+    this.minimap = new Minimap(this.minimapCanvas, locations, this.mapBook);
+    this.mapBook.warm();
     this.registerOverlay({ isOpen: () => this.worldMap.isOpen, close: () => this.worldMap.close() });
     byId('btn-map').addEventListener('click', (event) => {
       (event.currentTarget as HTMLElement).blur();
@@ -867,7 +867,7 @@ export class UI {
 
   /** #137: the world's trees are known: the maps can be painted. */
   setMapTrees(trees: readonly WorldTree[]): void {
-    this.mapPainting.setTrees(trees);
+    this.mapBook.setTrees(trees);
   }
 
   /** #137: open the world map over a paused game, or close it. */
@@ -2700,7 +2700,8 @@ export class UI {
     let zone = 'Halo Fields';
     let hudZone = 'The Halo Fields';
     const region = regionAt(player.x, player.z, player.y ?? 0);
-    const outer = region.id !== 'halo-fields' && region.id !== 'sundered-spires';
+    // The kingdom has names of its own over whatever land lies under it (`inKingdom`).
+    const outer = (region.id !== 'halo-fields' && region.id !== 'sundered-spires') || region.title !== REGIONS[region.id].title;
     if (region.name === 'Hollow Court') {
       zone = region.name;
       hudZone = region.title;

@@ -1,16 +1,14 @@
 /**
- * The painted world (#137), shared by the world map and the minimap: the whole
+ * One painted page (#137), shared by the world map and the minimap: the whole
  * chart once, finer squares as they are asked for, and the washes of the margin.
  * All of it is painted in idle slices and kept, so it never costs a frame.
+ * Which page: `sheets.ts`; who holds them: `MapBook.ts`.
  */
-import { shapes, type Shapes } from './draw';
-import { MARGIN_X, MARGIN_Z, marginArt, paintMargin, type MarginArt } from './margin';
-import { EXTENT, makeFields, paintGround, paintStamps, sampleWorld, type Fields, type Woods } from './paint';
+import { marginArt, paintMargin, type MarginArt } from './margin';
+import { makeFields, paintGround, paintStamps, sampleWorld, type Fields, type Woods } from './paint';
+import type { Sheet } from './sheets';
 import { LEVELS_OF_WOOD, thin, type WorldTree } from './woods';
 
-/** The whole painting, pixels a side. */
-const BASE = 1536;
-export const BASE_PPM = BASE / (EXTENT * 2);
 /** Finer squares: canvas pixels a metre of each level. */
 export const LEVELS = [1.25, 2.5, 5] as const;
 const TILE = 256;
@@ -31,11 +29,13 @@ const canvasOf = (w: number, h: number): [HTMLCanvasElement, CanvasRenderingCont
   return [canvas, canvas.getContext('2d')!];
 };
 
+/** What lies over the painted ground, drawn live: context in world metres, `s` px a metre, the box in view. */
+export type DrawLines = (ctx: CanvasRenderingContext2D, s: number, x0: number, z0: number, x1: number, z1: number) => void;
+
 export class MapPainting {
   readonly base: HTMLCanvasElement;
   readonly margin: HTMLCanvasElement;
-  readonly art: MarginArt = marginArt();
-  readonly lines: Shapes = shapes();
+  readonly art: MarginArt;
   /** The whole chart is painted. */
   ready = false;
   /** Counts up whenever there is more to see. */
@@ -50,21 +50,42 @@ export class MapPainting {
 
   private readonly baseCtx: CanvasRenderingContext2D;
   private readonly marginCtx: CanvasRenderingContext2D;
-  private readonly fields: Fields = makeFields();
+  private readonly fields: Fields;
   private woods: Woods = [[], [], []];
   private readonly jobs: Job[] = [];
   private readonly tiles = new Map<string, HTMLCanvasElement>();
   private running = false;
   private started = false;
 
-  constructor() {
-    [this.base, this.baseCtx] = canvasOf(BASE, BASE);
-    [this.margin, this.marginCtx] = canvasOf(80 * MARGIN_X * 2, 80 * MARGIN_Z * 2);
+  /** `sampled`: once the land is known, for a page that waits for more before it can be painted (`setTrees` then begins it). */
+  constructor(
+    readonly sheet: Sheet,
+    readonly drawLines: DrawLines,
+    private readonly sampled?: (fields: Fields) => void,
+  ) {
+    const { x0, z0, x1, z1, ppm, margin } = sheet;
+    [this.base, this.baseCtx] = canvasOf(Math.round((x1 - x0) * ppm), Math.round((z1 - z0) * ppm));
+    [this.margin, this.marginCtx] = canvasOf(margin.w, margin.h);
+    this.art = marginArt(sheet);
+    this.fields = makeFields(sheet);
+  }
+
+  /** The washes, the painting and the finer squares over a box of the world (context in world metres, `s` px a metre). Returns the squares in view. */
+  drawGround(ctx: CanvasRenderingContext2D, s: number, needed: number, x0: number, z0: number, x1: number, z1: number, eager = false): Set<string> | null {
+    const { sheet } = this;
+    const { margin } = sheet;
+    if (x0 < sheet.x0 || z0 < sheet.z0 || x1 > sheet.x1 || z1 > sheet.z1) ctx.drawImage(this.margin, margin.x0, margin.z0, margin.x1 - margin.x0, margin.z1 - margin.z0);
+    ctx.drawImage(this.base, sheet.x0, sheet.z0, sheet.x1 - sheet.x0, sheet.z1 - sheet.z0);
+    // The minimap wants its own ground before the whole chart is done; the big map waits for that first.
+    const fine = needed > sheet.ppm * 1.3;
+    if (eager ? !fine && this.ready : !fine || !this.ready) return null;
+    const level = eager ? LEVELS[0] : (LEVELS.find((ppm) => ppm >= needed * 0.75) ?? LEVELS[LEVELS.length - 1]);
+    return this.drawTiles(ctx, level, s, x0, z0, x1, z1, eager);
   }
 
   /** The trees the world holds: the chart is painted with them (again, if it was painted without). */
   setTrees(trees: readonly WorldTree[]): void {
-    const [far, near, nearest] = LEVELS_OF_WOOD.map((l) => thin(trees, l.cell, l.least, l.crown));
+    const [far, near, nearest] = LEVELS_OF_WOOD.map((l) => thin(trees, l.cell, Math.min(l.least, this.sheet.lone ?? l.least), l.crown));
     this.woods = [far, near, nearest];
     this.trees = trees.length;
     this.warm();
@@ -77,13 +98,15 @@ export class MapPainting {
   warm(): void {
     if (this.started) return;
     this.started = true;
-    this.enqueue({ key: 'fields', steps: sampleWorld(this.fields), done: () => undefined, eager: true });
-    this.enqueue({ key: 'margin', steps: paintMargin(this.marginCtx), done: () => undefined });
+    this.enqueue({ key: 'fields', steps: sampleWorld(this.fields), done: () => this.sampled?.(this.fields), eager: true });
+    this.enqueue({ key: 'margin', steps: paintMargin(this.sheet, this.marginCtx), done: () => undefined });
   }
 
   /** See that the whole chart is painted or on its way; safe to call again. */
   prepare(): void {
     this.warm();
+    // Without its trees a page that waits is not begun.
+    if (this.sampled && this.trees === 0) return;
     if (!this.ready && !this.jobs.some((j) => j.key === 'base')) this.queueBase();
   }
 
@@ -107,7 +130,7 @@ export class MapPainting {
     const span = TILE / level;
     const [canvas, ctx] = canvasOf(TILE, TILE);
     this.tiles.set(key, canvas);
-    const job: Job = { key, steps: this.paintTile(ctx, -EXTENT + i * span, -EXTENT + j * span, 1 / level), done: () => (canvas.dataset.painted = '1'), eager: first };
+    const job: Job = { key, steps: this.paintTile(ctx, this.sheet.x0 + i * span, this.sheet.z0 + j * span, 1 / level), done: () => (canvas.dataset.painted = '1'), eager: first };
     this.enqueue(job, first);
     this.evict();
     return null;
@@ -117,18 +140,18 @@ export class MapPainting {
    * Draw the finer squares of `level` over a box of the world (context in world
    * metres, `s` px a metre). Returns the keys in view.
    */
-  drawTiles(ctx: CanvasRenderingContext2D, level: number, s: number, x0: number, z0: number, x1: number, z1: number, first = false): Set<string> {
+  private drawTiles(ctx: CanvasRenderingContext2D, level: number, s: number, x0: number, z0: number, x1: number, z1: number, first = false): Set<string> {
     const span = TILE / level;
     const wanted = new Set<string>();
-    const last = Math.ceil((EXTENT * 2) / span) - 1;
-    const from = (v: number): number => Math.max(0, Math.floor((v + EXTENT) / span));
-    const to = (v: number): number => Math.min(last, Math.floor((v + EXTENT) / span));
-    for (let j = from(z0); j <= to(z1); j++) {
-      for (let i = from(x0); i <= to(x1); i++) {
+    const { x0: left, z0: top, x1: right, z1: bottom } = this.sheet;
+    const lastJ = Math.min(Math.ceil((bottom - top) / span) - 1, Math.floor((z1 - top) / span));
+    const lastI = Math.min(Math.ceil((right - left) / span) - 1, Math.floor((x1 - left) / span));
+    for (let j = Math.max(0, Math.floor((z0 - top) / span)); j <= lastJ; j++) {
+      for (let i = Math.max(0, Math.floor((x0 - left) / span)); i <= lastI; i++) {
         wanted.add(`tile:${level}:${i}:${j}`);
         const tile = this.tile(level, i, j, first);
         // A hair over, so no seam shows between neighbours.
-        if (tile) ctx.drawImage(tile, -EXTENT + i * span, -EXTENT + j * span, span + 0.6 / s, span + 0.6 / s);
+        if (tile) ctx.drawImage(tile, left + i * span, top + j * span, span + 0.6 / s, span + 0.6 / s);
       }
     }
     return wanted;
@@ -146,6 +169,20 @@ export class MapPainting {
     if (!keep) this.version++;
   }
 
+  /** Nobody looks at this page now: its finer squares are given back. */
+  rest(): void {
+    this.urgent = false;
+    this.drop();
+    for (const [key, tile] of this.tiles) if (tile.dataset.painted) this.tiles.delete(key);
+  }
+
+  /** What the page holds in memory, MB. */
+  get megabytes(): number {
+    const px = this.base.width * this.base.height + this.margin.width * this.margin.height + this.tiles.size * TILE * TILE;
+    const { height, coast, tint } = this.fields;
+    return (px * 4 + height.byteLength + coast.byteLength + tint.byteLength) / 1048576;
+  }
+
   get painted(): number {
     let n = 0;
     for (const tile of this.tiles.values()) if (tile.dataset.painted) n++;
@@ -161,17 +198,19 @@ export class MapPainting {
 
   private *paintBase(): Generator<void, void> {
     const strip = 96;
-    const mpp = (EXTENT * 2) / BASE;
-    const image = this.baseCtx.createImageData(BASE, strip);
-    for (let top = 0; top < BASE; top += strip) {
-      const rows = Math.min(strip, BASE - top);
-      yield* paintGround(this.fields, image.data, BASE, rows, -EXTENT, -EXTENT + top * mpp, mpp);
-      this.baseCtx.putImageData(image, 0, top, 0, 0, BASE, rows);
+    const { x0, z0, ppm } = this.sheet;
+    const { width, height } = this.base;
+    const mpp = 1 / ppm;
+    const image = this.baseCtx.createImageData(width, strip);
+    for (let top = 0; top < height; top += strip) {
+      const rows = Math.min(strip, height - top);
+      yield* paintGround(this.fields, image.data, width, rows, x0, z0 + top * mpp, mpp);
+      this.baseCtx.putImageData(image, 0, top, 0, 0, width, rows);
       this.version++;
       this.onPaint();
       yield;
     }
-    yield* paintStamps(this.fields, this.woods, this.baseCtx, BASE, BASE, -EXTENT, -EXTENT, mpp);
+    yield* paintStamps(this.fields, this.woods, this.baseCtx, width, height, x0, z0, mpp);
   }
 
   private *paintTile(ctx: CanvasRenderingContext2D, x0: number, z0: number, mpp: number): Generator<void, void> {

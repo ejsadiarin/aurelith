@@ -45,6 +45,43 @@
   font: 600 28px/1.2 var(--serif);
   color: #fbf3df;
 }
+/* The map's pages, by name. */
+.wm-pages {
+  display: flex;
+  gap: 4px;
+  margin-left: 14px;
+}
+.wm-pages button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  color: rgba(226, 220, 206, 0.66);
+  font: 600 16px/1 var(--serif);
+  cursor: pointer;
+}
+.wm-pages button::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 1px;
+  height: 2px;
+  background: linear-gradient(90deg, #e9cb82, #cfae6a);
+  opacity: 0;
+}
+.wm-pages button:hover { color: #fbf3df; }
+.wm-pages .is-on { color: #fbf3df; }
+.wm-pages .is-on::after { opacity: 1; }
+.wm-pages svg { width: 18px; height: 24px; opacity: 0.75; }
+.wm-pages .is-on svg,
+.wm-pages button:hover svg { opacity: 1; }
+.wm-shield { fill: #8f2436; stroke: #e2c177; stroke-width: 1.8; }
+.wm-crest { fill: #fdf8ea; }
 .wm-where {
   margin: 0 0 0 auto;
   font-size: 15px;
@@ -90,6 +127,7 @@
   pointer-events: none;
   --facing: 0rad;
 }
+.wm-me[hidden] { display: none; }
 .wm-me svg {
   position: absolute;
   left: -27px;

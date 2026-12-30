@@ -20,7 +20,7 @@ const BANK = 'rgba(52, 74, 70, 0.62)';
 /** Paths inside the valley and Emberwick's own come before the roads between the lands. */
 const OPEN_ROAD = PATH_SPECS.findIndex((p) => p.name === 'Shore Road');
 
-interface Line {
+export interface Line {
   path: Path2D;
   /** Metres wide. */
   width: number;
@@ -61,19 +61,19 @@ export function shapes(): { rivers: Line[]; lakes: Array<{ shore: Path2D; inner:
 
 export type Shapes = ReturnType<typeof shapes>;
 
-/** Water and ways, with the context set to world metres; `s` is screen px per metre. */
-export function drawGroundLines(ctx: CanvasRenderingContext2D, all: Shapes, s: number): void {
+/** Running water in its banks (world metres; `s` screen px a metre). */
+export function drawRivers(ctx: CanvasRenderingContext2D, rivers: readonly Line[], s: number): void {
   const px = (v: number): number => v / s;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   // Banks first, then all the water over them, so meeting waters join.
   ctx.strokeStyle = BANK;
-  for (const river of all.rivers) {
+  for (const river of rivers) {
     ctx.lineWidth = Math.max(river.width, px(1.4)) + px(1.8);
     ctx.stroke(river.path);
   }
   ctx.strokeStyle = WATER;
-  for (const river of all.rivers) {
+  for (const river of rivers) {
     ctx.lineWidth = Math.max(river.width, px(1.4));
     ctx.stroke(river.path);
   }
@@ -82,9 +82,32 @@ export function drawGroundLines(ctx: CanvasRenderingContext2D, all: Shapes, s: n
     ctx.strokeStyle = 'rgba(242, 251, 244, 0.7)';
     ctx.lineWidth = px(1.1);
     ctx.setLineDash([px(13), px(21)]);
-    for (const river of all.rivers) if (river.width * s > 5) ctx.stroke(river.path);
+    for (const river of rivers) if (river.width * s > 5) ctx.stroke(river.path);
     ctx.setLineDash([]);
   }
+}
+
+/** A pale road on a brown edge, at least and at most so many px wide. */
+export function drawWays(ctx: CanvasRenderingContext2D, lines: readonly Line[], s: number, least: number, most: number): void {
+  const wide = (line: Line): number => Math.min(most, Math.max(least, line.width * s));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(104, 78, 48, 0.6)';
+  for (const line of lines) {
+    ctx.lineWidth = (wide(line) + 1.8) / s;
+    ctx.stroke(line.path);
+  }
+  ctx.strokeStyle = '#f7ebcb';
+  for (const line of lines) {
+    ctx.lineWidth = wide(line) / s;
+    ctx.stroke(line.path);
+  }
+}
+
+/** Water and ways, with the context set to world metres; `s` is screen px per metre. */
+export function drawGroundLines(ctx: CanvasRenderingContext2D, all: Shapes, s: number): void {
+  const px = (v: number): number => v / s;
+  drawRivers(ctx, all.rivers, s);
   for (const { shore, inner, body } of all.lakes) {
     const ice = body.kind === 'pond' && body.depth === 2.2;
     ctx.fillStyle = ice ? ICE : WATER;
@@ -140,23 +163,9 @@ export function drawGroundLines(ctx: CanvasRenderingContext2D, all: Shapes, s: n
     ctx.arc(COURT.x, COURT.z, COURT.floor * 0.22, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Ways: a pale road on a brown edge; the valley's footpaths only once near.
-  const way = (lines: Line[], least: number, most: number, dash: boolean): void => {
-    ctx.strokeStyle = 'rgba(104, 78, 48, 0.6)';
-    for (const line of lines) {
-      ctx.lineWidth = px(Math.min(most, Math.max(least, line.width * s)) + 1.8);
-      ctx.stroke(line.path);
-    }
-    ctx.strokeStyle = '#f7ebcb';
-    if (dash) ctx.setLineDash([px(5), px(4)]);
-    for (const line of lines) {
-      ctx.lineWidth = px(Math.min(most, Math.max(least, line.width * s)));
-      ctx.stroke(line.path);
-    }
-    ctx.setLineDash([]);
-  };
-  if (s > 0.7) way(all.paths, 1.1, 5, false);
-  way(all.roads, 1.4, 6, false);
+  // The valley's footpaths only once near.
+  if (s > 0.7) drawWays(ctx, all.paths, s, 1.1, 5);
+  drawWays(ctx, all.roads, s, 1.4, 6);
   if (s > 0.8) drawVillage(ctx, all.houses, px);
   if (PIER.length * s > 5) {
     ctx.strokeStyle = 'rgba(70, 50, 32, 0.85)';
@@ -245,6 +254,21 @@ const GLYPHS: Readonly<Record<Exclude<PlaceIcon, 'shrine'>, string>> = {
   waterfall: 'M7 4.500v10M12 4.500v12M17 4.500v8M4 19c2-1.8 3-1.8 4.3 0s2.5 1.8 4.2 0 2.7-1.8 4.2 0 2 1.500 3.300.5M5 4.500h14',
   torii: 'M3.500 6c5 2 12 2 17 0M5.500 10h13M7.500 7.500V20M16.500 7.500V20M12 7.500V10',
   ring: 'M12 4a8 8 0 1 0 .01 0M12 8.500a3.500 3.500 0 1 0 .01 0',
+  market: 'M4 10l1.500-4.500h13L20 10M4 10c0 2.600 4 2.600 4 0 0 2.600 4 2.600 4 0 0 2.600 4 2.600 4 0 0 2.600 4 2.600 4 0M5.500 13.500V20M18.500 13.500V20M3.500 20h17M8.500 16.500h7',
+  academy: 'M12 5L2.500 9.500 12 14l9.500-4.500zM6.500 11.800v4.700c3 2.300 8 2.300 11 0v-4.700M21 10v5.500',
+  stadium: 'M3.500 9.500c0-5 17-5 17 0s-17 5-17 0zM3.500 9.500V15c0 5 17 5 17 0V9.500M8 13v5M12 13.600v5.200M16 13v5M8.500 9.500c0-1.800 7-1.800 7 0s-7 1.800-7 0',
+  gate: 'M3.500 20V7h2v1.800h2V7h1.500v13M20.500 20V7h-2v1.800h-2V7h-1.500v13M9 11h6M9 20v-3.500a3 3 0 0 1 6 0V20M3 20h18',
+  lookout: 'M2.800 12c4.200-6.800 14.200-6.800 18.400 0-4.200 6.800-14.200 6.800-18.400 0zM12 9.200a2.800 2.800 0 1 0 .01 0',
+  mill: 'M9 20.500l1.200-9.500h3.600l1.200 9.500zM12 9L6 3.800M12 9l6-5.200M12 9l-6.500 5M12 9l6.500 5M12 7.800a1.200 1.200 0 1 0 .01 0',
+  horse: 'M8 19.500C3.500 15 3.500 4.500 12 4.500S20.500 15 16 19.500M10.800 18.500C7 14.500 7.200 7.800 12 7.800s5 6.700 1.200 10.700M7.500 19.500h3.500M13 19.500h3.500',
+  harbour: 'M12 3.800a1.900 1.900 0 1 0 .01 0M12 7.600V20M8.500 10.500h7M4 14c.6 4 4 6 8 6s7.400-2 8-6M4 14l-1 2.500M4 14l2.500 1.200M20 14l1 2.500M20 14l-2.500 1.200',
+  smiths: 'M3.500 9h4M7.500 7.500H20c0 3-2.500 4.500-5.500 4.500v2.500l2.500 3H8l2.500-3V12C8.500 11.500 7.500 10 7.500 7.500zM6.500 20h12',
+  quarry: 'M5 20L15 9M6 7.500C10 4 16.500 5.500 19.500 12M13.500 7.200l3 3.200M13 20h7l-1.500-3.500-3-.500z',
+  vines: 'M12 8.500V4.500M12 6c2-2.500 4.500-2 5.500-1-1 2-3.500 2.500-5.500 1M8.800 9.200a1.800 1.800 0 1 0 .01 0M12 9.200a1.800 1.800 0 1 0 .01 0M15.200 9.200a1.800 1.800 0 1 0 .01 0M10.400 12.800a1.800 1.800 0 1 0 .01 0M13.600 12.800a1.800 1.800 0 1 0 .01 0M12 16.400a1.800 1.800 0 1 0 .01 0',
+  camp: 'M12 5.500L3.500 19.500h17zM12 5.500V3M12 3l3.500 1L12 5M12 12l-3 7.500M12 12l3 7.500',
+  houses: 'M3.500 19v-7l4.500-4.500 4.500 4.500v7zM12.500 19v-5l4-3.500 4 3.500v5z',
+  square: 'M12 4v4M9 8h6l-1 3h-4zM12 11v5M5.500 16h13v3.500h-13zM8.500 6c-1.500 0-2 1-2 2M15.500 6c1.500 0 2 1 2 2',
+  ranks: 'M6 20v-7M9 20V11M12 20V8.500M15 20V6M18 20V3.500M4 20h16',
   bridge: 'M3 16c4-8 14-8 18 0M3 19.500h18M7.500 12v7.500M16.500 12v7.500M12 10v9.500',
 };
 
@@ -357,6 +381,46 @@ export function drawName(ctx: CanvasRenderingContext2D, text: string, x: number,
   ctx.strokeText(text, x, y);
   ctx.fillStyle = style.ink;
   ctx.fillText(text, x, y);
+}
+
+/** The lettering of a sign (`drawSign`). */
+export const SIGN_STYLE: NameStyle = { font: '600 17px "El Messiri", serif', size: 17, spacing: '0.6px', ink: '#fbf3df', halo: 'transparent' };
+
+/** A board of black glass and gold with a pointed end: the way to the map's other page. */
+export function drawSign(ctx: CanvasRenderingContext2D, text: string, box: { x: number; y: number; w: number; h: number }, way: -1 | 1): void {
+  const { x, y, w, h } = box;
+  const [tip, end, m] = way < 0 ? [x, x + w, y + h / 2] : [x + w, x, y + h / 2];
+  const shoulder = tip - way * h * 0.42;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(tip, m);
+  ctx.lineTo(shoulder, y);
+  ctx.lineTo(end, y);
+  ctx.lineTo(end, y + h);
+  ctx.lineTo(shoulder, y + h);
+  ctx.closePath();
+  ctx.shadowColor = 'rgba(20, 18, 12, 0.45)';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 2;
+  ctx.fillStyle = GLASS;
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  // A small arrowhead at its tip.
+  ctx.beginPath();
+  ctx.moveTo(tip - way * 15, m - 5);
+  ctx.lineTo(tip - way * 9, m);
+  ctx.lineTo(tip - way * 15, m + 5);
+  ctx.stroke();
+  setNameStyle(ctx, SIGN_STYLE);
+  ctx.textAlign = way < 0 ? 'right' : 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = SIGN_STYLE.ink;
+  ctx.fillText(text, end + way * 14, m + 1.5);
+  ctx.restore();
 }
 
 /** A fine eight-point rose; north is up. */

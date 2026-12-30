@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { layout, overlaps, type Box, type Wanted } from '../src/ui/map/layout';
 import { firstAt, thin, type WorldTree } from '../src/ui/map/woods';
-import { AREAS, PLACES } from '../src/ui/map/places';
+import { chartOf } from '../src/ui/map/kingdomChart';
+import { AREAS, KINGDOM_AREAS, KINGDOM_PLACES, MARKS, PLACES } from '../src/ui/map/places';
+import { pageAt, past, SHEETS } from '../src/ui/map/sheets';
+import { KINGDOM, kingdomPlan, onAxis, VILLAGES } from '../src/world/kingdom/plan';
 import { WORLD_HALF } from '../src/world/atlas';
 import { COURT } from '../src/world/court';
 import { regionAt } from '../src/world/regions';
@@ -37,6 +40,31 @@ describe('world map', () => {
       if (area.id === 'sea' || area.id === 'halo-fields' || area.id === 'sundered-spires') continue;
       expect(regionAt(area.x, area.z).id, area.id).toBe(area.id);
     }
+  });
+});
+
+describe('the kingdom’s page (#265)', () => {
+  it('opens in the kingdom and nowhere else', () => {
+    for (const p of KINGDOM_PLACES) expect(pageAt(p.x, p.z), p.id).toBe('kingdom');
+    expect(pageAt(KINGDOM.view.x, KINGDOM.view.z)).toBe('kingdom');
+    for (const p of PLACES) expect(pageAt(p.x, p.z), p.id).toBe('world');
+  });
+
+  it('holds all its places, and every village', () => {
+    for (const p of [...KINGDOM_PLACES, ...KINGDOM_AREAS]) expect(past(SHEETS.kingdom, p.x, p.z), p.id).toBeLessThan(-100);
+    for (const v of VILLAGES) expect(KINGDOM_PLACES.find((p) => p.id === `village-${v.id}`)).toMatchObject({ x: v.x, z: v.z, name: v.name });
+    for (const id of ['world', 'kingdom'] as const) expect(MARKS[MARKS[id].sign.to].sign.to).toBe(id);
+  });
+
+  it('takes streets, houses and water from the plan', () => {
+    const chart = chartOf(kingdomPlan(() => 10, 'built'));
+    expect(chart.houses.length / 6).toBeGreaterThan(1200);
+    const [x, z] = onAxis(KINGDOM.capital.r - 4);
+    expect(chart.kingsRoad.at(-2)).toBeCloseTo(x, 1);
+    expect(chart.kingsRoad.at(-1)).toBeCloseTo(z, 1);
+    expect(chart.gates.length / 4).toBe(8);
+    expect([...chart.pools]).toContain(Math.fround(KINGDOM.capital.moat.to - 0.4));
+    for (const list of [chart.houses, chart.trees, chart.woods, chart.fields]) expect(list.every(Number.isFinite)).toBe(true);
   });
 });
 

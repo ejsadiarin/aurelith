@@ -7,21 +7,20 @@
  * Every job is a generator that yields after a slice of about a millisecond:
  * `Painter` runs them in idle time, so painting never costs a frame.
  */
-import { inland, landBox, landDistance, rimAt, ROADS, SAND, WORLD_HALF, type LandId } from '../../world/atlas';
+import { inland, landBox, landDistance, rimAt, SAND, type LandId } from '../../world/atlas';
 import { COURT, courtDistance } from '../../world/court';
 import { PILLARS } from '../../world/anime/sites';
 import { MESA_SITES, SPIRE_SITES } from '../../world/Crags';
 import { fbm2, hash3, noise2, smoothstep } from '../../world/noise';
 import { marginColour } from './margin';
+import { past, type Sheet } from './sheets';
 import { firstAt, type Crown, type TreeKind } from './woods';
-import { LAKE, MERE, pondNorm, VALLEY_LAYOUT, ISLE_POOL } from '../../world/Terrain';
+import { VALLEY_LAYOUT } from '../../world/Terrain';
 
 export type Rgb = readonly [number, number, number];
 
-/** The painted square: the whole world, x and z from −EXTENT to +EXTENT. */
-export const EXTENT = WORLD_HALF;
 /** Spacing of the sampled heights and coast (m). */
-const GRID = 4;
+export const GRID = 4;
 /** Spacing of the sampled ground colours (m). */
 const TINT = 8;
 
@@ -54,25 +53,30 @@ const mix = (out: number[], c: Rgb, t: number): void => {
 
 /** The sampled world: what every picture of it is painted from. */
 export interface Fields {
-  /** Heights, `n`×`n`, every `GRID` metres. */
+  sheet: Sheet;
+  /** Heights, `n` across and `rows` down, every `GRID` metres. */
   height: Float32Array;
   /** Metres inland of the waterline (negative at sea). */
   coast: Float32Array;
   n: number;
-  /** Ground colour (rgb), `m`×`m`, every `TINT` metres. */
+  rows: number;
+  /** Ground colour (rgb), `m` across and `lines` down, every `TINT` metres. */
   tint: Float32Array;
   m: number;
+  lines: number;
 }
 
-export function makeFields(): Fields {
-  const n = Math.round((EXTENT * 2) / GRID) + 1;
-  const m = Math.round((EXTENT * 2) / TINT) + 1;
-  return { n, m, height: new Float32Array(n * n), coast: new Float32Array(n * n), tint: new Float32Array(m * m * 3) };
+export function makeFields(sheet: Sheet): Fields {
+  const along = (from: number, to: number, step: number): number => Math.round((to - from) / step) + 1;
+  const [n, rows] = [along(sheet.x0, sheet.x1, GRID), along(sheet.z0, sheet.z1, GRID)];
+  const [m, lines] = [along(sheet.x0, sheet.x1, TINT), along(sheet.z0, sheet.z1, TINT)];
+  return { sheet, n, rows, m, lines, height: new Float32Array(n * rows), coast: new Float32Array(n * rows), tint: new Float32Array(m * lines * 3) };
 }
 
-function bilinear(data: Float32Array, n: number, step: number, x: number, z: number): number {
-  const gx = Math.min(n - 1.001, Math.max(0, (x + EXTENT) / step));
-  const gz = Math.min(n - 1.001, Math.max(0, (z + EXTENT) / step));
+function bilinear(data: Float32Array, f: Fields, x: number, z: number): number {
+  const { n, rows, sheet } = f;
+  const gx = Math.min(n - 1.001, Math.max(0, (x - sheet.x0) / GRID));
+  const gz = Math.min(rows - 1.001, Math.max(0, (z - sheet.z0) / GRID));
   const i = gx | 0;
   const j = gz | 0;
   const fx = gx - i;
@@ -83,13 +87,13 @@ function bilinear(data: Float32Array, n: number, step: number, x: number, z: num
   return a + (b - a) * fz;
 }
 
-export const heightAt = (f: Fields, x: number, z: number): number => bilinear(f.height, f.n, GRID, x, z);
-export const coastAt = (f: Fields, x: number, z: number): number => bilinear(f.coast, f.n, GRID, x, z);
+export const heightAt = (f: Fields, x: number, z: number): number => bilinear(f.height, f, x, z);
+export const coastAt = (f: Fields, x: number, z: number): number => bilinear(f.coast, f, x, z);
 
 const _c = [0, 0, 0];
 
 /** The colour of the ground at a point, before light and water. */
-export function groundColour(x: number, z: number, h: number, d: number, out: number[] = [0, 0, 0]): number[] {
+export function groundColour(x: number, z: number, h: number, d: number, out: number[] = [0, 0, 0], sheet?: Sheet): number[] {
   // Borders wander as the lands' own do.
   const wx = x + (noise2(x * 0.011 + 5, z * 0.011) - 0.5) * 130;
   const wz = z + (noise2(x * 0.011, z * 0.011 + 9) - 0.5) * 130;
@@ -110,10 +114,12 @@ export function groundColour(x: number, z: number, h: number, d: number, out: nu
   out[0] = r / total;
   out[1] = g / total;
   out[2] = b / total;
+  sheet?.wash?.(out, x, z);
+  const wild = sheet?.smooth ? 1 - sheet.smooth(x, z) : 1;
   // Bare rock on the high ground of the peaks, snow above it.
   const rim = rimAt(x, z);
   if (rim > 0) mix(out, ROCK, smoothstep(0, 0.22, rim));
-  mix(out, ROCK, smoothstep(34, 70, h) * 0.75);
+  mix(out, ROCK, smoothstep(34, 70, h) * 0.75 * wild);
   mix(out, SNOW, smoothstep(96, 150, h + (noise2(x * 0.02, z * 0.02) - 0.5) * 50));
   // The islands keep a green heart.
   const sand = z > 955 ? SAND * 0.3 : SAND;
@@ -131,20 +137,21 @@ export function groundColour(x: number, z: number, h: number, d: number, out: nu
 /** Sample heights, coast and ground colour. */
 export function* sampleWorld(f: Fields): Generator<void, void> {
   const height = VALLEY_LAYOUT.rawHeight;
-  for (let j = 0; j < f.n; j++) {
-    const z = -EXTENT + j * GRID;
+  const { x0, z0 } = f.sheet;
+  for (let j = 0; j < f.rows; j++) {
+    const z = z0 + j * GRID;
     for (let i = 0; i < f.n; i++) {
-      const x = -EXTENT + i * GRID;
+      const x = x0 + i * GRID;
       f.height[j * f.n + i] = height(x, z);
       f.coast[j * f.n + i] = Math.max(-500, Math.min(500, inland(x, z)));
       if ((i & 127) === 127) yield;
     }
   }
-  for (let j = 0; j < f.m; j++) {
-    const z = -EXTENT + j * TINT;
+  for (let j = 0; j < f.lines; j++) {
+    const z = z0 + j * TINT;
     for (let i = 0; i < f.m; i++) {
-      const x = -EXTENT + i * TINT;
-      groundColour(x, z, heightAt(f, x, z), coastAt(f, x, z), _c);
+      const x = x0 + i * TINT;
+      groundColour(x, z, heightAt(f, x, z), coastAt(f, x, z), _c, f.sheet);
       f.tint.set(_c, (j * f.m + i) * 3);
       if ((i & 63) === 63) yield;
     }
@@ -169,7 +176,8 @@ const LIGHT = ((): Rgb => {
  */
 export function* paintGround(f: Fields, data: Uint8ClampedArray, width: number, height: number, x0: number, z0: number, mpp: number): Generator<void, void> {
   const t = [0, 0, 0];
-  const past = [0, 0, 0];
+  const beyond = [0, 0, 0];
+  const { sheet } = f;
   const soft = Math.max(1.6, mpp);
   for (let py = 0; py < height; py++) {
     const z = z0 + (py + 0.5) * mpp;
@@ -193,8 +201,8 @@ export function* paintGround(f: Fields, data: Uint8ClampedArray, width: number, 
         mix(t, FOAM, 0.6 * (1 - smoothstep(1, 7, deep)));
       } else {
         const gm = TINT;
-        const gx = Math.min(f.m - 1.001, Math.max(0, (x + EXTENT) / gm));
-        const gz = Math.min(f.m - 1.001, Math.max(0, (z + EXTENT) / gm));
+        const gx = Math.min(f.m - 1.001, Math.max(0, (x - sheet.x0) / gm));
+        const gz = Math.min(f.lines - 1.001, Math.max(0, (z - sheet.z0) / gm));
         const i = gx | 0;
         const j = gz | 0;
         const fx = gx - i;
@@ -211,7 +219,8 @@ export function* paintGround(f: Fields, data: Uint8ClampedArray, width: number, 
         const hz = (heightAt(f, x, z + 6) - heightAt(f, x, z - 6)) / 12;
         const grade = Math.hypot(hx, hz);
         // Steep ground shows its rock.
-        const rocky = smoothstep(0.34, 0.85, grade);
+        const wild = grade > 0.07 && sheet.smooth ? 1 - sheet.smooth(x, z) : 1;
+        const rocky = smoothstep(0.34, 0.85, grade) * wild;
         if (rocky > 0) mix(t, ROCK, rocky * 0.7);
         const steep = 1.5;
         const len = Math.sqrt(hx * hx * steep * steep + 1 + hz * hz * steep * steep);
@@ -233,7 +242,7 @@ export function* paintGround(f: Fields, data: Uint8ClampedArray, width: number, 
         if (grade > 0.07 && h > 4) {
           const off = Math.abs(h / step - Math.round(h / step)) * step;
           const line = Math.max(0, 1 - off / (grade * mpp * 1.25));
-          mix(t, INK, 0.2 * line * smoothstep(0.07, 0.16, grade));
+          mix(t, INK, 0.2 * line * smoothstep(0.07, 0.16, grade) * wild);
         }
         // The wet edge, then the ink of the shore.
         if (d < 22) {
@@ -245,9 +254,9 @@ export function* paintGround(f: Fields, data: Uint8ClampedArray, width: number, 
       }
       mix(t, INK, 0.72 * Math.max(0, 1 - Math.abs(d) / soft));
       // The edge of the known world gives way to what lies past it, wholly by the rim.
-      const edge = Math.max(Math.abs(x), -z, z) + noise2(x * 0.011, z * 0.011) * 70;
-      const gone = edge > EXTENT - 150 ? smoothstep(EXTENT - 150, EXTENT - 8, edge) : 0;
-      if (gone > 0) mix(t, marginColour(x, z, past) as unknown as Rgb, gone);
+      const edge = past(sheet, x, z) + noise2(x * 0.011, z * 0.011) * 70;
+      const gone = edge > -150 ? smoothstep(-150, -8, edge) : 0;
+      if (gone > 0) mix(t, marginColour(sheet, x, z, beyond) as unknown as Rgb, gone);
       const tone = 1 + (wash * 0.11 + grain * 0.045 - 0.055) * (1 - gone);
       const q = (py * width + px) * 4;
       data[q] = t[0] * tone;
@@ -303,10 +312,11 @@ const RANGE = 78;
 export function peakAt(f: Fields, i: number, j: number): { x: number; z: number; w: number; h: number; seed: number } | null {
   const x = (i + 0.2 + 0.6 * hash3(i, j, 1, 53) + (j & 1) * 0.45) * RANGE;
   const z = (j + 0.2 + 0.6 * hash3(i, j, 2, 53)) * RANGE;
-  if (Math.max(Math.abs(x), Math.abs(z)) > EXTENT - 90) return null;
+  if (past(f.sheet, x, z) > -90) return null;
   const rim = rimAt(x, z);
   const height = heightAt(f, x, z);
-  if (rim < 0.28 && height < 100) return null;
+  // The kingdom's western range runs out into the sea: no peaks stand there.
+  if ((rim < 0.28 && height < 100) || coastAt(f, x, z) < 20) return null;
   const size = smoothstep(40, 230, height) * 0.7 + hash3(i, j, 3, 53) * 0.3;
   const w = 58 + 62 * size;
   return { x, z, w, h: w * (0.5 + 0.3 * hash3(i, j, 4, 53)), seed: i * 911 + j };
@@ -451,7 +461,7 @@ export function* paintStamps(f: Fields, woods: Woods, ctx: CanvasRenderingContex
     const tree = crowns[k];
     if (tree.x < x0 - reach || tree.x > x1 + reach) continue;
     // Under the drawn mountains nothing more is shown.
-    if (rimAt(tree.x, tree.z) > 0.45 || Math.max(Math.abs(tree.x), Math.abs(tree.z)) > EXTENT - 130) continue;
+    if (rimAt(tree.x, tree.z) > 0.45 || past(f.sheet, tree.x, tree.z) > -130) continue;
     drawTree(ctx, (tree.x - x0) / mpp, (tree.z - z0) / mpp, tree.r / mpp, tree.kind, tree.shade);
     if (++done % 40 === 0) yield;
   }
