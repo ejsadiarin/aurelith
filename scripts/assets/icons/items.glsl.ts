@@ -1,5 +1,5 @@
 /**
- * Weapons, worn things and food on clear ground: their rendered pictures (things.ts) with the light each gives off.
+ * Weapons, worn things, food and finds on clear ground: their rendered pictures (things.ts) with the light each gives off.
  * The slot behind them shows their rarity. `shown(p, light, 1 when the lower left end fades out)`.
  */
 export const ITEMS: Record<string, string> = {
@@ -20,4 +20,7 @@ export const ITEMS: Record<string, string> = {
   fish: 'shown(p, vec3(0.3, 0.7, 0.8), 0.0)',
   meat: 'shown(p, vec3(0.8, 0.4, 0.15), 0.0)',
   apple: 'shown(p, vec3(0.9, 0.25, 0.15), 0.0)',
+  glass: 'shown(p, vec3(0.25, 0.9, 0.8), 0.0)',
+  shell: 'shown(p, vec3(1.0, 0.62, 0.34), 0.0)',
+  mooncap: 'shown(p, vec3(0.35, 0.72, 1.0), 0.0)',
 };

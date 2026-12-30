@@ -1,6 +1,6 @@
 /** Written by scripts/assets/build-icons.ts (#151): where each picture is (arts by id, things as item-…) on the sheet. */
 export const ICON_COLS = 10;
-export const ICON_ROWS = 13;
+export const ICON_ROWS = 14;
 export const ART_ICONS: Readonly<Record<string, number>> = {
   'starfall': 0,
   'wildfire': 1,
@@ -131,4 +131,7 @@ export const ART_ICONS: Readonly<Record<string, number>> = {
   'item-fish': 126,
   'item-meat': 127,
   'item-apple': 128,
+  'item-glass': 129,
+  'item-shell': 130,
+  'item-mooncap': 131,
 };
