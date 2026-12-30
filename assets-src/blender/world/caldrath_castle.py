@@ -6,6 +6,7 @@ landing before it. Round them a castle: drum towers beside the gate, a keep with
 walls that climb from tower to tower like folded wings. Real size: x = y = 0 is the hill's middle, z = 0 its top (62 m round); the front faces -y.
 Surfaces by vertex alpha as in highbell.py; drawn with the `castle` stone.
 """
+import json
 import math
 import os
 import sys
@@ -13,6 +14,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import numpy as np
+from mathutils import Vector
+from mathutils.geometry import tessellate_polygon
 
 import highbell as hb
 import kit
@@ -34,6 +37,7 @@ WOOD = (*srgb(0x5E3B26), 0.0)
 IVORY = (*srgb(0xFFFBF2), 0.0)
 IRON = (*srgb(0x4A4038), 0.0)
 SLATE_P = (*srgb(0x35538F), 0.0)
+CRIMSON = (*srgb(0x9C1B2C), 0.0)
 
 
 def turned(deg, x=0.0, y=0.0, z=0.0):
@@ -259,22 +263,31 @@ def horn(s, base, lean, tall, r, col, bend=0.45, n=6):
             quad(s, lo[j], lo[k], hi[k], hi[j], col, o)
 
 
+def crest(s, M, x, y, z, tall, col=IVORY):
+    """The country's sign, the Dragonheart's white dragon (Astra's sheet crests-v3, traced in crest.json), on a wall that faces -y."""
+    if not CREST:
+        for ring in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "crest.json"))):
+            v = [p for r in ring for p in r]
+            CREST.append((np.array(v), tessellate_polygon([[Vector((*p, 0)) for p in r] for r in ring])))
+    q = Soup()
+    for v, f in CREST:
+        q.add(np.stack([x + v[:, 0] * tall, np.full(len(v), y), z + v[:, 1] * tall], 1), f, col, n=np.tile([0, -1.0, 0], (len(v), 1)))
+    s.merge(q, M)
+
+
+CREST = []
+
+
 def banner(s, M, x, z, wide, long, y=0.0):
-    """A long blue cloth with a gold hem and a white wing on it, hung on a wall that faces -y."""
+    """A long red cloth with a gold hem and the white dragon on it, hung on a wall that faces -y."""
     q = Soup()
     f = (0, -1, 0)
-    for k, c, o in ((1.0, GOLD, 0.0), (0.84, SLATE_P, 0.04)):
+    for k, c, o in ((1.0, GOLD, 0.0), (0.84, CRIMSON, 0.04)):
         h = wide / 2 * k
         low = z - long + (1 - k) * 2
         v = np.array([(x - h, y - o, z), (x + h, y - o, z), (x + h, y - o, low), (x, y - o, low - wide * 0.55 * k), (x - h, y - o, low)])
         q.add(v, [[0, 4, 1], [4, 2, 1], [4, 3, 2]], c, n=np.tile([0, -1.0, 0], (5, 1)))
-    foot = np.array([x - wide * 0.2, y - 0.08, z - long * 0.62])
-    for k in range(4):
-        a = math.radians(80 - k * 20)
-        ln = wide * (1.05 - 0.17 * k)
-        d, n = np.array([math.cos(a), 0, math.sin(a)]), np.array([-math.sin(a), 0, math.cos(a)])
-        b = foot + np.array([0, -0.01 * k, -wide * 0.13 * k])
-        quad(q, b, b + d * ln * 0.55 - n * wide * 0.09, b + d * ln, b + d * ln * 0.55 + n * wide * 0.07, IVORY, f)
+    crest(q, np.eye(4), x, y - 0.08, z - long * 0.46, min(wide * 0.92, long * 0.6))
     brick(q, np.eye(4), x - wide * 0.6, x + wide * 0.6, y - 0.22, y + 0.3, z - 0.1, z + 0.2, GOLD)
     s.merge(q, M)
 
@@ -458,7 +471,7 @@ def hall():
 
 
 def front():
-    """The gate: five orders of a pointed arch, one inside the other, a tunnel into the hall, warm light at its end."""
+    """The gate: five orders of a pointed arch, one inside the other, and a short passage into the hall (caldrath_hall.py)."""
     s, w = Soup(), Soup()
     gate_hw, spring, rise = 10.8, 18.5, 19.3
     y = Y0
@@ -485,29 +498,17 @@ def front():
         # A slim shaft in each corner of the jamb.
         for sg in (-1, 1):
             spin(s, [(0.42, 0), (0.42, 0.8), (0.27, 1.1), (0.25, spring - 1.0), (0.42, spring - 0.4), (0.46, spring)], 10, tint(PALE, 1.0 - 0.05 * i), (sg * (hw + 0.38), d - 0.12, 0))
-    # The tunnel: ribs, darker and darker, then the warm end.
-    t0, t1 = y + 0.9 + orders * 1.5, y + 40.0
+    # The passage.
+    t0, t1 = y + 0.9 + orders * 1.5, y + 11.9
     p = np.concatenate([[(-gate_hw, 0)], pointed(0, gate_hw, spring, rise, 14), [(gate_hw, 0)]])
-    parts = 8
+    parts = 2
     for j in range(parts):
         a0, a1 = t0 + (t1 - t0) * j / parts, t0 + (t1 - t0) * (j + 1) / parts
-        k = 0.72 * (0.74 ** j) + 0.1
+        k = 0.7 - 0.12 * j
         for a, b in zip(p, p[1:]):
             n = np.array([b[1] - a[1], 0, -(b[0] - a[0])])
             quad(s, (a[0], a0, a[1]), (b[0], a0, b[1]), (b[0], a1, b[1]), (a[0], a1, a[1]), (*shade(srgb(0xCDB591), k), 0.0), n / np.linalg.norm(n))
         moulding(s, 0, gate_hw - 0.75, 0, spring, rise - 1.3, a0, 0.7, 0.5, (*shade(srgb(0xE4CFA8), k * 1.25), 0.0), 14)
-        quad(s, (-gate_hw, a0, 0.02), (gate_hw, a0, 0.02), (gate_hw, a1, 0.02), (-gate_hw, a1, 0.02), (*shade(srgb(0xC9B795), k * 1.1), 0.0), (0, 0, 1))
-    # Its far wall is dark; low in it burns the light one follows.
-    v = np.array([(q[0], t1 - 0.05, q[1]) for q in p])
-    c = np.array([shade(srgb(0x54331E), 1.0 - 0.62 * min(1, q[1] / 26)) for q in p])
-    m = len(v)
-    v = np.concatenate([[(0, t1 - 0.05, 9.0)], v])
-    c = np.concatenate([[shade(srgb(0x8A5228), 0.8)], c])
-    s.add(v, [[0, i, i + 1] for i in range(1, m)] + [[0, m, 1]], np.concatenate([c, np.zeros((m + 1, 1))], 1), n=np.tile([0, -1.0, 0], (m + 1, 1)))
-    q = np.concatenate([[(-3.4, 0)], pointed(0, 3.4, 5.4, 5.6, 8), [(3.4, 0)]])
-    v = np.concatenate([[(0, t1 - 0.3, 3.0)], [(a[0], t1 - 0.3, a[1]) for a in q]])
-    m = len(v)
-    w.add(v, [[0, i, i + 1] for i in range(1, m - 1)] + [[0, m - 1, 1]], WARM, n=np.tile([0, -1.0, 0], (m, 1)))
     # A portcullis hangs in it, drawn up: its points look like teeth.
     line = pointed(0, gate_hw, spring, rise, 24)
     for u in np.arange(-9.6, 9.7, 1.6):
@@ -538,8 +539,9 @@ def front():
             v = np.array([foot, foot + d * ln * 0.55 - n * 0.75, foot + d * ln, foot + d * ln * 0.55 + n * 0.55]) + yy
             s.add(v, [[0, 1, 2], [0, 2, 3]], tint(GOLD, 0.86 + 0.07 * k), n=np.tile([0, -1.0, 0], (4, 1)))
     v = np.array([(-2.6, 0, 3.4), (2.6, 0, 3.4), (2.6, 0, -0.2), (0, 0, -4.4), (-2.6, 0, -0.2)])
-    for k, c, o in ((1.0, GOLD, 1.0), (0.84, SLATE_P, 1.08)):
+    for k, c, o in ((1.0, GOLD, 1.0), (0.84, CRIMSON, 1.08)):
         s.add(v * k + np.array([0, y - o, top + 0.9]), [[0, 4, 1], [4, 2, 1], [4, 3, 2]], c, n=np.tile([0, -1.0, 0], (5, 1)))
+    crest(s, np.eye(4), 0, y - 1.14, top + 1.1, 4.6)
     # Two drum towers hold the gate, not twins.
     drum(s, w, -(half + 6.2), y + 5.5, 7.8, 53, cone=0, slits=((40, 0), (20, -45), (32, -45)))
     drum(s, w, half + 6.2, y + 5.5, 7.8, 60, cone=27, slits=((40, 0), (49, 0), (20, 45), (32, 45)))
@@ -780,10 +782,14 @@ def main():
     # caldrath_statues.py builds on this file: it must find this very module.
     sys.modules["caldrath_castle"] = sys.modules[__name__]
     import caldrath_academy
+    import caldrath_dragon
+    import caldrath_hall
     import caldrath_statues
 
     caldrath_statues.make()
     caldrath_academy.make()
+    caldrath_dragon.make()
+    caldrath_hall.make()
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=ARGS[0], export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=False, export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_extras=True, export_lights=False)
     print("castle", hb.total, "triangles")

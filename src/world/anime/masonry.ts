@@ -97,7 +97,9 @@ const COLOR = /* glsl */ `
       // Moss creeps out of the joints where it is damp, more on what lies flat.
       float damp = maFbm(q * 0.3 + 40.0) + (lying ? 0.12 : 0.0);
       // The castle is kept clean: moss only at the foot of a wall (its own y = 0 is the ground) and on ledges.
+      // Indoors (the hall's large slabs) there is none.
       damp += maCalm * (0.44 * (1.0 - smoothstep(-0.5, 2.4, vMaP.y)) - 0.24);
+      damp -= step(1.5, maSlab.x);
       maC = mix(maC, mix(vec3(0.1, 0.16, 0.05), vec3(0.24, 0.3, 0.1), grain), smoothstep(0.58, 0.76, damp + 0.16 * (seam + bevel) + 0.1 * (grain - 0.5)) * mix(0.62, 0.42, maCalm));
       maC *= 1.0 - mix(0.42, 0.24, maCalm) * seam;
       maTilt = vec3(a - 0.5, 0.0, b - 0.5) * mix(0.11, 0.045, maCalm) + vec3(grain - 0.5) * 0.1 * exp(-maFar * 0.08);
@@ -218,12 +220,15 @@ const KINDS = {
   castle: { block: new THREE.Vector2(3.1, 1.3), calm: 1, slab: new THREE.Vector3(1.26, 0.75, 0.17) },
   /** Caldrath's houses (#265): blocks a man can lift, worn but kept. */
   town: { block: new THREE.Vector2(0.98, 0.44), calm: 0.72, slab: new THREE.Vector3(0.6, 0.42, 0.34) },
+  /** The royal hall (#265): the castle's stone indoors; its light lies in the colours, and `emissive` lets it out. */
+  hall: { block: new THREE.Vector2(2.4, 1.04), calm: 1, slab: new THREE.Vector3(1.9, 1.3, 0.17) },
 } as const;
 
 /** Both kinds share one program: they differ in two uniforms. */
 export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
   material.name = `masonry-${kind}`;
+  if (kind === 'hall') material.emissive.setRGB(0.66, 0.58, 0.48);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.maBlock = { value: KINDS[kind].block };
     shader.uniforms.maCalm = { value: KINDS[kind].calm };
@@ -235,8 +240,9 @@ export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
       .replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = maRough;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + maTilt);');
   };
-  material.customProgramCacheKey = () => 'aurelith-masonry-6';
+  material.customProgramCacheKey = () => 'aurelith-masonry-7';
   return material;
 }

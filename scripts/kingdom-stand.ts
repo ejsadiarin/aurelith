@@ -5,8 +5,8 @@ import { onAxis, SQUARES, KINGDOM } from '../src/world/kingdom/plan';
 const browser = await launchChromium(false);
 let bad = 0;
 try {
-  const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
-  await openGame(page, process.env.SMOKE_URL!, 'play=1&sandbox=1&seed=5&debug=1&mute=1&quality=low');
+  const page = await browser.newPage({ viewport: process.env.SHOT ? { width: 1280, height: 720 } : { width: 640, height: 360 } });
+  await openGame(page, process.env.SMOKE_URL!, `play=1&sandbox=1&seed=5&debug=1&mute=1&quality=${process.env.SHOT ? 'high' : 'low'}`);
   await waitForPlaying(page, { timeout: 90_000 });
   const at = (): Promise<{ x: number; y: number; z: number }> => debug(page, '(() => { const q = __a.state().player.pos; return { x: q.x, y: q.y, z: q.z }; })()');
   const spots: Array<[string, number, number]> = [['bridge', -580, 560], ['gate', -752, 560], ['hall', -815, 560], ['terrace', -880, 560], ...([950, 760, 660, 540, 432, 330, 270, 228, 200, 160, 120, 90, 50] as const).map((f): [string, number, number] => [`way ${f}`, ...onAxis(f, 2)])];
@@ -20,8 +20,8 @@ try {
   };
   const low: Array<[string, number, number]> = [['school gate', ...near('school', 36, 0)], ['park', ...near('school', 12, 12)], ['Oath Wall', ...near('school', -30, 0)], ['arcade', ...near('school', -20, 42)], ['training hall', ...near('school', -36, 77)], ['drill ground', ...near('school', 10, 80)], ['library', ...near('school', -8, -70)], ['stadium field', ...near('lists', 8, 0)], ['stadium gate', ...near('lists', 0, 53)], ['stadium rows', ...near('lists', -30, 6)]];
   const inside = new Set(low.map(([name]) => name));
-  if (process.env.ONLY === 'new') spots.length = 0;
-  spots.push(...low);
+  if (process.env.ONLY) spots.length = 0;
+  if (process.env.ONLY !== 'royal') spots.push(...low);
   for (const [name, x, z] of spots) {
     await debug(page, `__a.teleport(${x}, ${z}, ${name === 'way 432' ? 18 : inside.has(name) ? 19.5 + (name === 'stadium rows' ? 4 : 0) : 70})`);
     await page.waitForTimeout(300);
@@ -31,6 +31,30 @@ try {
     const ok = Math.abs(a.y - b.y) < 1.5 && Math.hypot(x - b.x, z - b.z) < 3;
     if (!ok) bad++;
     console.log(`${ok ? '✓' : '✗'} ${name}: y ${a.y?.toFixed(1)} → ${b.y?.toFixed(1)}, ground ${(await debug<number>(page, `__a.terrain.heightAt(${b.x}, ${b.z})`)).toFixed(1)}, now at ${b.x.toFixed(0)}, ${b.z.toFixed(0)} (put at ${x.toFixed(0)}, ${z.toFixed(0)})`);
+  }
+  // Into the royal hall on foot: from the landing past the throne, up onto the dragon's bed.
+  if (!process.env.ONLY || process.env.ONLY === 'royal') {
+    const { x: cx, z: cz } = KINGDOM.capital;
+    const [ux, uz] = onAxis(1).map((v, i) => v - [cx, cz][i]);
+    const [sx, sz] = onAxis(52, 0);
+    await debug(page, `__a.teleport(${sx}, ${sz}, 60)`);
+    await page.waitForTimeout(700);
+    await debug(page, `__a.view({ yaw: ${Math.atan2(ux, uz)}, pitch: 0.12 })`);
+    const f = async (): Promise<[number, number, number]> => { const q = await at(); return [(q.x - cx) * ux + (q.z - cz) * uz, -(q.x - cx) * uz + (q.z - cz) * ux, q.y]; };
+    const from = await f();
+    await page.keyboard.down('KeyW');
+    for (let i = 0; i < 12; i++) { await page.waitForTimeout(700); if (process.env.SHOT && i % 3 === 1) await page.screenshot({ path: `.shots/kingdom/walk-in-${i}.jpg`, type: "jpeg", quality: 88 }); console.log('  walk', (await f()).map((v) => v.toFixed(1)).join(' ')); }
+    await page.keyboard.up('KeyW');
+    const to = await f();
+    if (to[0] > 12 || to[2] < 57.5) { bad++; console.log(`✗ royal hall: walked from f ${from[0].toFixed(1)} to ${to[0].toFixed(1)}, y ${to[2].toFixed(1)}`); } else console.log(`✓ royal hall: walked to f ${to[0].toFixed(1)}, y ${to[2].toFixed(1)}`);
+    for (const [name, a, q, y] of [['throne steps', 4.5, 0, 60.5], ['beside the throne', 0, 6, 60], ['dragon bed', -6, 9, 61], ['behind the dragon', -27, -11, 61]] as const) {
+      await debug(page, `__a.teleport(${onAxis(a, q).join(', ')}, ${y})`);
+      await page.waitForTimeout(900);
+      const p = await f();
+      const ok = p[2] > 57.9 && p[2] < 60.6 && Math.abs(p[0] - a) < 2;
+      if (!ok) bad++;
+      console.log(`${ok ? '✓' : '✗'} ${name}: y ${p[2].toFixed(2)} at f ${p[0].toFixed(1)}, q ${p[1].toFixed(1)}`);
+    }
   }
 } finally {
   await closeBrowser(browser);

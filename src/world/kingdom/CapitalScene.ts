@@ -5,6 +5,7 @@ import type { Piece } from '../anime/Places';
 import { mood } from '../anime/moods';
 import { mulberry32, noise2 } from '../noise';
 import { CityField } from './CityField';
+import { RoyalHall } from './RoyalHall';
 import { AXIS, CARRIAGE, HILL_FOOT, KINGDOM, lineDistance, onAxis, type Stand } from './plan';
 
 /** The first finished stretch of the King's Way (#265), metres from the castle: between the two outermost ring streets. */
@@ -34,11 +35,13 @@ export class CapitalScene {
   private readonly castleStone = masonry('castle');
   /** Panes: cool and dim by day, lit from inside when evening comes. */
   private readonly glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, emissive: 0xffa94f });
-  /** What burns by day too: the light deep in the castle's gate. */
+  /** What burns by day too: the hall's fires, the Oath Wall's flame. */
   private readonly ember = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly stands = new Map<string, THREE.Matrix4[]>();
   /** Houses, trees, stalls, lamps and what grows on the hill; `World.cullScatter` fills it before each frame. */
   readonly field: CityField;
+  /** Inside the castle: `World.cullScatter` tells it where the eye is. */
+  readonly royal: RoyalHall;
 
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
@@ -67,6 +70,9 @@ export class CapitalScene {
     }
     const { capital } = KINGDOM;
     for (const part of ['hall', 'gate', 'ribs', 'tower', 'ranges', 'landing']) this.stand(`cd-${part}`, capital.x, capital.hillLevel + 0.16, capital.z, along);
+    const castle = new THREE.Matrix4().makeRotationY(along).setPosition(capital.x, capital.hillLevel + 0.16, capital.z);
+    this.royal = new RoyalHall(this.pieces, castle, masonry('hall'), this.ember, (g, m) => this.collide(g, m));
+    this.group.add(this.royal.group);
     this.hill(ground);
     for (const { name, x, y, z, yaw, size } of city) this.stand(name, x, y, z, yaw, size);
     for (const [name, at] of this.stands) {
@@ -164,7 +170,7 @@ export class CapitalScene {
       const piece = this.pieces.get(part);
       if (!piece) continue;
       const own = part === name;
-      const mesh = new THREE.InstancedMesh(piece.geometry, own ? (CASTLE.has(name) ? this.castleStone : this.stone) : name === 'cd-gate' ? this.ember : this.glass, at.length);
+      const mesh = new THREE.InstancedMesh(piece.geometry, own ? (CASTLE.has(name) ? this.castleStone : this.stone) : this.glass, at.length);
       if (mesh.material === this.glass) mesh.onBeforeRender = this.dusk;
       at.forEach((m, i) => {
         mesh.setMatrixAt(i, m);

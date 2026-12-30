@@ -1905,7 +1905,9 @@ export class World {
     this.sun.updateMatrixWorld();
     this.sun.shadow.updateMatrices(this.sun);
     this.scatterField.cull(this.seen, this.sun.shadow.getFrustum());
-    this.capital?.field.cull(camera.getWorldPosition(this.seenAt), this.seen, this.sun.shadow.getFrustum());
+    if (!this.capital) return;
+    this.capital.field.cull(camera.getWorldPosition(this.seenAt), this.seen, this.sun.shadow.getFrustum());
+    this.capital.royal.update(this.seenAt);
   }
 
   private followSun(focus: THREE.Vector3): void {
