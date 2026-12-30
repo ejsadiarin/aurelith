@@ -52,6 +52,35 @@ const _up = new THREE.Vector3();
 const _old = new THREE.Vector4();
 const _clear = new THREE.Color();
 
+/**
+ * Trunk and legs cast nothing: their own forms are painted already, and their
+ * shade on themselves comes out as loose blotches. Hair, arms, panels, capes stay.
+ */
+const TRUNK = /_(Hips|Spine|Chest|UpperChest|Neck|UpperLeg|LowerLeg|Foot|ToeBase)$/;
+
+/** The mesh's shape without the triangles the trunk carries; shares every attribute. Null: nothing is left. */
+function withoutTrunk(mesh: THREE.SkinnedMesh): THREE.BufferGeometry | null {
+  const { index, attributes } = mesh.geometry;
+  const { skinIndex, skinWeight } = attributes;
+  if (!index || !skinIndex || !skinWeight) return null;
+  const trunk = mesh.skeleton.bones.map((bone) => TRUNK.test(bone.name));
+  const share = (v: number): number => {
+    let sum = 0;
+    for (let k = 0; k < 4; k++) if (trunk[skinIndex.getComponent(v, k)]) sum += skinWeight.getComponent(v, k);
+    return sum;
+  };
+  const kept: number[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+    if (share(a) + share(b) + share(c) < 1.5) kept.push(a, b, c);
+  }
+  if (!kept.length) return null;
+  const shape = new THREE.BufferGeometry();
+  for (const name of ['position', 'skinIndex', 'skinWeight']) shape.setAttribute(name, attributes[name]);
+  shape.setIndex(kept);
+  return shape;
+}
+
 export class ClothShade {
   /** Shared by every material that takes the shade. */
   readonly uniforms: Record<string, THREE.IUniform>;
@@ -59,6 +88,7 @@ export class ClothShade {
   private readonly cameras = [HIGH, LOW].map(() => new THREE.OrthographicCamera(-BOX / 2, BOX / 2, BOX / 2, -BOX / 2, NEAR, FAR));
   private readonly scene = new THREE.Scene();
   private readonly pairs: Array<{ from: THREE.SkinnedMesh; to: THREE.SkinnedMesh }> = [];
+  private readonly shapes: THREE.BufferGeometry[] = [];
   private readonly ink = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
   /** 0 switches it off (close-ups before and after). */
   amount = 1;
@@ -82,7 +112,10 @@ export class ClothShade {
 
   /** A part of the body that casts. */
   cast(mesh: THREE.SkinnedMesh): void {
-    const to = new THREE.SkinnedMesh(mesh.geometry, this.ink);
+    const geometry = withoutTrunk(mesh);
+    if (!geometry) return;
+    this.shapes.push(geometry);
+    const to = new THREE.SkinnedMesh(geometry, this.ink);
     to.bind(mesh.skeleton, mesh.bindMatrix);
     to.frustumCulled = false;
     to.matrixAutoUpdate = to.matrixWorldAutoUpdate = false;
@@ -163,6 +196,7 @@ export class ClothShade {
     this.target.depthTexture?.dispose();
     this.target.dispose();
     this.ink.dispose();
+    for (const shape of this.shapes) shape.dispose();
     this.scene.clear();
   }
 }
