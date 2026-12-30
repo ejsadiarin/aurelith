@@ -31,6 +31,7 @@ export class CapitalScene {
   readonly group = new THREE.Group();
   private readonly stone = masonry('town');
   private readonly castleStone = masonry('castle');
+  private readonly ways = masonry('ways');
   /** Panes: cool and dim by day, lit from inside when evening comes. */
   private readonly glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, emissive: 0xffa94f });
   /** What burns by day too: the hall's fires, the Oath Wall's flame. */
@@ -190,7 +191,7 @@ export class CapitalScene {
       const piece = this.pieces.get(part);
       if (!piece) continue;
       const own = part === name;
-      const mesh = new THREE.InstancedMesh(piece.geometry, own ? (CASTLE.has(name) ? this.castleStone : this.stone) : this.glass, at.length);
+      const mesh = new THREE.InstancedMesh(piece.geometry, own ? (CASTLE.has(name) ? this.castleStone : name === 'cd-street' ? this.ways : this.stone) : this.glass, at.length);
       if (mesh.material === this.glass) mesh.onBeforeRender = this.dusk;
       at.forEach((m, i) => {
         mesh.setMatrixAt(i, m);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
 import { MOOD_GLSL } from './light';
+import { KINGDOM } from '../kingdom/plan';
 import { LAMPS, MOOD, mood, type MoodId } from './moods';
 
 /**
@@ -12,6 +13,8 @@ import { LAMPS, MOOD, mood, type MoodId } from './moods';
  *   people take the light of what glows beside them;
  * - the ray to each pixel is walked through that map and through beams of
  *   moon or sun, so mist lights up round a lamp and shafts stand in the wood;
+ * - a polished floor (`ways.ts` keeps its polish in the picture's alpha) mirrors what the screen shows above it,
+ *   drawn out into soft streaks as worn stone does;
  * - shadows of drifting clouds cross the land, and the northern lights play
  *   over the snow.
  */
@@ -230,10 +233,14 @@ export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
     // #139: under rain clouds no beams and no cloud shadows; round every lamp the wet air glows, by night less than it does dry: rain washes it clear.
     now[k] = k === 'clouds' || k === 'shafts' ? sum * mood.shine * (1 - mood.rain) : k === 'mist' ? sum * (1 + (0.7 - 1.05 * mood.shares[3]) * mood.rain) : sum;
   }
+  const { x, z, r } = KINGDOM.capital;
+  polished.near = Math.hypot(hero.x - x, hero.z - z) < r + 40;
   glowMap.update(dt, time, hero, now.steps);
 }
 
 const _clear = new THREE.Color();
+/** Is a polished floor near enough to be walked? `updateAir` asks the plan. */
+const polished = { near: false };
 
 /** What both steps of the pass know: where a pixel lies, noise, and the light of small lamps. */
 const AIR_COMMON = /* glsl */ `
@@ -273,6 +280,9 @@ export class AirPass extends Pass {
   private readonly half = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
   /** Settings: beams and mist walked in this many strides (0: only the light on surfaces). */
   private strides = 14;
+  /** #274: what a polished floor mirrors, at half size; only pixels with polish walk. */
+  private readonly mirror: THREE.ShaderMaterial;
+  private readonly mirrored = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
 
   constructor(private readonly view: THREE.PerspectiveCamera) {
     super('AirPass');
@@ -294,6 +304,9 @@ export class AirPass extends Pass {
         uAir: { value: new THREE.Vector4() },
         uSky: { value: new THREE.Vector4() },
         uStrides: { value: 14 },
+        uMirror: { value: this.mirrored.texture },
+        uPolish: { value: 0 },
+        uProject: { value: new THREE.Matrix4() },
       },
       vertexShader: /* glsl */ `
         uniform mat4 uUnproject;
@@ -310,6 +323,8 @@ export class AirPass extends Pass {
         ${MOOD_GLSL}
         uniform sampler2D uBase;
         uniform sampler2D uLit;
+        uniform sampler2D uMirror;
+        uniform float uPolish;
         ${AIR_COMMON}
         void main() {
           vec4 base = texture2D(uBase, vUv);
@@ -347,6 +362,23 @@ export class AirPass extends Pass {
               col += col * light * uSky.y * close * takes;
             }
           }
+          float dull = clamp(base.a, 0.0, 1.0);
+          if (!sky && uPolish > 0.0 && dull < 0.985) {
+            // Worn stone draws every light out toward the eye.
+            float reach = 0.05 * (1.25 - (1.0 - dull) / 0.8 * 0.7);
+            vec4 sum = vec4(0.0);
+            float all = 0.0;
+            for (int i = -4; i <= 4; i++) {
+              float o = float(i) / 4.0;
+              float w = exp(-o * o * 2.2);
+              vec4 l = texture2D(uMirror, vUv + vec2((i & 1) == 0 ? 0.0012 : -0.0012, o * reach));
+              sum += vec4(l.rgb * l.a, l.a) * w;
+              all += w;
+            }
+            float facing = clamp(-dir.y, 0.0, 1.0);
+            float film = (1.0 - dull) / 0.8 * (0.1 + 0.62 * pow(1.0 - facing, 3.0)) * uPolish * exp(-dist * 0.012);
+            if (sum.a > 1e-3) col = mix(col, sum.rgb / sum.a, film * min(1.0, 1.4 * sum.a / all));
+          }
           if (uStrides > 0) {
             // The walked mist was made at half size: four soft reads, each trusted as far as it lies at this depth.
             vec2 px = 1.0 / vec2(textureSize(uLit, 0));
@@ -360,7 +392,7 @@ export class AirPass extends Pass {
             col += lit / (1.0 + 1.25 * max(lit.r, max(lit.g, lit.b)));
           }
           // One broken pixel here, and the sun's rays draw it across the screen (#238).
-          gl_FragColor = vec4(any(isnan(col)) || any(isinf(col)) ? max(base.rgb, 0.0) : col, base.a);
+          gl_FragColor = vec4(any(isnan(col)) || any(isinf(col)) ? max(base.rgb, 0.0) : col, 1.0);
         }`,
       depthTest: false,
       depthWrite: false,
@@ -412,6 +444,62 @@ export class AirPass extends Pass {
       depthWrite: false,
       toneMapped: false,
     });
+    this.mirror = new THREE.ShaderMaterial({
+      name: 'air-mirror',
+      uniforms: this.material.uniforms,
+      vertexShader: this.material.vertexShader,
+      fragmentShader: /* glsl */ `
+        ${MOOD_GLSL}
+        ${AIR_COMMON}
+        uniform sampler2D uBase;
+        uniform mat4 uProject;
+        float depthAt(vec2 uv) { float raw = texture2D(uDepth, uv).x; return (uNear.x * uNear.y) / (uNear.y - raw * (uNear.y - uNear.x)); }
+        void main() {
+          gl_FragColor = vec4(0.0);
+          float raw = texture2D(uDepth, vUv).x;
+          if (raw > 0.99999 || texture2D(uBase, vUv).a > 0.985) return;
+          vec3 dir = normalize(vRay);
+          float dist = (uNear.x * uNear.y) / (uNear.y - raw * (uNear.y - uNear.x)) / max(dot(dir, uFront), 1e-3);
+          if (dist > 90.0) return;
+          vec3 at = uEye + dir * dist;
+          vec3 r = vec3(dir.x, abs(dir.y) + 0.01, dir.z);
+          float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+          // Where nothing stands in the way lies the sky.
+          vec3 seen = mix(M_HORIZON, M_SKY, smoothstep(0.0, 0.6, r.y)) * 0.8;
+          float sure = 0.6;
+          float before = 0.0;
+          for (int i = 0; i < 22; i++) {
+            float a = (float(i) + 0.4 + 0.6 * grain) / 22.0;
+            float s = 0.15 + 46.0 * a * a;
+            vec4 c = uProject * vec4(at + r * s, 1.0);
+            if (c.w <= 0.0) break;
+            vec2 uv = c.xy / c.w * 0.5 + 0.5;
+            if (uv.x < 0.0 || uv.x > 1.0 || uv.y > 1.0) break;
+            float behind = c.w - depthAt(uv);
+            if (behind > 0.02 * s && behind < 0.7 + (s - before) * 1.3) {
+              // Halfway back, three times: the edge of what is mirrored.
+              float lo = before, hi = s;
+              for (int k = 0; k < 3; k++) {
+                float m = (lo + hi) * 0.5;
+                vec4 d = uProject * vec4(at + r * m, 1.0);
+                vec2 there = d.xy / d.w * 0.5 + 0.5;
+                if (d.w > depthAt(there)) { hi = m; uv = there; } else lo = m;
+              }
+              vec3 hit = clamp(texture2D(uBase, uv).rgb, 0.0, 4.0);
+              float bright = max(hit.r, max(hit.g, hit.b));
+              seen = hit * (1.0 + 1.6 * smoothstep(0.55, 1.0, bright)) + glowAt(at + r * hi, 3.6) * uAir.x * hit;
+              vec2 rim = smoothstep(vec2(0.0), vec2(0.08), min(uv, 1.0 - uv));
+              sure = mix(0.6, 1.0, rim.x * rim.y);
+              break;
+            }
+            before = s;
+          }
+          gl_FragColor = vec4(seen, sure);
+        }`,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
     this.fullscreenMaterial = this.material;
   }
 
@@ -455,6 +543,18 @@ export class AirPass extends Pass {
       renderer.render(this.scene, this.camera);
       this.fullscreenMaterial = this.material;
     }
+    // By day the stone only shimmers; on Low nothing walks at all.
+    u.uPolish.value = this.strides > 0 && polished.near ? 0.45 + 0.55 * mood.shares[3] : 0;
+    if (u.uPolish.value > 0) {
+      const w = Math.max(2, Math.ceil(input.width / 2));
+      const h = Math.max(2, Math.ceil(input.height / 2));
+      if (this.mirrored.width !== w || this.mirrored.height !== h) this.mirrored.setSize(w, h);
+      u.uProject.value.multiplyMatrices(this.view.projectionMatrix, this.view.matrixWorldInverse);
+      this.fullscreenMaterial = this.mirror;
+      renderer.setRenderTarget(this.mirrored);
+      renderer.render(this.scene, this.camera);
+      this.fullscreenMaterial = this.material;
+    }
     renderer.setRenderTarget(this.renderToScreen ? null : output);
     renderer.render(this.scene, this.camera);
     renderer.autoClear = auto;
@@ -465,6 +565,8 @@ export class AirPass extends Pass {
     this.material.dispose();
     this.walk.dispose();
     this.half.dispose();
+    this.mirror.dispose();
+    this.mirrored.dispose();
     super.dispose();
   }
 }

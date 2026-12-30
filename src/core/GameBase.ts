@@ -72,7 +72,7 @@ import type { FeedbackDirector, ProfileName, ImpactProfile } from '../combat/Fee
 import type { TrainingDirector } from '../training/TrainingDirector';
 import { LocomotionModel } from '../game/Locomotion';
 import { AssetLoader } from '../assets/AssetLoader';
-import type { AssetGroup } from '../assets/AssetManifest';
+import { ASSET_INDEX, type AssetGroup } from '../assets/AssetManifest';
 import { SettingsStore } from './settings';
 import type { InputGuards } from './KeyboardCapture';
 import { BindingMap, keyLabel, type ActionId } from './bindings';
@@ -727,7 +727,9 @@ export class GameBase {
     this.world.raisePlaces(...(await Promise.all([this.assets.load<GLTF>('world-places'), this.assets.load<GLTF>('world-village'), this.assets.load<GLTF>('world-cove'), this.assets.load<GLTF>('world-bearer'), this.assets.load<GLTF>('world-home')])));
     this.world.raiseCourt(await this.assets.load<GLTF>('world-court'));
     this.world.raiseHighbell(await this.assets.load<GLTF>('world-highbell'));
-    this.world.raiseCapital(...(await Promise.all([this.assets.load<GLTF>('world-caldrath'), this.assets.load<GLTF>('world-caldrath-castle'), this.assets.load<GLTF>('world-caldrath-dragon')])));
+    // The city, its castle, the market's shops, the way up to the castle; the dragon by itself.
+    const [dragon, ...city] = await Promise.all(['-dragon', '', '-castle', '-market', '-way'].map((part) => (`world-caldrath${part}` in ASSET_INDEX ? this.assets.load<GLTF>(`world-caldrath${part}`) : null)));
+    this.world.raiseCapital(city, dragon);
     this.world.buildArena();
     this.startCompile();
     // #137: the maps are painted from the trees that now stand, in idle moments.

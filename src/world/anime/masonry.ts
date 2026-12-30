@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WAYS_COLOR, WAYS_PARS, waysUniforms } from './ways';
 
 /**
  * Highbell's stone (#239): the models are plain and light, the joints are drawn
@@ -103,6 +104,10 @@ const COLOR = /* glsl */ `
       maC = mix(maC, mix(vec3(0.1, 0.16, 0.05), vec3(0.24, 0.3, 0.1), grain), smoothstep(0.58, 0.76, damp + 0.16 * (seam + bevel) + 0.1 * (grain - 0.5)) * mix(0.62, 0.42, maCalm));
       maC *= 1.0 - mix(0.42, 0.24, maCalm) * seam;
       maTilt = vec3(a - 0.5, 0.0, b - 0.5) * mix(0.11, 0.045, maCalm) + vec3(grain - 0.5) * 0.1 * exp(-maFar * 0.08);
+#ifdef MA_WAYS
+    } else if (vMaA > 0.62) {
+${WAYS_COLOR}
+#endif
     } else if (vMaA > 0.62) {
       // One chance decides where a joint wanders and opens.
       vec2 q = vMaP.xz;
@@ -222,28 +227,35 @@ const KINDS = {
   /** Caldrath's houses (#265): blocks a man can lift, worn but kept. */
   town: { block: new THREE.Vector2(0.98, 0.44), calm: 0.72, slab: new THREE.Vector3(0.6, 0.42, 0.34) },
   /** The royal hall (#265): the castle's stone indoors; its light lies in the colours, and `emissive` lets it out. */
+  /** Caldrath's streets and squares: the town's cobbles with the pattern of `ways.ts` over them. A program of its own. */
+  ways: { block: new THREE.Vector2(0.98, 0.44), calm: 0.72, slab: new THREE.Vector3(0.6, 0.42, 0.34) },
   hall: { block: new THREE.Vector2(2.4, 1.04), calm: 1, slab: new THREE.Vector3(1.9, 1.3, 0.17) },
 } as const;
 
-/** Both kinds share one program: they differ in two uniforms. */
+/** All kinds but `ways` share one program: they differ in their uniforms. */
 export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
   material.name = `masonry-${kind}`;
+  const ways = kind === 'ways';
+  if (ways) material.defines = { ...material.defines, MA_WAYS: '' };
   if (kind === 'hall') material.emissive.setRGB(0.66, 0.58, 0.48);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.maBlock = { value: KINDS[kind].block };
     shader.uniforms.maCalm = { value: KINDS[kind].calm };
     shader.uniforms.maSlab = { value: KINDS[kind].slab };
+    if (ways) Object.assign(shader.uniforms, waysUniforms());
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;\nvarying float vMaOwn;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;\n  vMaOwn = 0.0;\n#ifdef USE_INSTANCING\n  vMaOwn = fract(sin(dot(floor(instanceMatrix[3].xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);\n  // Laid slabs count from the world, turned pieces too: they run on from bay to bay and from a street into its square.\n  if (abs(vMaA - 0.75) < 0.1) vMaP.xz = (instanceMatrix * vec4(position, 1.0)).xz;\n#endif');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${PARS}`)
+      .replace('#include <common>', `#include <common>\n${PARS}${ways ? WAYS_PARS : ''}`)
+      // How much the floor mirrors, for `AirPass`: 1 is dull.
+      .replace('#include <opaque_fragment>', ways ? '#include <opaque_fragment>\n  gl_FragColor.a = 1.0 - 0.8 * maGloss;' : '#include <opaque_fragment>')
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = maRough;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + maTilt);');
   };
-  material.customProgramCacheKey = () => 'aurelith-masonry-8';
+  material.customProgramCacheKey = () => `aurelith-masonry-9${ways ? '-ways' : ''}`;
   return material;
 }

@@ -688,9 +688,9 @@ export class World {
   }
 
   /** #265: the capital's finished streets. */
-  raiseCapital(gltf: GLTF | null, castle: GLTF | null, dragon: GLTF | null = null): void {
-    if (!gltf) return;
-    this.capital = new CapitalScene(new Map([...unpack(gltf), ...(castle ? unpack(castle) : [])]), this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), this.city);
+  raiseCapital(files: ReadonlyArray<GLTF | null>, dragon: GLTF | null = null): void {
+    if (!files[0]) return;
+    this.capital = new CapitalScene(new Map(files.flatMap((gltf) => (gltf ? [...unpack(gltf)] : []))), this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), this.city);
     this.group.add(this.capital.group);
     if (dragon) this.capital.royal.raiseDragon(dragon, this.valleyPhysics);
   }

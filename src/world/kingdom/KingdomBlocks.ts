@@ -28,7 +28,7 @@ export class KingdomBlocks {
   readonly city: readonly Stand[];
   /** Who lives there, for `Crowd`. */
   readonly people: readonly Person[];
-  private readonly paving = masonry('town');
+  private readonly paving = masonry('ways');
   private readonly water = new THREE.MeshStandardMaterial({ color: 0x3f9fc4, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 });
   private readonly material = masonry('castle');
 
