@@ -2,7 +2,7 @@
  * Films with sound, for the owner to judge by ear (#153): the real game in real
  * time, captioned, music off, the waiting between scenes cut out.
  *
- *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air|combos|thunderstep|lock|ebb|shield|rain [1/2 | boulder]
+ *   SOUND_URL=http://127.0.0.1:4171 npx tsx scripts/sound-reel.ts hits|world|skills|greataxe|spear|katana|water|swords|spells|spells2|ultimates|guards|moving|court|swim|swaps|bow|duel|parry|air|combos|thunderstep|lock|ebb|shield|rain|cleave [1/2 | boulder]
  *
  * Film a long reel in halves, side by side (`1/2`, `2/2`), or only the scenes whose title holds a word.
  *
@@ -214,6 +214,21 @@ function combos(): Scene[] {
       beats: [[0.1, `__a.rival.pilot((${RIVALS.combo})(${JSON.stringify(combo.keys)}, ${from}, 0.4))`], [5.2, '__a.rival.pilot(null)']],
     };
   }));
+}
+
+/** #257: Cleave as one straight slash, from its caster and from in front of it, and the free line of the Grounds. */
+function cleave(): Scene[] {
+  const set = (foes: string, free = false): string => `__a.training.reset(); __a.training.clear(); __a.training.panel(false); __a.training.toggle('freezeDummies', true); __a.training.toggle('freeCleave', ${free}); __a.training.playstyle('thunder'); __a.ultimate.set('cleave'); __a.ultimate.fill(); ${foes}`;
+  const foe = (x: number, z: number): string => `__a.training.spawn('sentinel', ${x}, ${z});`;
+  const key: [number, string][] = [[0.3, 'down:KeyT'], [0.36, 'up:KeyT']];
+  const mine = { at: [0, 30, Math.PI] as Scene['at'], look: Math.PI, follow: true };
+  return [
+    { ...mine, title: 'Level', note: 'T, then draw: 2 s. It can be jumped', setup: set(`${foe(-3, 17)} ${foe(0, 16)} ${foe(3, 17)}`), beats: [...key, [0.7, 'draw:450,330,300,950,300']], seconds: 4 },
+    { ...mine, title: 'Upright', note: 'one step to the side is enough', setup: set(`${foe(0, 17)} ${foe(2.4, 17)}`), beats: [...key, [0.7, 'draw:450,640,90,640,470']], seconds: 4 },
+    { title: 'Seen from in front', note: 'the line hangs half a second, then it comes', at: [0, 30, Math.PI], look: Math.PI, setup: set(''), beats: [...key, [0.7, 'draw:450,330,420,950,240']], seconds: 3.6, cam: [2.2, -13, 1.7, 1] },
+    { ...mine, title: 'Freehand Cleave', note: 'only in the Training Grounds: any line, at once', setup: set(`${foe(-3, 17)} ${foe(3, 17)}`, true), beats: [...key, [0.7, 'draw:1500,330,240,470,400,600,220,730,400,860,220,960,360']], seconds: 5 },
+    { ...mine, title: 'Tilted, through trees', note: 'it cuts what it passes', setup: set("__a.training.prefab('trees');"), beats: [...key, [0.7, 'draw:450,320,400,960,220']], seconds: 5 },
+  ];
 }
 
 /** #216: up on the wind and down on somebody, each strike by itself, then in a row. */
@@ -445,7 +460,7 @@ function bow(): Scene[] {
   ];
 }
 
-const all = { rain, bow, duel, parry, air, combos, thunderstep, lock, ebb: lock, seen: lock, trouble: lock, palms: lock, shield, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
+const all = { rain, cleave, bow, duel, parry, air, combos, thunderstep, lock, ebb: lock, seen: lock, trouble: lock, palms: lock, shield, run, swaps, swim, hits, world, skills, guards, moving, court }[reel]?.() ?? (ARTS[reel] ? arts(reel) : undefined);
 if (!all) throw new Error(`no reel called ${reel}`);
 const half = /^(\d)\/(\d)$/.exec(part ?? '');
 const scenes = half ? all.slice(Math.round((all.length * (+half[1] - 1)) / +half[2]), Math.round((all.length * +half[1]) / +half[2])) : all.filter((scene) => !part || scene.title.toLowerCase().includes(part.toLowerCase()));
@@ -462,7 +477,7 @@ const errors = captureErrors(page);
 await page.addInitScript(`(() => { const old = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to === this.context.destination && this.context instanceof AudioContext && !window.__tap) { const d = this.context.createMediaStreamDestination(); window.__tap = d; old.call(this, d); } return old.call(this, to, ...rest); }; })()`);
 await openGame(page, url, `play=1&${['world', 'court', 'swim', 'rain'].includes(reel) ? 'sandbox=1' : 'training=1'}&seed=1&debug=1${process.env.REEL_HERO ? `&hero=${process.env.REEL_HERO}` : ''}`);
 await waitForPlaying(page, { timeout: 60_000 });
-await page.addStyleTag({ content: `#aurelith-perf,.training-panel${['shield', 'seen', 'trouble', 'palms', 'parry'].includes(reel) ? ',#tutorial' : ''}{display:none!important}${['court', 'duel', 'parry', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${['combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield', 'parry'].includes(reel) ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
+await page.addStyleTag({ content: `#aurelith-perf,.training-panel${['cleave', 'shield', 'seen', 'trouble', 'palms', 'parry'].includes(reel) ? ',#tutorial' : ''}{display:none!important}${['court', 'cleave', 'duel', 'parry', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield'].includes(reel) ? '' : '#ui{opacity:0!important}'}.sr-cap{position:fixed;left:0;right:0;${['cleave', 'combos', 'lock', 'ebb', 'seen', 'trouble', 'palms', 'shield', 'parry'].includes(reel) ? 'top:104px' : 'bottom:60px'};text-align:center;z-index:99999;font:600 30px sans-serif;color:#fff;text-shadow:0 2px 6px #000,0 0 2px #000}.sr-cap small{display:block;font-size:22px;font-weight:400}.sr-flash{position:fixed;inset:0;background:#0f0;z-index:100000}` });
 if (reel === 'rain') await page.addStyleTag({ content: 'body *{visibility:hidden}canvas,.sr-cap,.sr-cap *,.sr-flash{visibility:visible!important}' });
 await page.mouse.click(640, 400);
 // A scripted player presses for the default casting (click); everything else casts at once.
@@ -526,6 +541,18 @@ for (const scene of scenes) {
       await page.mouse.move(spot.clientX, spot.clientY);
       await page.mouse.down();
       await page.waitForTimeout(60);
+      await page.mouse.up();
+    } else if (what.startsWith('draw:')) {
+      // #257: a line drawn with the button held: x0,y0,x1,y1,… on the screen, in as many ms as the first number says.
+      const [ms, ...xy] = what.slice(5).split(',').map(Number);
+      await page.mouse.move(xy[0], xy[1]);
+      await page.mouse.down();
+      for (let i = 2; i < xy.length; i += 2) {
+        for (let k = 1; k <= 8; k++) {
+          await page.mouse.move(xy[i - 2] + ((xy[i] - xy[i - 2]) * k) / 8, xy[i - 1] + ((xy[i + 1] - xy[i - 1]) * k) / 8);
+          await page.waitForTimeout(ms / (xy.length / 2 - 1) / 8);
+        }
+      }
       await page.mouse.up();
     } else if (what.startsWith('up:')) await page.keyboard.up(what.slice(3));
     else await debug(page, `(() => { ${what}; })()`);
