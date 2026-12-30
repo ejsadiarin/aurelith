@@ -39,7 +39,10 @@ export interface HighbellHost {
  */
 export class HighbellScene {
   readonly group = new THREE.Group();
-  private readonly stone = masonry();
+  private readonly castleStone = masonry('castle');
+  private readonly coastStone = masonry('coast');
+  /** What the pieces placed right now are built of. */
+  private stone = this.castleStone;
   private readonly cliff = weathered('coast');
   private readonly glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, metalness: 0.1, emissive: 0x2b6f93, emissiveIntensity: 0.22 });
 
@@ -50,6 +53,7 @@ export class HighbellScene {
     this.castle();
     this.road();
     this.falls();
+    this.stone = this.coastStone;
     this.seaward();
   }
 
@@ -176,9 +180,12 @@ export class HighbellScene {
   /** What one passes on the way: the ruin, an arch with its bell, lamps at the crossroads, the trader's tent. */
   private road(): void {
     const g = this.host.ground;
-    this.many('hb-ruin', [[-497, g(-497, 652) + 0.5, 652, facing(0.73, -0.45)]]);
     const arches: At[] = [[-478, g(-478, 484) + 0.2, 484, facing(0.55, 0.83)], [-722, BELL.court.level, 502, 0]];
-    this.many('hb-arch', arches);
+    this.stone = this.coastStone;
+    this.many('hb-ruin', [[-497, g(-497, 652) + 0.5, 652, facing(0.73, -0.45)]]);
+    this.many('hb-arch', arches.slice(0, 1));
+    this.stone = this.castleStone;
+    this.many('hb-arch', arches.slice(1));
     this.many('hb-bell', arches.map(([x, y, z, yaw]): At => [x, y + 11.9, z, yaw, 1.15]), false);
     const lamps: At[] = [];
     for (const [x, z] of [[-385, 670], [-396, 684], [-443, 602], [-545, 551], [-545, 569], [-300, 703], [-222, 640]] as const) {
