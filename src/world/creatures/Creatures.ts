@@ -1,4 +1,5 @@
 import { MIRROR, TOWN } from '../town';
+import { onAxis } from '../kingdom/plan';
 import { inView } from '../../core/frameMatrices';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -34,6 +35,8 @@ export const COATS = {
   snow: { base: 0xf2f5ff, dark: 0x3a3c50, light: 0xffffff, mark: 0xdce4f6, iris: 0x4a3a58, parts: { 9: 0xf4c4cc }, fur: 0.062 },
   bluebird: { base: 0x3f84e6, dark: 0x22305e, light: 0xfffaf0, mark: 0xf08a48, iris: 0x2a2030, parts: { 7: 0x4a3a40, 8: 0x3a3440 }, fur: 0 },
   finch: { base: 0xd8b04a, dark: 0x3a2c30, light: 0xfffbe8, mark: 0xffd84a, iris: 0x2a2030, parts: { 7: 0x8a5a48, 8: 0xe89a5a }, fur: 0 },
+  dove: { base: 0xc9cede, dark: 0x4a5270, light: 0xf4f5fb, mark: 0x8f86b4, iris: 0xe07a3a, parts: { 7: 0xd87a6a, 8: 0x5a5468 }, fur: 0 },
+  collie: { base: 0x4a5160, dark: 0x23262f, light: 0xf6f1e8, mark: 0x8a6a4a, iris: 0x4a2e20, fur: 0.11 },
   crow: { base: 0x262a42, dark: 0x14162a, light: 0x5a6890, mark: 0x3c4a78, iris: 0x584038, parts: { 7: 0x2a2634, 8: 0x2c2a38 }, fur: 0 },
   crane: { base: 0xfdfbff, dark: 0x23263e, light: 0xffffff, mark: 0xe03a34, iris: 0xd89a3a, parts: { 7: 0x3a3a4a, 8: 0xb8b48a }, fur: 0 },
   heron: { base: 0x9fb0cc, dark: 0x2c3658, light: 0xf6f8ff, mark: 0x2c3658, iris: 0xf4c838, parts: { 7: 0xa88a58, 8: 0xeab04a }, fur: 0 },
@@ -192,6 +195,12 @@ const strand = (x: number, up: number): { x: number; z: number } => {
 };
 const [SHORE_E, SHORE_W] = [strand(-8, 11), strand(-84, 14)];
 
+const inCity = (f: number, s: number): { x: number; z: number } => {
+  const [x, z] = onAxis(f, s);
+  return { x, z };
+};
+const [MARKET, GATEWARD, CAFE, STALLS, NOBLES] = [inCity(330, 0), inCity(352, 2), inCity(322, 27), inCity(338, -27), inCity(-60, 150)];
+
 export const GROUPS: Group[] = [
   { name: 'pier-gulls', kind: 'gull', coat: 'gull', count: 13, at: { x: PIER.x, z: PIER.z + 26, reach: 230 }, size: 0.4, brain: gulls([...PIER_POSTS, ...sand(PIER.x - 46, PIER.x + 46, 32, 11).filter((p) => Math.abs(p.x - PIER.x) > 3.5)], PIER.x, PIER.z + 34, 30) },
   { name: 'cape-gulls', kind: 'gull', coat: 'gull', count: 8, at: { x: LIGHTHOUSE.x, z: LIGHTHOUSE.z, reach: 230 }, size: 0.4, brain: gulls(sand(430, 570, 24, 12), LIGHTHOUSE.x, LIGHTHOUSE.z + 6, 26) },
@@ -219,6 +228,13 @@ export const GROUPS: Group[] = [
   { name: 'green-does', kind: 'doe', coat: 'deer', count: 5, at: { x: 62, z: 372, reach: 230 }, size: 0.72, brain: beasts(deer(62, 372, 26)) },
   { name: 'green-stag', kind: 'deer', coat: 'deer', count: 1, at: { x: 66, z: 368, reach: 230 }, size: 0.84, brain: beasts(deer(66, 368, 20)) },
   { name: 'mirror-ducks', kind: 'duck', coat: 'mallard', count: 4, at: { x: MIRROR.x, z: MIRROR.z, reach: 130 }, size: 0.44, brain: beasts(swimmers(MIRROR.x, MIRROR.z, 18)) },
+  // Caldrath (#274): doves on the squares, dogs and cats that belong to the shops.
+  { name: 'market-doves', kind: 'songbird', coat: 'dove', count: 16, at: { ...MARKET, reach: 95 }, size: 0.36, brain: singers({ ...MARKET, r: 20, y: 13 }, 61) },
+  { name: 'market-dogs', kind: 'dog', coat: 'shiba', count: 2, at: { ...MARKET, reach: 110 }, size: 0.33, brain: beasts(pets(MARKET.x, MARKET.z, 11, 2.9, 0.8)) },
+  { name: 'market-collies', kind: 'dog', coat: 'collie', count: 2, at: { ...MARKET, reach: 110 }, size: 0.42, brain: beasts(pets(GATEWARD.x, GATEWARD.z, 12, 3.1, 0.95)) },
+  { name: 'market-cats', kind: 'cat', coat: 'smoke', count: 3, at: { ...MARKET, reach: 95 }, size: 0.23, brain: beasts(pets(CAFE.x, CAFE.z, 13, 2.4, 0.64)) },
+  { name: 'market-ginger', kind: 'cat', coat: 'tabby', count: 2, at: { ...MARKET, reach: 95 }, size: 0.23, brain: beasts(pets(STALLS.x, STALLS.z, 13, 2.4, 0.64)) },
+  { name: 'nobles-doves', kind: 'songbird', coat: 'dove', count: 9, at: { ...NOBLES, reach: 85 }, size: 0.36, brain: singers({ ...NOBLES, r: 18, y: 12 }, 62) },
   // Flower Hills
   { name: 'flower-rabbits', kind: 'rabbit', coat: 'hare', count: 6, at: { x: -470, z: 520, reach: 95 }, size: 0.42, brain: beasts(hares(-470, 520, 24)) },
   { name: 'flower-birds', kind: 'songbird', coat: 'finch', count: 9, at: { x: -452, z: 508, reach: 100 }, size: 0.26, brain: singers({ x: -452, z: 508, r: 22, y: 7 }, 22) },

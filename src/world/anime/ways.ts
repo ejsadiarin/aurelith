@@ -53,11 +53,11 @@ vec3 maFlags(vec2 q, float size) {
 `;
 
 export const WAYS_COLOR = /* glsl */ `
-      vec2 q = vMaP.xz;
+      // Counted from the castle: two thousand metres from the world's middle the grain would break into stripes.
+      vec2 q = vMaP.xz - maCity.xy;
       float px = max(length(fwidth(q)), 0.0004);
       float near = 1.0 - smoothstep(0.25, 0.9, px);
-      vec2 mw = q - maCity.xy;
-      mw = vec2(dot(mw, maCity.zw), dot(mw, vec2(-maCity.w, maCity.z)));
+      vec2 mw = vec2(dot(q, maCity.zw), dot(q, vec2(-maCity.w, maCity.z)));
       float chip = maNoise(q * 3.4 + 31.0);
       float wear = maFbm(q * 0.33 + 5.0);
       // The four great streets: how far along, how far beside the middle.

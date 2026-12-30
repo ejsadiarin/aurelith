@@ -611,6 +611,33 @@ export class GameBase {
     return kit;
   }
 
+  /**
+   * #274: Caldrath stands two kilometres from where everybody starts. It is unpacked behind the title, its programs
+   * are built beside the game, and only then does it join the picture. Asked twice, it is raised once.
+   */
+  raiseCaldrath(): Promise<void> {
+    return (this.caldrath ??= (async () => {
+      const files: Array<GLTF | null> = [];
+      // One after another: each is unpacked in a piece.
+      for (const part of ['', '-castle', '-market', '-way', '-dragon']) {
+        const id = `world-caldrath${part}`;
+        files.push(id in ASSET_INDEX ? await this.assets.load<GLTF>(id) : null);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      const dragon = files.pop() ?? null;
+      const group = this.world.raiseCapital(files, dragon);
+      if (!group) return;
+      const previous = this.renderer.getRenderTarget();
+      this.renderer.setRenderTarget(this.postFx.composer.inputBuffer);
+      const built = this.renderer.compileAsync(group, this.camera, this.scene);
+      this.renderer.setRenderTarget(previous);
+      await built.catch(() => undefined);
+      this.world.showCapital();
+    })());
+  }
+
+  private caldrath: Promise<void> | null = null;
+
   /** #266: Caldrath's people come when somebody comes to the kingdom, one kind after another. */
   protected async peopleCaldrath(): Promise<void> {
     if (!this.animeKit) return;
@@ -727,9 +754,6 @@ export class GameBase {
     this.world.raisePlaces(...(await Promise.all([this.assets.load<GLTF>('world-places'), this.assets.load<GLTF>('world-village'), this.assets.load<GLTF>('world-cove'), this.assets.load<GLTF>('world-bearer'), this.assets.load<GLTF>('world-home')])));
     this.world.raiseCourt(await this.assets.load<GLTF>('world-court'));
     this.world.raiseHighbell(await this.assets.load<GLTF>('world-highbell'));
-    // The city, its castle, the market's shops, the way up to the castle; the dragon by itself.
-    const [dragon, ...city] = await Promise.all(['-dragon', '', '-castle', '-market', '-way'].map((part) => (`world-caldrath${part}` in ASSET_INDEX ? this.assets.load<GLTF>(`world-caldrath${part}`) : null)));
-    this.world.raiseCapital(city, dragon);
     this.world.buildArena();
     this.startCompile();
     // #137: the maps are painted from the trees that now stand, in idle moments.

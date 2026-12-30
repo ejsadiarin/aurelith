@@ -131,6 +131,8 @@ async function boot(): Promise<void> {
     await game.preloadAssets('boot', (ratio) => setBootProgress(0.65 + ratio * 0.15, 'Unpacking relics'));
     setBootProgress(0.82, 'Kindling shaders');
     await game.warmUp();
+    // Who is dropped straight into the game (checks, links) may land anywhere: they wait for the far city too.
+    if (flags.play) await game.raiseCaldrath();
     setBootProgress(1, 'Ready');
 
     requestAnimationFrame(() => {
@@ -141,6 +143,7 @@ async function boot(): Promise<void> {
       if (isSoftware(gpu) && !flags.debug && !navigator.webdriver) noteSoftware();
       else if (isIntegrated(gpu) && !flags.debug && !navigator.webdriver) noteIntegrated(gpu);
       install?.(game);
+      void game.raiseCaldrath();
       if (flags.play) {
         game.startRun({
           classId: flags.classId,

@@ -85,6 +85,7 @@ import { BELL, bellGrass, bellPaved } from './highbell';
 import { CapitalScene } from './kingdom/CapitalScene';
 import { KingdomBlocks } from './kingdom/KingdomBlocks';
 import { KINGDOM, type Royal, type Stand } from './kingdom/plan';
+import { paws } from './kingdom/paws';
 import type { Crowd } from './kingdom/Crowd';
 import type { Person } from './kingdom/people';
 import type { Voice } from './kingdom/voices';
@@ -688,12 +689,23 @@ export class World {
   }
 
   /** #265: the capital's finished streets. */
-  raiseCapital(files: ReadonlyArray<GLTF | null>, dragon: GLTF | null = null): void {
-    if (!files[0]) return;
-    this.capital = new CapitalScene(new Map(files.flatMap((gltf) => (gltf ? [...unpack(gltf)] : []))), this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), this.city);
-    this.group.add(this.capital.group);
-    if (dragon) this.capital.royal.raiseDragon(dragon, this.valleyPhysics);
+  raiseCapital(files: ReadonlyArray<GLTF | null>, dragon: GLTF | null = null): THREE.Group | null {
+    if (!files[0]) return null;
+    const capital = new CapitalScene(new Map(files.flatMap((gltf) => (gltf ? [...unpack(gltf)] : []))), this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), this.city);
+    if (dragon) capital.royal.raiseDragon(dragon, this.valleyPhysics);
+    this.raised = capital;
+    return capital.group;
   }
+
+  /** Its programs are built: into the picture with it. */
+  showCapital(): void {
+    if (!this.raised) return;
+    this.capital = this.raised;
+    this.group.add(this.capital.group);
+  }
+
+  /** Raised, not shown yet. */
+  private raised: CapitalScene | null = null;
 
   /** The white dragon of Caldrath. */
   get dragon(): WhiteDragon | null {
@@ -845,12 +857,13 @@ export class World {
   raiseCreatures(models: ReadonlyMap<CreatureKind, GLTF>): void {
     if (this.creatures || models.size === 0) return;
     const t = this.terrainField;
+    const city = paws(this.city);
     this.creatures = new Creatures(models, {
       water: (x, z) => this.waterAt(x, z),
       roofs: () => this.destruction.marks('chimney'),
-      ground: (x, z) => t.heightAt(x, z),
-      road: (x, z) => t.pathEdge(x, z) < 0.2,
-      open: (x, z, bulk) => t.waterMask(x, z, 0.1) < 0.02 && this.walkable(x, z, bulk) && !this.scatterField?.trunkAt(x, z, bulk) && this.destruction.matterAt(x, z) === null,
+      ground: (x, z) => t.heightAt(x, z) + city.floor(x, z),
+      road: (x, z) => city.floor(x, z) > 0 || t.pathEdge(x, z) < 0.2,
+      open: (x, z, bulk) => city.open(x, z, bulk) ?? (t.waterMask(x, z, 0.1) < 0.02 && this.walkable(x, z, bulk) && !this.scatterField?.trunkAt(x, z, bulk) && this.destruction.matterAt(x, z) === null),
     });
     this.group.add(this.creatures.group);
     this.valleyGroups.push(this.creatures.group);
