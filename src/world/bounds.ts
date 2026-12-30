@@ -16,7 +16,7 @@ export interface WalkBounds {
 }
 
 export const ZONE_BOUNDS: Record<'valley' | 'training', WalkBounds> = {
-  valley: { x: 1290, xMin: -2700, zMin: -1250, zMax: 1290, soft: 24 },
+  valley: { x: 1290, xMin: -2756, zMin: -1250, zMax: 1290, soft: 24 },
   training: { x: 71, xMin: -71, zMin: -75, zMax: 71, soft: 0 },
 };
 

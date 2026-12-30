@@ -425,8 +425,26 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
   for (const v of VILLAGES) village(v, g, add, tower, figure, house, paving, rnd);
   const houses = inCity + blocks.filter((b) => b.shape === 'roof' && b.w > 6).length;
   for (const pts of ROADS_K) paving.push({ pts, half: 2.8 });
-  countryside(g, add, rnd);
+  countryside(g, add, city, rnd);
   const GROUPS: Partial<Record<(typeof SQUARES)[number]['id'], number>> = { market: 30, ranks: 5, nobles: 7, crafts: 9, fair: 9 };
+  // The first view is framed like a picture: blossom to both sides, the crown's colours, and people who have stopped to look.
+  const toCity = Math.atan2(-AXIS.x, -AXIS.z);
+  const rim = (name: string, f: number, q: number, size: number, turn = 0, sink = 0): void => {
+    const [x, z] = onAxis(la + f, q);
+    city.push({ name, x, y: g(x, z) + 0.1 - sink, z, yaw: toCity + turn, size });
+  };
+  for (const q of [-1, 1]) {
+    rim('cd-tree-c', -7.5, q * 14.2, q < 0 ? 1.15 : 1, q, 0.1);
+    rim('cd-tree-c', 6, q * 16.2, 0.85, q * 2, 0.1);
+    rim('cd-standard-4', -11.5, q * 10.6, 0.85, Math.PI);
+    rim('cd-lamp', 1.5, q * 14.6, 1);
+    rim('cd-bush-a', -9.4, q * 13, 0.8, q);
+    rim('cd-bush-b', -5.4, q * 16.2, 0.9, q);
+    rim('cd-bush-b', 8, q * 14.6, 0.75, q * 3);
+  }
+  const gazers = [[-13, -7.4, 'woman', 0.1], [-13.1, -6.3, 'man', -0.15], [-10.5, 8.2, 'noblef', 0], [-10.2, 9.2, 'noble', 0.3], [-4, 11.4, 'pupil', 1.9], [-4.4, 12.6, 'pupilf', -1.3], [12, -10.6, 'guard', Math.PI], [12, 10.6, 'guard', Math.PI]] as const;
+  for (const [f, q, who, turn] of gazers) figure(...onAxis(la + f, q), who, undefined, toCity + turn);
+
   const squares = SQUARES.map(({ id, at, r }) => ({ x: at[0], z: at[1], r, groups: GROUPS[id] ?? 0 }));
   // The four great streets are paved in one piece; people keep to both sides of their middle.
   const great = [0, 1, 2, 3].flatMap((k) => {
@@ -803,7 +821,7 @@ function village(v: (typeof VILLAGES)[number], g: Ground, add: Add, tower: Tower
 }
 
 /** Fields round the villages, woods, watchtowers along the roads. */
-function countryside(g: Ground, add: Add, rnd: () => number): void {
+function countryside(g: Ground, add: Add, city: Stand[], rnd: () => number): void {
   const free = (x: number, z: number, r: number): boolean =>
     x < -930 && g(x, z) > 2.6 && Math.hypot(x - CAP.x, z - CAP.z) > CAP.r + 24 + r && VILLAGES.every((v) => Math.hypot(x - v.x, z - v.z) > v.r + 6 + r) &&
     ROADS_K.every((p) => lineDistance(p, x, z) > 6 + r) && Math.abs(-(x - CAP.x) * AXIS.z + (z - CAP.z) * AXIS.x) > 24 + r;
@@ -822,16 +840,29 @@ function countryside(g: Ground, add: Add, rnd: () => number): void {
   for (let i = 0; i < 9000; i++) {
     const x = -930 - rnd() * 1850;
     const z = -330 + rnd() * 1380;
-    if (noise2(x * 0.008 + 3, z * 0.008) < 0.6 || !free(x, z, 3) || kingdomView(x, z)) continue;
-    const [y, k] = [g(x, z), 0.8 + rnd() * 0.7];
-    if (y > 75) continue;
-    add('cone', x, y + 1, z, 5.4 * k, 11 * k, 5.4 * k, 0, rnd() > 0.5 ? TONE.leaf : TONE.leaf2);
+    const thick = noise2(x * 0.008 + 3, z * 0.008);
+    // The meadow under the city's wall lies far below the lookout: its groves hide nothing and give the view its depth.
+    const [f, s] = [(x - CAP.x) * AXIS.x + (z - CAP.z) * AXIS.z, Math.abs(-(x - CAP.x) * AXIS.z + (z - CAP.z) * AXIS.x)];
+    const meadow = f < 590 && s > 58;
+    if (thick < (meadow && kingdomView(x, z) ? 0.52 : 0.58) || !free(x, z, 3) || (kingdomView(x, z) && !meadow)) continue;
+    const [y, k] = [g(x, z), 1.15 + rnd() * 0.85];
+    if (y > 75 || Math.abs(g(x + 2, z) - g(x - 2, z)) + Math.abs(g(x, z + 2) - g(x, z - 2)) > 3.4) continue;
+    // Dark cypresses in the heart of a wood and on the heights, broad crowns at its edge.
+    const heart = thick > 0.7 || y > 42;
+    const pick = rnd();
+    const near = woods.get(`${Math.floor(x / 6)},${Math.floor(z / 6)}`);
+    if (near) continue;
+    woods.set(`${Math.floor(x / 6)},${Math.floor(z / 6)}`, true);
+    const name = pick < (heart ? 0.6 : 0.12) ? (pick * 100) % 2 < 1 ? 'cd-cypress-a' : 'cd-cypress-b' : pick < 0.72 ? 'cd-tree-a' : pick < 0.97 || heart ? 'cd-tree-b' : 'cd-tree-c';
+    city.push({ name, x, y: y - 0.2, z, yaw: rnd() * 6, size: name.includes('cypress') ? k * 1.35 : k });
+    if (!heart && rnd() < 0.3) city.push({ name: rnd() < 0.5 ? 'cd-bush-a' : 'cd-bush-b', x: x + 3 * rnd() - 1.5, y: g(x + 1, z) - 0.2, z: z + 2.6, yaw: rnd() * 6, size: 1 + rnd() });
   }
 }
 
 /** Three ways the royal castle could look like a dragon's home. Local frame: +f toward the gate; everything 1.35 times the first sketch. */
 const K = 1.35;
 const Y0 = CAP.hillLevel;
+  const woods = new Map<string, true>();
 const at = (f: number, s: number): [number, number] => onAxis(f * K, s * K);
 const YAW = Math.atan2(AXIS.x, AXIS.z);
 const local = (f: number, s: number): [number, number, number] => {

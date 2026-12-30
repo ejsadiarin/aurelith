@@ -13,7 +13,7 @@ describe("Caldrath's people (#266)", () => {
   it('fill the streets, by day more than by night, and the guards never leave', () => {
     const count = (h: number): number => people.filter((p) => outNow(p, h)).length;
     expect(people.length).toBeGreaterThan(400);
-    expect(people.length).toBeLessThan(1300);
+    expect(people.length).toBeLessThan(1600);
     expect(count(12)).toBeGreaterThan(count(2) * 3);
     expect(people.filter((p) => p.who === 'guard' && !p.drills).every((p) => outNow(p, 3))).toBe(true);
   });
