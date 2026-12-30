@@ -82,6 +82,8 @@ export const WAYS_COLOR = /* glsl */ `
       // Bands of smooth stone on every border.
       float edge = court > -0.23 ? min(abs(road) - 0.23, abs(court) - 0.23) : abs(court) - 0.23;
       edge = min(edge, rim);
+      float sill = sq.z > 0.0 && road < 0.0 && court > 0.0 && ring < 0.0 ? abs(ring - street) - 0.2 : 9.0;
+      edge = min(edge, sill);
       vec4 slab;
       float seam;
       vec2 id;
@@ -99,6 +101,7 @@ export const WAYS_COLOR = /* glsl */ `
         stone = vec3(1.12, 1.12, 1.13);
         spread = 0.1;
         gloss = 0.62;
+        brass = maLine(sill + 0.05, 0.022, px);
       } else {
         bool rings = court < 0.0;
         bool polished = !rings && road < 0.0 && ring < street;
@@ -114,7 +117,7 @@ export const WAYS_COLOR = /* glsl */ `
         } else {
           vec2 size;
           if (rings) { size = vec2(1.25, 0.86); slab = maRound(vec2(m.x, sq.w > 0.5 ? abs(m.y) - 14.0 : m.y), size, sq.x); stone = vec3(0.98, 0.98, 1.0); spread = 0.26; gloss = 0.56; }
-          else if (polished) { size = vec2(3.3, 2.75); slab = maRound(m, size, 2.0); stone = vec3(0.93, 0.95, 1.0); spread = 0.12; gloss = 0.95; }
+          else if (polished) { size = vec2(2.3, 1.85); slab = maRound(m, size, 2.0); stone = vec3(0.93, 0.95, 1.0); spread = 0.2; gloss = 0.95; }
           else if (road < 0.0) { size = vec2(0.86, 1.16); slab = maLaid(way.yx + (chip - 0.5) * 0.03, size.yx, 1.0); size = size.yx; stone = vec3(0.92, 0.94, 0.99); spread = 0.3; gloss = 0.6; }
           else { size = maSlab.xy; slab = maLaid(q + (chip - 0.5) * 0.03, size, 0.0); stone = vec3(1.0, 0.97, 0.92); spread = 0.36; gloss = 0.3; }
           id = slab.zw;
@@ -124,7 +127,7 @@ export const WAYS_COLOR = /* glsl */ `
           dome = polished ? 1.0 : smoothstep(0.0, 0.11, min(e.x, e.y));
           maTilt = vec3(sign(slab.x) * (1.0 - smoothstep(0.0, 0.12, e.x)), 0.0, sign(slab.y) * (1.0 - smoothstep(0.0, 0.12, e.y))) * -0.14 * near * (polished ? 0.2 : 1.0);
           // Down the middle of a street, every few metres, a carved stone: a scale of the dragon in a frame.
-          if (!rings && !polished && road < 0.0 && abs(way.y) < 0.62) {
+          if (!rings && !polished && road < 0.0 && abs(way.y) < 0.62 && (sq.w < 0.5 || r > 7.0)) {
             vec2 c = vec2((fract(way.x / 3.48) - 0.5) * 3.48, way.y);
             vec2 a = abs(c) - vec2(0.36, 0.5);
             float box_ = max(a.x, a.y);
@@ -141,7 +144,7 @@ export const WAYS_COLOR = /* glsl */ `
           }
           if (polished) {
             // Brass let into the ring road: a thin line inside each border, circles and curls between them.
-            brass = maLine(ring + 0.62, 0.021, px);
+            brass = maLine(ring + 0.62, 0.03, px);
             float turn = atan(m.y, m.x) / 6.2831853 * floor(sq.z * 0.42);
             float part = floor(turn);
             float mid = sq.z * 0.625;
@@ -149,11 +152,11 @@ export const WAYS_COLOR = /* glsl */ `
             float kind = maHash(vec2(part, sq.x));
             float d = length(c);
             float around = atan(c.y, c.x);
-            brass = max(brass, maLine(d - 1.55, 0.02, px) * smoothstep(-0.6, -0.4, sin(around + kind * 40.0)));
-            brass = max(brass, maLine(d - 1.3, 0.013, px) * smoothstep(0.1, 0.3, sin(around + 2.0 + kind * 17.0)));
+            brass = max(brass, maLine(d - 1.55, 0.03, px) * smoothstep(-0.6, -0.4, sin(around + kind * 40.0)));
+            brass = max(brass, maLine(d - 1.3, 0.019, px) * smoothstep(0.1, 0.3, sin(around + 2.0 + kind * 17.0)));
             // A curl leaves the circle to either side.
             vec2 k = vec2(abs(c.x) - 2.16, c.y * sign(c.x) - 0.42);
-            brass = max(brass, maLine(length(k) - 0.74, 0.017, px) * smoothstep(-0.1, 0.2, k.y + 0.3 * k.x));
+            brass = max(brass, maLine(length(k) - 0.74, 0.025, px) * smoothstep(-0.1, 0.2, k.y + 0.3 * k.x));
             // Scratches and dull patches of many feet.
             gloss *= 0.62 + 0.55 * smoothstep(0.3, 0.62, wear);
             maC *= 1.0 - 0.09 * maLine(fract(maNoise(q * 0.7) * 5.0 + dot(q, vec2(0.4, 0.23))) - 0.5, 0.006, px) * near;
@@ -161,6 +164,9 @@ export const WAYS_COLOR = /* glsl */ `
         }
       }
       float a = maHash(id + 2.3), b = maHash(id + 6.1);
+      // Cooler than the town's walls; let-in brass and marble keep their colour.
+      if (vMaA > 0.72) maC *= vec3(0.93, 1.0, 1.13);
+      else gloss = 0.8;
       maC *= stone * (1.0 + spread * (a - 0.5) * near);
       maC = mix(maC, maC * vec3(0.88, 0.94, 1.06), step(0.7, b) * 0.6 * near);
       maC = mix(maC, maC * vec3(1.07, 0.95, 0.8), step(b, 0.2) * 0.75 * near);
@@ -171,7 +177,7 @@ export const WAYS_COLOR = /* glsl */ `
       maC *= 1.0 + (maNoise(q * 38.0) - 0.5) * 0.14 * exp(-maFar * 0.08);
       maC *= 0.84 + 0.32 * wear;
       maC *= 1.0 - 0.52 * seam;
-      maC = mix(maC, vec3(0.62, 0.42, 0.13) * (0.75 + 0.5 * wear), brass * 0.9);
+      maC = mix(maC, vec3(0.95, 0.66, 0.22) * (0.75 + 0.5 * wear), brass * 0.92);
       maRough = mix(0.74, 0.5, brass);
       maGloss = clamp(gloss * (0.75 + 0.5 * a * near) * (1.0 - 0.8 * seam) + 0.3 * brass, 0.0, 1.0);
 `;

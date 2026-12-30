@@ -368,8 +368,8 @@ export class AirPass extends Pass {
             float reach = 0.05 * (1.25 - (1.0 - dull) / 0.8 * 0.7);
             vec4 sum = vec4(0.0);
             float all = 0.0;
-            for (int i = -4; i <= 4; i++) {
-              float o = float(i) / 4.0;
+            for (int i = -7; i <= 7; i++) {
+              float o = float(i) / 7.0;
               float w = exp(-o * o * 2.2);
               vec4 l = texture2D(uMirror, vUv + vec2((i & 1) == 0 ? 0.0012 : -0.0012, o * reach));
               sum += vec4(l.rgb * l.a, l.a) * w;
@@ -544,7 +544,7 @@ export class AirPass extends Pass {
       this.fullscreenMaterial = this.material;
     }
     // By day the stone only shimmers; on Low nothing walks at all.
-    u.uPolish.value = this.strides > 0 && polished.near ? 0.45 + 0.55 * mood.shares[3] : 0;
+    u.uPolish.value = this.strides > 0 && polished.near ? 0.26 + 0.74 * mood.shares[3] : 0;
     if (u.uPolish.value > 0) {
       const w = Math.max(2, Math.ceil(input.width / 2));
       const h = Math.max(2, Math.ceil(input.height / 2));

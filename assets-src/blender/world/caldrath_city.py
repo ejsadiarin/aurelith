@@ -210,7 +210,31 @@ def stall(name, cloth, goods, seed):
         put(name + tag, s)
 
 
+def inlay():
+    """The country's white dragon let into the middle of the great market, brass round it; its head to the castle (+y)."""
+    from caldrath_castle import crest
+
+    s = Soup()
+    # 0.7: laid slabs, so that joints, wear and polish run on through it.
+    brass, pale = (*srgb(0xC08A3A), 0.7), (*srgb(0xE6E2DA), 0.7)
+    # From the wall it was drawn for down onto the floor.
+    lay = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1.0]])
+    crest(s, lay, 0, 0, 0, 6.4, pale)
+    for r, w in ((4.55, 0.05), (4.85, 0.11), (6.1, 0.05)):
+        for i in range(96):
+            a, b = i * math.tau / 96, (i + 1) * math.tau / 96
+            p = lambda t, k: (math.cos(t) * k, math.sin(t) * k, 0)
+            quad(s, p(a, r - w), p(a, r + w), p(b, r + w), p(b, r - w), brass, (0, 0, 1))
+    # Scales between the rings.
+    for i in range(24):
+        a = i * math.tau / 24
+        c, n = np.array([math.cos(a), math.sin(a), 0]), np.array([-math.sin(a), math.cos(a), 0])
+        quad(s, c * 5.1, c * 5.5 - n * 0.24, c * 5.9, c * 5.5 + n * 0.24, brass, (0, 0, 1))
+    put("cd-inlay", s)
+
+
 def make():
+    inlay()
     houses = (
         lambda: cd.common("cd-common-a", 7.0, 7.6, 3.1, 2.9, 4.6, 1),
         lambda: cd.common("cd-common-b", 9.0, 8.0, 3.0, 2.8, 4.8, 2, cross=False),

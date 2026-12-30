@@ -497,7 +497,7 @@ def street():
             g = rnd.uniform(0.92, 1.08)
             for x in (2.1, 3.3):
                 h = 0.13 - (x - 2) * 0.01
-                box(s, sg * x - 0.27, sg * x + 0.27, a + 0.012, a + 0.738, h - 0.2, h + 0.025, (*shade(srgb(0xC9BCA3), g), 0.0), 0.03)
+                box(s, sg * x - 0.27, sg * x + 0.27, a + 0.012, a + 0.738, h - 0.2, h + 0.025, (*shade(srgb(0x9A9182), g), 0.0), 0.03)
         # The gutter: a run of hollowed stones below the kerb.
         for i in range(6):
             a = -L + i
