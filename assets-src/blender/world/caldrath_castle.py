@@ -194,6 +194,8 @@ def rib(s, y, hw, spring, top, deep=5.0, thick=4.4):
 
 
 HW, Y0, Y1, EAVE, RISE = 17.0, -36.0, 32.0, 29.0, 21.0
+# Here the hall's roof ends and the dragon's court begins.
+SKY = 3.4
 
 
 # ---------------------------------------------------------------- what makes it a castle
@@ -457,15 +459,20 @@ def hall():
         M = turned(deg, sg * (HW + 1.6), (Y0 + Y1) / 2)
         s.merge(q, M)
         w.merge(g, M)
-    slope(s, 0, 0, Y0 + 5.5, Y1, HW + 0.8, EAVE, RISE)
+    # The roof ends over the throne: behind it lies the dragon's court, open to the sky (owner, 2026-12-31).
+    slope(s, 0, 0, Y0 + 5.5, SKY, HW + 0.8, EAVE, RISE)
+    for sg in (-1, 1):
+        for i in range(8):
+            a, b = [sg * (HW + 1.6) * k / 8 for k in (i, i + 1)]
+            up = lambda x: EAVE + RISE - RISE * abs(x) / (HW + 0.8) + 0.12
+            quad(s, (a, SKY, up(a) - 1.9), (b, SKY, up(b) - 1.9), (b, SKY, up(b)), (a, SKY, up(a)), PALE, (0, 1, 0))
+            quad(s, (a, SKY + 0.05, up(a) - 1.1), (b, SKY + 0.05, up(b) - 1.1), (b, SKY + 0.05, up(b) - 0.8), (a, SKY + 0.05, up(a) - 0.8), GOLD, (0, 1, 0))
     # A dragon's back: spines along the ridge, tallest in the middle.
-    for i in range(13):
-        k = i / 12
-        horn(s, (0, Y0 + 9 + k * (Y1 - Y0 - 12), EAVE + RISE - 0.6), (0, 1), 3.2 + 4.2 * math.sin(math.pi * k), 0.85, IVORY, bend=0.6, n=4)
-    # The back: a plain gable.
+    for i in range(7):
+        k = i / 6
+        horn(s, (0, Y0 + 9 + k * (SKY - Y0 - 10), EAVE + RISE - 0.6), (0, 1), 3.2 + 4.6 * k, 0.85, IVORY, bend=0.6, n=4)
+    # The back: a wall with a walk on it.
     box(s, -HW - 1.6, HW + 1.6, Y1 - 1.6, Y1, -4, EAVE, STONE, 0.05)
-    v = np.array([(-HW - 1.6, Y1, EAVE), (HW + 1.6, Y1, EAVE), (0, Y1, EAVE + RISE + 0.6)])
-    s.add(v, [[1, 0, 2]], STONE, n=np.tile([0, 1.0, 0], (3, 1)))
     put("cd-hall", s)
     put("cd-hall-glass", w)
 

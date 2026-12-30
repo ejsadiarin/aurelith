@@ -78,6 +78,8 @@ const POSES: Array<[string, P, P]> = [
   ['84-from-the-bed', on(-27, -11, 68), on(20, 0, 66)],
   ['85-hall-up', on(16, 9, 60.5), on(-10, -4, 88)],
   ['86-dragon-side', on(-9, 14.5, 63), on(-14, 0, 63)],
+  ['87-court-up', on(-3, 11, 61), on(-20, -4, 96)],
+  ['88-court-air', on(30, 34, 132), on(-15, 0, 62)],
   ['33-castle-far', on(330, 8, 21), on(0, 0, 80)],
   ['34-castle-back', on(-150, -120, 92), on(10, 0, 62)],
   ['40-ring-street', on(228, 228, 23), on(260, 180, 24)],

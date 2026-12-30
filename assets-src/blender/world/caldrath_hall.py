@@ -1,7 +1,7 @@
 """The royal hall of Caldrath (#265): called by caldrath_castle.py, in the castle's own frame.
 
-One walks in through two doors made for a dragon, up a red carpet to the throne; behind it, on a round bed of dark stone, lies
-the white dragon (caldrath_dragon.py). Three great arches carry the roof like the ribs outside. No lamp may be added to the
+One walks in through two doors made for a dragon, up a red carpet to the throne; behind it the roof ends, and in a court open to
+the sky, on a round bed of dark stone, lies the white dragon (caldrath_dragon.py): over its walls it climbs out to fly. No lamp may be added to the
 game, so the light is kept in the colours: braziers and candles warm, daylight at the gate, cool under the roof.
 `cd-royal` stone and all that is solid · `-ember` flames · `-pane` the windows · `-shaft` the sun's beams · `-veil` the glow that
 hides the hall from outside. Drawn by src/world/kingdom/RoyalHall.ts.
@@ -10,7 +10,7 @@ import math
 
 import numpy as np
 
-from caldrath_castle import EAVE, FLOOR, GOLD, IRON, IVORY, PALE, RISE, STONE, WARM, Y0, Y1, banner, brick, crest, horn, moulding, pointed, tint, turned, wall
+from caldrath_castle import EAVE, FLOOR, GOLD, IRON, IVORY, PALE, RISE, SKY, STONE, WARM, Y0, Y1, banner, brick, crest, horn, moulding, pointed, tint, turned, wall
 from build import shade
 from highbell import box, put, quad, spin
 from kit import Soup, srgb
@@ -93,24 +93,27 @@ def shell(s, panes):
     for sg in (-1, 1):
         k = np.array([-sg * 1.15, 0, -1.0]) / math.hypot(1.15, 1)
         w = IN + 1.0
-        sheet(s, (0, FRONT, roof(0)), (sg * w, 0, -1.15 * w), (0, long, 0), 6, 18, NIGHT, k)
+        sheet(s, (0, FRONT, roof(0)), (sg * w, 0, -1.15 * w), (0, SKY - FRONT, 0), 6, 9, NIGHT, k)
         along = np.array([sg, 0, -1.15]) / math.hypot(1.15, 1)
-        for y in np.arange(FRONT + 1.5, BACK, 1.875):
+        for y in np.arange(FRONT + 1.5, SKY - 0.5, 1.875):
             a = np.array([0, y, roof(0)]) + k * 0.05
             b = a + along * w * math.hypot(1.15, 1)
             for o, nn in ((-0.14, (0, -1, 0)), (0.14, (0, 1, 0))):
                 o_ = np.array([0, o, 0])
                 quad(s, a + o_, b + o_, b + o_ + k * 0.45, a + o_ + k * 0.45, (*shade(OAK, 0.9), 0.0), nn)
             quad(s, a + [0, -0.14, 0] + k * 0.45, b + [0, -0.14, 0] + k * 0.45, b + [0, 0.14, 0] + k * 0.45, a + [0, 0.14, 0] + k * 0.45, GOLD, k)
-        for _ in range(170):
-            d, y, r = rnd.uniform(1, 22), rnd.uniform(FRONT + 1, BACK - 1), rnd.uniform(0.13, 0.32)
+        for _ in range(90):
+            d, y, r = rnd.uniform(1, 22), rnd.uniform(FRONT + 1, SKY - 1.5), rnd.uniform(0.13, 0.32)
             c = np.array([0, y, roof(0)]) + along * d + k * 0.06
             v = [c + along * r * math.cos(t) * m + np.array([0, r * math.sin(t) * m, 0]) for t, m in zip(np.arange(8) * math.tau / 8, (1, 0.35) * 4)]
             s.add([c] + v, [[0, 1 + j, 1 + (j + 1) % 8] for j in range(8)], (*srgb(0xFFE3A0), 0.0), n=np.tile(k, (9, 1)))
-    brick(s, turned(0, 0, 0), -0.5, 0.5, FRONT, BACK, roof(0) - 1.0, roof(0), GOLD)
+    brick(s, turned(0, 0, 0), -0.5, 0.5, FRONT, SKY, roof(0) - 1.0, roof(0), GOLD)
     # The ribs: three great ones, slimmer ones between.
     for i, y in enumerate(BAYS):
-        big = i in (0, 3, 6)
+        if y > SKY:
+            court_pier(s, y)
+            continue
+        big = i in (0, 3)
         screen(s, y - (1.3 if big else 0.5), y + (1.3 if big else 0.5), 13.9 if big else 14.6, 17.5, 26.2 if big else 26.6, STONE if big else PALE)
         if big:
             for sg in (-1, 1):
@@ -122,6 +125,18 @@ def shell(s, panes):
                 banner(s, turned(-90 if sg > 0 else 90, sg * 14.5, y), 0, 16.6, 2.5, 7.4)
     # The gate from inside.
     screen(s, FRONT - 0.6, FRONT, 10.8, 18.5, 19.3, STONE, gold=True)
+
+
+def court_pier(s, y):
+    """Round the court no arch closes: a bundle of shafts, on it a rib of ivory that bends inward."""
+    for sg in (-1, 1):
+        box(s, sg * 15.5 - 0.7, sg * 15.5 + 0.7, y - 0.75, y + 0.75, 0, 1.6, PALE, 0.08)
+        for dx, dy, r in ((-0.35, 0, 0.42), (0.1, -0.5, 0.3), (0.1, 0.5, 0.3)):
+            spin(s, [(r, 1.6), (r * 0.9, 2.0), (r * 0.85, 29.6), (r * 1.3, 30.4)], 9, PALE, (sg * (15.5 + dx), y + dy, 0))
+        box(s, sg * 15.5 - 1.0, sg * 15.5 + 1.0, y - 1.05, y + 1.05, 30.3, 31.3, PALE, 0.1)
+        box(s, sg * 15.5 - 1.1, sg * 15.5 + 1.1, y - 1.15, y + 1.15, 31.3, 31.6, GOLD, 0.06)
+        horn(s, (sg * 15.6, y, 31.4), (-sg, 0), 11.5, 0.95, IVORY, bend=0.42, n=9)
+        banner(s, turned(-90 if sg > 0 else 90, sg * 14.55, y), 0, 16.6, 2.5, 7.4)
 
 
 def window(q, g, m, i):
@@ -157,8 +172,15 @@ def far_wall(s, ember):
     for x0 in np.arange(-IN - 1, IN + 1, 2.25):
         x1 = min(x0 + 2.25, IN + 1)
         for j in range(8):
-            f = lambda x, t: (x, y, roof(x) * t / 8)
+            crown = lambda x: 31.2 + max(0.0, 9.5 - 0.8 * abs(x))
+            f = lambda x, t, o=0.0: (x, y + o, crown(x) * t / 8)
             quad(s, f(x0, j), f(x1, j), f(x1, j + 1), f(x0, j + 1), STONE, (0, -1, 0))
+            if j > 5:
+                quad(s, f(x0, j, 1.4), f(x1, j, 1.4), f(x1, j + 1, 1.4), f(x0, j + 1, 1.4), STONE, (0, 1, 0))
+        quad(s, f(x0, 8, -0.3), f(x1, 8, -0.3), f(x1, 8, 1.6), f(x0, 8, 1.6), PALE, (0, 0, 1))
+        for o, nn in ((-0.3, -1), (1.6, 1)):
+            a, b = np.array(f(x0, 8, o)), np.array(f(x1, 8, o))
+            quad(s, a - [0, 0, 0.7], b - [0, 0, 0.7], b, a, PALE, (0, nn, 0))
     cx, cz = 0.0, 24.5
     front = lambda r, a, o: (cx + r * math.cos(a), y - o, cz + r * math.sin(a))
     n = 48
@@ -174,6 +196,8 @@ def far_wall(s, ember):
         v = np.array([front(8.3, a - w, 0.3), front(far, a, 0.12), front(8.3, a + w, 0.3), front(8.6, a, 0.62)])
         s.add(v, [[0, 1, 3], [1, 2, 3]], tint(GOLD, 1.0 if i % 2 else 0.85), n=np.tile([0, -1.0, 0], (4, 1)))
     crest(s, np.eye(4), cx, y - 0.42, cz, 9.6)
+    for x, k in ((0, 7.0), (-5.2, 5.4), (5.2, 5.4), (-10.4, 4.2), (10.4, 4.2)):
+        horn(s, (x, y + 0.6, 31.0 + max(0.0, 9.5 - 0.8 * abs(x))), (0, -1), k, 0.7, IVORY, bend=0.35)
     # Two wings of stone rise from the floor round the bed.
     for sg in (-1, 1):
         for k in range(6):
@@ -344,6 +368,9 @@ def light(s):
     got += gate[:, None] * np.array([0.75, 0.8, 0.88]) * 0.7
     # Daylight from the windows lies on the opposite wall and on the bed.
     got += (0.17 * np.exp(-((p[:, 2] - 15) / 11) ** 2))[:, None] * np.array([0.9, 0.95, 1.05])
+    # In the court the sky itself lights the stone.
+    sky = np.clip((p[:, 1] - SKY + 1) / 5, 0, 1)
+    got = got * (1 - sky[:, None] * 0.25) + sky[:, None] * np.array([0.42, 0.42, 0.42])
     c = np.concatenate(s.c).astype(float)
     c[:, :3] = np.clip(c[:, :3] * got, 0, 1)
     s.c = np.split(c.astype(np.float32), np.cumsum([len(q) for q in s.c])[:-1])
@@ -353,7 +380,7 @@ def shafts():
     """Beams from the windows of one side, and the bright patch each lays on the floor. Colour is how much light: black is none."""
     s = Soup()
     mids = [(a + b) / 2 for a, b in zip(BAYS, BAYS[1:] + [32.0])]
-    for i, m in enumerate(mids):
+    for i, m in enumerate(mids[:3]):
         k = (0.5, 0.75, 0.6, 1.0, 1.0, 0.8, 0.35)[i]
         run = np.array([-16.5, -2.2, 0.0])
         for o in (-1.1, 0.0, 1.1):
