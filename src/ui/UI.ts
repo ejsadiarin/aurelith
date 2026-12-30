@@ -2317,8 +2317,10 @@ export class UI {
       .join('');
     this.lootCompare.classList.remove('hidden');
     this.lootCompare.classList.remove('is-visible');
-    void this.lootCompare.offsetWidth;
-    this.lootCompare.classList.add('is-visible');
+    // Two frames on, the browser has laid it out by itself: asking for its width here held up the blow it came from (#40).
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (this.lootItemId === item.id) this.lootCompare.classList.add('is-visible');
+    }));
     if (item.rarity === 'legendary' || item.rarity === 'epic') hudFx.gleam(byId('loot-picture'));
     this.lootTimer = window.setTimeout(() => this.hideLoot(), 12000);
   }

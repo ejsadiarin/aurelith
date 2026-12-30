@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CharacterMover, LAYER, Physics, RAPIER, SLIGHT, initPhysics } from '../src/physics/Physics';
 import { Terrain } from '../src/world/Terrain';
-import { DebrisField } from '../src/world/Debris';
+import { BODIES_PER_FRAME, DebrisField } from '../src/world/Debris';
 
 beforeAll(async () => {
   await initPhysics();
@@ -126,9 +126,9 @@ describe('physics (#5)', () => {
         debris.spawn({ x: 10, y: y + 0.5, z: 10, count: 150, colors: [0x887766], material: 'stone', spread: 1.5 }) +
         debris.spawn({ x: 10, y: y + 0.5, z: 10, count: 150, colors: [0x775533], material: 'wood', spread: 1.5 });
       expect(spawned).toBe(300);
-      // #27: at most 36 new bodies a frame; the rest arrive over the next updates.
-      expect(physics.world.bodies.len()).toBe(baseline + 36);
-      for (let frame = 0; frame < 9; frame++) debris.update(1 / 60);
+      // #27: only so many new bodies a frame; the rest arrive over the next updates.
+      expect(physics.world.bodies.len()).toBe(baseline + BODIES_PER_FRAME);
+      for (let frame = 0; frame < Math.ceil(300 / BODIES_PER_FRAME); frame++) debris.update(1 / 60);
       expect(physics.world.bodies.len()).toBe(baseline + 300);
       settle(physics, round === 0 ? 6 : 1.5, debris);
       debris.clear();
@@ -171,7 +171,7 @@ describe('physics (#5)', () => {
     settle(physics, 1, debris);
     debris.spawn({ x: 0, y: y + 1, z: 0, count: 100, colors: [0x887766] });
     expect(debris.activeCount).toBe(120);
-    for (let frame = 0; frame < 4; frame++) debris.update(1 / 60);
+    for (let frame = 0; frame < Math.ceil(100 / BODIES_PER_FRAME); frame++) debris.update(1 / 60);
     expect(debris.bodyCount).toBe(120);
     debris.dispose();
     physics.dispose();

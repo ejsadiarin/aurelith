@@ -60,7 +60,7 @@ interface Piece {
  * the rest fly as plain ballistic pieces and get their bodies over the next
  * few frames, at the spot and speed they have reached.
  */
-const BODIES_PER_FRAME = 36;
+export const BODIES_PER_FRAME = 18;
 const GRAVITY = 9.81;
 
 /** Asleep (or still) this long → static rubble. */

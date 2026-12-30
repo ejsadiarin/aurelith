@@ -64,6 +64,9 @@ export function openness(age: number): number {
   return 1 - smoothstep(SCAR_HOLD, SCAR_HOLD + SCAR_CLOSE, age);
 }
 
+/** Six-metre runs of a cut painted in one frame. */
+export const RUNS_AT_ONCE = 3;
+
 /** What a stamp leaves in one cell: depth (m), bare earth, soot. False: not touched. */
 export type ScarBrush = (x: number, z: number, out: [number, number, number]) => boolean;
 
@@ -77,6 +80,13 @@ export class Scars {
   /** Stamps made since the start (HUD, checks). */
   count = 0;
   private readonly cell: [number, number, number] = [0, 0, 0];
+
+  private readonly waiting: Array<() => boolean> = [];
+
+  /** Paint this in one of the next frames (`RUNS_AT_ONCE` each), in the order given (#40). */
+  later(run: () => boolean): void {
+    this.waiting.push(run);
+  }
 
   /** Paint the cells of a rectangle. True when any was opened. */
   stamp(minX: number, minZ: number, maxX: number, maxZ: number, brush: ScarBrush): boolean {
@@ -142,6 +152,7 @@ export class Scars {
   }
 
   update(dt: number, x: number, z: number): void {
+    for (let n = 0; n < RUNS_AT_ONCE && this.waiting.length > 0; n++) this.waiting.shift()!();
     this.now += clamp(dt, 0, 0.1);
     if (this.open) scarUniforms.uScarT.value.w = this.now;
     else if (scarUniforms.uScarT.value.w !== 0) this.clear();
@@ -175,6 +186,7 @@ export class Scars {
 
   /** Whole again at once (reset, a new journey, everything healed). */
   clear(): void {
+    this.waiting.length = 0;
     this.data.fill(0);
     this.openUntil = 0;
     scarUniforms.uScarT.value.w = 0;

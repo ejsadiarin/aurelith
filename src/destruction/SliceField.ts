@@ -132,7 +132,9 @@ interface Job {
 const HEAT_TIME = 1.5;
 /** Cut Hollow halves shrink away over their last seconds (#60). */
 const EXPIRE_SHRINK = 0.45;
-const FRAME_BUDGET_MS = 6;
+const FRAME_BUDGET_MS = 3.5;
+/** So many cuts at once wait a frame. */
+const MANY = 4;
 const REST_AFTER = 4;
 const SMALL_VOLUME = 0.05;
 const MAX_HULL_POINTS = 48;
@@ -792,12 +794,18 @@ export class SliceField {
     return this.queue.length;
   }
 
+  /** The queue has been worked on since it was last empty. */
+  private begun = false;
+
   update(dt: number): void {
     const step = dt > 0.05 ? 0.05 : dt < 0 ? 0 : dt;
     this.clock += step;
     if (this.regrow.length > 0) this.regrowDue();
     const t0 = performance.now();
-    while (this.queue.length > 0 && performance.now() - t0 < FRAME_BUDGET_MS) {
+    // #40: a stroke through many things: the blow itself fills its frame, the cutting begins with the next.
+    const waits = this.queue.length >= MANY && !this.begun;
+    this.begun = this.queue.length > 0;
+    while (!waits && this.queue.length > 0 && performance.now() - t0 < FRAME_BUDGET_MS) {
       const job = this.queue.shift()!;
       this.process(job);
       if (job.target.kind === 'source') this.sources[job.target.index]?.reserve?.(false);

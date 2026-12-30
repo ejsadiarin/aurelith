@@ -4,7 +4,7 @@ import { YARD_PATHS } from './village/yards';
 import * as THREE from 'three';
 import { rand } from '../core/rng';
 import { clamp, distToSegment, fbm2, hash3, lerp, noise2, ridged2, smoothstep } from './noise';
-import { Scars, shownDepth, type ScarBrush } from './terrain/Scars';
+import { RUNS_AT_ONCE, Scars, shownDepth, type ScarBrush } from './terrain/Scars';
 import { FINE, HeightStore, TILE, TILE_METERS, readyTiles } from './terrain/HeightStore';
 import { TerrainChunks, type ChunkStats } from './terrain/TerrainChunks';
 import { MaskWindow } from './terrain/MaskWindow';
@@ -1652,6 +1652,7 @@ export class Terrain {
     const reach = w * 1.8 + 0.4;
     const stretch = from <= 0 && to === Infinity ? path : cutStretch(path, lengths, from, to);
     let opened = false;
+    let ran = 0;
     // In short runs: a long slanting slash has a wide box with little in it.
     for (let k = 0; k + 1 < stretch.length; k++) {
       const a = stretch[k];
@@ -1678,7 +1679,11 @@ export class Terrain {
           out[2] = (1 - smoothstep(0.12, 1.1, dist)) * 0.7 * keep;
           return true;
         };
-        if (scars.stamp(Math.min(ax, bx) - reach, Math.min(az, bz) - reach, Math.max(ax, bx) + reach, Math.max(az, bz) + reach, brush)) opened = true;
+        const run = (): boolean => scars.stamp(Math.min(ax, bx) - reach, Math.min(az, bz) - reach, Math.max(ax, bx) + reach, Math.max(az, bz) + reach, brush);
+        // #40: a long stroke opens from its start over the next frames; all of it at once held up the frame it lands in.
+        if (opened && ran >= RUNS_AT_ONCE) scars.later(run);
+        else if (run()) opened = true;
+        ran++;
       }
     }
     return opened;
