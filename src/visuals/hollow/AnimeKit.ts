@@ -41,6 +41,8 @@ export interface Moves {
   attack: string;
   /** Held while aiming; the attack clip then only looses. */
   aim?: string;
+  /** #264: a practice stroke that loops, for the drill in the yard. */
+  drill?: string;
 }
 
 interface Spec {
@@ -51,6 +53,8 @@ interface Spec {
   glow: number;
   /** Weight in the step: slower idles for heavier bodies. */
   pace: number;
+  /** Width between the feet against the clips' own (default 0.95). */
+  stance?: number;
 }
 
 const HUNCH: Posture = {
@@ -69,7 +73,7 @@ export const SPECS: Record<AnimeVariant, Spec> = {
   huskf: { height: 1.8, moves: { idle: 'Idle_Loop', walk: 'Walk_Loop', run: 'Jog_Fwd_Loop', attack: 'Melee_Hook' }, posture: HUNCH, glow: HOLLOW_EMBER, pace: 0.85 },
   vanguard: { height: 2.25, moves: { idle: 'Sword_Idle', walk: 'Walk_Loop', run: 'Jog_Fwd_Loop', attack: 'Sword_Attack' }, posture: LOOM, weapon: 'greataxe', glow: HOLLOW_EMBER, pace: 0.8 },
   archer: { height: 1.9, moves: { idle: 'Idle_Loop', walk: 'Walk_Loop', run: 'Jog_Fwd_Loop', attack: 'Pistol_Shoot', aim: 'Pistol_Aim_Neutral' }, posture: LOOM, weapon: 'bow', glow: HOLLOW_EMBER, pace: 0.95 },
-  golem: { height: 2.7, moves: { idle: 'Idle_Loop', walk: 'Walk_Loop', run: 'Walk_Loop', attack: 'OverhandThrow' }, posture: { ...LOOM, upperarm: [-0.1, 0, 0.3] }, glow: HOLLOW_EMBER, pace: 0.6 },
+  golem: { height: 2.7, moves: { idle: 'Idle_Loop', walk: 'Walk_Loop', run: 'Walk_Loop', attack: 'OverhandThrow' }, posture: { ...LOOM, upperarm: [-0.1, 0, 0.3] }, glow: HOLLOW_EMBER, pace: 0.6, stance: 1.25 },
   warden: { height: 5.8, moves: { idle: 'Sword_Idle', walk: 'Walk_Loop', run: 'Walk_Loop', attack: 'Sword_Attack' }, posture: LOOM, weapon: 'greatsword', glow: HOLLOW_EMBER, pace: 0.5 },
   wisp: { height: 1.62, moves: { idle: 'Spell_Simple_Idle_Loop', walk: 'Spell_Simple_Idle_Loop', run: 'Spell_Simple_Idle_Loop', attack: 'Spell_Simple_Shoot' }, posture: { spine_01: [0.05, 0, 0] }, glow: 0x5ff0dc, pace: 0.5 },
   flyer: { height: 1.85, moves: { idle: 'Jump_Loop', walk: 'Jump_Loop', run: 'Jump_Loop', attack: 'Shield_Dash' }, posture: { spine_01: [0.12, 0, 0], thigh: [0.25, 0, 0], calf: [0.35, 0, 0], Head: [-0.15, 0, 0] }, glow: HOLLOW_EMBER, pace: 0.8 },
@@ -77,12 +81,13 @@ export const SPECS: Record<AnimeVariant, Spec> = {
   man2: { ...FOLK, height: 1.8, moves: { ...FOLK.moves, idle: 'Idle_FoldArms_Loop' } },
   woman: { ...FOLK, height: 1.7 },
   woman2: { ...FOLK, height: 1.66, moves: { ...FOLK.moves, idle: 'Idle_Loop' } },
-  guard: { ...FOLK, height: 1.88, moves: { ...FOLK.moves, idle: 'Idle_Loop' }, posture: UPRIGHT, pace: 0.55 },
-  knight: { ...FOLK, height: 1.74, moves: { ...FOLK.moves, idle: 'Idle_Loop' }, posture: UPRIGHT, pace: 0.65 },
-  pupil: { ...FOLK, height: 1.76 },
-  pupilf: { ...FOLK, height: 1.63 },
-  noble: { ...FOLK, height: 1.82, moves: { ...FOLK.moves, idle: 'Idle_FoldArms_Loop' }, pace: 0.7 },
-  noblef: { ...FOLK, height: 1.69 },
+  guard: { ...FOLK, height: 1.88, moves: { ...FOLK.moves, idle: 'Idle_Loop', drill: 'Punch_Cross' }, posture: UPRIGHT, pace: 0.55, stance: 0.7 },
+  knight: { ...FOLK, height: 1.74, moves: { ...FOLK.moves, idle: 'Idle_Loop' }, posture: UPRIGHT, pace: 0.65, stance: 0.7 },
+  // A practice sword in the right hand: no gestures while they stand.
+  pupil: { ...FOLK, height: 1.76, moves: { ...FOLK.moves, idle: 'Idle_Loop', drill: 'Sword_Attack' }, stance: 0.75 },
+  pupilf: { ...FOLK, height: 1.63, moves: { ...FOLK.moves, idle: 'Idle_Loop', drill: 'Sword_Attack' }, stance: 0.7 },
+  noble: { ...FOLK, height: 1.82, moves: { ...FOLK.moves, idle: 'Idle_FoldArms_Loop' }, pace: 0.7, stance: 0.8 },
+  noblef: { ...FOLK, height: 1.69, stance: 0.75 },
 };
 
 /** Bodies of women: they walk softly, their covered skin draws back, their scalp is painted. */
@@ -304,7 +309,7 @@ async function prepare(variant: AnimeVariant, source: VrmSource, anims: GLTF, ma
 
   const names = new Set([...COMMON, ...Object.values(spec.moves), ...(variant === 'warden' ? ['Fixing_Kneeling'] : [])]);
   const wanted = anims.animations.filter((clip) => names.has(clip.name));
-  const clips = new Map(retargetClips({ root: anims.scene, clips: wanted }, { root: model, nodes, stance: variant === 'golem' ? 1.25 : 0.95, manner: WOMEN.has(variant) ? TOWNSWOMAN : undefined }).map((clip) => [clip.name, clip]));
+  const clips = new Map(retargetClips({ root: anims.scene, clips: wanted }, { root: model, nodes, stance: spec.stance ?? 0.95, manner: WOMEN.has(variant) ? TOWNSWOMAN : undefined }).map((clip) => [clip.name, clip]));
   for (const clip of clips.values()) bend(clip, spec.posture, clip.name === 'LayToIdle' || clip.name === 'Death01' ? 0.4 : 1);
 
   const scale = spec.height / bodyHeight(bones, rawHeight);

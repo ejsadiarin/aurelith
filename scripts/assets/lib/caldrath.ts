@@ -27,7 +27,7 @@ const GOLD = rgb('#e0ae55');
 const GOLD_DEEP = rgb('#a8722e');
 
 interface Steel { light: Rgb; mid: Rgb; dark: Rgb }
-const STEEL: Steel = { light: rgb('#f1f3f8'), mid: rgb('#c3c8d4'), dark: rgb('#8d93a8') };
+const STEEL: Steel = { light: rgb('#e9edf5'), mid: rgb('#b1b8c8'), dark: rgb('#7a8199') };
 /** Polished plate the drawn way: three tones by the way the surface turns. */
 const plated = (s: Steel, round: number): Rgb => {
   const k = Math.cos(round);
@@ -124,7 +124,7 @@ function drape(fit: Fit, uv: { back: UvRect; front?: UvRect }, o: { wide: number
     const out = smooth(0.09, 0.2, Math.abs(p[0]));
     const high = smooth(fit.chest[1], fit.upper[1] + 0.05, p[1]);
     const low = 1 - smooth(fit.hips[1] - 0.05, fit.chest[1], p[1]);
-    const leg = 0.62 * (1 - smooth(fit.hips[1] * 0.55, fit.hips[1], p[1]));
+    const leg = 0.5 * (1 - smooth(fit.hips[1] * 0.55, fit.hips[1], p[1]));
     const left = Math.min(1, Math.max(0, 0.5 - p[0] / 0.3));
     const w: Weights = [[claviclesOf[p[0] < 0 ? 0 : 1], out * high * 0.45], [upper, 1 - low - out * high * 0.45], [spine, low * (1 - low)], [hips, low * low * (1 - leg)], [legs[0], low * low * leg * left], [legs[1], low * low * leg * (1 - left)]];
     return w.filter(([, k]) => k > 1e-3).sort((a, b) => b[1] - a[1]).slice(0, 4);
@@ -153,7 +153,7 @@ function drape(fit: Fit, uv: { back: UvRect; front?: UvRect }, o: { wide: number
       // Behind the neck instead of over it.
       const k = 1 - smooth(0, 0.3, v);
       const nape = fit.neck[2] + 0.062 * Math.sqrt(1 - (x / n) ** 2);
-      p[1] = p[1] * (1 - k) + Math.min(p[1], fit.neck[1] + 0.012) * k;
+      p[1] = p[1] * (1 - k) + Math.min(p[1], fit.neck[1] - 0.004) * k;
       p[2] = Math.max(p[2], nape * k + p[2] * (1 - k));
     }
     return p;
@@ -205,7 +205,7 @@ function apron(fit: Fit, uv: UvRect, o: { top: number; hem: number; half: number
     const v = row / 8;
     const u = (col / 8) * 2 - 1;
     const x = u * o.half * (1 + (o.flare ?? 0.15) * v);
-    return [x, o.top + (o.hem - o.top) * v - (o.point ?? 0) * v * (1 - Math.abs(u)), z0 + side * (0.045 * Math.sin(Math.min(1, v * 1.5) * 1.5) - 0.02 * u * u * (1 - v) + 0.006 * v * Math.sin(u * 7))];
+    return [x, o.top + (o.hem - o.top) * v - (o.point ?? 0) * v * (1 - Math.abs(u)), z0 + side * (0.05 * Math.sin(Math.min(1, v * 1.5) * 1.5) + 0.035 * v * v - 0.02 * u * u * (1 - v) + 0.006 * v * Math.sin(u * 7))];
   }, (row, col) => within(uv, col / 8, row / 8), (row, _c, p) => {
     const k = 0.62 * Math.min(1, (row / 8) * 1.5);
     const left = Math.min(1, Math.max(0, 0.5 - p[0] / 0.3));
@@ -238,7 +238,7 @@ function shoulders(t: Tailor, plate: UvRect, trim: UvRect, size: number, lames: 
     const r: V3 = [0.1 * size, 0.088 * size, 0.084 * size];
     const pole = f([-0.35, 1, 0]);
     t.plate(c, r, pole, [0, 0, 1], [0, Math.PI * 2], [0.02, 1.3], w, plate, 8);
-    t.plate(c, [r[0] * 1.03, r[1] * 1.03, r[2] * 1.03], pole, [0, 0, 1], [0, Math.PI * 2], [1.18, 1.33], w, trim, 4);
+    t.plate(c, [r[0] * 1.03, r[1] * 1.03, r[2] * 1.03], pole, [0, 0, 1], [0, Math.PI * 2], [1.19, 1.32], w, trim, 8);
     for (let k = 0; k < lames; k++) {
       const u = 0.2 + 0.13 * k;
       const ring = (d: number, q: number): { at: V3; a: V3; b: V3 } => ({ at: f([-(x + long * (u + d)), arm.at[1], arm.at[2]]), a: [0, q, 0], b: [0, 0, q] });
@@ -254,7 +254,7 @@ function cops(t: Tailor, joint: string, r: number, out: V3, plate: UvRect): void
     const j = t.joint(`${side}_${joint}`);
     const upper = t.joint(`${side}_${joint === 'LowerLeg' ? 'UpperLeg' : 'UpperArm'}`);
     const o = f(out);
-    t.plate([j.at[0] + o[0] * 0.02, j.at[1] + o[1] * 0.02, j.at[2] + o[2] * 0.02], [r, r * 1.15, r], o, Math.abs(o[1]) > 0.8 ? [0, 0, 1] : [0, 1, 0], [0, Math.PI * 2], [0.01, 1.35], [[j.node, 0.5], [upper.node, 0.5]], plate, 7);
+    t.plate([j.at[0] + o[0] * 0.006, j.at[1] + o[1] * 0.006, j.at[2] + o[2] * 0.006], [r, r * 1.15, r], o, Math.abs(o[1]) > 0.8 ? [0, 0, 1] : [0, 1, 0], [0, Math.PI * 2], [0.01, 1.35], [[j.node, 0.5], [upper.node, 0.5]], plate, 7);
   });
 }
 
@@ -275,6 +275,26 @@ function sideSword(fit: Fit, rect: Rect): void {
   // The guard, across the hip.
   const g = at(-0.015);
   t.spike([[g[0], g[1] - 0.04, g[2] - 0.085], g, [g[0], g[1] + 0.04, g[2] + 0.085]], (u) => 0.0105 + 0.004 * Math.abs(u - 0.5), w, swatch(rect, 1), 6);
+}
+
+/** A wooden practice sword in the right fist, its blade low before the leg when the arm hangs. */
+function practiceSword(t: Tailor, rect: Rect, size: number): void {
+  const hand = t.joint('R_Hand');
+  // Palm down in the bind pose, fingers along +X, the thumb's side −Z; hanging, +X is down and +Y away from the leg.
+  const grip: V3 = [hand.at[0] + 0.058 * size, hand.at[1] - 0.024 * size, hand.at[2] - 0.004];
+  const l = Math.hypot(0.86, 0.1, 0.5);
+  const d: V3 = [0.86 / l, 0.1 / l, -0.5 / l];
+  const at = (s: number): V3 => [grip[0] + d[0] * s, grip[1] + d[1] * s, grip[2] + d[2] * s];
+  const w: Weights = [[hand.node, 1]];
+  const [wood, hide] = [swatch(rect, 7), swatch(rect, 6)];
+  const flat: V3 = [0.5 / l, 0, 0.86 / l];
+  // Flat, with a ridge; the edge lies in the plane of the stroke.
+  const ring = (s: number, wide: number, thick: number): { at: V3; a: V3; b: V3 } => ({ at: at(s), a: [flat[0] * wide, 0, flat[2] * wide], b: [0, thick, 0] });
+  t.loft([ring(0.075, 0.004, 0.003), ring(0.076, 0.02, 0.0085), ring(0.4, 0.0185, 0.008), ring(0.66 * size, 0.016, 0.007), ring(0.72 * size, 0.0015, 0.002)], w, wood, { cols: 9 });
+  t.spike([at(-0.075), at(0.08)], () => 0.0125, w, hide, 7);
+  t.spike([at(-0.105), at(-0.09), at(-0.07)], (u) => 0.012 + 0.008 * Math.sin(Math.PI * u), w, wood, 7);
+  const g = at(0.075);
+  t.spike([[g[0] - flat[0] * 0.07, g[1], g[2] - flat[2] * 0.07], [g[0], g[1], g[2]], [g[0] + flat[0] * 0.07, g[1], g[2] + flat[2] * 0.07]], () => 0.011, w, wood, 7);
 }
 
 /** A flat, tapered strand of hair along `path`, on the hair's own part of the sheet. */
@@ -422,7 +442,7 @@ const harness = (o: { steel: Steel; under: string; trim: number; waist: number }
 const fitMiddle = (_y: number, _h: ReturnType<typeof heights>): number => -0.012;
 
 /** The academy's uniform "Oath": ivory quilted jacket, two pine straps, pine trousers, brown boots. */
-const oath = (o: { ivory: string; pine: string; boot: string; waist: number; bootAt: number }): Suit => (joint) => {
+const oath = (o: { ivory: string; pine: string; boot: string; waist: number; bootAt: number; skirt: number; square: { wide: number; front: number; back: number } }): Suit => (joint) => {
   const at = place(joint);
   const h = heights(joint);
   const [ivory, pine, boot] = [o.ivory, o.pine, o.boot].map(rgb);
@@ -444,7 +464,8 @@ const oath = (o: { ivory: string; pine: string; boot: string; waist: number; boo
       }
       return tint(ivory, seam, Math.max(quilt(u * 7.5, round * 1.27), 0.5 * folds(u, round, [0.47, 0.52]), 0.8 * stroke(u - 0.02, 0.006)));
     }
-    if (part === 'leg' || p[1] < o.waist - 0.03) {
+    // Under the jacket's skirt the body is ivory as well, so that nothing green can come through it.
+    if (p[1] < o.waist - o.skirt) {
       if (part === 'leg' && u > o.bootAt) {
         const c = tint(boot, tint(boot, [255, 214, 160], 0.38), smooth(0.75, 0.95, Math.cos(round - Math.PI + 0.5)));
         return tint(c, hide, Math.max(stroke(u - o.bootAt - 0.012, 0.006), 0.6 * folds(u, round, [0.83, 0.88, 0.93])));
@@ -465,19 +486,21 @@ const oath = (o: { ivory: string; pine: string; boot: string; waist: number; boo
     const run = p[1] - (h.chest + 0.052) - p[0] * (front ? 0.62 : -0.3) - (front ? 0 : 0.012);
     for (const off of [0.03, -0.03]) {
       const d = run - off;
-      const hold = band(d, 0.0125);
-      c = tint(tint(c, pine, hold), dark, Math.max(stroke(Math.abs(d) - 0.0125, 0.0016), 0.45 * stroke(Math.abs(d) - 0.0085, 0.0009)));
+      const hold = band(d, 0.0155);
+      c = tint(tint(c, pine, hold), dark, Math.max(stroke(Math.abs(d) - 0.0155, 0.0016), 0.45 * stroke(Math.abs(d) - 0.0112, 0.0009)));
       if (front && hold > 0.5) {
         const bx = Math.abs(p[0] - (off > 0 ? 0.052 : 0.03));
-        if (bx < 0.0125) c = bx > 0.0065 || Math.abs(d) > 0.0085 ? GOLD : hide;
+        if (bx < 0.0145) c = bx > 0.008 || Math.abs(d) > 0.0105 ? GOLD : hide;
       }
     }
+    // The same colour under the square collar.
+    if (x > 0.05 && x < o.square.wide - 0.02 && p[1] > (front ? o.square.front : o.square.back) + 0.022) return pine;
     return tint(c, seam, 0.8 * stroke(x - h.arm + 0.004, 0.0022));
   };
 };
 
 /** A gentleman's coat over a waistcoat: gold along its edges, breeches and high boots. */
-const courtly = (o: { coat: string; vest: string; linen: string; breeches: string; boot: string; bootAt: number }): Suit => (joint) => {
+const courtly = (o: { coat: string; vest: string; linen: string; breeches: string; boot: string; bootAt: number; hem: number }): Suit => (joint) => {
   const at = place(joint);
   const h = heights(joint);
   const [coat, vest, linen, breeches, boot] = [o.coat, o.vest, o.linen, o.breeches, o.boot].map(rgb);
@@ -499,6 +522,9 @@ const courtly = (o: { coat: string; vest: string; linen: string; breeches: strin
         const c = tint(boot, [190, 170, 180], 0.42 * smooth(0.78, 0.94, Math.cos(round - Math.PI + 0.5)));
         return tint(c, GOLD, band((u - o.bootAt - 0.02) * 0.85, 0.004));
       }
+      // Beneath the coat's skirts the thigh is of the coat's colour: a knee that touches the cloth never shows through it.
+      const under = p[1] > h.hips * o.hem + 0.05 && (p[2] > 0.02 || Math.abs(p[0]) > (part === 'leg' ? 0.105 : 0.09));
+      if (under) return coat;
       return tint(breeches, INKED, 0.42 * Math.max(folds(u, round, [0.08, 0.4, 0.45]), stroke(round - Math.PI / 2, 0.04)));
     }
     const front = p[2] < -0.012;
@@ -533,13 +559,13 @@ const drawn = (p: Paint, name: string, look: Look, art: Array<[y: number, h: num
 };
 
 /** Cloth with a gold hem: `sides` of the piece that carry it, folds that fade upward, and the dragon if it is a banner. */
-const hemmed = (cloth: string, o: { aspect: number; folds?: number; crest?: number; edge?: number; both?: boolean; lines?: Rgb; deep?: string }): Grade => {
+const hem = (cloth: string, o: { aspect: number; folds?: number; crest?: number; edge?: number; both?: boolean; lines?: Rgb; deep?: string }): ((u: number, v: number) => Rgb) => {
   const c = rgb(cloth);
   const deep = o.deep ? rgb(o.deep) : tint(c, [30, 6, 34], 0.45);
   const lit = tint(c, [255, 190, 150], 0.18);
   const trim = o.lines ?? GOLD;
   const e = o.edge ?? 0.045;
-  return draw((u, v) => {
+  return (u, v) => {
     const side = Math.min(u, 1 - u);
     const down = (1 - v) * o.aspect;
     const wave = Math.sin((u - 0.5) * (o.folds ?? 12) + Math.sin(v * 2.5) * 0.6);
@@ -554,8 +580,14 @@ const hemmed = (cloth: string, o: { aspect: number; folds?: number; crest?: numb
       k = tint(k, [250, 243, 232], Math.max(wing, body));
     }
     return k;
-  });
+  };
 };
+const hemmed = (...args: Parameters<typeof hem>): Grade => draw(hem(...args));
+/** Two cloths side by side on one strip, and where each lies on it. */
+const SPLIT = 0.7;
+const beside = (a: (u: number, v: number) => Rgb, b: (u: number, v: number) => Rgb): Grade => draw((u, v) => (u < SPLIT ? a(u / SPLIT, v) : b((u - SPLIT) / (1 - SPLIT), v)));
+const LEFT = ([x, y, w, h]: UvRect): UvRect => [x, y, w * SPLIT - 0.004, h];
+const RIGHT = ([x, y, w, h]: UvRect): UvRect => [x + w * SPLIT + 0.004, y, w * (1 - SPLIT) - 0.004, h];
 
 const steelArt = (s: Steel, trim: boolean): Grade => draw((u, v) => {
   const c = plated(s, (u - 0.32) * Math.PI * 2);
@@ -620,12 +652,12 @@ export function caldrathRecipes(p: Paint): Record<string, Recipe> {
   const CRIMSON = '#b3243a';
   const night: Stop[] = [[0.05, '#15131d'], [0.2, '#262433'], [0.45, '#403d54'], [1, '#8a86a6']];
   const auburn: Stop[] = [[0.05, '#4a1c12'], [0.2, '#7d3320'], [0.45, '#b85732'], [1, '#f0a872']];
-  const platinum: Stop[] = [[0.05, '#7c7480'], [0.2, '#aaa3aa'], [0.45, '#d8d2d0'], [1, '#fffaf0']];
+  const platinum: Stop[] = [[0.05, '#5a4638'], [0.2, '#8d7358'], [0.45, '#c0a47c'], [1, '#f3dfb4']];
   const chestnut: Stop[] = [[0.05, '#23120f'], [0.2, '#40221b'], [0.45, '#6b3c2c'], [1, '#bd8462']];
   const flax: Stop[] = [[0.05, '#6b4d28'], [0.2, '#a17c42'], [0.45, '#d6b36c'], [1, '#fbeab8']];
   const worn = (m: string): boolean => /Tops|Bottoms|Tie/.test(m);
-  const boots = (dark: string, mid: string, light: string): Grade => p.ramp([[0, dark], [0.35, mid], [1, light]]);
-  const armour = (dark: string): Grade => p.ramp([[0, dark], [0.3, '#8d93a8'], [0.7, '#c3c8d4'], [1, '#f1f3f8']]);
+  const boots = (dark: string, mid: string, light: string): Grade => p.ramp([[0, dark], [0.14, mid], [1, light]]);
+  const armour = (dark: string): Grade => p.ramp([[0, dark], [0.12, '#7a8199'], [0.4, '#a4abbd'], [1, '#d5dae6']]);
   /** Hair that hangs from the head down over the back follows both. */
   const hanging = (t: Tailor, down: number) => (q: V3): Weights => {
     const [head, neck] = [t.joint('C_Head'), t.joint('C_Neck')];
@@ -641,9 +673,9 @@ export function caldrathRecipes(p: Paint): Record<string, Recipe> {
   const nobleLady = woman(1.478, [0.94, 0.86]);
 
   /** The square collar's two parts on the art tile: pine with two ivory lines. */
-  const squareBack = hemmed('#1f5a41', { aspect: 0.62, folds: 0, edge: 0.05, lines: rgb('#f6efdc') });
+  const squareBack = hemmed('#173f30', { aspect: 0.62, folds: 0, edge: 0.05, lines: rgb('#f6efdc') });
   const squareFront = draw((u, v) => {
-    const pine = rgb('#1f5a41');
+    const pine = rgb('#173f30');
     const d = Math.min((1 - u) * 0.75, 1 - v);
     return tint(pine, rgb('#f6efdc'), Math.max(band(d - 0.07, 0.028, 0.01), band(d - 0.17, 0.014, 0.01)));
   });
@@ -651,23 +683,24 @@ export function caldrathRecipes(p: Paint): Record<string, Recipe> {
     ...out(id), source, shape, drop, enemy: keep(0.42, 0.42),
     sheets: drawn(p, id, {
       folk: true, ...look,
-      suit: (joint) => oath({ ivory: '#f1e6cd', pine: '#2b6a4b', boot: '#8a5233', waist: joint('C_Hips')[1] + waist, bootAt: 0.56 })(joint),
-      shoes: boots('#2c1610', '#7a4529', '#c08a5a'), coat: p.coatCloth('#cdbb9a', '#f1e6cd', '#fff8e6', '#b89a72'),
-      parts: ['#f6efdc', '#e0ae55', '#8a8f98', '#2b6a4b', '#f6efdc', '#8a5233', '#5a3220', '#2b6a4b'],
-    }, [[0, 160, squareBack], [160, 144, squareFront], [304, 144, hemmed('#f1e6cd', { aspect: 1, folds: 16, edge: 0.06, both: false, lines: rgb('#c3a77e'), deep: '#c9b48f' })]]),
+      suit: (joint) => oath({ ivory: '#ecdcba', pine: '#1d4d39', boot: '#74452c', waist: joint('C_Hips')[1] + waist, bootAt: 0.56, skirt: id === 'pupil' ? 0.115 : 0.1, square: { wide: Math.abs(joint('L_UpperArm')[0]) + (id === 'pupil' ? 0.012 : 0.022), front: joint('C_UpperChest')[1] + 0.01, back: joint('C_UpperChest')[1] - 0.055 } })(joint),
+      shoes: boots('#2c1610', '#5a3220', '#74452c'), coat: p.coatCloth('#cdbb9a', '#ecdcba', '#fff8e6', '#b89a72'),
+      parts: ['#f6efdc', '#e0ae55', '#8a8f98', '#1d4d39', '#f6efdc', '#74452c', '#52301f', '#b98a55'],
+    }, [[0, 160, squareBack], [160, 144, squareFront], [304, 144, hemmed('#ecdcba', { aspect: 1, folds: 16, edge: 0.06, both: false, lines: rgb('#c3a77e'), deep: '#c9b48f' })]]),
     tailor: (t, rect) => {
       const fit = new Fit(t, body, shape);
       const y = fit.hips[1] + waist;
       const man = id === 'pupil';
       const wide = Math.abs(fit.arm[0]) + (man ? 0.012 : 0.022);
-      drape(fit, { back: ART(rect, 0, 160), front: ART(rect, 160, 144) }, { wide, back: fit.upper[1] - 0.055, front: fit.upper[1] + 0.01, gap: 0.026, pad: 0.014, rows: 8 });
+      drape(fit, { back: ART(rect, 0, 160), front: ART(rect, 160, 144) }, { wide, back: fit.upper[1] - 0.055, front: fit.upper[1] + 0.01, gap: 0.026, pad: 0.02, rows: 8 });
       collar(fit, swatch(rect, 0), { tall: 0.042, r: man ? 0.062 : 0.053, lean: 0.004, open: 0.16 });
       // The jacket's short skirt below the belt.
-      const ring = fit.ring(y, 0.011);
-      t.coat({ name: 'Hem', top: y + 0.004, hem: y - (man ? 0.145 : 0.125), waist: [ring.a[0], ring.b[2]], skirt: [fit.at(y - 0.13).half + 0.03, ring.b[2] + 0.02], z: ring.at[2], front: 0.09, still: true, uv: ART(rect, 304, 144) });
+      const ring = fit.ring(y, 0.013);
+      t.coat({ name: 'Hem', top: y + 0.004, hem: y - (man ? 0.145 : 0.125), waist: [ring.a[0], ring.b[2]], flare: (v) => Math.pow(v, 0.6), skirt: [fit.at(y - 0.13).half + 0.04, ring.b[2] + 0.035], z: ring.at[2], front: 0.09, still: true, uv: ART(rect, 304, 144) });
       girdle(fit, rect, y, { tongue: 0.13 });
-      sleeve(t, 'LowerLeg', 'Foot', [0.1, 0.2], man ? [0.074, 0.071] : [0.066, 0.064], swatch(rect, 5));
+      sleeve(t, 'LowerLeg', 'Foot', [0.1, 0.17], man ? [0.071, 0.068] : [0.063, 0.061], swatch(rect, 5));
       sleeve(t, 'LowerArm', 'Hand', [0.1, 0.17], man ? [0.05, 0.05] : [0.042, 0.042], swatch(rect, 6));
+      practiceSword(t, rect, man ? 1 : 0.93);
       hairdo(fit, rect);
     },
   });
@@ -679,8 +712,8 @@ export function caldrathRecipes(p: Paint): Record<string, Recipe> {
       sheets: drawn(p, 'guard', {
         folk: true, skin: '#ffe4d0', eyes: ['#2a1c12', '#6b4a2e'], hair: night,
         suit: (joint) => harness({ steel: STEEL, under: '#5a3040', trim: 0, waist: joint('C_Hips')[1] })(joint),
-        shoes: armour('#4a4d60'), coat: p.coatCloth('#7d1730', CRIMSON, '#cc3a48', '#e0ae55'),
-        parts: ['#b3243a', '#e0ae55', '#c3c8d4', '#8d93a8', '#f1f3f8', '#6a3a2c', '#3a2630', '#b3243a'],
+        shoes: armour('#4a4d60'), coat: beside(hem(CRIMSON, { aspect: 1.15, folds: 26, edge: 0.05 }), hem(CRIMSON, { aspect: 0.8, folds: 5, edge: 0.13, both: false })),
+        parts: ['#b3243a', '#e0ae55', '#b1b8c8', '#7a8199', '#e9edf5', '#6a3a2c', '#3a2630', '#b3243a'],
       }, [[0, 176, hemmed(CRIMSON, { aspect: 2.6, folds: 9, crest: 0.42, edge: 0.07 })], [176, 80, steelArt(STEEL, false)], [256, 192, helmArt(STEEL)]]),
       tailor: (t, rect) => {
         const fit = new Fit(t, MAN, guardShape);
@@ -689,43 +722,44 @@ export function caldrathRecipes(p: Paint): Record<string, Recipe> {
         helmet(t, ART(rect, 256, 192), swatch(rect, 1), 0.9);
         collar(fit, swatch(rect, 2), { tall: 0.075, r: 0.074, lean: -0.004, drop: 0.01 });
         // The cape goes on first: the shoulder steel lies over it.
-        drape(fit, { back: COAT_UV(rect) }, { wide: 0.185, back: fit.hips[1] - 0.02, pad: 0.02, flare: 0.16, fold: 0.012, away: 0.045, rows: 11 });
+        drape(fit, { back: LEFT(COAT_UV(rect)), front: RIGHT(COAT_UV(rect)) }, { wide: 0.175, back: fit.hips[1] - 0.04, front: fit.upper[1] + 0.05, gap: 0.001, pad: 0.021, flare: 0.3, fold: 0.012, away: 0.05, rows: 11 });
+        t.plate([0, fit.upper[1] + 0.082, fit.at(fit.upper[1] + 0.07).front - 0.022], [0.02, 0.02, 0.011], [0, 0.2, -1], [1, 0, 0], [0, Math.PI * 2], [0.01, 1.5], [[t.joint('C_UpperChest').node, 1]], swatch(rect, 1), 5);
         shoulders(t, plate, swatch(rect, 1), 1.12, 2);
-        cops(t, 'LowerArm', 0.058, [0, 0.1, 1], plate);
+        cops(t, 'LowerArm', 0.056, [0, 0.1, 1], plate);
         cops(t, 'LowerLeg', 0.074, [0, 0, -1], plate);
         sleeve(t, 'LowerArm', 'Hand', [0.2, 0.93], [0.062, 0.047], swatch(rect, 2), swatch(rect, 1));
-        sleeve(t, 'LowerLeg', 'Foot', [0.86, 1.0], [0.052, 0.062], swatch(rect, 2));
+        sleeve(t, 'LowerLeg', 'Foot', [0.88, 1.0], [0.05, 0.056], swatch(rect, 3));
         // Faulds: three hoops from the belt.
         const waist = fit.ring(y, 0.014);
         const hoop = (d: number, k: number): { at: V3; a: V3; b: V3 } => ({ at: [0, y - d, waist.at[2]], a: [waist.a[0] + k, 0, 0], b: [0, 0, waist.b[2] + k] });
         for (let k = 2; k >= 0; k--) t.loft([hoop(0.012 + 0.036 * k, 0.012 + 0.013 * k), hoop(0.056 + 0.036 * k, 0.026 + 0.013 * k), hoop(0.057 + 0.036 * k, 0.018 + 0.013 * k)], [[t.joint('C_Hips').node, 1]], plate, { cols: 29 });
-        apron(fit, ART(rect, 0, 176), { top: y - 0.012, hem: fit.hips[1] * 0.5, half: 0.082, pad: 0.05, point: 0.05 });
+        apron(fit, ART(rect, 0, 176), { top: y - 0.012, hem: fit.hips[1] * 0.57, half: 0.08, pad: 0.05, point: 0.05 });
         girdle(fit, rect, y, { pad: 0.022 });
         sideSword(fit, rect);
       },
     },
     knight: {
       ...out('knight'), source: F_COAT, shape: knightShape, enemy: keep(0.42, 0.24),
-      drop: (m, _b, at) => worn(m) || (/Face_00_SKIN/.test(m) && Math.abs(at[0]) > 0.092),
+      drop: (m, _b, at) => worn(m) || (/Face_00_SKIN/.test(m) && Math.abs(at[0]) > 0.071 && at[2] > -0.03),
       sheets: drawn(p, 'knight', {
         folk: true, skin: '#ffe9dc', eyes: ['#16324a', '#4f8fc0'], hair: platinum,
         suit: (joint) => harness({ steel: STEEL, under: '#6b2338', trim: 1, waist: joint('C_Hips')[1] })(joint),
-        shoes: armour('#4a4d60'), coat: p.coatCloth('#7d1730', CRIMSON, '#cc3a48', '#e0ae55'),
-        parts: ['#b3243a', '#e0ae55', '#c3c8d4', '#8d93a8', '#f1f3f8', '#6a3a2c', '#3a2630', '#fbf3e4'],
+        shoes: armour('#4a4d60'), coat: hemmed(CRIMSON, { aspect: 1.9, folds: 34, edge: 0.05 }),
+        parts: ['#b3243a', '#e0ae55', '#b1b8c8', '#7a8199', '#e9edf5', '#6a3a2c', '#3a2630', '#fbf3e4'],
       }, [[0, 176, hemmed(CRIMSON, { aspect: 2.6, folds: 9, crest: 0.42, edge: 0.07 })], [176, 80, steelArt(STEEL, true)], [256, 192, hemmed('#fbf3e4', { aspect: 1, folds: 26, edge: 0.05, deep: '#c9b9b4' })]]),
       tailor: (t, rect) => {
         const fit = new Fit(t, LADY_COAT, knightShape);
         const plate = ART(rect, 176, 80);
         const y = fit.hips[1] + 0.075;
         collar(fit, swatch(rect, 2), { tall: 0.05, r: 0.06, lean: 0.004 });
-        drape(fit, { back: COAT_UV(rect) }, { wide: 0.15, back: 0.16, pad: 0.018, flare: 0.75, fold: 0.03, away: 0.17, rows: 15 });
+        drape(fit, { back: COAT_UV(rect) }, { wide: 0.15, back: 0.16, pad: 0.018, flare: 0.75, fold: 0.03, away: 0.27, rows: 15 });
         shoulders(t, plate, swatch(rect, 1), 0.86, 2);
         cops(t, 'LowerArm', 0.046, [0, 0.1, 1], plate);
         cops(t, 'LowerLeg', 0.06, [0, 0, -1], plate);
         sleeve(t, 'LowerArm', 'Hand', [0.25, 0.92], [0.05, 0.038], swatch(rect, 2), swatch(rect, 1));
         const ring = fit.ring(y, 0.012);
-        t.coat({ name: 'Skirt', top: y, hem: fit.hips[1] * 0.56, waist: [ring.a[0], ring.b[2]], skirt: [ring.a[0] + 0.11, ring.b[2] + 0.1], z: ring.at[2], front: 0.6, still: true, uv: ART(rect, 256, 192) });
-        apron(fit, ART(rect, 0, 176), { top: y - 0.012, hem: fit.hips[1] * 0.52, half: 0.07, pad: 0.022, point: 0.045 });
+        for (const arc of [[0.55, 2.45], [Math.PI * 2 - 2.45, Math.PI * 2 - 0.55]] as Array<[number, number]>) t.coat({ name: 'Skirt', top: y, hem: fit.hips[1] * 0.56, waist: [ring.a[0], ring.b[2]], skirt: [ring.a[0] + 0.11, ring.b[2] + 0.085], z: ring.at[2], front: 0, arc, flare: (v) => Math.pow(v, 0.65), still: true, uv: ART(rect, 256, 192) });
+        apron(fit, ART(rect, 0, 176), { top: y - 0.012, hem: fit.hips[1] * 0.58, half: 0.07, pad: 0.024, point: 0.045 });
         girdle(fit, rect, y, { pad: 0.02 });
         sideSword(fit, rect);
       },
@@ -751,15 +785,15 @@ export function caldrathRecipes(p: Paint): Record<string, Recipe> {
       ...out('noble'), source: M_HAIR, shape: nobleShape, enemy: keep(0.42, 0.42), drop: worn,
       sheets: drawn(p, 'noble', {
         folk: true, skin: '#ffe2ce', eyes: ['#1a2c3c', '#5a86a0'], hair: flax,
-        suit: courtly({ coat: '#2a3f78', vest: '#f0e4c8', linen: '#fffaf0', breeches: '#efe5d2', boot: '#3c2c34', bootAt: 0.54 }),
-        shoes: boots('#160f14', '#3c2c34', '#8a7480'), coat: p.coatCloth('#1d2c5a', '#2a3f78', '#3d569a', '#e0ae55'),
-        parts: ['#2a3f78', '#e0ae55', '#c3c8d4', '#1d2c5a', '#fffaf0', '#4a3036', '#1d1a2c', '#8a2440'],
-      }, [[0, 224, hemmed('#2a3f78', { aspect: 0.7, folds: 14, edge: 0.05, deep: '#1a2852' })], [224, 224, hemmed('#8a2440', { aspect: 0.7, folds: 18, edge: 0.05 })]]),
+        suit: courtly({ coat: '#1e2b54', vest: '#f0e4c8', linen: '#fffaf0', breeches: '#efe5d2', boot: '#3c2c34', bootAt: 0.54, hem: 0.44 }),
+        shoes: boots('#160f14', '#3c2c34', '#4d3a44'), coat: p.coatCloth('#141d3c', '#1e2b54', '#2c3d70', '#e0ae55'),
+        parts: ['#1e2b54', '#e0ae55', '#c3c8d4', '#141d3c', '#fffaf0', '#4a3036', '#1d1a2c', '#8a2440'],
+      }, [[0, 224, hemmed('#1e2b54', { aspect: 0.7, folds: 14, edge: 0.05, deep: '#121a36' })], [224, 224, hemmed('#8a2440', { aspect: 0.7, folds: 18, edge: 0.05 })]]),
       tailor: (t, rect) => {
         const fit = new Fit(t, MAN, nobleShape);
         const y = fit.hips[1] + 0.085;
         const ring = fit.ring(y, 0.012);
-        t.coat({ name: 'Tails', top: y + 0.01, hem: fit.hips[1] * 0.44, waist: [ring.a[0], ring.b[2]], skirt: [ring.a[0] + 0.12, ring.b[2] + 0.13], z: ring.at[2], front: 0.42, still: true, uv: COAT_UV(rect) });
+        t.coat({ name: 'Tails', top: y + 0.01, hem: fit.hips[1] * 0.44, waist: [ring.a[0], ring.b[2]], flare: (v) => Math.pow(v, 0.62), skirt: [ring.a[0] + 0.13, ring.b[2] + 0.15], z: ring.at[2], front: 0.42, still: true, uv: COAT_UV(rect) });
         collar(fit, swatch(rect, 0), { tall: 0.062, r: 0.07, lean: 0.014, open: 0.62 });
         collar(fit, swatch(rect, 4), { tall: 0.045, r: 0.059 });
         // The cravat's fall and its pin.
@@ -768,27 +802,41 @@ export function caldrathRecipes(p: Paint): Record<string, Recipe> {
         t.spike([[0, fit.neck[1] - 0.012, fit.neck[2] - 0.062], [0, fit.upper[1] + 0.075, z - 0.012], [0, fit.upper[1] + 0.02, z - 0.02]], (u) => 0.018 + 0.012 * u, w, swatch(rect, 4), 9);
         t.plate([0, fit.neck[1] - 0.018, fit.neck[2] - 0.08], [0.011, 0.013, 0.009], [0, 0, -1], [1, 0, 0], [0, Math.PI * 2], [0.01, 1.5], w, swatch(rect, 7), 5);
         sleeve(t, 'LowerLeg', 'Foot', [0.05, 0.15], [0.074, 0.071], swatch(rect, 6), swatch(rect, 1));
-        girdle(fit, rect, y, { pad: 0.013, half: 0.014, color: 7 });
+        girdle(fit, rect, y, { pad: 0.015, half: 0.014, color: 7 });
+        // Long hair in a ribbon, down between the shoulders.
+        const { c, r } = skull(t, 0.93);
+        const at: V3 = [0, c[1] - r[1] * 0.5, c[2] + r[2] * 0.98];
+        t.plate(at, [0.021, 0.013, 0.021], [0, 0, 1], [1, 0, 0], [0, Math.PI * 2], [0.01, 2.4], [[t.joint('C_Head').node, 1]], swatch(rect, 7), 5);
+        for (const [dx, len, wide] of [[0, 0.21, 0.024], [-0.013, 0.17, 0.017], [0.015, 0.19, 0.017]] as const) strand(t, HAIR_UV(rect), [at, [at[0] + dx * 0.7, at[1] - 0.004, at[2] + 0.024], [at[0] + dx * 1.5, at[1] - len * 0.5, at[2] + 0.052], [at[0] + dx, at[1] - len, at[2] + 0.05]], wide, 0.013, hanging(t, 0.6));
       },
     },
     noblef: {
       ...out('noblef'), source: F_DRESS, shape: { ...nobleLady, parts: { ...nobleLady.parts, 'J_Sec_*Skirt*': { scale: [0.96, 1.2, 0.96] } } }, enemy: keep(0.42, 0.45),
-      drop: (m, _b, at) => /HAIR/.test(m) && (at[1] > 1.632 || Math.abs(at[0]) > 0.104),
+      drop: (m, bone, at) => (/HAIR/.test(m) && (at[1] > 1.632 || Math.abs(at[0]) > 0.104)) || (/Tops/.test(m) && at[1] > 0.1 && (/Skirt/.test(bone) || at[1] < 0.95)),
       sheets: drawn(p, 'noblef', {
         folk: true, skin: '#ffeadd', eyes: ['#2a1a34', '#7c5a94'], hair: chestnut,
-        tops: p.ramp([[0, '#4a0f28'], [0.55, '#7a1f40'], [0.85, '#a53a58'], [1, '#d07a86']]), shoes: boots('#2a0e18', '#6a1c34', '#b05a6a'),
-        coat: p.coatCloth('#5f1532', '#83203f', '#a53a58', '#e0ae55'),
-        parts: ['#83203f', '#e0ae55', '#c3c8d4', '#4a0f28', '#fff4e2', '#e0ae55', '#3a1020', '#fff4e2'],
-      }, [[0, 224, hemmed('#fbf0dc', { aspect: 1, folds: 30, edge: 0.045, deep: '#d3bfae' })], [224, 224, hemmed('#83203f', { aspect: 0.7, folds: 10, edge: 0.05 })]]),
+        tops: p.ramp([[0, '#1c0410'], [0.55, '#38091c'], [0.85, '#5c152c'], [1, '#8a3444']]), shoes: boots('#1c0810', '#3a0c1e', '#5c152c'),
+        coat: hemmed('#6a1430', { aspect: 0.42, folds: 44, edge: 0.018, deep: '#430a20' }),
+        parts: ['#6a1430', '#e0ae55', '#c3c8d4', '#4a0f28', '#fff4e2', '#e0ae55', '#3a1020', '#fff4e2'],
+      }, [[0, 224, hemmed('#f6e9d2', { aspect: 0.45, folds: 60, edge: 0.016, both: false, deep: '#cdb7a4' })], [224, 112, hemmed('#f6e9d2', { aspect: 0.5, folds: 0, edge: 0.04 })], [336, 112, hemmed('#f6e9d2', { aspect: 1, folds: 0, edge: 0.09 })]]),
       tailor: (t, rect) => {
         const fit = new Fit(t, LADY_DRESS, nobleLady);
         const y = fit.hips[1] + 0.09;
         const ring = fit.ring(y, 0.018);
-        const skirt = (pad: number, front: number, uv: UvRect, hem: number): void => t.coat({ name: 'Gown', top: y, hem, waist: [ring.a[0] + pad, ring.b[2] + pad], skirt: [ring.a[0] + 0.2 + pad, ring.b[2] + 0.2 + pad], z: ring.at[2], front, still: true, uv, flare: (v) => Math.pow(v, 0.7) });
+        const skirt = (pad: number, front: number, uv: UvRect, low: number): void => {
+          const from = t.position.length;
+          t.coat({ name: 'Gown', top: y, hem: low, waist: [ring.a[0] + pad, ring.b[2] + pad], skirt: [ring.a[0] + 0.19 + pad, ring.b[2] + 0.19 + pad], z: ring.at[2], front, still: true, uv, flare: (v) => Math.pow(v, 0.68) });
+          // A short train: the heel that lifts behind stays under it.
+          for (let i = from; i < t.position.length; i += 3) {
+            const v = (y - t.position[i + 1]) / (y - low);
+            t.position[i + 2] += 0.12 * v * v * smooth(-0.05, 0.25, t.position[i + 2] - ring.at[2]);
+          }
+        };
         skirt(0, 0.001, ART(rect, 0, 224), 0.055);
         skirt(0.014, 0.42, COAT_UV(rect), 0.05);
         girdle(fit, rect, y, { pad: 0.034, half: 0.015, color: 1 });
-        collar(fit, swatch(rect, 1), { tall: 0.012, r: 0.05, drop: -0.02 });
+        drape(fit, { back: ART(rect, 224, 112), front: ART(rect, 336, 112) }, { wide: 0.125, back: fit.upper[1] - 0.0, front: fit.upper[1] + 0.03, gap: 0.012, pad: 0.021, rows: 7, neck: 0.055 });
+        t.plate([0, fit.upper[1] + 0.055, fit.at(fit.upper[1] + 0.05).front - 0.026], [0.014, 0.017, 0.01], [0, 0.2, -1], [1, 0, 0], [0, Math.PI * 2], [0.01, 1.5], [[t.joint('C_UpperChest').node, 1]], swatch(rect, 1), 6);
         crown(t, rect, 0.9);
         const { c, r, w } = skull(t, 0.9);
         // A chignon with a gold comb.

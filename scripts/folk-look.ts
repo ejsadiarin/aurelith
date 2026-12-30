@@ -3,6 +3,7 @@
  *   npx tsx scripts/folk-look.ts guard knight …   → .shots/folk/<name>.jpg, and .shots/folk/all.jpg with everybody
  * LOOK_URL a dev server (vite, not a preview: the page imports the kit's own modules). The bodies are read from `public/` at every run, so a
  * rebuilt one needs no restart. ONLY=faces|bodies|all. Rows: standing and mid-walk (front, three-quarter, side, back three-quarter, back); then the face.
+ * `<name>-drill.jpg`: twelve moments of the practice stroke, for who has one.
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
@@ -63,7 +64,7 @@ try {
       const template = kit.templates[name];
       if (!template) throw new Error(`no body ${name}: is the server older than its file?`);
       const body = new AnimeHollow(scene, template, 3);
-      body.root.position.set(p.x - 2, 0, p.z - 3);
+      body.root.position.set(p.x + 5, 0, p.z + 2);
       return [name, body];
     }));
     return { worst: Math.round(worst), all: Math.round(performance.now() - t0) };
@@ -75,6 +76,9 @@ try {
   /** Everybody `seconds` into standing or walking; only `name` is seen (or all). */
   const pose = (name: string | null, walking: boolean, seconds: number, yaw = 0): Promise<void> => page.evaluate(([who, walk, s, turn]) => {
     const w = window as any;
+    // Whoever walks through the picture is sent away.
+    const mine = new Set([...w.__folk.values()].map((b: any) => b.root));
+    for (const o of [...w.__folk.values()][0].root.parent.children) if (o.name.startsWith('enemy-') && !mine.has(o)) o.position.y = -50;
     for (const [id, body] of w.__folk) {
       body.root.visible = who === null || who === id;
       if (!body.root.visible) continue;
@@ -101,7 +105,23 @@ try {
       await pose(name, walk, i === 0 ? (walk ? 1.1 : 2) : 0.13);
       const p = await spot(name);
       const d = 3.3;
-      shots.push({ input: await shoot([p.x + Math.sin(turn) * d, p.y + p.h * 0.62, p.z + Math.cos(turn) * d], [p.x, p.y + p.h * 0.5, p.z], W, H, 860), left: i * W, top: row * H });
+      shots.push({ input: await shoot([p.x + Math.sin(turn) * d, p.y + p.h * 0.62, p.z + Math.cos(turn) * d], [p.x, p.y + p.h * 0.5, p.z], W, H, 620), left: i * W, top: row * H });
+    }
+    if (only !== 'faces' && await page.evaluate((id) => Boolean((window as any).__folk.get(id).template.spec.moves.drill), name)) {
+      const drill: sharp.OverlayOptions[] = [];
+      for (let i = 0; i < 12; i++) {
+        await pose(name, false, 0);
+        await page.evaluate(([id, k]) => {
+          const body = (window as any).__folk.get(id);
+          const clip = body.template.spec.moves.drill;
+          body.present(clip, body.template.clips.get(clip).duration * (k as number), 0);
+          for (let t = 0; t < 0.2; t += 1 / 60) body.update(1 / 60, t, { moving: false, speed: 0, distance: 3, state: 'idle' });
+        }, [name, i / 12] as const);
+        const p = await spot(name);
+        drill.push({ input: await shoot([p.x + 2.3, p.y + p.h * 0.62, p.z + 2.5], [p.x, p.y + p.h * 0.5, p.z], W, H, 860), left: (i % 6) * W, top: Math.floor(i / 6) * H });
+      }
+      await page.evaluate((id) => (window as any).__folk.get(id).present(null), name);
+      await sharp({ create: { width: W * 6, height: 2 * H, channels: 3, background: '#000' } }).composite(drill).jpeg({ quality: 88 }).toFile(`${out}/${name}-drill.jpg`);
     }
     await pose(name, false, 1.5);
     for (const [i, turn] of TURNS.entries()) {
@@ -117,7 +137,7 @@ try {
     for (const [i, name] of names.entries()) for (const [row, turn] of [0.35, 2.7].entries()) {
       await pose(name, false, 1.5);
       const p = await spot(name);
-      shots.push({ input: await shoot([p.x + Math.sin(turn) * 3.3, p.y + 1.15, p.z + Math.cos(turn) * 3.3], [p.x, p.y + 0.95, p.z], W, H, 860), left: i * W, top: row * H });
+      shots.push({ input: await shoot([p.x + Math.sin(turn) * 3.3, p.y + 1.1, p.z + Math.cos(turn) * 3.3], [p.x, p.y + 0.93, p.z], W, H, 620), left: i * W, top: row * H });
     }
     await sharp({ create: { width: W * names.length, height: 2 * H, channels: 3, background: '#000' } }).composite(shots).jpeg({ quality: 88 }).toFile(`${out}/all.jpg`);
     console.log(`${out}/all.jpg`);
