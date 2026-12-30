@@ -77,6 +77,10 @@ function crossAt(x: number, z: number): [number, number, boolean] {
   return Math.abs(f) > Math.abs(s) ? [Math.abs(f), Math.abs(s), f > 0] : [Math.abs(s), Math.abs(f), false];
 }
 
+/** Two rises in the lower city, so that from the terrace roofs stand over the wall on both sides of the castle (Astra's review, 2026-12-30). */
+const RISES = [onAxis(335, -150), onAxis(335, 150)];
+const riseAt = (x: number, z: number): number => RISES.reduce((sum, [rx, rz]) => sum + 18 * (1 - smoothstep(24, 80, Math.hypot(x - rx, z - rz))), 0);
+
 /** The land as the kingdom wants it. `brook`: metres from the brook, which stays as the first bridge's river. */
 export function kingdomGround(x: number, z: number, h: number, brook: number): number {
   const { hall, view, land, roadHalf } = KINGDOM;
@@ -95,7 +99,7 @@ export function kingdomGround(x: number, z: number, h: number, brook: number): n
       if (d < v.r + 70) h = lerp(v.level, h, smoothstep(v.r, v.r + 70, d));
     }
     if (r < CAP.r + 130) {
-      let g = ringLevel(r);
+      let g = ringLevel(r) + riseAt(x, z);
       const [along, beside, front] = crossAt(x, z);
       const edge = smoothstep(roadHalf, roadHalf + 2.5, beside);
       // One long ramp up to the castle.
@@ -239,10 +243,12 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     const [x, z] = onAxis(LEN - 70, s * 9.6);
     add('box', x, 5.9, z, 30, 1.2, 0.8, yawAxis, TONE.royal);
     for (let i = 0; i < 10; i++) {
-      const [sx, sz] = onAxis(LEN - 110 - i * 44, s * 15);
+      // Two pairs for each rank, close together; a long break where the villages' road crosses.
+      const f = [915, 891, 842, 818, 769, 745, 632, 608, 559, 535][i];
+      const [sx, sz] = onAxis(f, s * 15);
       const [tx, tz] = [AXIS.z * s, -AXIS.x * s];
       statue(sx, sz, 11, Math.atan2(tx, tz));
-      const [cx, cz] = onAxis(LEN - 110 - i * 44 - 3.6, s * 15);
+      const [cx, cz] = onAxis(f - 3.6, s * 15);
       add('box', cx, g(cx, cz), cz, 0.35, 11, 0.35, 0, TONE.dark);
       add('box', cx, g(cx, cz) + 6.4, cz, 0.12, 4.4, 2.2, yawAxis, RANKS[Math.floor(i / 2)]);
     }
@@ -273,6 +279,9 @@ function gateway(add: Add, tower: Tower, figure: (x: number, z: number, tone?: n
     for (let i = 0; i < 12; i++) add('box', from + 10 + i * 13, y, z + s * 9.6, 0.5, 7, 0.5, 0, TONE.dark);
   }
   add('box', -508, y + 13, z, 5, 4, 24, 0, TONE.wall);
+  // The toll: one desk under a canopy, on the right as one arrives.
+  add('box', -499, y, z - 8.2, 3, 1, 1.4, 0, TONE.stone2);
+  add('roof', -499, y + 2.8, z - 8.2, 4.4, 1.1, 3, 0, TONE.cloth);
   for (let i = 1; i < 8; i++) add('box', from + i * 20, -14, z, 5, 19.4, 20);
 
   const { hall, view } = KINGDOM;
@@ -530,46 +539,73 @@ function academy(cx: number, cz: number, g: Ground, add: Add, tower: Tower, figu
 }
 const tuple = ([x, z]: [number, number], g: Ground): [number, number, number] => [x, g(x, z), z];
 
+/** Each place by its trade: streets (dx, dz) and on which sides of them houses stand. Sketches; the capital comes first. */
+const arc = (r: number, a0: number, a1: number, oz: number): P2[] => Array.from({ length: 13 }, (_, i): P2 => [Math.cos(a0 + ((a1 - a0) * i) / 12) * r, oz + Math.sin(a0 + ((a1 - a0) * i) / 12) * r]);
+const SHAPES: Record<(typeof VILLAGES)[number]['id'], Array<{ pts: P2[]; sides: number[] }>> = {
+  // Two banks of houses that reach toward the brook.
+  mill: [{ pts: [[-82, -30], [0, -10], [92, 4]], sides: [-1, 1] }, { pts: [[-58, 26], [20, 40], [84, 46]], sides: [-1, 1] }, { pts: [[0, -10], [20, 40]], sides: [] }],
+  // Long stables round an open green.
+  horses: [{ pts: [[-80, -28], [80, -28]], sides: [-1] }, { pts: [[80, -28], [80, 28]], sides: [-1] }, { pts: [[80, 28], [-80, 28]], sides: [-1] }, { pts: [[-80, 28], [-80, -28]], sides: [] }],
+  // A quay along the water, lanes down to it.
+  harbour: [{ pts: [[-92, 44], [-40, 62], [20, 64], [84, 40]], sides: [-1] }, { pts: [[-60, -50], [-40, 62]], sides: [-1, 1] }, { pts: [[0, -70], [20, 64]], sides: [-1, 1] }, { pts: [[62, -46], [70, 46]], sides: [-1, 1] }],
+  // A road that forks round two fire courts.
+  smiths: [{ pts: [[84, 34], [22, 6]], sides: [-1, 1] }, { pts: [[22, 6], [-80, -44]], sides: [-1, 1] }, { pts: [[22, 6], [-84, 44]], sides: [-1, 1] }],
+  // Steps up the cut rock.
+  quarry: [{ pts: [[-76, 48], [62, 48]], sides: [-1, 1] }, { pts: [[62, 48], [84, 16], [56, 0]], sides: [] }, { pts: [[56, 0], [-60, 0]], sides: [-1, 1] }, { pts: [[-60, 0], [-84, -30], [-52, -48]], sides: [] }, { pts: [[-52, -48], [72, -48]], sides: [-1, 1] }],
+  // Terraces that fan along the slope.
+  vines: [{ pts: arc(40, -2.8, -0.35, 44), sides: [-1] }, { pts: arc(72, -2.8, -0.35, 44), sides: [-1] }, { pts: arc(104, -2.7, -0.45, 44), sides: [-1] }, { pts: [[0, 44], [0, -62]], sides: [] }],
+  // A wedge that faces west, open to the supplies.
+  front: [{ pts: [[88, 0], [-76, 0]], sides: [] }],
+};
+
 function village(v: (typeof VILLAGES)[number], g: Ground, add: Add, tower: Tower, figure: Figure, house: House, paving: Paving[], rnd: () => number): void {
-  const turn = noise2(v.x * 0.1, v.z * 0.1) * 3;
-  const at = (r: number, a: number): [number, number] => [v.x + Math.cos(a + turn) * r, v.z + Math.sin(a + turn) * r];
-  paving.push({ x: v.x, z: v.z, r: 15 });
+  const streets = SHAPES[v.id].map(({ pts, sides }) => ({ pts: pts.map(([x, z]): P2 => [v.x + x, v.z + z]), sides }));
+  for (const { pts } of streets) paving.push({ pts, half: 2.8 });
   if (v.id === 'front') {
-    // Great tents under the kingdom's flags, a palisade, watchtowers.
-    for (const r of [28, 48, 68]) {
-      for (let a = 0; a < Math.PI * 2 - 0.1; a += 15 / r) {
-        const [x, z] = at(r, a);
-        const k = 7 + rnd() * 4;
-        add('cone', x, g(x, z), z, k, k * 0.8, k, 0, rnd() > 0.3 ? TONE.folk : TONE.cloth);
-        if (rnd() > 0.6) {
-          add('box', x, g(x, z), z, 0.3, k * 1.5, 0.3, 0, TONE.dark);
-          add('box', x + 1.2, g(x, z) + k * 1.15, z, 2.4, 1.5, 0.12, 0, RANKS[Math.floor(rnd() * 5)]);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i <= 11; i++) {
+        const [x, z] = [v.x - 84 + i * 15, v.z + s * i * 6.4];
+        add('box', x + 7, g(x, z) - 1, z + s * 3.2, 17, 5, 0.8, -s * 0.4, TONE.trunk);
+        if (i % 4 === 0) tower(x, g(x, z), z, 2.4, 13, TONE.stone2, TONE.roof2);
+        for (let q = 12; q < i * 6.4 - 6; q += 14) {
+          const k = 7 + rnd() * 4;
+          const tz = v.z + s * q;
+          add('cone', x, g(x, tz), tz, k, k * 0.8, k, 0, rnd() > 0.3 ? TONE.folk : TONE.cloth);
+          figure(x + 6, tz + 3, TONE.knightsRoof);
+          if (rnd() > 0.6) {
+            add('box', x, g(x, tz), tz, 0.3, k * 1.5, 0.3, 0, TONE.dark);
+            add('box', x + 1.2, g(x, tz) + k * 1.15, tz, 2.4, 1.5, 0.12, 0, RANKS[Math.floor(rnd() * 5)]);
+          }
         }
-        figure(...at(r + 6, a), TONE.knightsRoof);
       }
     }
-    for (let i = 0; i < 10; i++) tower(...tuple(at(v.r, (i / 10) * Math.PI * 2), g), 2.4, 13, TONE.stone2, TONE.roof2);
     return;
   }
-  for (let k = 0; k < 4; k++) paving.push({ pts: [at(12, (k * Math.PI) / 2), at(v.r, (k * Math.PI) / 2)], half: 2.8 });
-  for (const r of [34, 60]) {
-    paving.push({ pts: Array.from({ length: 33 }, (_, i): P2 => at(r, (i / 32) * Math.PI * 2)), half: 2.4 });
-    for (const s of [-1, 1]) {
-      const row = r + s * 9.4;
-      for (let a = 0.1; a < Math.PI * 2 - 0.1; ) {
-        const w = 7.5 + rnd() * 4.5;
-        const step = (w + 1 + rnd() * 3.5) / row;
-        const mid = a + step / 2;
-        a += step;
-        const q = Math.abs(Math.sin(mid * 2)) * row * 0.5;
-        const [x, z] = at(row, mid);
-        if (q < 3.6 + w / 2 || g(x, z) < 1.6) continue;
-        house(x, z, w, 8 + rnd() * 1.5, 5 + rnd() * 3.5, -(mid + turn) - Math.PI / 2, rnd() > 0.5 ? TONE.stone : TONE.stone2, rnd() > 0.45 ? TONE.roof2 : TONE.roof);
+  const lots: Array<[number, number, number]> = [];
+  for (const { pts, sides } of streets) {
+    for (let k = 1; k < pts.length; k++) {
+      const [[ax, az], [bx, bz]] = [pts[k - 1], pts[k]];
+      const len = Math.hypot(bx - ax, bz - az);
+      const [tx, tz] = [(bx - ax) / len, (bz - az) / len];
+      for (const s of sides) {
+        for (let run = 5; run < len - 3; ) {
+          const w = (v.id === 'horses' ? 15 : 7.5) + rnd() * 4.5;
+          const [x, z] = [ax + tx * (run + w / 2) - tz * s * 8.4, az + tz * (run + w / 2) + tx * s * 8.4];
+          run += w + 1 + rnd() * 3;
+          if (g(x, z) < 1.6 || streets.some((q) => lineDistance(q.pts, x, z) < 7.4) || lots.some(([lx, lz, r]) => Math.hypot(lx - x, lz - z) < r + w / 2 - 0.4)) continue;
+          lots.push([x, z, w / 2]);
+          house(x, z, w, 8 + rnd() * 1.5, 5 + rnd() * 3, -Math.atan2(tz, tx), rnd() > 0.5 ? TONE.stone : TONE.stone2, v.id === 'horses' ? TONE.roof2 : TONE.roof);
+        }
       }
+      for (let run = 4; run < len; run += 14) figure(ax + tx * run + rnd() * 2, az + tz * run + rnd() * 2);
     }
   }
-  tower(...tuple(at(10, 0.8), g), 3, 20, TONE.stone, v.id === 'harbour' ? TONE.nobleRoof : TONE.roof);
-  for (let i = 0; i < 14; i++) figure(...at(4 + rnd() * 26, rnd() * 6.3));
+  if (v.id === 'harbour') {
+    for (const dx of [-46, 6, 56]) add('box', v.x + dx, -4, v.z + 104, 6, 6.2, 74, 0, TONE.stone2);
+    tower(v.x + 92, g(v.x + 92, v.z + 60), v.z + 60, 4.6, 34, TONE.royal, TONE.nobleRoof);
+  }
+  if (v.id === 'smiths') for (const [dx, dz] of [[-30, -4], [-46, 2], [-40, -12]]) add('round', v.x + dx, g(v.x + dx, v.z + dz), v.z + dz, 2.6, 19, 2.6, 0, TONE.stone3);
+  if (v.id === 'mill') add('round', v.x + 88, g(v.x + 88, v.z + 20) - 1, v.z + 20, 8, 16, 8, 0, TONE.stone);
 }
 
 /** Fields round the villages, woods, watchtowers along the roads. */
@@ -604,33 +640,57 @@ const K = 1.35;
 const Y0 = CAP.hillLevel;
 const at = (f: number, s: number): [number, number] => onAxis(f * K, s * K);
 const YAW = Math.atan2(AXIS.x, AXIS.z);
+const local = (f: number, s: number): [number, number, number] => {
+  const [x, z] = at(f, s);
+  return [x, 0, z];
+};
 
 const ROYAL: Record<Royal, (add: Add, tower: Tower) => void> = {
-  /** It lies curled on the rock: a long hall, ribs over it like a back, two sweeping wings, a neck. */
+  /** It lies curled on the rock: three great arches over a long hall, a neck, two wings, and an open gable a dragon walks through. */
   ribs(add0, tower0) {
     const [add, tower] = grown(add0, tower0);
-    const [cx, cz] = at(-6, 0);
-    add('box', cx, -8, cz, 26, 46, 62, YAW, TONE.royal);
-    add('roof', cx, 38, cz, 64, 18, 28, YAW + Math.PI / 2, TONE.royalRoof);
-    for (let i = 0; i < 9; i++) {
-      const f = 22 - i * 7;
-      const h = 44 + Math.sin((i / 8) * Math.PI) * 26;
-      for (const s of [-1, 1]) {
-        const [x, z] = at(f, s * 17);
-        add('box', x, -8, z, 9, h, 2.4, YAW, TONE.royal);
-        const [px, pz] = at(f, s * 15);
-        add('cone', px, h - 8, pz, 5, 16, 3, YAW, TONE.royalRoof);
-      }
-    }
-    const [dx, dz] = at(25.4, 0);
-    add('box', dx, 0, dz, 15, 27, 1, YAW, TONE.dark);
-    const [nx, nz] = at(-32, 0);
-    tower(nx, 0, nz, 8, 104, TONE.royal, TONE.royalRoof);
+    const [cx, cz] = at(-12, 0);
+    add('box', cx, -8, cz, 26, 44, 50, YAW, TONE.royal);
+    add('roof', cx, 36, cz, 52, 20, 29, YAW + Math.PI / 2, TONE.royalRoof);
+    // The front: two jambs and a gable round a deep opening, 21 m wide and 38 m high in the game.
     for (const s of [-1, 1]) {
-      for (let i = 0; i < 6; i++) {
-        const [x, z] = at(-14 + i * i * 1.4, s * (22 + i * 3.4));
-        tower(x, 0, z, 3.6 - i * 0.2, 66 - i * 8, TONE.royal, TONE.royalRoof);
+      const [x, z] = at(19, s * 11.5);
+      add('box', x, -8, z, 7, 44, 13, YAW, TONE.royal);
+      tower(...local(24, s * 15), 3.4, 46, TONE.royal, TONE.royalRoof);
+    }
+    const [gx, gz] = at(19, 0);
+    add('box', gx, 28, gz, 17, 8, 13, YAW, TONE.royal);
+    add('roof', gx, 36, gz, 15, 17, 32, YAW + Math.PI / 2, TONE.royalRoof);
+    const [ix, iz] = at(13.2, 0);
+    add('box', ix, 0, iz, 16, 28, 1, YAW, TONE.dark);
+    // The landing before it, and beside it a door and a stair for people.
+    const [lx, lz] = at(33, 0);
+    add('box', lx, -1, lz, 24, 2.2, 13, YAW, TONE.royal);
+    const [px, pz] = at(25.8, 11.5);
+    add('box', px, 0, pz, 1.4, 2.3, 0.4, YAW, TONE.dark);
+    // Three arches, each its own height, like a back.
+    for (const [f, h] of [[6, 58], [-11, 74], [-27, 62]] as const) {
+      for (const s of [-1, 1]) {
+        const [x, z] = at(f, s * 18.5);
+        add('box', x, -8, z, 9, h, 7, YAW, TONE.royal);
+        const [qx, qz] = at(f, s * 13);
+        add('cone', qx, h - 9, qz, 9, 20, 7, YAW, TONE.royalRoof);
       }
+      const [x, z] = at(f, 0);
+      add('box', x, h - 14, z, 30, 6, 6, YAW, TONE.royal);
+    }
+    tower(...local(-38, 0), 7.5, 106, TONE.royal, TONE.royalRoof);
+    // Wings: a bone at each joint, a high wall stretched between them.
+    for (const s of [-1, 1]) {
+      const joints = [[-16, 23, 60], [-20, 33, 46], [-10, 41, 30], [6, 44, 17]] as const;
+      joints.forEach(([f, q, h], i) => {
+        tower(...local(f, s * q), 2.8, h, TONE.royal, TONE.royalRoof);
+        if (!i) return;
+        const [pf, pq, ph] = joints[i - 1];
+        const [x, z] = at((f + pf) / 2, (s * (q + pq)) / 2);
+        const [[ax, az], [bx, bz]] = [at(f, s * q), at(pf, s * pq)];
+        add('box', x, -8, z, Math.hypot(bx - ax, bz - az) / K, (h + ph) / 2 + 4, 1.8, -Math.atan2(bz - az, bx - ax), TONE.royal);
+      });
     }
   },
   /** A crown: one vast round keep, open to the sky, in a ring of spires. */
