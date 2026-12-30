@@ -124,6 +124,14 @@ const FAR = 7;
 /** A guard goes up, an evade starts this long before the blow (s). */
 const GUARD_LEAD = 0.09;
 const EVADE_LEAD = 0.13;
+/**
+ * #214: a caster with a blade in its face: nearer than this share of the distance it likes it is pressed. It puts up
+ * its wall, and gets away about so often a second (times its skill at defending). A blade's dashes are quicker than its eyes: from where they reach, a held guard goes up beforehand.
+ */
+const PRESSED = 0.62;
+const BREAKS_OFF = 1.6;
+const DASHES = 8.5;
+const BEFOREHAND = 1.1;
 /** After this long without a chance it stops waiting for one (s). */
 const LATE = 0.12;
 
@@ -236,6 +244,21 @@ export class RivalMind {
     }
     if (this.punishing && this.seen.phase !== 'recovery' && this.seen.phase !== 'reel') this.punishing = false;
 
+    // Pressed: first some room, then everything else.
+    if (this.liked >= KEEPS_OFF && far < this.liked * PRESSED && this.random() < skill.defend * BREAKS_OFF * dt * 4) {
+      const wall = this.pick(view, 0, 'ward');
+      if (wall) return this.press(wall);
+      if (view.evadeReady && this.random() < 0.25) {
+        this.evade(dx / far, dz / far, -1.4);
+        return out;
+      }
+    }
+
+    if (this.liked >= KEEPS_OFF && far < DASHES && !this.punishing && this.random() < skill.defend * BEFOREHAND * dt) {
+      const guard = this.pick(view, 0, 'guard');
+      if (guard) return this.press(guard);
+    }
+
     const mend = view.hp < 0.55 ? this.pick(view, far, 'heal') : null;
     if (mend) return this.press(mend);
 
@@ -281,7 +304,6 @@ export class RivalMind {
   }
 
   private defend(view: RivalView, ux: number, uz: number, far: number): boolean {
-    const out = this.intent;
     const wall = far > FAR && this.random() < WALLS ? this.pick(view, 0, 'ward') : null;
     if (wall) {
       this.press(wall);
@@ -296,15 +318,20 @@ export class RivalMind {
     }
     if (view.evadeReady) {
       // Across the line of it, a little away or on.
-      const on = closes ? 0.6 : -0.25;
-      out.evade = true;
-      out.evadeX = -uz * this.circle + ux * on;
-      out.evadeZ = ux * this.circle + uz * on;
+      this.evade(ux, uz, closes ? 0.6 : this.liked >= KEEPS_OFF && far < this.liked ? -1.4 : -0.25);
       return true;
     }
     const ward = this.pick(view, 0, 'ward');
     if (ward) this.press(ward);
     return ward !== null;
+  }
+
+  /** Sideways, and `on` as much towards the other one (away: negative). */
+  private evade(ux: number, uz: number, on: number): void {
+    const out = this.intent;
+    out.evade = true;
+    out.evadeX = -uz * this.circle + ux * on;
+    out.evadeZ = ux * this.circle + uz * on;
   }
 
   // ---- attack ---------------------------------------------------------------------------

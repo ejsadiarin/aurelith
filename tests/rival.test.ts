@@ -69,6 +69,53 @@ describe('the rival’s mind (#82)', () => {
     expect(afar.on).toBe(afar.evades);
   });
 
+  it('#214: a caster with a blade in its face raises its wall and gets away; at its own distance it does neither', () => {
+    const pressed = (z: number, liked: number): { walls: number; away: number; on: number } => {
+      const sum = { walls: 0, away: 0, on: 0 };
+      for (let seed = 1; seed <= 20; seed++) {
+        const { view, foe } = stage({ basicReady: false });
+        foe.z = z;
+        let walls = 1;
+        view.ready = () => walls > 0;
+        const mind = new RivalMind(RIVAL_SKILL.middle, [{ art: 'cloister', use: 'ward', reach: 0, near: 0, flight: 0, hold: 0.05 }], liked, seeded(seed));
+        for (let i = 0; i < 180; i++) {
+          const w = mind.think(view, DT);
+          if (w.press === 'cloister') {
+            sum.walls++;
+            walls--;
+          }
+          if (!w.evade) continue;
+          if (w.evadeZ < 0) sum.away++;
+          else sum.on++;
+        }
+      }
+      return sum;
+    };
+    const near = pressed(2.5, 9);
+    expect(near.walls).toBeGreaterThan(15);
+    expect(near.away).toBeGreaterThan(20);
+    expect(near.on).toBe(0);
+    // Nobody is swinging at it: at its own distance there is nothing to get away from, and a blade wants to be this near.
+    expect(pressed(9, 9)).toEqual({ walls: 0, away: 0, on: 0 });
+    expect(pressed(2.5, 3)).toEqual({ walls: 0, away: 0, on: 0 });
+  });
+
+  it('#214: a caster has its pane up before a blade within a dash of it strikes, not against one far off', () => {
+    const panes = (z: number, liked: number): number => {
+      let n = 0;
+      for (let seed = 1; seed <= 20; seed++) {
+        const { view, foe } = stage({ basicReady: false, evadeReady: false });
+        foe.z = z;
+        const mind = new RivalMind(RIVAL_SKILL.middle, [{ art: 'mirror', use: 'guard', reach: 2, near: 0, flight: 0, hold: 0.8 }], liked, seeded(seed));
+        for (let i = 0; i < 180; i++) if (mind.think(view, DT).press === 'mirror') n++;
+      }
+      return n;
+    };
+    expect(panes(7, 9)).toBeGreaterThan(20);
+    expect(panes(12, 9)).toBe(0);
+    expect(panes(3, 3)).toBe(0);
+  });
+
   it('sees the other one only after its reaction time', () => {
     const { reaction } = RIVAL_SKILL.middle;
     const { view, foe } = stage();
