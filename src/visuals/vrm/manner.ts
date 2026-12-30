@@ -431,7 +431,9 @@ const GRACE: Manner = {
         f.turn('chest', 'x', -0.039 * breath);
         f.turn('neck', 'x', 0.0355 * air(f.u, 0.025));
         f.turn('shoulder_l', 'z', 0.016 * air(f.u, 0.035));
-        f.turn('shoulder_r', 'z', -0.016 * air(f.u, 0.035));
+        // The hand on the staff rests: it does not rise and fall with the chest (and does not jerk when she sets off).
+        if (f.clip === 'Idle_Loop') f.turn('arm_r', 'x', 0.049 * breath);
+        else f.turn('shoulder_r', 'z', -0.016 * air(f.u, 0.035));
       }
       if (f.clip === 'Yes' || f.clip === 'Idle_Talking_Loop') return;
       f.hangArm('l', 0.235, 0.01 + 0.006 * breath);
