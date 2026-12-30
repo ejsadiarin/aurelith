@@ -9,6 +9,8 @@ import type { NetsInput } from './SurfaceNets';
 
 export const CHUNK = 32;
 export const FRESH = 0x80;
+/** Numbers per stretch of rock in `runs`: first x, last x, row, search. */
+const RUN = 4;
 
 export interface VolumeShape {
   /** World min corner and size (m); samples cover it at `voxel` spacing. */
@@ -34,6 +36,53 @@ export interface Detached {
   samples: number;
 }
 
+/** Whole z-planes of a volume, `z0` up to (not including) `z1`: all that the chunks of layer `k` need. */
+export interface VoxelLayer {
+  data: Float32Array;
+  mat: Uint8Array;
+  nx: number;
+  ny: number;
+  z0: number;
+  z1: number;
+  k: number;
+  /** Of the volume, not of the layer. */
+  voxel: number;
+  ox: number;
+  oy: number;
+  oz: number;
+}
+
+/**
+ * Mesher input for one chunk of a layer: its samples plus one on each side (outside
+ * the volume reads as empty). Faces are owned by edges starting inside it.
+ */
+export function chunkOf(layer: VoxelLayer, i: number, j: number): NetsInput {
+  const { nx, ny, voxel: v } = layer;
+  const n = CHUNK + 3;
+  const sdf = new Float32Array(n * n * n);
+  const material = new Uint8Array(sdf.length);
+  const gx = i * CHUNK - 1;
+  const gy = j * CHUNK - 1;
+  const gz = layer.k * CHUNK - 1;
+  sdf.fill(v);
+  // Copy whole x-rows of the overlap.
+  const x0 = Math.max(0, -gx);
+  const x1 = Math.min(n, nx - gx);
+  for (let z = 0; z < n; z++) {
+    const Z = gz + z;
+    if (Z < layer.z0 || Z >= layer.z1 || x1 <= x0) continue;
+    for (let y = 0; y < n; y++) {
+      const Y = gy + y;
+      if (Y < 0 || Y >= ny) continue;
+      const o = x0 + n * (y + n * z);
+      const s = gx + x0 + nx * (Y + ny * (Z - layer.z0));
+      sdf.set(layer.data.subarray(s, s + x1 - x0), o);
+      material.set(layer.mat.subarray(s, s + x1 - x0), o);
+    }
+  }
+  return { sdf, material, nx: n, ny: n, nz: n, scale: v, ox: layer.ox + gx * v, oy: layer.oy + gy * v, oz: layer.oz + gz * v, lo: [1, 1, 1], hi: [CHUNK + 1, CHUNK + 1, CHUNK + 1] };
+}
+
 /** Sample-index box [x0, y0, z0, x1, y1, z1] (inclusive). */
 export type SampleBox = [number, number, number, number, number, number];
 
@@ -49,12 +98,23 @@ export class VoxelVolume {
   readonly mat: Uint8Array;
   /** Per column: the highest sample index at or below the ground (+1 voxel). */
   private readonly anchorTop: Int16Array;
-  /** #42: samples that turned from rock to air, or the other way, since `detach` last looked: only beside them can anything have come loose. */
+  /** The highest of them per z, so most rows need no look at their columns. */
+  private readonly anchorMost: Int16Array;
+  /**
+   * #42: samples that turned from rock to air, or the other way, since `detach` last looked, as stretches along x
+   * [first, last, …]: only beside them can anything have come loose.
+   */
   private altered: number[] = [];
-  /** What `detach` has been to, by its running number: nothing to clear between cuts. */
-  private readonly marks: Uint32Array;
-  private readonly queue: Int32Array;
-  private mark = 0;
+  /** `detach` works on whole stretches of rock along x: where each begins and ends, the row it lies in and the search that came by. */
+  private readonly runs: Int32Array;
+  /** Per row (y + ny·z): its first stretch in `runs`, one past its last, and the look they were read for. */
+  private readonly rowFrom: Int32Array;
+  private readonly rowTo: Int32Array;
+  private readonly rowLook: Uint32Array;
+  private look = 0;
+  /** Per row: no sample in it is lower than this (carving only raises them), so a cut can pass over rows of air (#42). */
+  private readonly rowLeast: Float32Array;
+  private runCount = 0;
 
   constructor(private readonly shape: VolumeShape) {
     const v = shape.voxel;
@@ -69,13 +129,19 @@ export class VoxelVolume {
     this.data = new Float32Array(this.nx * this.ny * this.nz);
     this.mat = new Uint8Array(this.data.length);
     this.anchorTop = new Int16Array(this.nx * this.nz);
-    this.marks = new Uint32Array(this.data.length);
-    this.queue = new Int32Array(this.data.length);
+    this.anchorMost = new Int16Array(this.nz);
+    const rows = this.ny * this.nz;
+    // Rock and air by turns is the most a row can hold.
+    this.runs = new Int32Array(rows * Math.ceil(this.nx / 2) * RUN);
+    this.rowLeast = new Float32Array(rows);
+    this.rowFrom = new Int32Array(rows);
+    this.rowTo = new Int32Array(rows);
+    this.rowLook = new Uint32Array(rows);
     this.rebuild();
   }
 
   get bytes(): number {
-    return this.data.byteLength + this.mat.byteLength + this.anchorTop.byteLength + this.marks.byteLength + this.queue.byteLength;
+    return this.data.byteLength + this.mat.byteLength + this.anchorTop.byteLength + this.runs.byteLength + this.rowFrom.byteLength * 4;
   }
 
   index(x: number, y: number, z: number): number {
@@ -86,17 +152,21 @@ export class VoxelVolume {
   rebuild(): void {
     this.altered = [];
     const { nx, ny, nz, voxel: v } = this;
+    this.anchorMost.fill(-1);
+    this.rowLeast.fill(Infinity);
     for (let z = 0; z < nz; z++) {
       for (let x = 0; x < nx; x++) {
         const wx = this.ox + x * v;
         const wz = this.oz + z * v;
         this.anchorTop[x + nx * z] = Math.floor((this.shape.ground(wx, wz) + v - this.oy) / v);
+        this.anchorMost[z] = Math.max(this.anchorMost[z], this.anchorTop[x + nx * z]);
         for (let y = 0; y < ny; y++) {
           const i = this.index(x, y, z);
           const border = x === 0 || y === 0 || z === 0 || x === nx - 1 || y === ny - 1 || z === nz - 1;
           const wy = this.oy + y * v;
           const d = border ? v : this.shape.sdf(wx, wy, wz);
           this.data[i] = d;
+          if (d < this.rowLeast[y + ny * z]) this.rowLeast[y + ny * z] = d;
           this.mat[i] = d < v * 2 ? this.shape.material(wx, wy, wz) & 0x7f : 1;
         }
       }
@@ -158,12 +228,13 @@ export class VoxelVolume {
           if (mode === 'carve') {
             if (-d <= old) continue;
             this.data[i] = -d;
-            if (old < 0 && d <= 0) this.altered.push(i);
+            if (old < 0 && d <= 0) this.alter(i);
             if (Math.abs(d) < v * 1.5) this.mat[i] = (this.mat[i] & 0x7f) | FRESH;
           } else {
             if (d >= old) continue;
             this.data[i] = d;
-            if (old >= 0 && d < 0) this.altered.push(i);
+            if (d < this.rowLeast[y + this.ny * z]) this.rowLeast[y + this.ny * z] = d;
+            if (old >= 0 && d < 0) this.alter(i);
             this.mat[i] = material & 0x7f;
           }
           changed = true;
@@ -171,6 +242,14 @@ export class VoxelVolume {
       }
     }
     return changed ? [x0, y0, z0, x1, y1, z1] : null;
+  }
+
+  /** Note a sample that turned: it lengthens the last stretch, or begins one. */
+  private alter(i: number): void {
+    const altered = this.altered;
+    const n = altered.length;
+    if (n > 0 && altered[n - 1] === i - 1) altered[n - 1] = i;
+    else altered.push(i, i);
   }
 
   carveSphere(cx: number, cy: number, cz: number, r: number): SampleBox | null {
@@ -197,7 +276,6 @@ export class VoxelVolume {
   carveSlab(nx: number, ny: number, nz: number, d: number, thickness: number): SampleBox | null {
     const half = thickness / 2;
     const v = this.voxel;
-    const { data, mat } = this;
     // #42: only six voxels to either side: that leaves the surface the very same, normals too (four move a few normals by a thousandth).
     const reach = half + v * 6;
     let changed = false;
@@ -216,20 +294,32 @@ export class VoxelVolume {
           x0 = Math.max(x0, Math.ceil(Math.min(a, b)));
           x1 = Math.min(x1, Math.floor(Math.max(a, b)));
         }
-        const row = this.index(0, y, z);
-        for (let x = x0; x <= x1; x++) {
-          const i = row + x;
-          const old = data[i];
-          const cut = half - Math.abs(at + step * x);
-          if (cut <= old) continue;
-          data[i] = cut;
-          if (old < 0 && cut >= 0) this.altered.push(i);
-          if (Math.abs(cut) < v * 1.5) mat[i] = (mat[i] & 0x7f) | FRESH;
-          changed = true;
-        }
+        // Where the cut comes closest it is deepest: if not even that reaches below the row's lowest sample, nothing here changes.
+        const a = at + step * x0;
+        const b = at + step * x1;
+        if (a * b > 0 && half - Math.min(Math.abs(a), Math.abs(b)) <= this.rowLeast[y + this.ny * z]) continue;
+        if (this.carveRow(this.index(0, y, z), x0, x1, at, step, half)) changed = true;
       }
     }
     return changed ? [1, 1, 1, this.nx - 2, this.ny - 2, this.nz - 2] : null;
+  }
+
+  /** One row of a slab, whose distance runs from `at` in steps of `step`. Whether anything changed. */
+  private carveRow(row: number, x0: number, x1: number, at: number, step: number, half: number): boolean {
+    const { data, mat } = this;
+    const skin = this.voxel * 1.5;
+    let changed = false;
+    for (let x = x0; x <= x1; x++) {
+      const i = row + x;
+      const old = data[i];
+      const cut = half - Math.abs(at + step * x);
+      if (cut <= old) continue;
+      data[i] = cut;
+      if (old < 0 && cut >= 0) this.alter(i);
+      if (Math.abs(cut) < skin) mat[i] = (mat[i] & 0x7f) | FRESH;
+      changed = true;
+    }
+    return changed;
   }
 
   /** #102: a standing slot from (ax, az) to (bx, bz), between two heights: what an upright blade leaves. */
@@ -289,104 +379,154 @@ export class VoxelVolume {
    * out of the volume and returned (largest first). Islands under `minSamples`
    * just vanish (dust). Whatever is loose now touches a sample altered since
    * the last look, so the search starts there, goes down first, and stops at
-   * the first anchored sample (#42); `tests/voxelVolume.test.ts` holds it
-   * against a flood of the whole volume.
+   * the first anchored sample; `tests/voxelVolume.test.ts` holds it against a
+   * flood of the whole volume. It goes by stretches of rock along x, not by
+   * samples (#42): the first cut meets code the engine has not
+   * compiled yet, where every step per sample costs many times over.
    */
   detach(minSamples = 8): { pieces: Detached[]; box: SampleBox | null; removed: number } {
-    const { nx, ny, nz, data, marks, queue } = this;
-    const sy = nx;
-    const sz = nx * ny;
+    const { nx, ny, nz, data, mat, runs, rowFrom, rowTo } = this;
     const altered = this.altered;
     this.altered = [];
-    // Each search has its own number; from `first` on they belong to this look.
-    if (this.mark > 0xfffffff0 - altered.length * 7) {
-      marks.fill(0);
-      this.mark = 0;
-    }
-    const first = this.mark + 1;
-    const loose: Array<{ from: number; cells: Int32Array }> = [];
-    const stack: number[] = [];
-    const sides = [0, -sy, 1, -1, sz, -sz, sy];
-    /** Does the rock at `start` stand on the ground? If not, all of it is one island. */
-    const search = (start: number): void => {
-      const mine = ++this.mark;
-      let tail = 0;
-      let least = start;
-      stack.length = 0;
-      stack.push(start);
-      marks[start] = mine;
-      while (stack.length > 0) {
-        const at = stack.pop()!;
-        queue[tail++] = at;
-        if (at < least) least = at;
-        const y = Math.floor(at / nx) % ny;
-        if (y >= 1 && y <= Math.min(ny - 2, this.anchorTop[(at % nx) + nx * Math.floor(at / sz)])) return;
-        // The way down is pushed last and so taken first.
-        for (let k = 6; k > 0; k--) {
-          const to = at + sides[k];
-          if (data[to] >= 0 || marks[to] === mine) continue;
-          // Reached by an earlier search of this look: that one ended on the ground, or it would have come here itself.
-          if (marks[to] >= first) return;
-          marks[to] = mine;
-          stack.push(to);
+    this.look++;
+    this.runCount = 0;
+    const loose: Array<{ from: number; count: number; runs: number[] }> = [];
+    let searches = 0;
+    for (let a = 0; a < altered.length; a += 2) {
+      const row = Math.floor(altered[a] / nx);
+      const x0 = altered[a] - row * nx;
+      const x1 = altered[a + 1] - row * nx;
+      for (let side = 0; side < 5; side++) {
+        // Below, the row itself (with its two ends), before, behind, above.
+        const beside = side === 0 ? row - 1 : side === 1 ? row : side === 2 ? row - ny : side === 3 ? row + ny : row + 1;
+        const wide = side === 1 ? 1 : 0;
+        this.readRow(beside);
+        for (let r = rowFrom[beside]; r < rowTo[beside]; r += RUN) {
+          if (runs[r] > x1 + wide || runs[r + 1] < x0 - wide || runs[r + 3] !== 0) continue;
+          const island = this.search(r, ++searches);
+          if (island) loose.push(island);
         }
       }
-      loose.push({ from: least, cells: queue.slice(0, tail) });
-    };
-    for (const cell of altered) for (const side of sides) if (data[cell + side] < 0 && marks[cell + side] < first) search(cell + side);
+    }
     loose.sort((a, b) => a.from - b.from);
     const pieces: Detached[] = [];
     let removed = 0;
     const box: SampleBox = [nx, ny, nz, -1, -1, -1];
-    for (const { cells } of loose) {
-      const count = cells.length;
+    const v = this.voxel;
+    for (const island of loose) {
       let x0 = nx;
       let y0 = ny;
       let z0 = nz;
       let x1 = -1;
       let y1 = -1;
       let z1 = -1;
-      for (let q = 0; q < count; q++) {
-        const j = cells[q];
-        const x = j % nx;
-        const y = Math.floor(j / nx) % ny;
-        const z = Math.floor(j / sz);
-        if (x < x0) x0 = x;
+      for (const r of island.runs) {
+        const z = Math.floor(runs[r + 2] / ny);
+        const y = runs[r + 2] - z * ny;
+        if (runs[r] < x0) x0 = runs[r];
         if (y < y0) y0 = y;
         if (z < z0) z0 = z;
-        if (x > x1) x1 = x;
+        if (runs[r + 1] > x1) x1 = runs[r + 1];
         if (y > y1) y1 = y;
         if (z > z1) z1 = z;
       }
+      const keep = island.count >= minSamples;
       // Its own grid, one empty sample all round.
       const bx = x1 - x0 + 3;
       const by = y1 - y0 + 3;
       const bz = z1 - z0 + 3;
-      const sdf = new Float32Array(bx * by * bz).fill(this.voxel);
+      const sdf = new Float32Array(keep ? bx * by * bz : 0).fill(v);
       const material = new Uint8Array(sdf.length).fill(1);
-      for (let q = 0; q < count; q++) {
-        const j = cells[q];
-        const x = j % nx;
-        const y = Math.floor(j / nx) % ny;
-        const z = Math.floor(j / sz);
-        const k = x - x0 + 1 + bx * (y - y0 + 1 + by * (z - z0 + 1));
-        sdf[k] = this.data[j];
-        material[k] = this.mat[j];
-        this.data[j] = this.voxel;
+      for (const r of island.runs) {
+        const row = runs[r + 2];
+        const from = row * nx + runs[r];
+        const to = row * nx + runs[r + 1] + 1;
+        if (keep) {
+          const z = Math.floor(row / ny);
+          const at = runs[r] - x0 + 1 + bx * (row - z * ny - y0 + 1 + by * (z - z0 + 1));
+          sdf.set(data.subarray(from, to), at);
+          material.set(mat.subarray(from, to), at);
+        }
+        data.fill(v, from, to);
       }
-      removed += count;
+      removed += island.count;
       box[0] = Math.min(box[0], x0 - 1);
       box[1] = Math.min(box[1], y0 - 1);
       box[2] = Math.min(box[2], z0 - 1);
       box[3] = Math.max(box[3], x1 + 1);
       box[4] = Math.max(box[4], y1 + 1);
       box[5] = Math.max(box[5], z1 + 1);
-      if (count < minSamples) continue;
-      const v = this.voxel;
-      pieces.push({ sdf, material, nx: bx, ny: by, nz: bz, ox: this.ox + (x0 - 1) * v, oy: this.oy + (y0 - 1) * v, oz: this.oz + (z0 - 1) * v, samples: count });
+      if (keep) pieces.push({ sdf, material, nx: bx, ny: by, nz: bz, ox: this.ox + (x0 - 1) * v, oy: this.oy + (y0 - 1) * v, oz: this.oz + (z0 - 1) * v, samples: island.count });
     }
     pieces.sort((a, b) => b.samples - a.samples);
     return { pieces, box: removed > 0 ? box : null, removed };
+  }
+
+  /** The stretches of rock in a row, read once per look. */
+  private readRow(row: number): void {
+    if (this.rowLook[row] === this.look) return;
+    this.rowLook[row] = this.look;
+    const { nx, data, runs } = this;
+    let n = this.runCount;
+    this.rowFrom[row] = n;
+    const base = row * nx;
+    const end = base + nx;
+    // The outermost samples are always empty, so every stretch ends inside its row.
+    for (let i = base; i < end; i++) {
+      if (data[i] >= 0) continue;
+      const from = i;
+      do i++;
+      while (data[i] < 0);
+      runs[n] = from - base;
+      runs[n + 1] = i - 1 - base;
+      runs[n + 2] = row;
+      runs[n + 3] = 0;
+      n += RUN;
+    }
+    this.rowTo[row] = n;
+    this.runCount = n;
+  }
+
+  /** Does the rock of the stretch at `start` stand on the ground? If not, all of it is one island. */
+  private search(start: number, mine: number): { from: number; count: number; runs: number[] } | null {
+    const { nx, ny, runs, rowFrom, rowTo } = this;
+    const stack = [start];
+    const found: number[] = [];
+    let count = 0;
+    let least = Infinity;
+    runs[start + 3] = mine;
+    while (stack.length > 0) {
+      const at = stack.pop()!;
+      const x0 = runs[at];
+      const x1 = runs[at + 1];
+      const row = runs[at + 2];
+      if (this.anchored(x0, x1, row)) return null;
+      found.push(at);
+      count += x1 - x0 + 1;
+      least = Math.min(least, row * nx + x0);
+      // The way down is pushed last and so taken first.
+      for (let side = 0; side < 4; side++) {
+        const beside = side === 0 ? row + 1 : side === 1 ? row - ny : side === 2 ? row + ny : row - 1;
+        this.readRow(beside);
+        for (let r = rowFrom[beside]; r < rowTo[beside]; r += RUN) {
+          if (runs[r] > x1 || runs[r + 1] < x0 || runs[r + 3] === mine) continue;
+          // Reached by an earlier search of this look: that one ended on the ground, or it would have come here itself.
+          if (runs[r + 3] !== 0) return null;
+          runs[r + 3] = mine;
+          stack.push(r);
+        }
+      }
+    }
+    return { from: least, count, runs: found };
+  }
+
+  /** Does any sample of a stretch lie in the ground? */
+  private anchored(x0: number, x1: number, row: number): boolean {
+    const z = Math.floor(row / this.ny);
+    const y = row - z * this.ny;
+    if (y > this.anchorMost[z]) return false;
+    for (let x = x0; x <= x1; x++) if (this.anchorTop[x + this.nx * z] >= y) return true;
+    return false;
   }
 
   /** Chunk grid size. */
@@ -406,34 +546,24 @@ export class VoxelVolume {
   }
 
   /**
-   * Mesher input for one chunk: its samples plus one on each side (outside
-   * the volume reads as empty). Faces are owned by edges starting inside it.
+   * The samples every chunk of layer `k` is made of, as a copy to hand to a worker: whole planes, so two
+   * copies in one go instead of 2,450 small ones per chunk (#42). `chunkOf` takes the single chunks out of it.
    */
+  layer(k: number): VoxelLayer {
+    return this.planes(k, (from, to) => [this.data.slice(from, to), this.mat.slice(from, to)]);
+  }
+
+  /** Mesher input for one chunk. */
   chunkInput(i: number, j: number, k: number): NetsInput {
-    const n = CHUNK + 3;
-    const sdf = new Float32Array(n * n * n);
-    const material = new Uint8Array(sdf.length);
-    const gx = i * CHUNK - 1;
-    const gy = j * CHUNK - 1;
-    const gz = k * CHUNK - 1;
-    sdf.fill(this.voxel);
-    // Copy whole x-rows of the overlap.
-    const x0 = Math.max(0, -gx);
-    const x1 = Math.min(n, this.nx - gx);
-    for (let z = 0; z < n; z++) {
-      const Z = gz + z;
-      if (Z < 0 || Z >= this.nz || x1 <= x0) continue;
-      for (let y = 0; y < n; y++) {
-        const Y = gy + y;
-        if (Y < 0 || Y >= this.ny) continue;
-        const o = x0 + n * (y + n * z);
-        const s = this.index(gx + x0, Y, Z);
-        sdf.set(this.data.subarray(s, s + x1 - x0), o);
-        material.set(this.mat.subarray(s, s + x1 - x0), o);
-      }
-    }
-    const v = this.voxel;
-    return { sdf, material, nx: n, ny: n, nz: n, scale: v, ox: this.ox + gx * v, oy: this.oy + gy * v, oz: this.oz + gz * v, lo: [1, 1, 1], hi: [CHUNK + 1, CHUNK + 1, CHUNK + 1] };
+    return chunkOf(this.planes(k, (from, to) => [this.data.subarray(from, to), this.mat.subarray(from, to)]), i, j);
+  }
+
+  private planes(k: number, take: (from: number, to: number) => [Float32Array, Uint8Array]): VoxelLayer {
+    const plane = this.nx * this.ny;
+    const z0 = Math.max(0, k * CHUNK - 1);
+    const z1 = Math.min(this.nz, (k + 1) * CHUNK + 2);
+    const [data, mat] = take(z0 * plane, z1 * plane);
+    return { data, mat, nx: this.nx, ny: this.ny, z0, z1, k, voxel: this.voxel, ox: this.ox, oy: this.oy, oz: this.oz };
   }
 
   /** Solid volume (m³), for stats and tests. */

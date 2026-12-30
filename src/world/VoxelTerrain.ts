@@ -584,7 +584,7 @@ export class VoxelTerrain {
         if (liftedSamples > 0) this.stats.detached += severed.length;
       }
       this.markGlow(volume, changed);
-      for (const [i, j, k] of volume.chunksIn(changed)) results.push(this.requestChunk(state, i, j, k));
+      results.push(...this.requestChunks(state, volume.chunksIn(changed)));
     }
     this.lastTouched = touched;
     if (!touched) return 0;
@@ -639,10 +639,10 @@ export class VoxelTerrain {
 
   private remeshAll(state: VolumeState): void {
     const [cx, cy, cz] = state.volume.chunkCounts();
-    const results: Array<Promise<ChunkResult | null>> = [];
-    for (let k = 0; k < cz; k++) for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) results.push(this.requestChunk(state, i, j, k));
+    const all: Array<[number, number, number]> = [];
+    for (let k = 0; k < cz; k++) for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) all.push([i, j, k]);
     this.pending++;
-    void Promise.all(results).then((chunks) => {
+    void Promise.all(this.requestChunks(state, all)).then((chunks) => {
       if (this.disposed) return;
       for (const result of chunks) if (result) this.swapChunk(result);
       this.settle();
@@ -654,17 +654,27 @@ export class VoxelTerrain {
     this.flush();
   }
 
-  private requestChunk(state: VolumeState, i: number, j: number, k: number): Promise<ChunkResult | null> {
-    const [cx, cy] = state.volume.chunkCounts();
-    const key = i + cx * (j + cy * k);
-    let chunk = state.chunks.get(key);
-    if (!chunk) {
-      chunk = { i, j, k, mesh: null, collider: null, want: 0, triangles: 0 };
-      state.chunks.set(key, chunk);
+  /** Ask for the meshes of chunks [i, j, k]; those of one layer travel together. */
+  private requestChunks(state: VolumeState, list: ReadonlyArray<readonly [number, number, number]>): Array<Promise<ChunkResult>> {
+    const [cx, cy, cz] = state.volume.chunkCounts();
+    const results: Array<Promise<ChunkResult>> = [];
+    for (let k = 0; k < cz; k++) {
+      const layer = list.filter((c) => c[2] === k);
+      if (layer.length === 0) continue;
+      const meshes = this.pool.meshLayer(state.volume.layer(k), state.region.painter, layer.map((c) => [c[0], c[1]] as const));
+      layer.forEach(([i, j], n) => {
+        const key = i + cx * (j + cy * k);
+        let chunk = state.chunks.get(key);
+        if (!chunk) {
+          chunk = { i, j, k, mesh: null, collider: null, want: 0, triangles: 0 };
+          state.chunks.set(key, chunk);
+        }
+        const version = ++chunk.want;
+        const target = chunk;
+        results.push(meshes[n].then((out) => ({ state, chunk: target, version, out })));
+      });
     }
-    const version = ++chunk.want;
-    const target = chunk;
-    return this.pool.mesh({ ...state.volume.chunkInput(i, j, k), painter: state.region.painter }).then((out) => ({ state, chunk: target, version, out }));
+    return results;
   }
 
   private swapChunk({ state, chunk, version, out }: ChunkResult): void {
