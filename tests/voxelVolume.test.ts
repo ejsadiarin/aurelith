@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { surfaceNets } from '../src/world/voxel/SurfaceNets';
+import { SPIRE_SITES, VOXEL_SPIRES } from '../src/world/Crags';
+import { slabShape } from '../src/world/TrainingArena';
+import { spireShape } from '../src/world/voxel/shapes';
 import { VoxelVolume, type VolumeShape } from '../src/world/voxel/VoxelVolume';
 
 /** A 6 m wide, 20 m tall spire standing on flat ground at y = 0. */
@@ -80,5 +83,66 @@ describe('voxel volumes (#23)', () => {
     const whole = surfaceNets({ sdf: volume.data, nx: volume.nx, ny: volume.ny, nz: volume.nz, scale: 0.5, ox: volume.ox, oy: volume.oy, oz: volume.oz });
     expect(tris).toBe(whole.indices.length);
     expect(volume.bytes).toBeLessThan(1e6);
+  });
+
+  /** What a flood of the whole volume from the ground leaves standing: the islands, largest first. */
+  function islands(volume: VoxelVolume, groundAt: (x: number, z: number) => number = () => 0): number[] {
+    const { nx, ny, nz, data } = volume;
+    const seen = new Uint8Array(data.length);
+    const flood = (queue: number[]): number => {
+      for (const i of queue) seen[i] = 1;
+      for (let head = 0; head < queue.length; head++) for (const d of [1, -1, nx, -nx, nx * ny, -nx * ny]) {
+        const j = queue[head] + d;
+        if (data[j] < 0 && !seen[j]) {
+          seen[j] = 1;
+          queue.push(j);
+        }
+      }
+      return queue.length;
+    };
+    const ground: number[] = [];
+    // Samples up to one voxel over the ground hold.
+    const top = (x: number, z: number): number => Math.min(ny - 2, Math.floor((groundAt(volume.ox + x * volume.voxel, volume.oz + z * volume.voxel) + volume.voxel - volume.oy) / volume.voxel));
+    for (let z = 1; z < nz - 1; z++) for (let x = 1; x < nx - 1; x++) for (let y = 1; y <= top(x, z); y++) if (data[volume.index(x, y, z)] < 0) ground.push(volume.index(x, y, z));
+    flood(ground);
+    const out: number[] = [];
+    for (let i = 0; i < data.length; i++) if (data[i] < 0 && !seen[i]) out.push(flood([i]));
+    return out.sort((a, b) => b - a);
+  }
+
+  it('#42: looking only beside the cuts finds the same loose pieces as a flood of everything', () => {
+    let state = 11;
+    const rnd = (): number => ((state = (Math.imul(state, 1103515245) + 12345) >>> 0) >>> 8) / 0x1000000;
+    let severed = 0;
+    let looks = 0;
+    for (let run = 0; run < 40; run++) {
+      const volume = new VoxelVolume(spire);
+      for (let cut = 0; cut < 14; cut++) {
+        const [x, y, z] = [rnd() * 7 - 3.5, rnd() * 20, rnd() * 7 - 3.5];
+        const kind = rnd();
+        if (kind < 0.35) volume.carveSphere(x, y, z, 0.8 + rnd() * 2.6);
+        else if (kind < 0.65) volume.carveCapsule(x - 4, y, z, x + 4, y + rnd() * 4, z, 0.6 + rnd() * 1.2);
+        else if (kind < 0.85) volume.carveSlab(0.3 * rnd(), 0.95, 0.2 * rnd(), y, 1);
+        else volume.addSphere(x * 1.1, y, z * 1.1, 0.7 + rnd(), 2);
+        // Small cuts are not always followed by a look: what they loosen has to be found later.
+        if (rnd() < 0.4) continue;
+        const expected = islands(volume);
+        const { pieces, removed } = volume.detach(1);
+        expect(pieces.map((p) => p.samples)).toEqual(expected);
+        expect(removed).toBe(expected.reduce((n, c) => n + c, 0));
+        expect(islands(volume)).toEqual([]);
+        severed += expected.length;
+        looks++;
+      }
+    }
+    expect(looks).toBeGreaterThan(150);
+    expect(severed).toBeGreaterThan(60);
+  });
+
+  it('#42: nothing is loose in the rocks as they are built, so the first cut need not look for it', () => {
+    const hills = (x: number, z: number): number => Math.sin(x * 0.11) * 1.4 + Math.cos(z * 0.09) * 1.1;
+    for (const index of VOXEL_SPIRES) expect(islands(new VoxelVolume(spireShape(SPIRE_SITES[index], hills)), hills)).toEqual([]);
+    const slab = slabShape();
+    expect(islands(new VoxelVolume(slab), slab.ground)).toEqual([]);
   });
 });
