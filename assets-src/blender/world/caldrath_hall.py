@@ -323,15 +323,14 @@ def doors(s):
                 brick(q, np.eye(4), x0, -0.1, min(y, y * 0.7), max(y, y * 0.7), z, z + 0.7, GOLD)
                 for x in np.arange(-0.9, x0 + 0.4, -1.8):
                     horn(q, (x, y, z + 0.3), (0, 1 if y > 0 else -1), 0.5, 0.2, IVORY, bend=1.5, n=3)
-        for y, deg in ((-0.36, 0), (-0.36, 180)):
-            t = Soup()
-            crest(t, np.eye(4), 4.6 if deg else -4.6, y, 14.2, 5.6, GOLD)
-            q.merge(t, turned(deg))
+        carving(q, tall)
         if sg > 0:
             # Two metres and a half: the door people use when the great ones are shut.
+            for y in (-0.5, 0.5):
+                brick(q, np.eye(4), -3.16, -1.34, min(y, 0), max(y, 0), 0.12, 2.78, GOLD)
             for y in (-0.33, 0.33):
-                brick(q, np.eye(4), -3.0, -1.5, min(y, 0), max(y, 0), 0.12, 2.6, IRON)
-                brick(q, np.eye(4), -2.88, -1.62, min(y * 1.12, 0), max(y * 1.12, 0), 0.14, 2.48, (*shade(OAK, 1.3), 0.0))
+                brick(q, np.eye(4), -3.0, -1.5, min(y * 1.6, 0), max(y * 1.6, 0), 0.12, 2.62, IRON)
+                brick(q, np.eye(4), -2.88, -1.62, min(y * 1.7, 0), max(y * 1.7, 0), 0.14, 2.48, (*shade(OAK, 1.3), 0.0))
         # The left leaf's hinge is at -hw; the right one is its mirror.
         a = math.radians(56)
         M = np.eye(4)
@@ -340,6 +339,87 @@ def doors(s):
         if sg > 0:
             M = np.diag([-1.0, 1, 1, 1]) @ M
         s.merge(q, M)
+
+
+def carving(q, tall):
+    """What is carved on a leaf, the same on both faces: mouldings, an arcade, the crest in enamel, a rising sun, tracery in the tip."""
+    dark, warm = (*shade(OAK, 0.62), 0.0), (*shade(OAK, 1.28), 0.0)
+    for deg in (0, 180):
+        t = Soup()
+        m = -1 if deg else 1
+        y = -0.3
+        bar = lambda x0, x1, z0, z1, out, col: brick(t, np.eye(4), *sorted((m * x0, m * x1)), y - out, y, z0, z1, col)
+        fields = ((0.4, 3.4), (4.5, 10.3), (11.4, 17.3), (18.4, 24.3), (25.4, None))
+        for z0, z1 in fields:
+            # A sunk field in a raised frame, a gold line inside it.
+            left = (lambda z: -9.9) if (z1 or 99) < 18.4 else (lambda z: max(-9.9, float(np.interp(z, EDGE[1], EDGE[0])) + 0.85))
+            if z1:
+                a, b = max(left(z0), left(z1)), -0.75
+                quad(t, *[(m * x, y - 0.02, z) for x, z in ((a, z0), (b, z0), (b, z1), (a, z1))], dark, (0, -1, 0))
+                for o, w, out, col in ((0.0, 0.3, 0.16, warm), (0.42, 0.09, 0.1, GOLD)):
+                    for x0, x1, za, zb in ((a + o, b - o, z0 + o, z0 + o + w), (a + o, b - o, z1 - o - w, z1 - o), (a + o, a + o + w, z0 + o, z1 - o), (b - o - w, b - o, z0 + o, z1 - o)):
+                        bar(x0, x1, za, zb, out, col)
+        # Low down an arcade of ivory, where people walk past it.
+        for i in range(6):
+            cx = -9.1 + (i + 0.5) * 1.262
+            moulding(t, m * cx, 0.4, 0.95, 1.9, 0.75, y - 0.02, 0.1, 0.12, PALE, 5)
+        # Over it two wings unfold from the ring one pulls at.
+        cx, cz = -5.32, 5.6
+        for sg in (-1, 1):
+            for k in range(6):
+                a = math.radians(6 + 15 * k)
+                ln = 3.95 - 0.2 * k if k < 4 else 4.0
+                d, n = np.array([sg * math.cos(a), 0, math.sin(a)]), np.array([-sg * math.sin(a), 0, math.cos(a)])
+                foot = np.array([cx + sg * 0.5, y - 0.08 - 0.03 * k, cz + 0.1 * k])
+                v = np.array([foot, foot + d * ln * 0.6 - n * 0.34, foot + d * ln, foot + d * ln * 0.6 + n * 0.26]) * np.array([m, 1, 1])
+                t.add(v, [[0, 1, 2], [0, 2, 3]], tint(GOLD if k % 2 else PALE, 0.95), n=np.tile([0, -1.0, 0], (4, 1)))
+        disc(t, m * cx, y, cz, 0.0, 0.62, 0.42, GOLD, 14)
+        disc(t, m * cx, y - 0.3, cz - 0.75, 0.62, 0.8, 0.2, IRON, 20)
+        # The country's sign, white on red enamel, in a ring of gold.
+        cz = 14.35
+        disc(t, m * cx, y, cz, 0.0, 2.3, 0.12, CRIMSON, 28)
+        disc(t, m * cx, y, cz, 2.3, 2.58, 0.24, GOLD, 28)
+        for i in range(16):
+            a = (i + 0.5) * math.tau / 16
+            far = 3.5 if abs(math.cos(a)) > 0.8 else 2.72
+            v = np.array([(m * (cx + math.cos(a + w) * r), y - 0.1, cz + math.sin(a + w) * r) for w, r in ((-0.09, 2.62), (0, far), (0.09, 2.62))])
+            t.add(v, [[0, 1, 2]], GOLD, n=np.tile([0, -1.0, 0], (3, 1)))
+        crest(t, np.eye(4), m * cx, y - 0.17, cz, 3.5)
+        # The sun coming up, as over the throne.
+        cx, cz = -4.75, 19.1
+        for i in range(9):
+            a = math.pi * (i + 0.5) / 9
+            far = 4.1 - (0.7 if i % 2 else 0)
+            v = np.array([(m * (cx + math.cos(a + w) * r), y - 0.1, cz + math.sin(a + w) * r) for w, r in ((-0.1, 1.75), (0, far), (0.1, 1.75))])
+            t.add(v, [[0, 1, 2]], tint(GOLD, 0.9 if i % 2 else 1.0), n=np.tile([0, -1.0, 0], (3, 1)))
+        disc(t, m * cx, y, cz, 0.0, 1.2, 0.1, CRIMSON, 16, math.pi)
+        disc(t, m * cx, y, cz, 1.2, 1.5, 0.2, GOLD, 16, math.pi)
+        # In the tip slim shafts run up into the arch.
+        for x in (-1.0, -2.2, -3.4, -4.6, -5.8):
+            up = tall(x) - 0.75
+            if up > 26.4:
+                bar(x - 0.09, x + 0.09, 25.5, up, 0.12, PALE if round(x * 5) % 2 else GOLD)
+        # Knuckles of the hinges, and spearheads where the straps end.
+        for z in (3.95, 10.85, 17.85):
+            spin(t, [(0.001, z - 0.95), (0.42, z - 0.8), (0.42, z - 0.28), (0.34, z - 0.24), (0.34, z + 0.24), (0.42, z + 0.28), (0.42, z + 0.8), (0.001, z + 0.95)], 10, GOLD, (m * -10.55, y - 0.18, 0))
+            for x in np.arange(-9.6, -0.4, 1.8):
+                disc(t, m * x, y - 0.08, z, 0.0, 0.14, 0.08, PALE, 6)
+        q.merge(t, turned(deg))
+
+
+# The leaf's outer edge: the arch's own line, as x over height.
+EDGE = (lambda p: (p[:25, 0], p[:25, 1]))(pointed(0, 10.8, 18.5, 19.3, 24))
+
+
+def disc(s, x, y, z, r0, r1, out, col, n=24, span=math.tau):
+    """A round plate or ring lying on a wall that faces -y, `out` thick."""
+    a = np.linspace(0, span, n + 1)
+    p = lambda r, t, o: (x + r * math.cos(t), y - o, z + r * math.sin(t))
+    for b, c in zip(a, a[1:]):
+        quad(s, p(r0 + 1e-3, b, out), p(r1, b, out), p(r1, c, out), p(r0 + 1e-3, c, out), col, (0, -1, 0))
+        quad(s, p(r1, b, 0), p(r1, c, 0), p(r1, c, out), p(r1, b, out), tint(col, 0.8), (math.cos((b + c) / 2), 0, math.sin((b + c) / 2)))
+        if r0 > 0.05:
+            quad(s, p(r0, b, 0), p(r0, c, 0), p(r0, c, out), p(r0, b, out), tint(col, 0.75), (-math.cos((b + c) / 2), 0, -math.sin((b + c) / 2)))
 
 
 def carpet(s):

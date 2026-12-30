@@ -7,10 +7,7 @@ import { mood } from '../anime/moods';
 import { mulberry32, noise2 } from '../noise';
 import { CityField } from './CityField';
 import { RoyalHall } from './RoyalHall';
-import { AXIS, CARRIAGE, HILL_FOOT, KINGDOM, lineDistance, onAxis, type Stand } from './plan';
-
-/** The first finished stretch of the King's Way (#265), metres from the castle: between the two outermost ring streets. */
-export const FINISHED = { from: 367, to: 421, half: 11.2 } as const;
+import { AXIS, CARRIAGE, FINISHED, HILL_FOOT, KINGDOM, lineDistance, onAxis, STAIR, type Stand } from './plan';
 
 /** Houses by the street, in order from the castle outward: piece, its width, how deep it is. */
 const NORTH = [['cd-common-a', 7, 7.6], ['cd-tavern', 15.7, 9], ['cd-craft', 9.4, 8.5]] as const;
@@ -74,6 +71,7 @@ export class CapitalScene {
     const castle = new THREE.Matrix4().makeRotationY(along).setPosition(capital.x, capital.hillLevel + 0.16, capital.z);
     this.royal = new RoyalHall(this.pieces, castle, masonry('hall'), this.ember, (g, m) => this.collide(g, m));
     this.group.add(this.royal.group, this.royal.outside);
+    this.stand('cd-wallstair', capital.x, capital.hillLevel + 0.16, capital.z, along);
     this.hill(ground);
     for (const { name, x, y, z, yaw, size } of city) this.stand(name, x, y, z, yaw, size);
     this.lights(city);
@@ -97,8 +95,8 @@ export class CapitalScene {
     for (let i = 0; i < n; i++) {
       const a = ((i + 0.5) / n) * Math.PI * 2;
       const [f, s] = [Math.cos(a) * (hill + 0.4), Math.sin(a) * (hill + 0.4)];
-      // Open where the stair and the carriage road come up.
-      if (f > 0 && (Math.abs(s) < 20 || (s > 0 && Math.abs(a - 0.42) < 0.14))) continue;
+      // Open where the great way, the people's stair and the carriage road come up.
+      if (f > 0 && (Math.abs(s) < 20 || (s < 0 && s > -30) || (s > 0 && Math.abs(a - 0.42) < 0.14))) continue;
       const [x, z] = onAxis(f, s);
       const [ox, oz] = onAxis(f * 2, s * 2);
       this.stand('cd-rampart', x, hillLevel + 0.1, z, facing(ox - x, oz - z));
@@ -139,7 +137,7 @@ export class CapitalScene {
         const [a, r] = [rnd() * Math.PI * 2, hill + 3.5 + rnd() * (HILL_FOOT + 1 - hill - 3.5)];
         const [f, s] = [Math.cos(a) * r, Math.sin(a) * r];
         const [x, z] = onAxis(f, s);
-        if (noise2(x * 0.07 + room * 9, z * 0.07) < drift || (f > 0 && Math.abs(s) < 11.5 + room) || lineDistance(road, x, z) < gap) continue;
+        if (noise2(x * 0.07 + room * 9, z * 0.07) < drift || (f > 0 && Math.abs(s) < 11.5 + room) || lineDistance(road, x, z) < gap || (f > 0 && lineDistance(STAIR, x, z) < 4 + room)) continue;
         if (r > HILL_FOOT - 8 && Math.min(Math.abs(f), Math.abs(s)) < 11) continue;
         if (taken.some(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) < tr + room)) continue;
         taken.push([x, z, room]);

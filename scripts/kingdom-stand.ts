@@ -1,7 +1,12 @@
 /** Does one stand and walk safely along the kingdom's main way (#264)? SMOKE_URL= a running server. */
 import { closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
-import { onAxis, SQUARES, KINGDOM } from '../src/world/kingdom/plan';
+import { AXIS, CARRIAGE, onAxis, SQUARES, KINGDOM } from '../src/world/kingdom/plan';
 
+/** A point of the carriage road as metres toward the gate and to the side. */
+const onSide = (i: number): [number, number] => {
+  const [dx, dz] = [CARRIAGE[i].at[0] - KINGDOM.capital.x, CARRIAGE[i].at[1] - KINGDOM.capital.z];
+  return [dx * AXIS.x + dz * AXIS.z, -dx * AXIS.z + dz * AXIS.x];
+};
 const browser = await launchChromium(false);
 let bad = 0;
 try {
@@ -21,7 +26,39 @@ try {
   const low: Array<[string, number, number]> = [['school gate', ...near('school', 36, 0)], ['pond walk', ...near('school', 14, 8)], ['hall door', ...near('school', -40, 0)], ['Oath Wall', ...near('school', -21.7, -30.3)], ['arcade', ...near('school', 20, 52)], ['training hall', ...near('school', -40.5, 96)], ['riding hall', ...near('school', -46, -89)], ['drill ground', ...near('school', 10, 95)], ['library', ...near('school', 5, -95)], ['stadium field', ...near('lists', 8, 0)], ['stadium gate', ...near('lists', 0, 66)], ['stadium walk', ...near('lists', 68, 0)]];
   const inside = new Set(low.map(([name]) => name));
   if (process.env.ONLY) spots.length = 0;
-  if (process.env.ONLY !== 'royal' && process.env.ONLY !== 'gateway') spots.push(...low);
+  if (!['royal', 'gateway', 'stair'].includes(process.env.ONLY ?? '')) spots.push(...low);
+  // Up to the castle: straight onto the landing, by the people's stair and the step at the gate, by the carriage road. Metres toward the gate and to the side.
+  if (process.env.ONLY === 'stair') {
+    const ways: Array<[string, Array<[number, number]>]> = [
+      ['the great way', [[120, 0], [90, 1], [70, 1], [52, 0]]],
+      ["the people's stair", [[112, -3], [98.5, -8], [97.5, -13.2], [80, -19.1], [58, -26.2], [48, -24.4], [41, -21], [40.5, -14], [34, -4], [22, 0]]],
+      ['down the stair', [[56, -26.7], [80, -19.1], [97, -13.8], [99, -5], [112, 0]]],
+      ['the last of the carriage road', [onSide(26), onSide(29), onSide(31), [56, 24], [48, 22]]],
+    ];
+    for (const [name, way] of ways) {
+      const goal = way.map(([f, s]) => onAxis(f, s));
+      await debug(page, `__a.teleport(${goal[0].join(', ')}, ${name.startsWith('down') ? 60 : 56})`);
+      await page.waitForTimeout(900);
+      let p = await at();
+      const path: string[] = [];
+      let k = 1;
+      const turn = async (): Promise<void> => void (await debug(page, `__a.view({ yaw: ${Math.atan2(p.x - goal[k][0], p.z - goal[k][1])}, pitch: 0.12 })`));
+      await turn();
+      await page.keyboard.down('KeyW');
+      for (let i = 0; i < 130 && k < goal.length; i++) {
+        await page.waitForTimeout(120);
+        p = await at();
+        if (Math.hypot(p.x - goal[k][0], p.z - goal[k][1]) < 1.6) {
+          path.push(`${way[k].map((v) => v.toFixed(0)).join('|')}: ${p.y.toFixed(1)}`);
+          if (++k === goal.length) break;
+        }
+        await turn();
+      }
+      await page.keyboard.up('KeyW');
+      if (k < goal.length) bad++;
+      console.log(`${k === goal.length ? '✓' : '✗'} ${name}   ${path.join('  ')}${k < goal.length ? `  stuck at ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}` : ''}`);
+    }
+  }
   // On foot from the road over Highbell's bridge, through its front and the hall in the rock to the first view (#264).
   if (process.env.ONLY === 'gateway') {
     const legs: Array<[string, number, number, number]> = [['through the gatehouse', -487, 562, -525], ['under the bell', -566, 556, -604], ['onto the court', -640, 567, -678], ['up through the hall', -738, 560, -872]];

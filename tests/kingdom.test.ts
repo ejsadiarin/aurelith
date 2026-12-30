@@ -27,6 +27,10 @@ describe('the kingdom of knights (#264)', () => {
     expect(walked).toBeGreaterThan(850);
   });
 
+  it("the hill carries its castle, and the way arrives on the landing's level", () => {
+    for (const [f, s] of [[0, 0], [50, 0], [61, 0], [52, -26], [40, 34]]) expect(height(...onAxis(f, s)), `${f}, ${s}`).toBeCloseTo(capital.hillLevel, 1);
+  });
+
   it('the carriage road is gentle enough for a carriage', () => {
     for (let i = 1; i < CARRIAGE.length; i++) {
       const [a, b] = [CARRIAGE[i - 1].at, CARRIAGE[i].at];

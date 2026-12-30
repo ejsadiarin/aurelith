@@ -65,12 +65,18 @@ export function lineDistance(pts: ReadonlyArray<P2>, x: number, z: number): numb
 /** Where the castle hill meets the nobles' ring, metres from the castle. */
 export const HILL_FOOT = 104;
 
+/** The people's stair beside the great way, foot and top (caldrath_stair.py: its x is minus `s`). */
+export const STAIR: readonly P2[] = [onAxis(100, -12), onAxis(96, -14), onAxis(58.5, -26)];
+
+/** The first finished stretch of the King's Way (#265), metres from the castle: between the two outermost ring streets. It has a floor of its own. */
+export const FINISHED = { from: 367, to: 421, half: 11.2 } as const;
+
 /** The hill's slopes, its carriage road and its long ramp left out: grass grows there though the capital is paved. */
 export function hillGreen(x: number, z: number): boolean {
   const r = Math.hypot(x - CAP.x, z - CAP.z);
   if (r < CAP.hill + 1.5 || r > HILL_FOOT + 3) return false;
   const [along, beside, front] = crossAt(x, z);
-  return !(front && along > 0 && beside < KINGDOM.roadHalf + 1) && lineDistance(CARRIAGE.map((c) => c.at), x, z) > 5.2;
+  return !(front && along > 0 && beside < KINGDOM.roadHalf + 1) && lineDistance(CARRIAGE.map((c) => c.at), x, z) > 5.2 && lineDistance(STAIR, x, z) > 4;
 }
 
 /** Level of the capital `r` metres from its castle. */
@@ -160,7 +166,8 @@ export function kingdomGround(x: number, z: number, h: number, brook: number): n
     if (v < view.r + 60) h = lerp(lerp(view.level, 6, smoothstep(view.r, view.r + 7, v)), h, smoothstep(view.r + 20, view.r + 60, v));
     if (f < LEN - 14 && f > LEN - 54 && s < roadHalf + 4) h = lerp(lerp(view.level, 6, clamp((LEN - 18 - f) / 30, 0, 1)), h, smoothstep(roadHalf, roadHalf + 4, s));
     // The river keeps the bed and shore it came with, and the land climbs gently from them.
-    h = lerp(wild, Math.min(h, 1.3 + Math.max(0, brook - 3.6) * 0.55), smoothstep(3.6, 6, brook));
+    // Not so the castle's hill: held down by this it once ended 4 m under its castle.
+    if (r > 130) h = lerp(wild, Math.min(h, 1.3 + Math.max(0, brook - 3.6) * 0.55), smoothstep(3.6, 6, brook));
   }
   const side = Math.abs(z - hall.z);
   if (x > hall.to - 6 && x < hall.from && side < hall.half + 3) {
@@ -520,6 +527,11 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
       add('box', ...raised(polar(r, a), CAP.moat.bed - 1), 1.2, CAP.innerLevel - CAP.moat.bed + (out && !bridge ? 1.9 : 1), ((Math.PI * 2) / n) * r + 0.3, -a, TONE.wall);
     }
   }
+  // A sill of pale stone where the finished stretch meets the square, and where it ends before the gate.
+  for (const f of [FINISHED.from, FINISHED.to]) {
+    const [x, z] = onAxis(f);
+    add('box', x, g(x, z) - 0.8, z, 0.7, 1.0, FINISHED.half * 2, -Math.atan2(AXIS.z, AXIS.x), TONE.royal);
+  }
   const fountain = (x: number, z: number, r: number): void => {
     const y = g(x, z);
     const k = r / 6;
@@ -619,7 +631,8 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   for (const s of [-1, 1]) fountain(...onAxis(330, s * 14), 6);
   fountain(nobles.x, nobles.z, 9);
   fountain(crafts.x, crafts.z, 8);
-  for (const s of [-1, 1]) fountain(...onAxis(44, s * 34), 7);
+  // Beside the castle's front, clear of the people's door and the carriages' turning place.
+  for (const s of [-1, 1]) fountain(...onAxis(35, s * 44), 5);
   academy(school.x, school.z, g, city, paving, pools, figure, statue);
   statue(fair.x, fair.z, 24, base, 'cd-knight-5');
   // Trees: an avenue along each great street, a ring by the moat, gardens among the nobles, one here and there in the lanes.

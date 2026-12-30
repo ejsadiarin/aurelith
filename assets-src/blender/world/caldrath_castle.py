@@ -444,8 +444,9 @@ def hall():
         box(q, -long / 2, long / 2, 0, 1.6, -4, EAVE, STONE, 0.05)
         box(q, -long / 2, long / 2, -0.5, 0.2, -4, 2.2, STONE_S, 0.12)
         for z, h, o in ((8.6, 0.5, 0.35), (EAVE - 1.7, 0.7, 0.5)):
-            box(q, -long / 2, long / 2, -o, 0.2, z, z + h, PALE, 0.08)
-        box(q, -long / 2, long / 2, -0.42, 0.2, EAVE - 1.0, EAVE - 0.62, GOLD, 0.05)
+            # Short of the ends: they lay in the front's own face and showed through it.
+            box(q, -long / 2 + 0.5, long / 2 - 0.5, -o, 0.2, z, z + h, PALE, 0.08)
+        box(q, -long / 2 + 0.5, long / 2 - 0.5, -0.42, 0.2, EAVE - 1.0, EAVE - 0.62, GOLD, 0.05)
         for i in range(bays):
             u = -long / 2 + 8 + (i + 0.5) * step if sg > 0 else long / 2 - 8 - (i + 0.5) * step
             lancet(q, g, u, -0.02, 12.6, 1.15, 10.5, lights=1)
@@ -561,7 +562,7 @@ def front():
     battlement(s, turned(0, dx, y + 1.2), 4.8, 4.8, out=0.3, deep=5, k=0.5)
     q = np.concatenate([[(dx - 0.75, 0)], pointed(dx, 0.75, 1.6, 1.1, 6), [(dx + 0.75, 0)]])
     v = np.concatenate([[(dx, y + 1.14, 1.2)], [(a_[0], y + 1.14, a_[1]) for a_ in q]])
-    s.add(v, [[0, i, i + 1] for i in range(1, len(v) - 1)], WOOD, n=np.tile([0, -1.0, 0], (len(v), 1)))
+    s.add(v, [[0, i, i + 1] for i in range(1, len(v) - 1)] + [[0, len(v) - 1, 1]], WOOD, n=np.tile([0, -1.0, 0], (len(v), 1)))
     moulding(s, dx, 0.75, 0, 1.6, 1.1, y + 1.2, 0.35, 0.3, PALE, 6)
     put("cd-gate", s)
     put("cd-gate-glass", w)
@@ -791,12 +792,14 @@ def main():
     import caldrath_academy
     import caldrath_hall
     import caldrath_stadium
+    import caldrath_stair
     import caldrath_statues
 
     caldrath_statues.make()
     caldrath_academy.make()
     caldrath_stadium.make()
     caldrath_hall.make()
+    caldrath_stair.make()
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=ARGS[0], export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=False, export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_extras=True, export_lights=False)
     print("castle", hb.total, "triangles")
