@@ -14,7 +14,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounded, rounder, sample, smooth, swell, tress, to_line, unit
+from kit import RGB, ARM, DOLL, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounded, rounder, sample, smooth, swell, tress, to_line, unit
 
 SEA = "--seaside" in sys.argv  # dressed for the beach; its colours: lagoon (the first), ivory, coral, midnight
 if SEA:
@@ -265,6 +265,9 @@ def body(own=False):
     return v, w0, arm, dict(f=f, n=n, uv=uv, along=along)
 
 
+_pen = pen
+
+
 def seaside():
     """An open shirt over his own skin, shorts, canvas shoes: cut out of the shape his clothes have, laid over the shape he has."""
     own, worn = body(True), body()
@@ -281,7 +284,8 @@ def seaside():
         r, o, z, t, nz = row(q.p), off(q.p), zed(q.p), q.arm, q.n[:, 2]
         a, fr = np.abs(o), 1 - smooth(nz, -0.1, 0.2)
         body_ = fr * (t < 0.2)
-        low = lambda c, k: mixed(c, SKIN_LOW, k)
+        low = lambda c, k: mixed(c, SKIN_LOW, k * (0.5 if BASE else 1))  # the base: a trained body told quietly, not drawn on
+        pen = (lambda pts, x, y, w, soft: _pen(pts, x, y, w + 1.4, soft + 2.2)) if BASE else _pen
         c = np.repeat(SKIN[None], len(r), 0)
         c = low(c, 0.42 * smooth(q.n[:, 1], 0.0, -0.55) * (t > 0))  # the arm's underside
         # Chest and belly as a few clean shapes, quiet ones.
@@ -311,7 +315,7 @@ def seaside():
             up, leg = t > 0.05, (r > 500) & (t < 0)
             rear = smooth(nz, 0.0, 0.3)
             d = a - np.interp(r, *np.array(LEGS_OWN)[:, :2].T)
-            say = lambda c, x, k, *shapes: forms(c, x, r, shapes, SKIN_LOW, 0.8 * k, 3.6)  # soft: they are roundings, not marks
+            say = lambda c, x, k, *shapes: forms(c, x, r, shapes, SKIN_LOW, 0.42 * k, 5.5)  # soft: they are roundings, not marks
             # The arm: biceps before, the triceps' horseshoe behind, the forearm's long muscle.
             c = say(c, lean, 0.75 * up * fr, [(6, 278), (10, 302), (8, 326), (-2, 342), (-13, 334), (-2, 347), (12, 332), (16, 300), (12, 276)], [(0, 356), (4, 384), (0, 432), (1, 384)], [(9, 354), (14, 384), (8, 440), (30, 440), (32, 360)])
             c = say(c, lean, 0.8 * up * rear, [(-13, 284), (-11, 312), (-1, 330), (10, 312), (13, 280), (7, 304), (0, 315), (-6, 304)], [(2, 358), (0, 392), (2, 434), (-3, 392)])
@@ -349,6 +353,7 @@ def seaside():
 
         hidden = outfits.hidden("his " + WEAR, r, along)[f].all(1)
         keep &= row(v[f]).max(1) < 560
+    model.forms = lambda q: bare(q) / SKIN
     chart("body", *([1100 if WEAR else 1500] * 2), bare)
     put("bare", v, f[keep & ~throat & ~hidden], uv, "body", ww, "skin", n=n, extra=dict(arm=along), keep=False)
     a_ = np.arctan2(o, 613 - z)
@@ -532,7 +537,7 @@ def trunks(own, w0):
     k = smooth(r, 440, 458) * smooth(a, 30, 22) * (1 - smooth(back, 0.4, 0.6)) * (1 - smooth(r, 520, 545))
     n = calm(v, f, 10)
     n = unit(n + (unit(np.stack([v[:, 0] * 3.0, np.full(len(v), -0.1), np.full(len(v), -1.0)], 1)) - n) * k[:, None])
-    v = v - P(0, 0, 1) * ((z - np.interp(r, rows, edge)) * k * S)[:, None] + own["n"] * 0.0036
+    v = v - P(0, 0, 1) * ((z - np.interp(r, rows, edge)) * k * S)[:, None] + own["n"] * (0 if DOLL else 0.0036)
     v = ease(v, f, smooth(r, 456, 474) * smooth(a, 32, 20) * (1 - smooth(r, 524, 545)) * (1 - 0.6 * back), 14)
     g = np.minimum(np.minimum(r - (406 - 3 * back), 566 + 3 * np.cos((a - 48) / 14) - r), (0.3 - own["along"]) * 400)
     v, w, f = cut_along(v, np.concatenate([n, np.clip(g, -30, 60)[:, None], w0], 1), f, g)
