@@ -175,7 +175,8 @@ export function tuneMaterials(vrm: VRM, blush: Blush = { value: 0 }, soak: Soak 
       const kind = classify(material.name);
       const painted = /Painted/.test(material.name);
       const tune = (painted ? INKED : TUNE)[kind];
-      material.shadingToonyFactor = tune.toony;
+      // A body's own skin turns softly from light to shade; a face keeps its one clean edge.
+      material.shadingToonyFactor = painted && kind === 'skin' && !/Face/.test(material.name) ? 0.7 : tune.toony;
       material.shadingShiftFactor = tune.shift;
       material.shadeColorFactor.multiply(new THREE.Color(tune.shade));
       if (kind === 'hair' && !painted) {

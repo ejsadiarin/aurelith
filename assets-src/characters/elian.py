@@ -14,7 +14,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import RGB, ARM, CLAY, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounded, rounder, sample, smooth, swell, tress, to_line, unit
+from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounded, rounder, sample, smooth, swell, tress, to_line, unit
 
 SEA = "--seaside" in sys.argv  # dressed for the beach; its colours: lagoon (the first), ivory, coral, midnight
 if SEA:
@@ -286,13 +286,13 @@ def seaside():
         c = low(c, 0.42 * smooth(q.n[:, 1], 0.0, -0.55) * (t > 0))  # the arm's underside
         # Chest and belly as a few clean shapes, quiet ones.
         c = low(c, 0.7 * body_ * pen([(18, 197), (40, 192), (66, 196)], a, r, 1.0, 0.5))  # collarbones
-        c = low(c, 0.62 * body_ * smooth(inside(rounded([(3, 272), (22, 279), (44, 273), (60, 256), (66, 240), (64, 262), (47, 281), (22, 285), (3, 279)], True), a, r), -0.4, 0.4))  # under the chest
+        c = low(c, 0.62 * body_ * smooth(inside(rounded([(3, 272), (22, 279), (44, 273), (60, 256), (66, 240), (64, 262), (47, 281), (22, 285), (3, 279)], True), a, r), -3.2 if BASE else -0.4, 2.4 if BASE else 0.4))  # under the chest
         c = low(c, 0.6 * body_ * pen([(0, 222), (0.4, 246), (0, 272)], o, r, 0.7, 0.5))
         c = low(c, 0.55 * body_ * pen([(0, 284), (0.4, 330), (0, 372)], o, r, 0.8, 0.5))
         for l in ([(3, 303), (14, 306), (25, 301)], [(3, 326), (14, 329), (24, 325)], [(3, 350), (13, 352), (22, 349)]):
             c = low(c, 0.45 * body_ * pen(l, a, r, 0.6, 0.5))
         c = low(c, 0.5 * body_ * pen([(30, 290), (29, 330), (24, 372), (14, 398)], a, r, 1.2, 0.6))
-        c = low(c, 0.6 * body_ * smooth(a - np.interp(r, [285, 312, 345, 372, 400], [74, 58, 46, 48, 54] if BASE else [58, 52, 45, 47, 53]), -0.5, 0.5) * smooth(r, 280, 300) * ((r < 440) if BASE else 1))  # the flank turns away
+        c = low(c, 0.6 * body_ * smooth(a - np.interp(r, [285, 312, 345, 372, 400], [74, 58, 46, 48, 54] if BASE else [58, 52, 45, 47, 53]), -7 if BASE else -0.5, 9 if BASE else 0.5) * smooth(r, 280, 300) * ((r < 440) if BASE else 1))  # the flank turns away
         c = mixed(c, SKIN_LOW * 0.72, 0.9 * body_ * pen([(-0.3, 374), (0.3, 378), (0, 382)], o, r, 1.0, 0.4))  # navel
         back = smooth(nz, 0.1, 0.3) * (t < 0.2)
         c = low(c, 0.55 * back * pen([(0, 210), (0.6, 300), (0, 392)], o, r, 1.1, 0.6))
@@ -311,7 +311,7 @@ def seaside():
             up, leg = t > 0.05, (r > 500) & (t < 0)
             rear = smooth(nz, 0.0, 0.3)
             d = a - np.interp(r, *np.array(LEGS_OWN)[:, :2].T)
-            say = lambda c, x, k, *shapes: forms(c, x, r, shapes, SKIN_LOW, k, 0.6)
+            say = lambda c, x, k, *shapes: forms(c, x, r, shapes, SKIN_LOW, 0.8 * k, 3.6)  # soft: they are roundings, not marks
             # The arm: biceps before, the triceps' horseshoe behind, the forearm's long muscle.
             c = say(c, lean, 0.75 * up * fr, [(6, 278), (10, 302), (8, 326), (-2, 342), (-13, 334), (-2, 347), (12, 332), (16, 300), (12, 276)], [(0, 356), (4, 384), (0, 432), (1, 384)], [(9, 354), (14, 384), (8, 440), (30, 440), (32, 360)])
             c = say(c, lean, 0.8 * up * rear, [(-13, 284), (-11, 312), (-1, 330), (10, 312), (13, 280), (7, 304), (0, 315), (-6, 304)], [(2, 358), (0, 392), (2, 434), (-3, 392)])
@@ -349,7 +349,6 @@ def seaside():
 
         hidden = outfits.hidden("his " + WEAR, r, along)[f].all(1)
         keep &= row(v[f]).max(1) < 560
-    model.forms = lambda q: bare(q) / SKIN
     chart("body", *([1100 if WEAR else 1500] * 2), bare)
     put("bare", v, f[keep & ~throat & ~hidden], uv, "body", ww, "skin", n=n, extra=dict(arm=along), keep=False)
     a_ = np.arctan2(o, 613 - z)
@@ -533,7 +532,7 @@ def trunks(own, w0):
     k = smooth(r, 440, 458) * smooth(a, 30, 22) * (1 - smooth(back, 0.4, 0.6)) * (1 - smooth(r, 520, 545))
     n = calm(v, f, 10)
     n = unit(n + (unit(np.stack([v[:, 0] * 3.0, np.full(len(v), -0.1), np.full(len(v), -1.0)], 1)) - n) * k[:, None])
-    v = v - P(0, 0, 1) * ((z - np.interp(r, rows, edge)) * k * S)[:, None] + own["n"] * (0 if CLAY else 0.0036)
+    v = v - P(0, 0, 1) * ((z - np.interp(r, rows, edge)) * k * S)[:, None] + own["n"] * 0.0036
     v = ease(v, f, smooth(r, 456, 474) * smooth(a, 32, 20) * (1 - smooth(r, 524, 545)) * (1 - 0.6 * back), 14)
     g = np.minimum(np.minimum(r - (406 - 3 * back), 566 + 3 * np.cos((a - 48) / 14) - r), (0.3 - own["along"]) * 400)
     v, w, f = cut_along(v, np.concatenate([n, np.clip(g, -30, 60)[:, None], w0], 1), f, g)

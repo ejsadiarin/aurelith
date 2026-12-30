@@ -56,7 +56,7 @@ const _clear = new THREE.Color();
  * Trunk and legs cast nothing: their own forms are painted already, and their
  * shade on themselves comes out as loose blotches. Hair, arms, panels, capes stay.
  */
-const TRUNK = /^(pelvis|spine_\d\d|neck_\d\d|(thigh|calf|foot|ball)_[lr])$/;
+const TRUNK = /^(pelvis|spine_\d\d|neck_\d\d|clavicle_[lr]|(thigh|calf|foot|ball)_[lr])$/;
 
 /** The mesh's shape without the triangles the trunk carries; shares every attribute. Null: nothing is left. */
 function withoutTrunk(mesh: THREE.SkinnedMesh): THREE.BufferGeometry | null {
@@ -73,7 +73,7 @@ function withoutTrunk(mesh: THREE.SkinnedMesh): THREE.BufferGeometry | null {
   const kept: number[] = [];
   for (let i = 0; i < index.count; i += 3) {
     const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
-    if (share(a) + share(b) + share(c) < 1.5) kept.push(a, b, c);
+    if (share(a) + share(b) + share(c) < 0.3) kept.push(a, b, c);
   }
   if (!kept.length) return null;
   const shape = new THREE.BufferGeometry();
@@ -204,7 +204,7 @@ export class ClothShade {
   }
 }
 
-/** Patch a cloth (or, softer, a skin) material: shade from what lies over it. */
+/** Patch a cloth material, or with `much` below 1 a skin, whose shade has no hard edge: shade from what lies over it. */
 export function takeClothShade(material: MToonMaterial, shade: ClothShade, much: number): void {
   Object.assign(material.uniforms, shade.uniforms);
   material.fragmentShader = material.fragmentShader
@@ -216,7 +216,7 @@ export function takeClothShade(material: MToonMaterial, shade: ClothShade, much:
     if ( uCs.x > 0.01 ) {
       csAt += csN * 0.008 + vec3( M_SUN_DIR.x, 0.6, M_SUN_DIR.z ) * ${BIAS.toFixed(4)};
       // What turns away from the light by itself has its shade from MToon: only what lies in another's way counts here.
-      float csOne = smoothstep( 0.35, 0.65, clothCut( uCsHigh, csAt, 0.0 ) ) * uCs.x * smoothstep( 0.1, 0.35, dot( csN, uCsTo[ 0 ] ) );
+      float csOne = smoothstep( ${much < 1 ? '0.0, 1.0' : '0.35, 0.65'}, clothCut( uCsHigh, csAt, 0.0 ) ) * uCs.x * smoothstep( ${much < 1 ? '0.2, 0.75' : '0.1, 0.35'}, dot( csN, uCsTo[ 0 ] ) );
       float csTwo = csOne > 0.0 ? csOne * uCs.y * smoothstep( 0.35, 0.65, clothCut( uCsLow, csAt, 1.0 ) ) * smoothstep( 0.25, 0.55, dot( csN, uCsTo[ 1 ] ) ) : 0.0;
       material.shadeColor *= mix( vec3( 1.0 ), vec3( 0.75, 0.66, 0.70 ), csTwo * ${much.toFixed(2)} );
       material.shadeColor *= mix( vec3( 1.0 ), vec3( 0.62, 0.55, 0.62 ), csOne * uCs.z );

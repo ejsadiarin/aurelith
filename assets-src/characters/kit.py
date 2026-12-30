@@ -10,7 +10,6 @@ import io
 import json
 import math
 import multiprocessing
-import os
 import re
 import struct
 import sys
@@ -541,23 +540,14 @@ def sample(img, x, y):
 # ---------------------------------------------------------------- parts, their charts, the file
 
 
-# CLAY=1 with --base: the whole body as one plain clay figure, nothing worn and nothing drawn on it, to judge proportions and to lay outfits over (#262).
-CLAY = "CLAY" in os.environ
-CLAY_TONE = np.array([138.0, 150, 166])  # grey as a mannequin: a form to measure, not skin
-
-
 class Model:
     def __init__(self, rig, size=4096, lift=1.0):
         """`lift`: how much of the film curve's toe is made good."""
         self.lift = lift
         self.rig, self.size, self.parts, self.charts = rig, size, [], {}
-        self.clay, self.forms = set(), None
 
     def put(self, name, v, f, uv, chart, w, material="cloth", n=None, morph=None, extra=None, keep=False):
         """`uv` 0..1 on the chart; `extra`: more values a point carries for the paint; `keep`: the packer leaves its shape alone."""
-        if CLAY and material in ("skin", "cloth", "pale", "liner", "gold", "nail") and not name.startswith(("face", "ear")):
-            material = "skin"
-            self.clay.add(chart)
         self.parts.append(dict(name=name, v=v, f=f, uv=uv, chart=chart, w=w, material=material, n=normals(v, f) if n is None else n, morph=morph, extra=extra or {}, keep=keep))
 
     def chart(self, name, w, h, paint, at=None):
@@ -584,14 +574,6 @@ class Model:
                 r = min(fit, key=lambda r: min(r[2] - c["w"], r[3] - c["h"]))
                 c["at"] = (r[0] + 4, r[1] + 4)
             take(c["at"][0] - 4, c["at"][1] - 4, c["w"] + 8, c["h"] + 8)
-
-    def clayed(self, q):
-        """The forms drawn on the skin (`forms`: colour against plain skin), in grey and plainer to see."""
-        if self.forms is None:
-            return np.repeat(CLAY_TONE[None], len(q.p), 0)
-        if not hasattr(q, "arm"):
-            q.arm = np.full(len(q.p), -1.0)
-        return CLAY_TONE * np.clip(self.forms(q)[:, :3].mean(1, keepdims=True), 0.5, 1.05) ** 1.7
 
     def _bake(self, name):
         c = self.charts[name]
@@ -621,7 +603,7 @@ class Model:
             for i in range(0, 1 if len(xs) < 400000 else len(xs), 400000):  # in pieces: less memory
                 cut = pt if len(xs) < 400000 else type("Points", (), {n: x[i : i + 400000] for n, x in vars(pt).items() if isinstance(x, np.ndarray)})
                 at_ = slice(i, i + 400000) if len(xs) >= 400000 else slice(None)
-                rgb = self.clayed(cut) if name in self.clay else c["paint"](cut)
+                rgb = c["paint"](cut)
                 img[ys[at_], xs[at_], :3] = rgb[:, :3]
                 img[ys[at_], xs[at_], 3] = rgb[:, 3] if rgb.shape[1] == 4 else 255
             bad = ~np.isfinite(img[ys, xs]).all(1)

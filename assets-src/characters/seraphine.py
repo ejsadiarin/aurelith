@@ -12,7 +12,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import ARM, CLAY, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounder, sample, shrink, smooth, spread, swell, tress, to_line, unit, wiggle
+from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounder, sample, shrink, smooth, spread, swell, tress, to_line, unit, wiggle
 
 SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivory, lagoon, coral, midnight
 if SEA:
@@ -148,6 +148,9 @@ BONES = rig.BONES
 SHADE = dict(cloth=(0.66, 0.58, 0.74), skin=(0.95, 0.79, 0.78), hair=(0.94, 0.905, 0.885))
 
 
+if BASE:  # the bust as round as on her sheet: full from above, a clear fold beneath
+    TRUNK = [q for q in TRUNK if not 200 < q[0] < 300] + [[206, 73.5, 577, 666], [220, 70.5, 559.5, 664], [235, 66.5, 545.5, 660], [250, 64, 538.5, 655], [262, 62, 537.5, 652], [272, 59, 541, 649.5], [281, 55, 549, 648], [289, 51.8, 558.5, 646.6]]
+    TRUNK.sort(key=lambda q: q[0])
 if BASE:  # full thighs that taper to a slim knee, a calf that sits high, a slender ankle
     LEGS = [[r, m, w + float(np.interp(r, [484, 532, 580, 620, 652, 676, 712, 736, 772, 810, 844, 880, 905], [0, 1.8, 1.6, 0.2, -0.9, -1.2, -0.6, -0.8, -2.2, -2.4, -1.4, -0.8, 0])), a, b] for r, m, w, a, b in LEGS]
 
@@ -252,7 +255,7 @@ def body():
         a = np.abs(off(v))
         v0, k_ = v, smooth(arm, 0.2, 0.6)[:, None]
         v = swell(v0, n, a, r, [
-            (29, 250, 17, 19, 5.0, -1), (0, 249, 8.5, 25, -12.0, -1),  # the bust, two forms with a valley between
+            (30, 251, 20, 22, 4.6, -1), (0, 250, 10, 27, -10.0, -1),  # the bust, two forms with a valley between
             (0, 322, 3.5, 36, -1.1, -1), (11, 318, 8, 34, 0.8, -1), (27, 330, 5, 34, -0.9, -1),  # belly
             (0, 300, 6, 70, -2.0, 1), (17, 300, 10, 60, 1.2, 1), (34, 226, 15, 18, 1.4, 1),  # the back's furrow, shoulder blades
             (47, 548, 14, 46, 1.6, -1), (30, 622, 8, 20, 1.6, -1), (40, 570, 16, 44, 1.2, 1), (38, 662, 8, 9, 1.4, -1),  # thigh, knee
@@ -269,7 +272,7 @@ def body():
     if BASE:  # the light falls on each form of its own there; arms and legs stay smooth
         k = smooth(row(v), 214, 230) * (1 - smooth(row(v), 284, 296)) * (arm < 0.2)
         k = np.maximum(k, 0.8 * smooth(row(v), 404, 418) * (1 - smooth(row(v), 482, 496)) * (arm < 0.2) * smooth(n[:, 2], 0.05, 0.4))
-        n = unit(n + (calm(v, f, 5) - n) * k[:, None])
+        n = unit(n + (calm(v, f, 11) - n) * k[:, None])
     if SEA:
         return v, w0, arm, dict(f=f, n=n, uv=uv, along=along)
     c = along[f].mean(1)
@@ -1407,10 +1410,10 @@ def underwear(bv, bw, arm, b):
             c = np.repeat(CLOTH[None], len(r), 0) * lit(q, 0.05)[:, None]
             a, fr = np.abs(o), 1 - smooth(q.n[:, 2], 0.0, 0.25)
             if name == "top":
-                c = mixed(c, CLOTH_LOW, 0.75 * fr * smooth(r - np.interp(a, [0, 4, 12, 28, 42, 52, 60], [245, 259, 268.5, 272, 266, 254, 238]), -0.7, 0.7))
-                c = mixed(c, CLOTH_LOW, 0.6 * fr * smooth(0.6 + 3.4 * smooth(r, 232, 256) - a, -1.0, 1.0) * smooth(r, 229, 236))
+                c = mixed(c, CLOTH_LOW, 0.8 * fr * smooth(r - np.interp(a, [0, 4, 12, 28, 42, 52, 60], [247, 261, 270, 273, 268, 256, 240]), -7, 6))
+                c = mixed(c, CLOTH_LOW, 0.5 * fr * np.exp(-((a / (2.5 + 4 * smooth(r, 232, 262))) ** 2)) * smooth(r, 226, 246))
                 for l in ([(6, 276), (14, 271.5), (26, 274)], [(52, 262), (46, 268), (38, 273)]):  # folds that gather at the band
-                    c = mixed(c, SEAM, 0.3 * fr * pen(l, a, r, 0.8, 0.5))
+                    c = mixed(c, SEAM, 0.16 * fr * pen(l, a, r, 1.4, 1.2))
             c = mixed(c, CLOTH_LOW, 0.55 * smooth(np.abs(q.n[:, 0]), 0.80, 0.86) * (r > 240))
             if name == "briefs":  # behind: each side a round form, its lower half in shade
                 bk = smooth(q.n[:, 2], 0.0, 0.3)
@@ -1419,7 +1422,7 @@ def underwear(bv, bw, arm, b):
             y = bands(r, a)
             c = mixed(c, BAND, smooth(y, -0.25, 0.25))
             c = mixed(c, SEAM, 0.7 * line(y, 0.3))
-            return mixed(c, SEAM, 0.55 * line(g - 2.0, 0.28) * (y < -0.5) * (r > 233))
+            return mixed(c, SEAM, 0.3 * smooth(3.4 - g, 0.0, 3.2) * (y < -0.5) * (r > 233))
         return paint
 
     for name, g, lift_, bands in (("top", top, 0.0034, lambda r, a: r - 277), ("briefs", low, 0.0034, lambda r, a: 397 + 4 * (1 - np.clip(a / 60, 0, 1) ** 2) - r)):
@@ -1437,7 +1440,7 @@ def underwear(bv, bw, arm, b):
         else:
             at_ = bv
         ext = np.concatenate([b["uv"], n, np.clip(g, -9, 9)[:, None], bw], 1)
-        sv, sw, sf = cut_along(at_ + b["n"] * (0 if CLAY else lift_), ext, f, g)
+        sv, sw, sf = cut_along(at_ + b["n"] * lift_, ext, f, g)
         chart(name, 900, 900, cotton(name, bands))
         ww = Weights(rig, len(sv))
         ww.w[:, : bw.shape[1]] = sw[:, 6:]
@@ -1478,9 +1481,9 @@ def bare_skin(bv, bw, b, under, shod=False):
             on = t < 0.05
             back, leg = (1 - fr) * on, r > 470
             d_ = a - curve(LEGS, np.maximum(r, 440))[:, 0]
-            say = lambda c, x, k, *shapes: forms(c, x, r, shapes, SKIN_LOW, k, 0.7)
-            c = say(c, o, 0.45 * fr * on, [(-0.6, 290), (0.6, 290), (1.6, 318), (0.6, 352), (-0.6, 352), (-1.6, 318)])
-            c = say(c, a, 0.45 * fr * on, [(24, 291), (27, 305), (28, 325), (25, 350), (17, 376), (22, 348), (24.5, 322)],
+            say = lambda c, x, k, *shapes: forms(c, x, r, shapes, SKIN_LOW, k, 4.0)  # soft: they are roundings, not marks
+            c = say(c, o, 0.3 * fr * on, [(-0.6, 290), (0.6, 290), (1.6, 318), (0.6, 352), (-0.6, 352), (-1.6, 318)])
+            c = say(c, a, 0.24 * fr * on, [(24, 291), (27, 305), (28, 325), (25, 350), (17, 376), (22, 348), (24.5, 322)],
                     [(60, 362), (52, 376), (38, 392), (46, 388), (57, 377)],  # the hip bone
                     [(5, 192.5), (22, 187), (46, 184), (24, 190)])  # the collarbone
             c = say(c, a, 0.6 * back, [(17, 212), (21, 234), (38, 249), (56, 245), (39, 255), (22, 246)])
@@ -1504,15 +1507,6 @@ def bare_skin(bv, bw, b, under, shod=False):
         c = mixed(c, SKIN_LOW, 0.5 * smooth(q.n[:, 1], -0.2, -0.7) * (r > 930))
         return c
 
-    def clay(q):
-        c, r, a = bare(q), row(q.p), np.abs(off(q.p))
-        fr = (1 - smooth(q.n[:, 2], 0.0, 0.25)) * (q.arm < 0.1)
-        fold = np.interp(a, [0, 4, 12, 28, 42, 52, 60], [245, 259, 268.5, 272, 266, 254, 238])
-        c = mixed(c, SKIN_LOW, 0.8 * fr * smooth(r, fold - 1, fold + 1) * (1 - smooth(r, fold + 5, fold + 22)))  # the shade under the chest
-        c = mixed(c, SKIN_LOW, 0.55 * fr * smooth(0.6 + 3.4 * smooth(r, 226, 254) - a, -1.4, 1.4) * smooth(r, 218, 236) * (1 - smooth(r, 256, 268)))
-        return mixed(c, SKIN_LOW, 0.5 * fr * pen([(47, 262), (39, 286), (25, 300), (9, 304)], a, r, 1.2, 0.8)) / SKIN  # the ribs' arch
-
-    model.forms = clay
     chart("body", *([1100 if shod else 1500] * 2), bare)
     feet_ = r[f].min(1) > 884
     if shod:
