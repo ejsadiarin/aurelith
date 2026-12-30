@@ -78,7 +78,7 @@ try {
     const w = window as any;
     // Whoever walks through the picture is sent away.
     const mine = new Set([...w.__folk.values()].map((b: any) => b.root));
-    for (const o of [...w.__folk.values()][0].root.parent.children) if (o.name.startsWith('enemy-') && !mine.has(o)) o.position.y = -50;
+    [...mine][0].parent.traverse((o: any) => { if (o.name.startsWith('enemy-') && !mine.has(o)) o.visible = false; });
     for (const [id, body] of w.__folk) {
       body.root.visible = who === null || who === id;
       if (!body.root.visible) continue;

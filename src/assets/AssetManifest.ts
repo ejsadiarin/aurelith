@@ -90,12 +90,12 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'enemy-woman', url: 'assets/models/enemies/woman.vrm', kind: 'vrm', group: 'lazy', bytes: 239_000 },
   { id: 'enemy-woman2', url: 'assets/models/enemies/woman2.vrm', kind: 'vrm', group: 'lazy', bytes: 239_000 },
   // #264: Caldrath's people, loaded when somebody comes there (`prepareFolk`).
-  { id: 'enemy-guard', url: 'assets/models/enemies/guard.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
-  { id: 'enemy-knight', url: 'assets/models/enemies/knight.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
-  { id: 'enemy-pupil', url: 'assets/models/enemies/pupil.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
-  { id: 'enemy-pupilf', url: 'assets/models/enemies/pupilf.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
-  { id: 'enemy-noble', url: 'assets/models/enemies/noble.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
-  { id: 'enemy-noblef', url: 'assets/models/enemies/noblef.vrm', kind: 'vrm', group: 'lazy', bytes: 230_000 },
+  { id: 'enemy-guard', url: 'assets/models/enemies/guard.vrm', kind: 'vrm', group: 'lazy', bytes: 183_000 },
+  { id: 'enemy-knight', url: 'assets/models/enemies/knight.vrm', kind: 'vrm', group: 'lazy', bytes: 284_000 },
+  { id: 'enemy-pupil', url: 'assets/models/enemies/pupil.vrm', kind: 'vrm', group: 'lazy', bytes: 249_000 },
+  { id: 'enemy-pupilf', url: 'assets/models/enemies/pupilf.vrm', kind: 'vrm', group: 'lazy', bytes: 250_000 },
+  { id: 'enemy-noble', url: 'assets/models/enemies/noble.vrm', kind: 'vrm', group: 'lazy', bytes: 239_000 },
+  { id: 'enemy-noblef', url: 'assets/models/enemies/noblef.vrm', kind: 'vrm', group: 'lazy', bytes: 235_000 },
   { id: 'hollow-anims', url: 'assets/models/hollow/anims.glb', kind: 'gltf', group: 'lazy', bytes: 672_000 },
   { id: 'hollow-husk', url: 'assets/models/hollow/husk.glb', kind: 'gltf', group: 'lazy', bytes: 115_000 },
   { id: 'hollow-archer', url: 'assets/models/hollow/archer.glb', kind: 'gltf', group: 'lazy', bytes: 120_000 },
@@ -137,7 +137,7 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'world-highbell', url: 'assets/world/highbell.glb', kind: 'gltf', group: 'boot', bytes: 2212908 },
   // Caldrath (#265): assets-src/blender/world/caldrath.py.
   { id: 'world-caldrath', url: 'assets/world/caldrath.glb', kind: 'gltf', group: 'boot', bytes: 1239884 },
-  { id: 'world-caldrath-castle', url: 'assets/world/caldrath-castle.glb', kind: 'gltf', group: 'boot', bytes: 4929112 },
+  { id: 'world-caldrath-castle', url: 'assets/world/caldrath-castle.glb', kind: 'gltf', group: 'boot', bytes: 4786344 },
   { id: 'world-caldrath-dragon', url: 'assets/world/caldrath-dragon.glb', kind: 'gltf', group: 'boot', bytes: 439564 },
   // Emberwick's houses: assets-src/blender/world/houses.py.
   { id: 'world-village', url: 'assets/world/village.glb', kind: 'gltf', group: 'boot', bytes: 1_962_000 },

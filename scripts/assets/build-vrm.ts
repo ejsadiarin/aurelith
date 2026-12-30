@@ -85,8 +85,8 @@ export interface Recipe {
   enemy?: { keep: (material: string) => number };
   /** #149: room the legs ask of cloth that hangs round them. */
   stride?: number;
-  /** Triangles to leave out, by source material and the name of the bone that carries them. */
-  drop?: (material: string, bone: string, at: V3) => boolean;
+  /** Triangles to leave out, by source material, the name of the bone that carries them, the place, and which piece of its mesh (a strand of hair is one). */
+  drop?: (material: string, bone: string, at: V3, piece: number) => boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1419,7 +1419,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
   // Joint numbers take 8 bits: chain ends, which no vertex follows, and the bones of clothes left out don't get one.
   const barren = /_end$|Hood|Sleeve|Skirt/;
   const allJoints: number[][] = json.skins.map((s: Json) => [...s.joints]);
-  if (recipe.drop?.('_Tops_01_CLOTH', '', [0, 0, 0])) for (const skin of json.skins) skin.joints = skin.joints.filter((node: number) => !barren.test(names[node]));
+  if (recipe.drop?.('_Tops_01_CLOTH', '', [0, 0, 0], 0)) for (const skin of json.skins) skin.joints = skin.joints.filter((node: number) => !barren.test(names[node]));
   addBones(json, tailor, recipe.stride ?? 1);
 
   let total = 0;
@@ -1489,7 +1489,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
         if (recipe.drop) {
           let best = 0;
           for (let k = 1; k < 4; k++) if (weights[a * 4 + k] > weights[a * 4 + best]) best = k;
-          if (recipe.drop(materialNames[primitive.material], names[skinJoints[joints[a * 4 + best]]] ?? '', [source[a * 3], source[a * 3 + 1], source[a * 3 + 2]])) continue;
+          if (recipe.drop(materialNames[primitive.material], names[skinJoints[joints[a * 4 + best]]] ?? '', [source[a * 3], source[a * 3 + 1], source[a * 3 + 2]], mesh.primitives.indexOf(primitive))) continue;
         }
         for (const v of [a, b, c]) {
           if (owner[v] !== -1 && owner[v] !== primitive.material) throw new Error(`${mesh.name}: vertex ${v} is shared by two materials`);
