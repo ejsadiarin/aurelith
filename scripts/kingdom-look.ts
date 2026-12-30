@@ -23,7 +23,7 @@ const school = (f: number, q: number, y: number): P => {
   return [cx + ux * f - uz * q, y, cz + uz * f + ux * q];
 };
 const arena = (f: number, q: number, y: number): P => {
-  const [cx, , cz] = on(215, -255, 0);
+  const [cx, , cz] = on(228, -270, 0);
   const long = Math.hypot(c.x - cx, c.z - cz);
   const [ux, uz] = [(c.x - cx) / long, (c.z - cz) / long];
   return [cx + ux * f - uz * q, y, cz + uz * f + ux * q];
@@ -53,17 +53,21 @@ const POSES: Array<[string, P, P]> = [
   ['55-rank-3', on(778, 4.5, 43), on(769, 15, 46.2)],
   ['55-rank-4', on(716, 4.5, 53), on(707, 15, 56.2)],
   ['55-rank-5', on(536, 4.5, 30), on(527, 15, 33.2)],
-  ['60-school-front', school(62, 7, 24), school(-20, 0, 33)],
-  ['61-school-park', school(26, -3, 20.6), school(-34, 1, 27)],
-  ['62-oath-wall', school(-25, 6, 18.4), school(-38, -0.5, 20.2)],
-  ['63-training-hall', school(-15, 72, 18.4), school(-60, 78, 20.5)],
-  ['64-school-air', school(112, 70, 104), school(-14, 0, 18)],
-  ['65-drill-ground', school(32, 90, 21.5), school(-20, 70, 21)],
-  ['66-library', school(4, -54, 20), school(-26, -76, 27)],
-  ['70-stadium-air', arena(70, 75, 62), arena(-4, 0, 16)],
-  ['71-stadium-sand', arena(-14, 27, 18.4), arena(20, -14, 25)],
-  ['72-stadium-gate', arena(6, 80, 19.4), arena(-1, 40, 25)],
-  ['73-stadium-rows', arena(-30, 5, 24.5), arena(14, -4, 22)],
+  ['60-school-front', school(75, -20, 38), school(-20, 0, 44)],
+  ['61-school-gate', school(40, 0, 19.2), school(-40, -4, 32)],
+  ['62-oath-wall', school(6, -10, 19), school(-24, -32, 22)],
+  ['63-training-hall', school(-20, 92, 19.2), school(-60, 98, 21.5)],
+  ['64-school-air', school(150, 105, 128), school(-20, 0, 18)],
+  ['65-school-back', school(-20, -160, 90), school(-30, 0, 40)],
+  ['66-park', school(-30, 26, 20), school(-46, -8, 44)],
+  ['70-stadium-air', arena(135, 95, 105), arena(-6, 0, 18)],
+  ['71-stadium-sand', arena(-8, 34, 19.2), arena(8, -20, 32)],
+  ['72-stadium-gate', arena(4, -101, 19), arena(0, -74, 39)],
+  ['73-stadium-seats', arena(-44, 14, 33), arena(20, -10, 28)],
+  ['74-stadium-shops', arena(68, 46, 19.6), arena(74, 20, 21)],
+  ['75-stadium-front', arena(150, 40, 66), arena(20, -6, 34)],
+  ['76-armoury', arena(50, -46, 21), arena(62.2, -56, 20.4)],
+  ['77-feast', arena(59, -31, 19.4), arena(71.3, -35, 20.4)],
   ['20-street', on(409, 3.4, 18.1), on(372, -5, 21.5)],
   ['21-tavern', on(388, 7.5, 18.6), on(381, -12, 20.6)],
   ['22-common', on(398, -6, 18), on(389, 12, 20)],
@@ -108,7 +112,7 @@ try {
   if (hour) await debug(page, `__a.mood.hour(${Number(hour)})`);
   const only = process.env.ONLY?.split(',');
   for (const [name, eye, look] of POSES) {
-    const [x, z] = name.startsWith('2') ? on(name.startsWith('20') ? 396 : 380, name.startsWith('20') ? 1 : name.startsWith('21') ? -8.3 : 9, 0).filter((_, i) => i !== 1) : [eye[0] + (look[0] - eye[0]) * 0.02, eye[2] + (look[2] - eye[2]) * 0.02];
+    const [x, z] = name.startsWith('2') ? on(name.startsWith('20') ? 396 : 380, name.startsWith('20') ? 1 : name.startsWith('21') ? -8.3 : 9, 0).filter((_, i) => i !== 1) : [eye[0] - (look[0] - eye[0]) * 0.12, eye[2] - (look[2] - eye[2]) * 0.12];
     if (only && !only.some((o) => name.includes(o))) continue;
     await debug(page, `__a.teleport(${x}, ${z})`);
     await cam(eye, look);

@@ -791,10 +791,12 @@ def main():
     import caldrath_academy
     import caldrath_dragon
     import caldrath_hall
+    import caldrath_stadium
     import caldrath_statues
 
     caldrath_statues.make()
     caldrath_academy.make()
+    caldrath_stadium.make()
     caldrath_dragon.make()
     caldrath_hall.make()
     bpy.ops.object.select_all(action="SELECT")

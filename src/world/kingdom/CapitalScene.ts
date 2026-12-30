@@ -45,7 +45,7 @@ export class CapitalScene {
 
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
-    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|tent|oath|column|standard|fountain/.test(part) ? this.castleStone : this.stone));
+    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain/.test(part) ? this.castleStone : this.stone));
     const along = Math.atan2(AXIS.x, AXIS.z);
     for (let f = FINISHED.from + 3; f < FINISHED.to; f += 6) {
       const [x, z] = onAxis(f);

@@ -94,19 +94,38 @@ export class KingdomBlocks {
     };
     for (const p of paving) {
       if ('r' in p) {
-        const rings = Math.ceil(p.r / 4);
+        const from = p.hole ?? 0;
+        const rings = Math.ceil((p.r - from) / 4);
         const n = Math.ceil(p.r * 1.4);
-        for (let k = Math.round(((p.hole ?? 0) / p.r) * rings); k < rings; k++) {
+        for (let k = 0; k < rings; k++) {
           for (let i = 0; i < n; i++) {
-            const at = (r: number, j: number): number[] => [p.x + Math.cos((j / n) * Math.PI * 2) * r * (p.r / rings), p.z + Math.sin((j / n) * Math.PI * 2) * r * (p.r / rings)];
+            const far = (k_: number): number => from + ((p.r - from) * k_) / rings;
+            const at = (k_: number, j: number): number[] => [p.x + Math.cos((j / n) * Math.PI * 2) * far(k_), p.z + Math.sin((j / n) * Math.PI * 2) * far(k_)];
             quad(at(k, i), at(k, i + 1), at(k + 1, i + 1), at(k + 1, i));
           }
         }
         continue;
       }
       const across = p.half > 5 ? 6 : 2;
+      const last = p.pts.length - 1;
+      const ring = Math.hypot(p.pts[0][0] - p.pts[last][0], p.pts[0][1] - p.pts[last][1]) < 0.01;
+      const way = (k: number): [number, number] => {
+        const [a, b] = [p.pts[k - 1], p.pts[k]];
+        const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        return [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+      };
+      /** The street's direction at the joint after piece k: halfway between both, so that a bend has no gap. A sharp corner stays one. */
+      const joint = (k: number, own: [number, number]): [number, number] => {
+        const next = k < 1 ? (ring ? last : 0) : k > last ? (ring ? 1 : 0) : k;
+        if (!next) return own;
+        const o = way(next);
+        if (o[0] * own[0] + o[1] * own[1] < 0.88) return own;
+        const long = Math.hypot(o[0] + own[0], o[1] + own[1]);
+        return [(o[0] + own[0]) / long, (o[1] + own[1]) / long];
+      };
       for (let k = 1; k < p.pts.length; k++) {
         const [[ax, az], [bx, bz]] = [p.pts[k - 1], p.pts[k]];
+        const [from, to] = [joint(k - 1, way(k)), joint(k + 1, way(k))];
         const len = Math.hypot(bx - ax, bz - az);
         const [tx, tz] = [(bx - ax) / len, (bz - az) / len];
         const n = Math.ceil(len / 2.5);
@@ -114,7 +133,8 @@ export class KingdomBlocks {
           for (let j = 0; j < across; j++) {
             const at = (u: number, v: number): number[] => {
               const [f, s] = [(u / n) * len, (v / across) * p.half * 2 - p.half];
-              return [ax + tx * f - tz * s, az + tz * f + tx * s];
+              const [dx, dz] = [from[0] + ((to[0] - from[0]) * u) / n, from[1] + ((to[1] - from[1]) * u) / n];
+              return [ax + tx * f - dz * s, az + tz * f + dx * s];
             };
             quad(at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j));
           }

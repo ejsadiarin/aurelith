@@ -18,12 +18,12 @@ try {
     const [c, s] = [(x - cx) / long, (z - cz) / long];
     return [cx + c * f - s * q, cz + s * f + c * q];
   };
-  const low: Array<[string, number, number]> = [['school gate', ...near('school', 36, 0)], ['park', ...near('school', 12, 12)], ['Oath Wall', ...near('school', -30, 0)], ['arcade', ...near('school', -20, 42)], ['training hall', ...near('school', -36, 77)], ['drill ground', ...near('school', 10, 80)], ['library', ...near('school', -8, -70)], ['stadium field', ...near('lists', 8, 0)], ['stadium gate', ...near('lists', 0, 53)], ['stadium rows', ...near('lists', -30, 6)]];
+  const low: Array<[string, number, number]> = [['school gate', ...near('school', 36, 0)], ['pond walk', ...near('school', 14, 8)], ['hall door', ...near('school', -40, 0)], ['Oath Wall', ...near('school', -21.7, -30.3)], ['arcade', ...near('school', 20, 52)], ['training hall', ...near('school', -40.5, 96)], ['riding hall', ...near('school', -46, -89)], ['drill ground', ...near('school', 10, 95)], ['library', ...near('school', 5, -95)], ['stadium field', ...near('lists', 8, 0)], ['stadium gate', ...near('lists', 0, 66)], ['stadium walk', ...near('lists', 68, 0)]];
   const inside = new Set(low.map(([name]) => name));
   if (process.env.ONLY) spots.length = 0;
   if (process.env.ONLY !== 'royal') spots.push(...low);
   for (const [name, x, z] of spots) {
-    await debug(page, `__a.teleport(${x}, ${z}, ${name === 'way 432' ? 18 : inside.has(name) ? 19.5 + (name === 'stadium rows' ? 4 : 0) : 70})`);
+    await debug(page, `__a.teleport(${x}, ${z}, ${name === 'way 432' ? 18 : inside.has(name) ? 19.5 : 70})`);
     await page.waitForTimeout(300);
     const a = await at();
     await page.waitForTimeout(1200);
