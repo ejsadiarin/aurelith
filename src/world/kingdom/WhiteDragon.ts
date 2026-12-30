@@ -60,7 +60,7 @@ const SLEEP: Pose = {
 /** In the air: stretched out, legs laid back. The wings are worked out beat by beat. */
 const FLY: Pose = {
   hips: [0, 0, -1], spine: [0, 0.02, 1], chest: [0, 0.04, 1], breast: [0, 0.16, 1], neck1: [0, 0.3, 0.95], neck2: [0, 0.26, 0.96], neck3: [0, 0.1, 1], neck4: [0, -0.06, 1], neck5: [0, -0.12, 1], head: [0, -0.16, 1],
-  legFL: [0.3, -0.45, -0.84], shinFL: [0, -0.1, 0.99], pawFL: [0, -0.86, -0.5], legBL: [0.28, -0.42, -0.86], shinBL: [0.03, -0.16, -0.98], pawBL: [0.03, -0.3, -0.95],
+  legFL: [0.3, -0.45, -0.84], shinFL: [0, -0.1, 0.99], pawFL: [0, -0.86, -0.5], legBL: [0.36, -0.86, -0.18], shinBL: [0.03, -0.32, -0.95], pawBL: [0.02, -0.5, -0.86], toeBL: [0, -0.88, -0.47],
 };
 const SPINE_UP = ['hips', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6', 'tail7'];
 const SPINE_ON = ['spine', 'chest', 'breast', 'neck1', 'neck2', 'neck3', 'neck4', 'neck5', 'head'];
@@ -255,7 +255,7 @@ export class WhiteDragon {
         const twin = name.endsWith('R') ? p[`${name.slice(0, -1)}L`] : undefined;
         return twin ? new THREE.Vector3(-twin[0], twin[1], twin[2]).normalize() : dir.clone();
       };
-      this.joints.push({ bone, parent: this.by.get(bone.parent?.name ?? '') ?? -1, rest, dir, up: new THREE.Vector3(), turn: new THREE.Quaternion(), sleep: pose(SLEEP), fly: pose(FLY), wing, part: name.startsWith('arm') ? 'arm' : name.startsWith('fore') ? 'fore' : (FINGERS[Number(name[1]) - 1] ?? 0), tail: name.startsWith('tail') ? Number(name[4]) : 0, neck: name.startsWith('neck') || name === 'head', leg: /^(leg|shin|paw)/.test(name), to: new THREE.Vector3() });
+      this.joints.push({ bone, parent: this.by.get(bone.parent?.name ?? '') ?? -1, rest, dir, up: new THREE.Vector3(), turn: new THREE.Quaternion(), sleep: pose(SLEEP), fly: pose(FLY), wing, part: name.startsWith('arm') ? 'arm' : name.startsWith('fore') ? 'fore' : (FINGERS[Number(name[1]) - 1] ?? 0), tail: name.startsWith('tail') ? Number(name[4]) : 0, neck: name.startsWith('neck') || name === 'head', leg: /^(leg|shin|paw|toe)/.test(name), to: new THREE.Vector3() });
     }
     // Its back, carried along the spine both ways; a wing's back is its outer side.
     this.carry(SPINE_ON, (j) => j.dir, (j, u) => void j.up.copy(u));

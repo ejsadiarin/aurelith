@@ -123,6 +123,21 @@ def section(f, w, top, low, n=28, boxy=0.8):
     return np.array([at(f, w * x, top * y if y > 0 else low * y) for x, y in zip(c, k)])
 
 
+def toes(s, g, x, y):
+    for i in range(4):
+        o = (i - 1.5) * 0.34
+        limb(s, [(g * x + o * 0.7, y + 0.3, 0.45, 0.2), (g * x + o * 1.1, y - 0.35, 0.52, 0.21), (g * x + o * 1.4, y - 0.85, 0.26, 0.19)], 10, 4)
+
+
+def hind_foot(g):
+    """Shin and foot are a skin of their own: at rest they lie under the thigh and against the elbow, and must come away from both."""
+    s = Soup()
+    limb(s, [(g * 2.86, 3.5, 1.25, 0.5, 0.55), (g * 2.86, 4.4, 1.15, 0.56, 0.62), (g * 2.85, 5.4, 1.0, 0.5, 0.52), (g * 2.85, 6.3, 0.92, 0.42, 0.46)], 16)
+    limb(s, [(g * 2.8, 6.4, 0.9, 0.5, 0.6), (g * 3.2, 5.0, 0.6, 0.45, 0.45), (g * 3.4, 3.2, 0.5, 0.5, 0.4), (g * 3.4, 2.2, 0.42, 0.66, 0.36), (g * 3.4, 1.6, 0.34, 0.5, 0.26)], 16)
+    toes(s, g, 3.4, 1.9)
+    return s
+
+
 def flesh():
     """Everything soft, still in separate pieces."""
     s = Soup()
@@ -131,12 +146,7 @@ def flesh():
         # Forelegs lie before it, the hind legs are drawn up beside the belly.
         limb(s, [(g * 1.3, -1.9, 3.7, 0.9, 1.1), (g * 2.0, -1.2, 2.6, 0.95, 1.2), (g * 2.65, 0.3, 1.25, 0.68, 0.8), (g * 2.75, -1.6, 0.85, 0.56, 0.6), (g * 2.65, -3.5, 0.66, 0.46, 0.46), (g * 2.65, -4.4, 0.5, 0.62, 0.42), (g * 2.65, -5.0, 0.38, 0.5, 0.3)], 18)
         limb(s, [(g * 1.0, 6.9, 2.5, 0.9, 1.0), (g * 2.0, 6.2, 2.2, 1.05, 1.7), (g * 2.7, 4.6, 1.75, 0.95, 1.55), (g * 3.0, 3.2, 1.2, 0.7, 0.9)], 18)
-        limb(s, [(g * 2.8, 6.4, 0.9, 0.5, 0.6), (g * 3.2, 5.0, 0.6, 0.45, 0.45), (g * 3.4, 3.2, 0.5, 0.5, 0.4), (g * 3.4, 2.2, 0.42, 0.66, 0.36), (g * 3.4, 1.6, 0.34, 0.5, 0.26)], 16)
-        # Toes.
-        for y, x, many in ((-4.7, 2.65, 4), (1.9, 3.4, 4)):
-            for i in range(many):
-                o = (i - (many - 1) / 2) * 0.34
-                limb(s, [(g * x + o * 0.7, y + 0.3, 0.45, 0.2), (g * x + o * 1.1, y - 0.35, 0.52, 0.21), (g * x + o * 1.4, y - 0.85, 0.26, 0.19)], 10, 4)
+        toes(s, g, 2.65, -4.7)
         # The wing's arm.
         limb(s, [(g * 1.1, -1.0, 4.4, 0.75), (g * 2.0, 0.1, 5.2, 0.6), (g * 3.3, 1.7, 5.9, 0.4), (g * 3.75, 0.6, 6.9, 0.34), (g * 4.3, -1.4, 8.4, 0.3)], 14)
         # Brow, cheek and the swelling round the nostril.
@@ -166,7 +176,7 @@ def jaw(s):
             spike(s, [at(f, g * (w - 0.03), -0.27), at(f, g * (w + 0.015), -0.3 - k * 0.6), at(f - 0.03, g * (w + 0.0), -0.3 - k * 1.3)], 0.05, 6)
 
 
-def hard(s, skull, eyes, lids):
+def hard(s, skull, eyes, lids, claws):
     line = spline(SPINE, 6)
     _, u, w = frames(line[:, :3])
     if w[60][2] < 0:
@@ -245,7 +255,7 @@ def hard(s, skull, eyes, lids):
             for i in range(4):
                 o = (i - 1.5) * 0.34
                 x0 = g * x_ + o * 1.4
-                spike(s, [(x0, y - 0.8, 0.36), (x0 + o * 0.12, y - 1.2, 0.36), (x0 + o * 0.16, y - 1.55, 0.05)], 0.13, 8)
+                spike(claws[y > 0, g], [(x0, y - 0.8, 0.36), (x0 + o * 0.12, y - 1.2, 0.36), (x0 + o * 0.16, y - 1.55, 0.05)], 0.13, 8)
     spike(skull, [at(2.55, 0, 0.08), at(2.45, 0, 0.4), at(2.15, 0, 0.62)], 0.13, 8)
     # Shields down the bridge of the nose.
     for i, f in enumerate((0.55, 0.95, 1.32, 1.66, 1.97)):
@@ -330,8 +340,9 @@ for g, side in ((1, "L"), (-1, "R")):
     BONES[f"shinF{side}"] = (f"legF{side}", np.array([2.65, 0.3, 1.25]) * m, np.array([2.65, -3.5, 0.66]) * m, 0.62)
     BONES[f"pawF{side}"] = (f"shinF{side}", np.array([2.65, -3.5, 0.66]) * m, np.array([2.65, -5.6, 0.36]) * m, 0.62)
     BONES[f"legB{side}"] = ("hips", np.array([1.2, 6.6, 2.4]) * m, np.array([2.9, 3.6, 1.3]) * m, 1.15)
-    BONES[f"shinB{side}"] = (f"legB{side}", np.array([2.9, 3.6, 1.3]) * m, np.array([3.0, 6.0, 0.7]) * m, 0.5)
-    BONES[f"pawB{side}"] = (f"shinB{side}", np.array([3.0, 6.0, 0.7]) * m, np.array([3.4, 1.0, 0.36]) * m, 0.56)
+    BONES[f"shinB{side}"] = (f"legB{side}", np.array([2.9, 3.6, 1.3]) * m, np.array([2.9, 6.2, 0.85]) * m, 0.6)
+    BONES[f"pawB{side}"] = (f"shinB{side}", np.array([2.9, 6.2, 0.85]) * m, np.array([3.4, 2.7, 0.44]) * m, 0.56)
+    BONES[f"toeB{side}"] = (f"pawB{side}", np.array([3.4, 2.7, 0.44]) * m, np.array([3.4, 0.6, 0.3]) * m, 0.6)
 NAMES = list(BONES)
 
 
@@ -459,13 +470,20 @@ def own_shade(s, rays=28):
 
 def make():
     parts, eyes, lids, skull, trunk = [], Soup(), Soup(), Soup(), Soup()
-    v, n, f = one_skin(flesh())
-    body = Soup()
-    body.add(v, f, paint(v, n), n=n)
+    claws = {(hind, g): Soup() for hind in (False, True) for g in (-1, 1)}
     jaw(skull)
-    hard(trunk, skull, eyes, lids)
-    loose = near_bones([k for k in NAMES if k[0] != "f" or k[:4] == "fore"])
-    parts = [(body, loose), (trunk, loose), (skull, only("head"))]
+    hard(trunk, skull, eyes, lids, claws)
+    loose = near_bones([k for k in NAMES if (k[0] != "f" or k[:4] == "fore") and k[:-1] not in ("shinB", "pawB", "toeB")])
+    parts = [(trunk, loose), (skull, only("head"))]
+    # Each foot follows its own leg only, whatever it lies against at rest.
+    foot = {g: near_bones([k + "RL"[g > 0] for k in ("shinB", "pawB", "toeB")]) for g in (-1, 1)}
+    for soft, keep, tie in ((flesh(), 27400, loose), (hind_foot(-1), 1700, foot[-1]), (hind_foot(1), 1700, foot[1])):
+        v, n, f = one_skin(soft, keep=keep)
+        body = Soup()
+        body.add(v, f, paint(v, n), n=n)
+        parts.append((body, tie))
+    for (hind, g), piece in claws.items():
+        parts.append((piece, only(("toeB" if hind else "pawF") + "RL"[g > 0])))
     for g in (-1, 1):
         wing(parts, g)
     s = Soup()
