@@ -1,4 +1,5 @@
 import { clamp, lerp, mulberry32, noise2, smoothstep } from '../noise';
+import { townsfolk, type Person, type Who } from './people';
 
 /**
  * The kingdom of knights as a walkable plan (#264, #265): Highbell is the gateway, behind it lies a valley with
@@ -219,7 +220,7 @@ export interface Block {
   tone: number;
 }
 /** A street or square of slabs laid on the land. */
-export type Paving = { pts: P2[]; half: number } | { x: number; z: number; r: number; /** Left open in its middle. */ hole?: number };
+export type Paving = { pts: P2[]; half: number; /** People walk up and down here, one or two for so many metres. */ stroll?: number } | { x: number; z: number; r: number; /** Left open in its middle. */ hole?: number };
 /** Still water: a disc, or a ring from `inner` to r. */
 export interface Pool {
   x: number;
@@ -349,6 +350,8 @@ export interface KingdomPlan {
   blocks: Block[];
   paving: Paving[];
   pools: Pool[];
+  /** Everybody who lives and serves there (#266). */
+  people: Person[];
   /** Houses in the capital and in the villages. */
   houses: [number, number];
 }
@@ -366,9 +369,10 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     add('cone', x, y + h, z, r * 2.5, r * 2.6, r * 2.5, 0, cap);
   };
   const rnd = mulberry32(264);
-  const figure = (x: number, z: number, tone: number = TONE.folk, y = g(x, z)): void => {
-    add('round', x, y, z, 0.55, 1.45, 0.55, 0, tone);
-    add('round', x, y + 1.45, z, 0.32, 0.32, 0.32, 0, tone);
+  const people: Person[] = [];
+  const figure: Figure = (x, z, who = (['man', 'woman', 'man2', 'woman2'] as const)[people.length % 4], y, yaw = people.length * 2.4) => {
+    const guard = who === 'guard' || who === 'knight';
+    people.push({ who, x, z, y, yaw, hours: guard ? undefined : [6.5, 21], seed: 900 + people.length });
   };
   // Stone knights look along `yaw`; ten units tall in the model.
   const statue = (x: number, z: number, tall: number, yaw: number, name = 'cd-knight-3'): void => void city.push({ name, x, y: g(x, z), z, yaw, size: tall / 10 });
@@ -424,18 +428,20 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
   const houses = inCity + blocks.filter((b) => b.shape === 'roof' && b.w > 6).length;
   for (const pts of ROADS_K) paving.push({ pts, half: 2.8 });
   countryside(g, add, rnd);
-  return { blocks, city, paving, pools, houses: [inCity, houses - inCity] };
+  const [market] = SQUARES;
+  people.push(...townsfolk(city, paving, { x: market.at[0], z: market.at[1], r: market.r }, { x: CAP.x, z: CAP.z, inner: CAP.inner }));
+  return { blocks, city, paving, pools, people, houses: [inCity, houses - inCity] };
 }
 
 /** The larger bridge, the hall through Highbell's rock, the terrace. */
-function gateway(add: Add, tower: Tower, figure: (x: number, z: number, tone?: number, y?: number) => void, paving: Paving[]): void {
+function gateway(add: Add, tower: Tower, figure: Figure, paving: Paving[]): void {
   const [from, to, z, y] = [-660, -500, 560, 7];
   add('box', (from + to) / 2, y - 1.6, z, to - from, 1.6, 22);
   for (const s of [-1, 1]) {
     add('box', (from + to) / 2, y, z + s * 10.6, to - from, 1.2, 0.8);
     for (const x of [-508, -580]) {
       tower(x, y - 4, z + s * 13.5, 4.2, x === -508 ? 22 : 30, TONE.wall, TONE.nobleRoof);
-      figure(x + 6, z + s * 8, TONE.knightsRoof, y);
+      figure(x + 6, z + s * 8, 'guard', y, Math.PI / 2);
     }
     for (let i = 0; i < 12; i++) add('box', from + 10 + i * 13, y, z + s * 9.6, 0.5, 7, 0.5, 0, TONE.dark);
   }
@@ -456,8 +462,8 @@ function gateway(add: Add, tower: Tower, figure: (x: number, z: number, tone?: n
       add('box', x, 2, hall.z + s * (hall.half - 0.7), 1.8, hall.roof - 2, 1.6, 0, TONE.royal);
       if (i % 2) add('box', x + 5, hall.roof - 12, hall.z + s * (hall.half - 0.5), 2.6, 10, 0.2, 0, TONE.cloth);
     }
-    for (const dx of [-2, 4]) figure(hall.to + dx, hall.z + s * 5.4, TONE.knightsRoof);
-    figure(hall.from + 10, hall.z + s * 6, TONE.knightsRoof, hall.low);
+    for (const dx of [-2, 4]) figure(hall.to + dx, hall.z + s * 5.4, 'guard', undefined, Math.PI / 2);
+    figure(hall.from + 10, hall.z + s * 6, 'guard', hall.low, Math.PI / 2);
     tower(hall.to, 14, hall.z + s * 14, 5, 34);
   }
   add('box', mid, hall.roof, hall.z, long, 2.5, hall.half * 2 + 6.4);
@@ -483,7 +489,8 @@ export const LOT: Readonly<Record<string, { w: number; front: number; back: numb
 const COMMON = ['cd-common-a', 'cd-common-b', 'cd-common-c', 'cd-common-d'] as const;
 
 type House = (x: number, z: number, w: number, d: number, h: number, yaw: number, wall: number, cap: number) => void;
-type Figure = (x: number, z: number, tone?: number, y?: number) => void;
+/** Somebody who stands: who, how high (without: on the ground), where they look (0 = +z). */
+type Figure = (x: number, z: number, who?: Who, y?: number, yaw?: number) => void;
 type Statue = (x: number, z: number, tall: number, yaw: number, name?: string) => void;
 
 function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Statue, city: Stand[], paving: Paving[], pools: Pool[], rnd: () => number, royal: Royal): void {
@@ -528,12 +535,12 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   for (let i = 0; i < LANES; i++) {
     if (i % 6 === 0) continue;
     const a = base + (i / LANES) * Math.PI * 2;
-    for (const pts of aroundPlaces([polar(226, a), polar(330, a), polar(412, a)])) paving.push({ pts, half: 2.6 });
-    if (i % 3 === 0) paving.push({ pts: [polar(100, a), polar(203, a)], half: 2.8 });
+    for (const pts of aroundPlaces([polar(226, a), polar(330, a), polar(412, a)])) paving.push({ pts, half: 2.6, stroll: 60 });
+    if (i % 3 === 0) paving.push({ pts: [polar(100, a), polar(203, a)], half: 2.8, stroll: 70 });
   }
   for (const r of RINGS) {
     const n = Math.round(r / 5);
-    for (const pts of aroundPlaces(Array.from({ length: n + 1 }, (_, i): P2 => polar(wander(r, (i / n) * Math.PI * 2), (i / n) * Math.PI * 2)))) paving.push({ pts, half: r < CAP.inner ? 3.8 : 5.4 });
+    for (const pts of aroundPlaces(Array.from({ length: n + 1 }, (_, i): P2 => polar(wander(r, (i / n) * Math.PI * 2), (i / n) * Math.PI * 2)))) paving.push({ pts, half: r < CAP.inner ? 3.8 : 5.4, stroll: r < CAP.inner ? 46 : 26 });
     // Houses on both sides, their fronts on the pavement.
     const noble = r < CAP.inner;
     for (const s of [-1, 1]) {
@@ -587,7 +594,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
       const floor = r === CAP.r ? CAP.level : CAP.innerLevel;
       city.push({ name: r === CAP.r ? 'cd-citygate' : 'cd-ringgate', x: gx, y: floor, z: gz, yaw: Math.atan2(Math.cos(a), Math.sin(a)), size: 1 });
       for (const s of [-1, 1]) {
-        figure(...polar(r + 9, a + (s * 6) / r), TONE.knightsRoof);
+        figure(...polar(r + 9, a + (s * 6) / r), 'guard', undefined, Math.atan2(Math.cos(a), Math.sin(a)));
       }
     }
   }
@@ -703,8 +710,14 @@ function academy(cx: number, cz: number, g: Ground, city: Stand[], paving: Pavin
   }
   SCHOOL_TREES.forEach(([f, q, kind], i) => put(`cd-tree-${kind}`, f, q, i * 1.7, kind === 'c' ? 1 : 1.1 + ((i * 7) % 4) * 0.12));
   // Pupils: at drill on the sand, and here and there in the park, in the ivory and pine green of their uniform.
-  for (let i = 0; i < 3; i++) for (let k = 0; k < 7; k++) figure(...to(6 + i * 4, 81 + k * 4.4), (i + k) % 3 ? TONE.pupil : TONE.folk);
-  SCHOOL_FOLK.forEach(([f, q], i) => figure(...to(f, q), i % 4 ? TONE.pupil : TONE.folk));
+  for (let i = 0; i < 3; i++) for (let k = 0; k < 7; k++) figure(...to(6 + i * 4, 81 + k * 4.4), (i + k) % 2 ? 'pupil' : 'pupilf', undefined, yaw);
+  // Who teaches them stands before them.
+  figure(...to(19.5, 94), 'knight', undefined, yaw + Math.PI);
+  SCHOOL_FOLK.forEach(([f, q], i) => {
+    // Each looks at whoever stands nearest.
+    const [nf, nq] = SCHOOL_FOLK.filter((o) => o[0] !== f || o[1] !== q).reduce((a, b) => (Math.hypot(a[0] - f, a[1] - q) < Math.hypot(b[0] - f, b[1] - q) ? a : b));
+    figure(...to(f, q), i % 5 === 4 ? 'knight' : i % 2 ? 'pupil' : 'pupilf', undefined, yaw + Math.atan2(-(nq - q), nf - f));
+  });
 }
 
 /** The stadium (#275): the year's tournaments and the Knights' Festival. Shops only this country has stand round it. */
@@ -736,7 +749,7 @@ function stadium(cx: number, cz: number, g: Ground, city: Stand[], paving: Pavin
     }
   }
   for (const q of [-1, 1]) for (const f of [-1, 1]) statue(...to(f * 10, q * 94), 10, yaw - (q * Math.PI) / 2 + Math.PI, 'cd-knight-5');
-  for (let i = 0; i < 24; i++) figure(...to(-16 + (i % 4) * 3.2, -26 + Math.floor(i / 4) * 9), TONE.knightsRoof);
+  for (let i = 0; i < 24; i++) figure(...to(-16 + (i % 4) * 3.2, -26 + Math.floor(i / 4) * 9), 'guard', undefined, yaw);
 }
 const tuple = ([x, z]: [number, number], g: Ground): [number, number, number] => [x, g(x, z), z];
 
@@ -772,7 +785,7 @@ function village(v: (typeof VILLAGES)[number], g: Ground, add: Add, tower: Tower
           const k = 7 + rnd() * 4;
           const tz = v.z + s * q;
           add('cone', x, g(x, tz), tz, k, k * 0.8, k, 0, rnd() > 0.3 ? TONE.folk : TONE.cloth);
-          figure(x + 6, tz + 3, TONE.knightsRoof);
+          figure(x + 6, tz + 3, 'guard', undefined, -Math.PI / 2);
           if (rnd() > 0.6) {
             add('box', x, g(x, tz), tz, 0.3, k * 1.5, 0.3, 0, TONE.dark);
             add('box', x + 1.2, g(x, tz) + k * 1.15, tz, 2.4, 1.5, 0.12, 0, RANKS[Math.floor(rnd() * 5)]);

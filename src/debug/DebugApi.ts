@@ -1,3 +1,4 @@
+import type { Crowd } from '../world/kingdom/Crowd';
 import type { WhiteDragon } from '../world/kingdom/WhiteDragon';
 import type { WeaponFamily } from '../game/builds';
 /**
@@ -28,6 +29,8 @@ export interface AurelithDebugApi {
   teleport: (x: number, z: number, y?: number) => void;
   /** Take parts of the picture away by object name, to see what they cost. */
   hide: (name: string, on: boolean) => number;
+  /** Caldrath's people (#266): how many there are, have bodies, are drawn; null until somebody comes near. */
+  citizens: () => ReturnType<Crowd['state']> | null;
   /** The white dragon of Caldrath (#265): what it does; begin something else, `into` seconds in it. */
   dragon: (doing?: Parameters<WhiteDragon['begin']>[0], into?: number) => ReturnType<WhiteDragon['state']> | null;
   /** The animals (#140): group, place, clip, state. */
@@ -168,6 +171,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     castTidal: (index) => game.debugCastTidal(index),
     teleport: (x, z, y) => game.debugTeleport(x, z, y),
     creatures: () => game.debugCreatures(),
+    citizens: () => game.debugCitizens(),
     dragon: (doing, into) => game.debugDragon(doing, into),
     get companions() {
       return game.debugCompanions();

@@ -84,7 +84,9 @@ import { HighbellScene } from './anime/HighbellScene';
 import { BELL, bellGrass, bellPaved } from './highbell';
 import { CapitalScene } from './kingdom/CapitalScene';
 import { KingdomBlocks } from './kingdom/KingdomBlocks';
-import type { Royal, Stand } from './kingdom/plan';
+import { KINGDOM, type Royal, type Stand } from './kingdom/plan';
+import type { Crowd } from './kingdom/Crowd';
+import type { Person } from './kingdom/people';
 import type { WhiteDragon } from './kingdom/WhiteDragon';
 import { EMBERWICK, emberwickPlacements, Villagers, type DrySpot, type Threat } from './village/Emberwick';
 import type { CutBlade } from '../destruction/cutBlade';
@@ -695,6 +697,25 @@ export class World {
   }
 
   private capital: CapitalScene | null = null;
+  private people: readonly Person[] = [];
+  /** #266: Caldrath's people, once somebody has come near. */
+  citizens: Crowd | null = null;
+
+  /** True once: the player has come so near to the kingdom that its people are wanted. */
+  wantsPeople(at: THREE.Vector3): boolean {
+    if (this.peopleAsked || !this.capital || this.zoneId !== 'valley' || at.x > KINGDOM.hall.from + 260) return false;
+    return (this.peopleAsked = true);
+  }
+
+  private peopleAsked = false;
+
+  peopleCaldrath(make: (people: readonly Person[], ground: (x: number, z: number) => number) => Crowd): Crowd {
+    this.citizens = make(this.people, (x, z) => this.terrainField.heightAt(x, z));
+    this.group.add(this.citizens.group);
+    this.valleyGroups.push(this.citizens.group);
+    return this.citizens;
+  }
+
   private city: readonly Stand[] = [];
 
   /** #152: what stands round the Hollow Court. */
@@ -727,6 +748,7 @@ export class World {
     const royal = new URLSearchParams(location.search).get('royal') as Royal | null;
     const kingdom = new KingdomBlocks(this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), royal ?? 'built');
     this.city = kingdom.city;
+    this.people = kingdom.people;
     this.group.add(kingdom.group);
     this.valleyGroups.push(this.highbell.group);
     const t = this.terrainField;
@@ -1791,6 +1813,7 @@ export class World {
       this.grass.update(focus, this.viewCamera, dt);
       this.villagers.update(dt, elapsed, focus, mood.rain);
       this.townsfolk.update(dt, elapsed, focus, mood.rain);
+      this.citizens?.update(dt, elapsed, mood.hour, focus);
       this.creatures?.update(dt, focus, this.viewCamera?.position, mood.night);
       if (this.small) {
         const s = this.smallStir;
@@ -1919,6 +1942,7 @@ export class World {
     if (!this.capital) return;
     this.capital.field.cull(camera.getWorldPosition(this.seenAt), this.seen, this.sun.shadow.getFrustum());
     this.capital.royal.update(this.seenAt);
+    this.citizens?.cull(this.seenAt, this.seen, this.sun.shadow.getFrustum());
   }
 
   private followSun(focus: THREE.Vector3): void {

@@ -299,6 +299,20 @@ export class AnimeHollow {
     this.play('Death01', this.height > 3 ? 0.85 : 1.55, 0.1);
   }
 
+  /** #266: carry on where a drawing in the crowd left off: the same gait at the same point of it, without a fade. */
+  takeUp(moving: boolean, speed: number, phase: number): void {
+    const { moves } = this.template.spec;
+    this.oneShot?.stop();
+    this.oneShot = null;
+    this.setBase(moving ? moves.walk : moves.idle, 0);
+    if (!this.base) return;
+    this.base.stopFading().setEffectiveWeight(1).play();
+    this.base.time = phase * this.base.getClip().duration;
+    this.base.timeScale = moving ? speed / this.pace(moves.walk) : this.rate;
+    this.pending = 0;
+    this.mixer.update(0);
+  }
+
   get clipPhase(): number {
     return this.base ? this.base.time / Math.max(1e-3, this.base.getClip().duration) : 0;
   }

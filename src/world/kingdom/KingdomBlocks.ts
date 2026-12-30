@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { MeshShape, Physics } from '../../physics/Physics';
 import { masonry } from '../anime/masonry';
+import type { Person } from './people';
 import { faceOf, FACE, kingdomPlan, TONE, type Block, type Paving, type Royal, type Shape, type Stand } from './plan';
 
 const CELL = 128;
@@ -22,6 +23,8 @@ export class KingdomBlocks {
   readonly group = new THREE.Group();
   /** What stands there for real, for `CapitalScene`. */
   readonly city: readonly Stand[];
+  /** Who lives there, for `Crowd`. */
+  readonly people: readonly Person[];
   private readonly paving = masonry('town');
   private readonly water = new THREE.MeshStandardMaterial({ color: 0x3f9fc4, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 });
   private readonly material = masonry('castle');
@@ -36,6 +39,7 @@ export class KingdomBlocks {
     const cells = new Map<string, Block[]>();
     const plan = kingdomPlan(ground, royal);
     this.city = plan.city;
+    this.people = plan.people;
     for (const b of plan.blocks) {
       const key = `${Math.floor(b.x / CELL)},${Math.floor(b.z / CELL)}`;
       const list = cells.get(key);

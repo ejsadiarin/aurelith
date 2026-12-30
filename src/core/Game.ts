@@ -1,4 +1,5 @@
 import type { OwnHero } from '../game/looks';
+import type { Crowd } from '../world/kingdom/Crowd';
 import type { WhiteDragon } from '../world/kingdom/WhiteDragon';
 import { mood } from '../world/anime/moods';
 import { MatterView } from '../visuals/vfx/matter/MatterView';
@@ -151,6 +152,7 @@ export class Game extends SettingsLayer {
     // What the world culls, it culls for the eye that will see it: a filming camera too.
     this.applyCameraOverride();
     this.world.update(worldDt, this.elapsed, this.playerPos);
+    if (this.world.wantsPeople(this.playerPos)) void this.peopleCaldrath();
     if (this.pilgrim) {
       this.pilgrim.hour = mood.hour;
       const { dragon } = this.world;
@@ -674,6 +676,10 @@ export class Game extends SettingsLayer {
     const spell = `tide${index + 1}` as SpellId;
     if (!TIDAL_FORMS[index] || !this.pilgrim || this.pilgrim.needFor(spell) !== null) return false;
     return this.debugCast(spell);
+  }
+
+  debugCitizens(): ReturnType<Crowd['state']> | null {
+    return this.world.citizens?.state() ?? null;
   }
 
   /** #265: what the white dragon does; begin something else, some seconds in it. */

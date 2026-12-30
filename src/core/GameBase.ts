@@ -610,6 +610,20 @@ export class GameBase {
     return kit;
   }
 
+  /** #266: Caldrath's people come when somebody comes to the kingdom, one kind after another. */
+  protected async peopleCaldrath(): Promise<void> {
+    if (!this.animeKit) return;
+    const [{ prepareFolk, CALDRATH_FOLK }, { Crowd }] = await Promise.all([import('../visuals/hollow/AnimeKit'), import('../world/kingdom/Crowd')]);
+    const kit = this.animeKit;
+    const crowd = this.world.peopleCaldrath((people, ground) => new Crowd(people, ground, kit));
+    for (const who of ['man', 'woman', 'man2', 'woman2'] as const) await crowd.dress(who);
+    for (const who of CALDRATH_FOLK) {
+      await prepareFolk(this.assets, [who]);
+      await crowd.dress(who);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+
   /** Preload an asset group (boot screen progress feeds from this). */
   async preloadAssets(group: AssetGroup, onProgress?: (ratio: number) => void): Promise<void> {
     await this.assets.preload(group, (event) => onProgress?.(event.ratio));
