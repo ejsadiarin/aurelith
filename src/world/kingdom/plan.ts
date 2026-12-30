@@ -426,8 +426,14 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
   const houses = inCity + blocks.filter((b) => b.shape === 'roof' && b.w > 6).length;
   for (const pts of ROADS_K) paving.push({ pts, half: 2.8 });
   countryside(g, add, rnd);
-  const [market] = SQUARES;
-  people.push(...townsfolk(city, paving, { x: market.at[0], z: market.at[1], r: market.r }, { x: CAP.x, z: CAP.z, inner: CAP.inner }));
+  const GROUPS: Partial<Record<(typeof SQUARES)[number]['id'], number>> = { market: 30, ranks: 5, nobles: 7, crafts: 9, fair: 9 };
+  const squares = SQUARES.map(({ id, at, r }) => ({ x: at[0], z: at[1], r, groups: GROUPS[id] ?? 0 }));
+  // The four great streets are paved in one piece; people keep to both sides of their middle.
+  const great = [0, 1, 2, 3].flatMap((k) => {
+    const on = (r: number): P2 => (k === 0 ? onAxis(r) : k === 1 ? onAxis(0, r) : k === 2 ? onAxis(-r) : onAxis(0, -r));
+    return ([[106, k ? 204 : 140], [246, k ? 402 : 284], [378, 412]] as const).filter(([from]) => k === 0 || from !== 378).map(([from, to]): Paving => ({ pts: [on(from), on(to)], half: 9, stroll: 9 }));
+  });
+  people.push(...townsfolk(city, [...paving, ...great], squares, { x: CAP.x, z: CAP.z, inner: CAP.inner }));
   return { blocks, city, paving, pools, people, houses: [inCity, houses - inCity] };
 }
 

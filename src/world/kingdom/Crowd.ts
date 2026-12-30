@@ -138,6 +138,8 @@ export class Crowd {
     const from = performance.now();
     this.cast.set(who, this.bake(who, template));
     this.took.set(who, Math.round(performance.now() - from));
+    // Whoever was played by another gets their own body now.
+    for (const soul of [...this.near]) if (soul.person.who === who && soul.body?.variant !== who) this.release(soul);
   }
 
   private bake(who: Who, template: AnimeTemplate): Cast {

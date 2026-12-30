@@ -111,7 +111,7 @@ const TOWN: readonly Who[] = ['man', 'woman', 'man2', 'woman2'];
 const RICH: readonly Who[] = ['noble', 'noblef'];
 
 /** Everybody on the capital's streets. `middle`: the castle; within `inner` metres of it live the nobles. */
-export function townsfolk(city: readonly Stand[], paving: readonly Paving[], market: { x: number; z: number; r: number }, middle: { x: number; z: number; inner: number }): Person[] {
+export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squares: ReadonlyArray<{ x: number; z: number; r: number; groups: number }>, middle: { x: number; z: number; inner: number }): Person[] {
   const rnd = mulberry32(266);
   const people: Person[] = [];
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
@@ -194,8 +194,8 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], mar
     }
   }
 
-  // Little rounds of people who have stopped to talk, on the market.
-  for (let n = 0, tries = 0; n < 30 && tries < 600; tries++) {
+  // Little rounds of people who have stopped to talk, on the squares.
+  for (const market of squares) for (let n = 0, tries = 0; n < market.groups && tries < 600; tries++) {
     const [a, r] = [rnd() * Math.PI * 2, 6 + rnd() * (market.r - 8)];
     const [x, z] = [market.x + Math.cos(a) * r, market.z + Math.sin(a) * r];
     const many = 2 + Math.floor(rnd() * 2.6);
