@@ -38,27 +38,40 @@ try {
     });
   // Preview the proposed rig change in the Vite response only. Keep both
   // takes on the same hero, clip, time step, camera and lighting.
-  if (mode === 'breath')
+  if (mode === 'breath') {
+    // The VRM retargeter bakes all keys before the first frame. Set period
+    // there so interpolation, clip sampling and playback share one clock.
+    await page.route('**/retarget.ts', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.text()).replace('sampler.bind(clip);', `
+        if (clipName === 'Idle_Rest' || clipName === 'Idle_Loop') duration = 4;
+        sampler.bind(clip);`);
+      await route.fulfill({ response, body });
+    });
     await page.route('**/manner.ts', async (route) => {
       const response = await route.fetch();
       const body = (await response.text()).replace(
         'const breath = wave(f.u);',
         `
-      const phase = globalThis.studyPhase ?? 0;
+      const idle = f.clip === 'Idle_Rest' || f.clip === 'Idle_Loop';
+      const phase = f.u;
       const air = t => {
         const p = (t+1)%1;
         return p < .4 ? -Math.cos(Math.PI*p/.4) : Math.cos(Math.PI*(p-.4)/.6);
       };
-      globalThis.breathTest = true;
-      const breath = air(phase);
+      const breath = idle ? air(phase) : wave(phase);
+      if (idle) {
+      (globalThis.studyKeys ??= []).push([f.clip, f.time, breath]);
       f.turn("chest", "x", -.022 * breath);
       f.turn("neck", "x", .018 * air(phase-.025));
       f.turn("shoulder_l", "z", .009 * air(phase-.035));
       f.turn("shoulder_r", "z", -.009 * air(phase-.035));
+      }
     `,
       );
       await route.fulfill({ response, body });
     });
+  }
   await page.goto(
     (process.env.SMOKE_URL || 'http://127.0.0.1:5173') + '/hero-lab.html?' + query,
   );
@@ -72,7 +85,6 @@ try {
       ({ i, orbit, frames, fps }) => {
         const a = orbit ? (Math.PI * 2 * i) / frames : 0.68;
         const r = orbit ? 4.48 : 1.57;
-        globalThis.studyPhase = i / frames;
         __lab.step(1 / fps);
         __lab.camera(
           { x: r * Math.sin(a), y: orbit ? 1.14 : 1.46, z: r * Math.cos(a) },
@@ -83,8 +95,15 @@ try {
       },
       { i, orbit, frames, fps },
     );
-    if (i === 0 && mode === 'breath' && !(await page.evaluate(() => globalThis.breathTest)))
-      throw Error('No breath hook');
+    if (i === 0 && mode === 'breath') {
+      const valid = await page.evaluate(() => ['Idle_Loop', 'Idle_Rest'].every(name => {
+        const keys = (globalThis.studyKeys ?? []).filter(([clip]) => clip === name);
+        return [[0,-1], [1.6,1], [4,-1]].every(([t,y]) =>
+          keys.some(([,time,value]) => Math.abs(time-t) < .025 && Math.abs(value-y) < .002));
+      }));
+      if (!valid) throw Error('Missing or mistimed breathing keys. Check Vite transforms.');
+      console.log('Verified 4 s idle keys', await page.evaluate(() => __lab.stats().anim[0]));
+    }
     writeFileSync(out + '/' + String(i).padStart(3, '0') + '.jpg', Buffer.from(jpeg, 'base64'));
   }
 } finally {
