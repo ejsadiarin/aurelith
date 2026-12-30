@@ -490,7 +490,20 @@ export const LOT: Readonly<Record<string, { w: number; front: number; back: numb
   'cd-craft': { w: 10.2, front: 4.4, back: 4.4 },
   'cd-tavern': { w: 16.6, front: 4.6, back: 4.6 },
   'cd-noble': { w: 17, front: 10.7, back: 5.1 },
+  'cd-shop-smith': { w: 15, front: 2.3, back: 8.2 },
+  'cd-shop-cafe': { w: 15, front: 2.3, back: 8.2 },
+  'cd-shop-baker': { w: 11.6, front: 2.3, back: 8.2 },
+  'cd-shop-tailor': { w: 11.6, front: 2.3, back: 8.2 },
+  'cd-shop-flowers': { w: 11.6, front: 2.3, back: 8.2 },
+  'cd-shop-jeweller': { w: 11.6, front: 2.3, back: 8.2 },
 };
+/** The shops round the great market (#274, caldrath_shops.py): to which side, and how many degrees toward the gate from there. Between them the ring streets run in. */
+export const SHOPS = [
+  { trade: 'smith', side: -1, turn: -37 },
+] as const;
+/** Their fronts, metres from the market's middle; kerb and wares reach 2.3 m farther in. */
+const SHOP_LINE = 47;
+
 const COMMON = ['cd-common-a', 'cd-common-b', 'cd-common-c', 'cd-common-d'] as const;
 
 type House = (x: number, z: number, w: number, d: number, h: number, yaw: number, wall: number, cap: number) => void;
@@ -691,7 +704,43 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
       city.push({ name: 'cd-lamp', x: p[0], y: g(...p) + 0.1, z: p[1], yaw: -a, size: 0.9 });
     }
   }
+  shops(city, g, paving);
   if (royal !== 'built') ROYAL[royal](add, tower);
+}
+
+/** Sets the market's shops last, so that nothing else in the capital moves: whatever they would touch is taken out, and what would hide a front. */
+function shops(city: Stand[], g: Ground, paving: Paving[]): void {
+  const [mx, mz] = onAxis(330);
+  for (const { trade, side, turn } of SHOPS) {
+    const name = `cd-shop-${trade}`;
+    const { w, front, back } = LOT[name];
+    const a = (turn * Math.PI) / 180;
+    const [x, z] = onAxis(330 + Math.sin(a) * SHOP_LINE, side * Math.cos(a) * SHOP_LINE);
+    const [nx, nz] = [(mx - x) / SHOP_LINE, (mz - z) / SHOP_LINE];
+    /** Beside the shop's middle, and before its front. */
+    const local = (px: number, pz: number): [number, number] => [(px - x) * nz - (pz - z) * nx, (px - x) * nx + (pz - z) * nz];
+    const touches = (s: Stand): boolean => {
+      const [u, v] = local(s.x, s.z);
+      if (Math.hypot(u, v) > 40) return false;
+      const lot = LOT[s.name];
+      // One looks in from the square: no tree and no stall's back before the middle of a front.
+      if (!lot) return /tree/.test(s.name) ? Math.abs(u) < w / 2 + 1.6 && v > -back - 2 && v < 9 : /stall/.test(s.name) ? Math.abs(u) < 3.4 && v < 16 : /lamp/.test(s.name) && Math.abs(u) < w / 2 + 0.6 && v > -back - 0.5 && v < front + 0.6;
+      for (let i = 0; i <= 4; i++) {
+        for (let k = 0; k <= 4; k++) {
+          const [e, d] = [(i / 4 - 0.5) * lot.w, lerp(-lot.back, lot.front, k / 4)];
+          const [c, q] = [Math.cos(s.yaw), Math.sin(s.yaw)];
+          const [pu, pv] = local(s.x + c * e + q * d, s.z - q * e + c * d);
+          if (Math.abs(pu) < w / 2 + 0.4 && pv > -back - 0.5 && pv < front + 1) return true;
+        }
+      }
+      return false;
+    };
+    for (let i = city.length - 1; i >= 0; i--) if (!city[i].name.startsWith('cd-shop') && touches(city[i])) city.splice(i, 1);
+    city.push({ name, x, y: g(x, z) + 0.12, z, yaw: Math.atan2(nx, nz), size: 1 });
+    // The square's stones run on to its kerb and round its sides.
+    const beside = (u: number): P2 => [x + nz * u - nx * 2, z - nx * u - nz * 2];
+    paving.push({ pts: [beside(-w / 2 - 1.8), beside(w / 2 + 1.8)], half: 7.4 });
+  }
 }
 const raised = ([x, z]: [number, number], y: number): [number, number, number] => [x, y, z];
 

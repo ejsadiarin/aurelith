@@ -7,6 +7,7 @@ import { mood } from '../anime/moods';
 import { mulberry32, noise2 } from '../noise';
 import { CityField } from './CityField';
 import { fallingWater } from './fallingWater';
+import { SHOP_LIGHTS, shopGlass, shopLight } from './shopLight';
 import { RoyalHall } from './RoyalHall';
 import { AXIS, CARRIAGE, FINISHED, HILL_FOOT, KINGDOM, lineDistance, onAxis, STAIR, type Stand } from './plan';
 
@@ -37,6 +38,8 @@ export class CapitalScene {
   private readonly ways = masonry('ways');
   /** Panes: cool and dim by day, lit from inside when evening comes. */
   private readonly glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, emissive: 0xffa94f });
+  /** The market's shops: panes, fires and coloured wares in one piece (caldrath_shops.py says which is which). */
+  private readonly shopGlass = shopGlass();
   /** What burns by day too: the hall's fires, the Oath Wall's flame. */
   private readonly ember = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly water = fallingWater();
@@ -48,7 +51,7 @@ export class CapitalScene {
 
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
-    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-water') ? this.water : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain/.test(part) ? this.castleStone : this.stone));
+    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-water') ? this.water : part.startsWith('cd-shop') && part.endsWith('-glass') ? this.shopGlass : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain|ascent/.test(part) ? this.castleStone : this.stone));
     const along = Math.atan2(AXIS.x, AXIS.z);
     for (let f = FINISHED.from + 3; f < FINISHED.to; f += 6) {
       const [x, z] = onAxis(f);
@@ -88,7 +91,7 @@ export class CapitalScene {
       }
     }
     // Whichever pane is drawn first tells all of them the time of day.
-    for (const o of this.field.group.children) if (o instanceof THREE.Mesh && o.material === this.glass) o.onBeforeRender = this.dusk;
+    for (const o of this.field.group.children) if (o instanceof THREE.Mesh && (o.material === this.glass || o.material === this.shopGlass)) o.onBeforeRender = this.dusk;
     this.group.add(this.field.group);
   }
 
@@ -170,6 +173,7 @@ export class CapitalScene {
     for (const { name, x, y, z, yaw } of city) {
       const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
       if (name === 'cd-tavern') glow(x + fx * 5.5, y + 1.4, z + fz * 5.5, 10, 2.2);
+      else if (name.startsWith('cd-shop')) for (const [side, up, ahead, reach, power] of SHOP_LIGHTS[name.slice(8)] ?? []) glow(x + fx * ahead + fz * side, y + up, z + fz * ahead - fx * side, reach, power);
       else if (/^cd-stall/.test(name)) glow(x + fx * 0.9, y + 1.3, z + fz * 0.9, 7.5, 1.7);
       else if (/armoury|feast|regalia/.test(name)) glow(x + fx * 3, y + 1.6, z + fz * 3, 9.5, 2.2);
       else if (/gate$/.test(name)) for (const s of [-1, 1]) glow(x + fx * 9 - fz * 6 * s, y + 2, z + fz * 9 + fx * 6 * s, 13, 2.4);
@@ -185,6 +189,7 @@ export class CapitalScene {
   private readonly dusk = (): void => {
     const lit = Math.min(1, mood.shares[2] * 0.55 + mood.shares[3]);
     this.glass.emissiveIntensity = 0.06 + lit * 0.85;
+    shopLight.value.set(lit, 0.93 + 0.07 * Math.sin(performance.now() * 0.011) * Math.sin(performance.now() * 0.0047));
     this.glass.color.setRGB(0.24 + lit * 0.76, 0.46 + lit * 0.54, 1.25 - lit * 0.25);
   };
 

@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
-import { KINGDOM } from '../src/world/kingdom/plan';
+import { KINGDOM, SHOPS } from '../src/world/kingdom/plan';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 const royal = process.env.ROYAL ?? 'built';
@@ -27,6 +27,13 @@ const arena = (f: number, q: number, y: number): P => {
   const long = Math.hypot(c.x - cx, c.z - cz);
   const [ux, uz] = [(c.x - cx) / long, (c.z - cz) / long];
   return [cx + ux * f - uz * q, y, cz + uz * f + ux * q];
+};
+/** Before a shop of the market: `u` metres beside the middle of its front (from the street: to the right), `v` before it. */
+const shop = (trade: string, u: number, v: number, y: number): P => {
+  const { side, turn } = SHOPS.find((s) => s.trade === trade)!;
+  const a = (turn * Math.PI) / 180;
+  const [f, s] = [Math.sin(a), side * Math.cos(a)];
+  return on(330 + f * (47 - v) - s * u, s * (47 - v) + f * u, y);
 };
 const POSES: Array<[string, P, P]> = [
   ['01-bridge', [-496, 11, 564], [-760, 22, 558]],
@@ -68,6 +75,12 @@ const POSES: Array<[string, P, P]> = [
   ['75-stadium-front', arena(150, 40, 66), arena(20, -6, 34)],
   ['76-armoury', arena(50, -46, 21), arena(62.2, -56, 20.4)],
   ['77-feast', arena(59, -31, 19.4), arena(71.3, -35, 20.4)],
+  ...SHOPS.flatMap(({ trade }): Array<[string, P, P]> => [
+    [`45-shop-${trade}`, shop(trade, 3.4, 12.5, 18), shop(trade, 0.4, 0, 19.4)],
+    [`45-shop-${trade}-near`, shop(trade, -2.6, 6.4, 17.9), shop(trade, 1.6, 0, 18.1)],
+  ]),
+  ['45-shops-over', on(344, 0, 24), on(306, -30, 17.5)],
+  ['45-shops-over-right', on(312, -8, 20), on(336, 44, 18)],
   ['20-street', on(409, 3.4, 18.1), on(372, -5, 21.5)],
   ['21-tavern', on(388, 7.5, 18.6), on(381, -12, 20.6)],
   ['22-common', on(398, -6, 18), on(389, 12, 20)],
