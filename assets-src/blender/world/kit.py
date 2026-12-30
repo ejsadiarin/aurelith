@@ -448,6 +448,8 @@ class Soup:
 
     def merge(self, other, matrix=None, tint=None):
         """Another soup, moved by a 4×4 and optionally tinted."""
+        if not other.v:
+            return self
         v, c, n = other.verts(), np.concatenate(other.c).copy(), np.concatenate(other.n)
         if matrix is not None:
             M = np.array(matrix, np.float32)

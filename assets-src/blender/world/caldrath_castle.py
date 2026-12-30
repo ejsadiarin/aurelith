@@ -1,8 +1,9 @@
 """Caldrath's royal castle (#265): blender -b -P caldrath_castle.py -- <raw.glb> [preview.png]
 
-After the approved painting: a long hall on the hill's top, three great pointed arches one behind the other over it like
-a back, a gate a dragon walks through with warm light far inside, a landing before it, a tall tower behind, low ranges
-to both sides. Real size: x = y = 0 is the hill's middle, z = 0 its top (62 m round); the front faces -y.
+A fortress a dragon lives in (owner, 2026-12-30: "more like a castle", it had looked like a cathedral). From the approved
+painting: a long hall on the hill's top under three great arches like a back, a deep gate with warm light far inside, a
+landing before it. Round them a castle: drum towers beside the gate, a keep with an open roost, battlements, and two
+walls that climb from tower to tower like folded wings. Real size: x = y = 0 is the hill's middle, z = 0 its top (62 m round); the front faces -y.
 Surfaces by vertex alpha as in highbell.py; drawn with the `castle` stone.
 """
 import math
@@ -29,6 +30,8 @@ FLOOR = (*srgb(0xD8CCB4), 0.75)
 WARM = (*srgb(0xFFB45C), 0.0)
 SKYGLASS = (*srgb(0x4E6C9C), 0.0)
 WOOD = (*srgb(0x5E3B26), 0.0)
+IRON = (*srgb(0x4A4038), 0.0)
+SLATE_P = (*srgb(0x35538F), 0.0)
 
 
 def turned(deg, x=0.0, y=0.0, z=0.0):
@@ -187,6 +190,121 @@ def rib(s, y, hw, spring, top, deep=5.0, thick=4.4):
 HW, Y0, Y1, EAVE, RISE = 17.0, -36.0, 32.0, 29.0, 21.0
 
 
+# ---------------------------------------------------------------- what makes it a castle
+
+
+def brick(s, M, x0, x1, y0, y1, z0, z1, col):
+    """A plain block in the frame M, open below."""
+    q = Soup()
+    for a, b, n in (((x0, y0), (x1, y0), (0, -1, 0)), ((x1, y1), (x0, y1), (0, 1, 0)), ((x0, y1), (x0, y0), (-1, 0, 0)), ((x1, y0), (x1, y1), (1, 0, 0))):
+        quad(q, (*a, z0), (*b, z0), (*b, z1), (*a, z1), col, n)
+    quad(q, (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1), tint(col, 1.06), (0, 0, 1))
+    s.merge(q, M)
+
+
+def battlement(s, M, long, z, out=0.9, deep=1.0, k=1.0):
+    """A parapet that hangs out on corbels, merlons on it; it stands along x, its face to -y."""
+    brick(s, M, -long / 2, long / 2, -out, deep, z - 0.2, z + 1.2 * k, PALE)
+    n = max(1, round(long / (3.0 * k)))
+    for i in range(n):
+        x = -long / 2 + (i + 0.5) * long / n
+        brick(s, M, x - 0.85 * k, x + 0.85 * k, -out, -out + 0.85 * k, z + 1.2 * k, z + 3.0 * k, STONE)
+        brick(s, M, x - 0.98 * k, x + 0.98 * k, -out - 0.12, -out + 0.97 * k, z + 3.0 * k, z + 3.3 * k, PALE)
+    for i in range(n * 2):
+        x = -long / 2 + (i + 0.5) * long / n / 2
+        brick(s, M, x - 0.32 * k, x + 0.32 * k, -out + 0.06, 0.3, z - 1.5 * k, z - 0.2, tint(STONE, 0.86))
+
+
+def drum(s, w, x, y, r, top, cone=0.0, slits=(), face=0.0, foot=-6.0):
+    """A round tower: a leaning foot, slits, a crown on corbels with merlons, perhaps a steep roof set back in it."""
+    at = (x, y, 0)
+    spin(s, [(r * 1.24, foot), (r * 1.06, 3.5), (r, 6.0), (r * 0.965, top - 2.4)], 24, STONE, at)
+    spin(s, [(r * 1.05, 5.6), (r * 1.09, 5.9), (r * 1.09, 6.5), (r * 1.0, 6.8)], 24, PALE, at)
+    c = r * 1.17
+    spin(s, [(r * 0.96, top - 2.6), (c, top - 0.4), (c, top + 1.3), (c - 0.9, top + 1.3), (c - 0.9, top + 0.3), (0.01, top + 0.3)], 24, PALE, at, smooth_=False)
+    spin(s, [(c + 0.02, top + 0.1), (c + 0.12, top + 0.15), (c + 0.12, top + 0.5), (c + 0.02, top + 0.55)], 24, GOLD, at)
+    n = max(8, round(math.tau * c / 2.9))
+    for i in range(n):
+        M = turned(face + 360 * (i + 0.5) / n, x, y)
+        brick(s, M, -0.8, 0.8, -c - 0.02, -c + 0.88, top + 1.3, top + 3.1, STONE)
+        brick(s, M, -0.94, 0.94, -c - 0.14, -c + 1.0, top + 3.1, top + 3.4, PALE)
+    if cone:
+        spin(s, [(r * 0.86, top), (r * 0.86, top + 3.6)], 16, STONE, at)
+        spin(s, [(r * 1.06, top + 3.2), (r * 0.62, top + 3.2 + cone * 0.36), (0.12, top + 3.2 + cone)], 16, SLATE, at, smooth_=False)
+        spin(s, [(0.42, top + 2.5 + cone), (0.16, top + 3.3 + cone), (0.44, top + 4 + cone), (0.001, top + 7 + cone)], 8, GOLD, at)
+    for z, deg in slits:
+        q, g = Soup(), Soup()
+        lancet(q, g, 0, 0, z, 0.55, 4.6, lights=1)
+        M = turned(face + deg, x, y) @ turned(0, 0, -r * 0.985)
+        s.merge(q, M)
+        w.merge(g, M)
+
+
+def horn(s, base, lean, tall, r, col, bend=0.45, n=6):
+    """A claw of stone: from `base` up, bending over toward `lean` (x, y)."""
+    lean = np.array([*lean, 0.0])
+    row = lambda t: np.array(base, float) + np.array([0, 0, tall]) * math.sin(t * 1.35) / math.sin(1.35) + lean * tall * bend * (t * t)
+    ring = []
+    for i in range(n + 1):
+        t = i / n
+        a = np.arange(6) * math.tau / 6
+        k = r * (1 - t) ** 0.8 + 0.03
+        ring.append(row(t) + np.stack([np.cos(a) * k, np.sin(a) * k, np.zeros(6)], 1))
+    for lo, hi in zip(ring, ring[1:]):
+        for j in range(6):
+            k = (j + 1) % 6
+            o = lo[j] + lo[k] - 2 * lo.mean(0)
+            quad(s, lo[j], lo[k], hi[k], hi[j], col, o)
+
+
+def wings():
+    """The two walls that hold the court: from the gate's drums they climb to the keep, tower by tower, like folded wings."""
+    s, w = Soup(), Soup()
+    joints = ((35.5, -29.0, 0, 22), (50.0, -9.0, 5.0, 27), (51.0, 15.0, 5.4, 34), (39.0, 36.5, 5.8, 42), (13.0, 49.0, 0, 50))
+    for sg in (-1, 1):
+        for (xa, ya, ra, za), (xb, yb, rb, zb) in zip(joints, joints[1:]):
+            a, b = np.array([sg * xa, ya]), np.array([sg * xb, yb])
+            d = b - a
+            long = np.linalg.norm(d)
+            # The face looks out over the hill.
+            out = np.array([d[1], -d[0]]) / long
+            if out @ (a + b) < 0:
+                out = -out
+            deg = math.degrees(math.atan2(out[0], -out[1]))
+            steps = 3
+            for i in range(steps):
+                mid = a + d * (i + 0.5) / steps
+                z = za - 7 + (zb - za) * (i + 0.5) / steps
+                M = turned(deg, *mid)
+                piece = long / steps + 0.1
+                brick(s, M, -piece / 2, piece / 2, -1.3, 1.3, -6, z, STONE)
+                brick(s, M, -piece / 2, piece / 2, -1.9, 1.3, -6, 3.0, STONE_S)
+                brick(s, M, -piece / 2, piece / 2, -1.5, 1.4, z * 0.55, z * 0.55 + 0.5, PALE)
+                battlement(s, M, piece, z, out=1.9, deep=1.7)
+                q, g = Soup(), Soup()
+                lancet(q, g, 0, -1.32, z * 0.55 + 2.0, 0.5, 4.2, lights=1)
+                s.merge(q, M)
+                w.merge(g, M)
+        for i, (x, y, r, top) in enumerate(joints[1:4]):
+            face = math.degrees(math.atan2(sg * x, -y))
+            drum(s, w, sg * x, y, r, top, cone=(17, 19, 22)[i], slits=((9, 0), (17, 40), (top - 8, -20)), face=face)
+            # The wing's claw at each joint.
+            o = np.array([sg * x, y]) / math.hypot(x, y)
+            horn(s, (*(np.array([sg * x, y]) + o * r * 0.9), top - 4), o, 9.5, 1.15, PALE)
+    put("cd-ranges", s)
+    put("cd-ranges-glass", w)
+
+
+def turret():
+    """A small watchtower for the wall along the carriage road: the castle's tail runs down the hill in them."""
+    s = Soup()
+    w = Soup()
+    drum(s, w, 0, 0, 2.7, 9.5, cone=8.5, slits=((4.0, 0),), foot=-9)
+    horn(s, (0, -2.5, 7.0), (0, -1), 4.6, 0.6, PALE)
+    put("cd-turret", s)
+    put("cd-turret-glass", w)
+
+
 def hall():
     s, w = Soup(), Soup()
     # Side walls bay by bay, a buttress with a pinnacle between any two.
@@ -202,20 +320,22 @@ def hall():
         box(q, -long / 2, long / 2, -0.42, 0.2, EAVE - 1.0, EAVE - 0.62, GOLD, 0.05)
         for i in range(bays):
             u = -long / 2 + 8 + (i + 0.5) * step if sg > 0 else long / 2 - 8 - (i + 0.5) * step
-            lancet(q, g, u, -0.02, 10.6, 1.75, 14.6)
-            lancet(q, g, u - 1.25, -0.02, 3.4, 0.6, 4.4, lights=1)
-            lancet(q, g, u + 1.25, -0.02, 3.4, 0.6, 4.4, lights=1)
+            lancet(q, g, u, -0.02, 12.6, 1.15, 10.5, lights=1)
         for i in range(bays + 1):
             u = -long / 2 + 8 + i * step if sg > 0 else long / 2 - 8 - i * step
             box(q, u - 0.75, u + 0.75, -2.7, 0.2, -4, 9.4, STONE, 0.1)
             box(q, u - 0.68, u + 0.68, -1.7, 0.2, 9.4, 20.5, STONE, 0.1)
             quad(q, (u - 0.75, -2.7, 9.4), (u + 0.75, -2.7, 9.4), (u + 0.75, -1.6, 10.9), (u - 0.75, -1.6, 10.9), PALE, (0, -0.8, 0.6))
             quad(q, (u - 0.68, -1.7, 20.5), (u + 0.68, -1.7, 20.5), (u + 0.68, 0, 22.6), (u - 0.68, 0, 22.6), PALE, (0, -0.8, 0.6))
-            pinnacle(q, u, -0.35, EAVE - 0.9, 0.62, 8.5)
+        battlement(q, np.eye(4), long, EAVE - 0.2, out=1.5, deep=1.6)
         M = turned(deg, sg * (HW + 1.6), (Y0 + Y1) / 2)
         s.merge(q, M)
         w.merge(g, M)
     slope(s, 0, 0, Y0 + 5.5, Y1, HW + 0.8, EAVE, RISE)
+    # A dragon's back: spines along the ridge, tallest in the middle.
+    for i in range(13):
+        k = i / 12
+        horn(s, (0, Y0 + 9 + k * (Y1 - Y0 - 12), EAVE + RISE - 0.6), (0, 1), 3.2 + 4.2 * math.sin(math.pi * k), 0.85, PALE, bend=0.6, n=4)
     # The back: a plain gable.
     box(s, -HW - 1.6, HW + 1.6, Y1 - 1.6, Y1, -4, EAVE, STONE, 0.05)
     v = np.array([(-HW - 1.6, Y1, EAVE), (HW + 1.6, Y1, EAVE), (0, Y1, EAVE + RISE + 0.6)])
@@ -275,58 +395,46 @@ def front():
     v = np.concatenate([[(0, t1 - 0.3, 3.0)], [(a[0], t1 - 0.3, a[1]) for a in q]])
     m = len(v)
     w.add(v, [[0, i, i + 1] for i in range(1, m - 1)] + [[0, m - 1, 1]], WARM, n=np.tile([0, -1.0, 0], (m, 1)))
-    # The gable over the gate, its gold edge, a rose in it.
-    peak = top + 21.5
-    v = np.array([(-half - 0.6, y - 0.05, top), (half + 0.6, y - 0.05, top), (0, y - 0.05, peak)])
-    s.add(v, [[0, 1, 2]], STONE, n=np.tile([0, -1.0, 0], (3, 1)))
-    s.add(v + np.array([0, 5.6, 0]), [[1, 0, 2]], STONE, n=np.tile([0, 1.0, 0], (3, 1)))
+    # A portcullis hangs in it, drawn up: its points look like teeth.
+    line = pointed(0, gate_hw, spring, rise, 24)
+    for u in np.arange(-9.6, 9.7, 1.6):
+        roofed = float(np.interp(u, line[:, 0], line[:, 1])) + 0.4
+        low = 25.5 + 2.2 * abs(u) / 9.6
+        if roofed > low + 1:
+            brick(s, turned(0, u, t0 - 0.4), -0.27, 0.27, -0.27, 0.27, low, roofed, IRON)
+            spin(s, [(0.001, low - 1.7), (0.42, low)], 4, IRON, (u, t0 - 0.4, 0), smooth_=False)
+    for z in (28.5, 31.5, 34.5):
+        r_ = float(np.interp(z, line[:25, 1], -line[:25, 0]))
+        brick(s, turned(0, 0, t0 - 0.4), -r_, r_, -0.2, 0.2, z, z + 0.4, IRON)
+    # Over the gate a fighting gallery, and on it the brow: two great horns and a shield between folded wings.
+    brick(s, np.eye(4), -half, half, y + 3.9, y + 11, top + 4.2, top + 6, STONE)
+    brick(s, np.eye(4), -half, half, y + 0.02, y + 4, top, top + 6, STONE)
+    battlement(s, turned(0, 0, y), 2 * half, top + 6, out=1.5, deep=11, k=1.15)
+    box(s, -half, half, y - 0.35, y + 0.2, top + 1.0, top + 1.6, PALE, 0.08)
+    box(s, -half, half, y - 0.45, y + 0.2, top + 1.6, top + 1.95, GOLD, 0.05)
     for sg in (-1, 1):
-        a, b = np.array([sg * (half + 0.9), top - 0.6]), np.array([0, peak + 1.0])
-        d = (b - a) / np.linalg.norm(b - a)
-        n = np.array([d[1], -d[0]]) * sg
-        for (o0, o1, c, yy) in ((-1.5, -0.1, PALE, -0.75), (-0.1, 0.45, GOLD, -0.9)):
-            pts = [a + n * o0, b + n * o0, b + n * o1, a + n * o1]
-            quad(s, *[(p_[0], y + yy, p_[1]) for p_ in pts], c, (0, -1, 0))
-            for (u, v_), k in (((pts[3], pts[2]), 1), ((pts[0], pts[1]), -1)):
-                quad(s, (u[0], y + yy, u[1]), (v_[0], y + yy, v_[1]), (v_[0], y + (5.6 if k > 0 else 0), v_[1]), (u[0], y + (5.6 if k > 0 else 0), u[1]), SLATE if k > 0 and c is GOLD else c, (n[0] * k, 0, n[1] * k))
-        for i in range(1, 9):
-            c_ = a + (b - a) * i / 9 + n * 0.4
-            spin(s, [(0.3, 0), (0.14, 0.45), (0.38, 0.8), (0.001, 1.5)], 4, GOLD, (c_[0], y - 0.4, c_[1]), smooth_=False)
-    zc, r0 = top + 7.6, 4.2
-    for k, (ra, rb, c, o) in enumerate(((r0, r0 + 0.8, PALE, 0.45), (r0 + 0.8, r0 + 1.1, GOLD, 0.55))):
-        hb.arc(s, 0, zc, ra, rb, y - o, y, c, 0, math.tau, 40)
-    a = np.linspace(0, math.tau, 40, endpoint=False)
-    v = np.concatenate([[(0, y - 0.12, zc)], np.stack([np.cos(a) * r0, np.full(40, y - 0.12), zc + np.sin(a) * r0], 1)])
-    w.add(v, [[0, 1 + i, 1 + (i + 1) % 40] for i in range(40)], SKYGLASS, n=np.tile([0, -1.0, 0], (41, 1)))
-    for i in range(12):
-        t = i * math.tau / 12
-        q0, q1 = (math.cos(t) * 1.1, zc + math.sin(t) * 1.1), (math.cos(t) * r0, zc + math.sin(t) * r0)
-        d = np.array([-math.sin(t), math.cos(t)]) * 0.12
-        quad(s, (q0[0] - d[0], y - 0.3, q0[1] - d[1]), (q1[0] - d[0], y - 0.3, q1[1] - d[1]), (q1[0] + d[0], y - 0.3, q1[1] + d[1]), (q0[0] + d[0], y - 0.3, q0[1] + d[1]), PALE, (0, -1, 0))
-        hb.arc(s, math.cos(t + 0.26) * 3.45, zc + math.sin(t + 0.26) * 3.45, 0.72, 0.88, y - 0.3, y - 0.12, PALE, 0, math.tau, 12)
-    hb.arc(s, 0, zc, 0.9, 1.2, y - 0.34, y - 0.12, GOLD, 0, math.tau, 20)
-    spin(s, [(0.5, 0), (0.25, 0.8), (0.7, 1.4), (0.2, 2.1), (0.45, 2.8), (0.12, 3.4), (0.001, 7.5)], 10, GOLD, (0, y + 1.5, peak + 0.6))
-    # Two turrets hold the gable; a smaller window arch beside the gate on each.
-    for sg in (-1, 1):
-        x = sg * (half + 1.6)
-        spin(s, [(4.2, -4), (4.2, 2.4), (3.6, 3.0), (3.6, top + 3)], 8, STONE, (x, y + 1.6, 0), smooth_=False, turn=math.pi / 8)
-        for z in (14.0, 28.0, top + 2.2):
-            spin(s, [(3.65, z), (4.05, z + 0.2), (4.05, z + 0.8), (3.65, z + 1.0)], 8, PALE, (x, y + 1.6, 0), smooth_=False, turn=math.pi / 8)
-        spin(s, [(3.7, top + 1.2), (3.92, top + 1.3), (3.92, top + 1.75), (3.7, top + 1.85)], 8, GOLD, (x, y + 1.6, 0), smooth_=False, turn=math.pi / 8)
-        for z in (5.0, 17.5, 31.5):
-            q, g = Soup(), Soup()
-            lancet(q, g, 0, 0, z, 0.72, 6.6, lights=1)
-            s.merge(q, turned(0, x, y + 1.6 - 3.36))
-            w.merge(g, turned(0, x, y + 1.6 - 3.36))
-        spin(s, [(3.9, top + 3.2), (0.12, top + 19)], 8, SLATE, (x, y + 1.6, 0), smooth_=False, turn=math.pi / 8)
-        spin(s, [(0.4, top + 18), (0.16, top + 18.7), (0.42, top + 19.3), (0.001, top + 22.5)], 8, GOLD, (x, y + 1.6, 0))
-        for i in range(8):
-            t = math.pi / 8 + i * math.pi / 4
-            pinnacle(s, x + math.cos(t) * 3.75, y + 1.6 + math.sin(t) * 3.75, top + 2.8, 0.3, 4.2)
+        horn(s, (sg * 11.5, y + 5, top + 7), (sg * 0.8, -0.5), 19, 2.3, PALE, bend=0.5, n=9)
+        # The wing: five feathers of gold, each longer than the last.
+        for k in range(5):
+            a = math.radians(14 + k * 17)
+            ln = 9.5 - k * 1.0
+            foot = np.array([sg * 2.2, 0, top - 0.6 + k * 0.55])
+            d = np.array([sg * math.cos(a), 0, math.sin(a)])
+            n = np.array([-d[2] * sg, 0, d[0] * sg])
+            yy = np.array([0, y - 0.62 - k * 0.07, 0])
+            v = np.array([foot, foot + d * ln * 0.55 - n * 0.75, foot + d * ln, foot + d * ln * 0.55 + n * 0.55]) + yy
+            s.add(v, [[0, 1, 2], [0, 2, 3]], tint(GOLD, 0.86 + 0.07 * k), n=np.tile([0, -1.0, 0], (4, 1)))
+    v = np.array([(-2.6, 0, 3.4), (2.6, 0, 3.4), (2.6, 0, -0.2), (0, 0, -4.4), (-2.6, 0, -0.2)])
+    for k, c, o in ((1.0, GOLD, 1.0), (0.84, SLATE_P, 1.08)):
+        s.add(v * k + np.array([0, y - o, top + 0.9]), [[0, 4, 1], [4, 2, 1], [4, 3, 2]], c, n=np.tile([0, -1.0, 0], (5, 1)))
+    # Two drum towers hold the gate, not twins.
+    drum(s, w, -(half + 6.2), y + 5.5, 7.8, 53, cone=0, slits=((14, 0), (26, 0), (38, 0), (20, -45), (32, -45)))
+    drum(s, w, half + 6.2, y + 5.5, 7.8, 60, cone=27, slits=((14, 0), (26, 0), (38, 0), (48, 0), (20, 45), (32, 45)))
     # The door for people, beside a gate for a dragon: two metres and a half high.
     dx = half + 7.4
-    box(s, half + 4.4, half + 10.6, y + 1.2, y + 9, -4, 8.2, STONE, 0.08)
-    box(s, half + 4.2, half + 10.8, y + 1.0, y + 9.2, 8.2, 8.8, PALE, 0.08)
+    y -= 5.0
+    box(s, dx - 2.4, dx + 2.4, y + 1.2, y + 9, -4, 4.6, STONE, 0.08)
+    battlement(s, turned(0, dx, y + 1.2), 4.8, 4.8, out=0.3, deep=5, k=0.5)
     q = np.concatenate([[(dx - 0.75, 0)], pointed(dx, 0.75, 1.6, 1.1, 6), [(dx + 0.75, 0)]])
     v = np.concatenate([[(dx, y + 1.14, 1.2)], [(a_[0], y + 1.14, a_[1]) for a_ in q]])
     s.add(v, [[0, i, i + 1] for i in range(1, len(v) - 1)], WOOD, n=np.tile([0, -1.0, 0], (len(v), 1)))
@@ -339,6 +447,9 @@ def ribs():
     s = Soup()
     for y, top in ((-20.0, 93.0), (2.0, 108.0), (23.0, 90.0)):
         rib(s, y, HW + 13.0, 30.0, top, 5.6, 5.2)
+        horn(s, (0, y, top + 1.0), (0, 1), 10.5, 1.9, PALE, bend=0.65)
+        for sg in (-1, 1):
+            horn(s, (sg * 16.5, y, top - 23.5), (sg * 0.55, 0.8), 7.5, 1.4, PALE, bend=0.6)
         # A flying half arch ties each pier to the hall's wall.
         for sg in (-1, 1):
             a = np.linspace(0, math.pi / 2, 7)
@@ -352,82 +463,67 @@ def ribs():
 
 
 def tower():
-    """The tower behind the hall, first to be seen from afar: a fluted shaft, two galleries, a lantern, a gold spire."""
+    """The keep behind the hall: a drum as broad as a house row, near its top the dragon's roost, open to the air, and a slim watchtower on its shoulder."""
     s, w = Soup(), Soup()
-    at = (0, 44.0, 0)
-    spin(s, [(11.5, -4), (11.5, 6), (9.6, 7.5), (9.4, 26), (8.4, 27.5)], 16, STONE, at, smooth_=False)
-    spin(s, [(8.2, 26), (7.4, 96)], 32, STONE, at)
-    for i in range(16):
-        a = (i + 0.5) * math.tau / 16
-        for z0, z1, r in ((28.5, 60.5, 8.05), (64.5, 94, 7.6)):
-            q = Soup()
-            spin(q, [(0.55, z0), (0.62, z0 + 1), (0.5, z0 + 1.6), (0.46, z1 - 1.6), (0.62, z1 - 0.6), (0.66, z1)], 6, PALE, (0, 0, 0))
-            s.merge(q, turned(0, at[0] + math.cos(a) * r, at[1] + math.sin(a) * r))
-    for z, r in ((26.5, 9.6), (61, 9.2), (94, 10.2)):
-        spin(s, [(r - 1.8, z - 1.6), (r, z), (r, z + 0.9), (r - 0.5, z + 1.0), (0.01, z + 1.0)], 32, PALE, at)
-        spin(s, [(r + 0.03, z + 0.2), (r + 0.1, z + 0.25), (r + 0.1, z + 0.6), (r + 0.03, z + 0.65)], 32, GOLD, at)
-        if z > 30:
-            for i in range(28):
-                a = i * math.tau / 28
-                spin(s, [(0.2, z + 1), (0.12, z + 1.3), (0.2, z + 1.8), (0.1, z + 2.2)], 6, PALE, (at[0] + math.cos(a) * (r - 0.45), at[1] + math.sin(a) * (r - 0.45), 0))
-            spin(s, [(r - 0.75, z + 2.2), (r - 0.15, z + 2.2), (r - 0.15, z + 2.5), (r - 0.75, z + 2.5), (r - 0.75, z + 2.2)], 32, PALE, at)
-    # The lantern: twelve columns round a warm heart.
-    spin(w, [(4.4, 95.5), (4.4, 108)], 16, WARM, at)
-    for i in range(12):
-        a = (i + 0.5) * math.tau / 12
-        spin(s, [(0.95, 95), (0.95, 96), (0.66, 96.5), (0.58, 106.5), (0.95, 107.6), (0.95, 108.4)], 10, PALE, (at[0] + math.cos(a) * 6.5, at[1] + math.sin(a) * 6.5, 0))
-    spin(s, [(5.0, 108.2), (8.2, 108.4), (8.2, 109.6), (7.4, 110)], 32, PALE, at)
-    spin(s, [(8.25, 108.8), (8.35, 108.85), (8.35, 109.3), (8.25, 109.35)], 32, GOLD, at)
-    spin(s, [(7.9, 109.8), (5.2, 118), (2.6, 132), (0.16, 150)], 16, GOLD, at, smooth_=False)
-    spin(s, [(0.5, 148), (0.2, 150), (0.75, 151.4), (0.2, 152.8), (0.001, 160)], 10, GOLD, at)
-    for i in range(6):
-        for z in (36, 48, 72, 84):
+    x, y, r, top = 0.0, 45.0, 13.0, 84.0
+    at = (x, y, 0)
+    spin(s, [(r * 1.22, -6), (r * 1.08, 5), (r, 8), (r * 0.97, 56)], 32, STONE, at)
+    for z in (22.0, 40.0, 55.0):
+        spin(s, [(r * 0.98, z), (r + 0.7, z + 0.3), (r + 0.7, z + 1.0), (r * 0.97, z + 1.3)], 32, PALE, at)
+    # The roost: a floor that hangs out, eight piers, pointed openings between them, dark inside and warm at its heart.
+    spin(s, [(r, 52.5), (r + 4.2, 57), (r + 4.2, 58.6), (0.01, 58.6)], 32, PALE, at, smooth_=False)
+    spin(s, [(r + 4.24, 57.4), (r + 4.36, 57.5), (r + 4.36, 58.0), (r + 4.24, 58.1)], 32, GOLD, at)
+    spin(s, [(r * 0.5, 58.6), (r * 0.5, 78)], 16, (*srgb(0x5A4636), 0.0), at)
+    spin(w, [(r * 0.52, 59.4), (r * 0.52, 64)], 16, WARM, at)
+    for i in range(8):
+        q = Soup()
+        half = r * math.tan(math.pi / 8)
+        wall(q, -half, half, 58.6, 80, -r, -r + 2.4, [(0, half - 1.35, 58.6, 68.5, 7.4)], STONE, n=7)
+        moulding(q, 0, half - 1.35, 58.6, 68.5, 7.4, -r, 0.5, 0.35, GOLD if i % 2 == 0 else PALE, 7)
+        s.merge(q, turned(i * 45, x, y))
+        q = Soup()
+        horn(q, (0, -r - 3.7, 58.4), (0, -1), 7.0, 1.2, PALE, bend=0.4)
+        s.merge(q, turned(i * 45 + 22.5, x, y))
+    c = r * 1.2
+    spin(s, [(r, 78.5), (c, top - 1), (c, top + 1.4), (c - 1.2, top + 1.4), (c - 1.2, top + 0.2), (0.01, top + 0.2)], 32, PALE, at, smooth_=False)
+    spin(s, [(c + 0.03, top - 0.6), (c + 0.15, top - 0.5), (c + 0.15, top), (c + 0.03, top + 0.1)], 32, GOLD, at)
+    for i in range(26):
+        M = turned(360 * i / 26, x, y)
+        brick(s, M, -1.05, 1.05, -c - 0.04, -c + 1.1, top + 1.4, top + 3.9, STONE)
+        brick(s, M, -1.2, 1.2, -c - 0.18, -c + 1.25, top + 3.9, top + 4.3, PALE)
+    # Four claws close over the crown.
+    for i in range(4):
+        q = Soup()
+        horn(q, (0, -c + 1.4, top), (0, 1), 17, 1.9, PALE, bend=0.32, n=8)
+        s.merge(q, turned(45 + 90 * i, x, y))
+    # The watchtower, highest of all.
+    sx, sy = 3.5, y + 4.0
+    spin(s, [(5.6, top), (4.9, top + 6), (4.6, 121)], 20, STONE, (sx, sy, 0))
+    drum_top = 122.0
+    spin(s, [(4.6, 118.5), (6.2, drum_top), (6.2, drum_top + 1.6), (0.01, drum_top + 1.6)], 20, PALE, (sx, sy, 0), smooth_=False)
+    spin(w, [(3.2, drum_top + 1.6), (3.2, drum_top + 8)], 12, WARM, (sx, sy, 0))
+    for i in range(10):
+        a = (i + 0.5) * math.tau / 10
+        spin(s, [(0.6, drum_top + 1.6), (0.42, drum_top + 2.6), (0.42, drum_top + 7.4), (0.7, drum_top + 8.4)], 8, PALE, (sx + math.cos(a) * 4.7, sy + math.sin(a) * 4.7, 0))
+        brick(s, turned(36 * i, sx, sy), -0.6, 0.6, -6.2, -5.5, drum_top + 1.6, drum_top + 3.1, STONE)
+    spin(s, [(5.2, drum_top + 8.2), (6.4, drum_top + 8.6), (6.4, drum_top + 9.4), (5.6, drum_top + 9.6)], 20, PALE, (sx, sy, 0))
+    spin(s, [(6.3, drum_top + 9.3), (3.6, drum_top + 17), (0.14, drum_top + 37)], 14, GOLD, (sx, sy, 0), smooth_=False)
+    spin(s, [(0.5, drum_top + 35.5), (0.2, drum_top + 37), (0.7, drum_top + 38.4), (0.001, drum_top + 45)], 10, GOLD, (sx, sy, 0))
+    for z, deg, rr in ((12, 180, r), (30, 180, r), (46, 180, r), (30, 130, r), (30, 230, r)):
+        q, g = Soup(), Soup()
+        lancet(q, g, 0, 0, z, 0.9, 6.4, lights=1)
+        M = turned(deg, x, y) @ turned(0, 0, -rr * 0.985)
+        s.merge(q, M)
+        w.merge(g, M)
+    for z in (96, 108):
+        for deg in (0, 90, 180, 270):
             q, g = Soup(), Soup()
-            lancet(q, g, 0, 0, z, 0.7, 5.2, lights=1)
-            r = 8.2 - 0.8 * (z - 26) / 70 + 0.05
-            a = i * 60
-            M = turned(a, at[0] + math.sin(math.radians(a)) * r, at[1] - math.cos(math.radians(a)) * r)
+            lancet(q, g, 0, 0, z, 0.5, 4.4, lights=1)
+            M = turned(deg, sx, sy) @ turned(0, 0, -4.72)
             s.merge(q, M)
             w.merge(g, M)
     put("cd-tower", s)
     put("cd-tower-glass", w)
-
-
-def ranges():
-    """The low ranges that lie along the hill's rim on both sides: living quarters over an arcade."""
-    s, w = Soup(), Soup()
-    for sg in (-1, 1):
-        for i, (a, long, tall) in enumerate(((62, 19, 13.5), (39, 19, 11.5), (16, 19, 9.5))):
-            t = math.radians(a)
-            x, y = sg * math.cos(t) * 48, math.sin(t) * 48
-            q, g = Soup(), Soup()
-            d = 5.0
-            n = 5
-            wall(q, -long / 2, long / 2, -4, tall * 0.5, -d, -d + 0.8, [((k - 2) * long / n, 1.25, 0, tall * 0.5 - 3.3, 1.9) for k in range(n)], STONE, back=False)
-            box(q, -long / 2, long / 2, -d + 3.0, d, -4, tall * 0.5, tint(STONE, 0.8), 0.05)
-            box(q, -long / 2, long / 2, -d, d, tall * 0.5, tall, STONE, 0.06)
-            box(q, -long / 2 - 0.2, long / 2 + 0.2, -d - 0.3, d + 0.3, tall * 0.5 - 0.2, tall * 0.5 + 0.35, PALE, 0.08)
-            box(q, -long / 2 - 0.2, long / 2 + 0.2, -d - 0.4, d + 0.4, tall - 0.4, tall + 0.1, GOLD, 0.06)
-            for k in range(n):
-                lancet(q, g, (k - 2) * long / n, -d - 0.02, tall * 0.5 + 1.0, 0.8, tall * 0.5 - 2.0, lights=1)
-            r = Soup()
-            slope(r, 0, 0, -long / 2 - 0.4, long / 2 + 0.4, d, tall, 6.2, 0.8)
-            q.merge(r, turned(90))
-            for e in (-1, 1):
-                v = np.array([(e * long / 2, -d, tall), (e * long / 2, d, tall), (e * long / 2, 0, tall + 6.2)])
-                q.add(v, [[0, 1, 2]] if e > 0 else [[1, 0, 2]], STONE, n=np.tile([float(e), 0, 0], (3, 1)))
-            # Fronts look into the court before the hall's side.
-            M = turned(-sg * 90 + sg * a, x, y)
-            s.merge(q, M)
-            w.merge(g, M)
-        # A small round tower ends the row.
-        x, y = sg * 49.5, -4.0
-        spin(s, [(4.0, -4), (3.7, 0), (3.6, 15)], 16, STONE, (x, y, 0))
-        spin(s, [(3.6, 14), (4.2, 15), (4.2, 15.9), (3.4, 16)], 16, PALE, (x, y, 0))
-        spin(s, [(4.5, 15.7), (0.1, 26)], 16, SLATE, (x, y, 0))
-        spin(s, [(0.3, 25.4), (0.4, 26.4), (0.001, 29)], 8, GOLD, (x, y, 0))
-    put("cd-ranges", s)
-    put("cd-ranges-glass", w)
 
 
 def landing():
@@ -564,7 +660,7 @@ def preview(path):
 
 def main():
     kit.fresh(kit.Mood())
-    for make in (hall, front, ribs, tower, ranges, landing, rampart, cypress, shrubs, crags):
+    for make in (hall, front, ribs, tower, wings, turret, landing, rampart, cypress, shrubs, crags):
         make()
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=ARGS[0], export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=False, export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_extras=True, export_lights=False)

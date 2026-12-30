@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MeshShape, Physics } from '../../physics/Physics';
 import { masonry } from '../anime/masonry';
-import { faceOf, FACE, kingdomPlan, TONE, type Block, type Paving, type Royal, type Shape } from './plan';
+import { faceOf, FACE, kingdomPlan, TONE, type Block, type Paving, type Royal, type Shape, type Stand } from './plan';
 
 const CELL = 128;
 
@@ -20,6 +20,8 @@ function unit(shape: Shape): THREE.BufferGeometry {
 /** The kingdom in grey blocks (#264): one solid mesh for every 90 m of it. Only a plan to walk through. */
 export class KingdomBlocks {
   readonly group = new THREE.Group();
+  /** What stands there for real, for `CapitalScene`. */
+  readonly city: readonly Stand[];
   private readonly paving = masonry('town');
   private readonly water = new THREE.MeshStandardMaterial({ color: 0x3f9fc4, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 });
   private readonly material = masonry('castle');
@@ -33,6 +35,7 @@ export class KingdomBlocks {
     const shapes = { box: unit('box'), roof: unit('roof'), round: unit('round'), cone: unit('cone') };
     const cells = new Map<string, Block[]>();
     const plan = kingdomPlan(ground, royal);
+    this.city = plan.city;
     for (const b of plan.blocks) {
       const key = `${Math.floor(b.x / CELL)},${Math.floor(b.z / CELL)}`;
       const list = cells.get(key);

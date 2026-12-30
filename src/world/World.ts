@@ -84,7 +84,7 @@ import { HighbellScene } from './anime/HighbellScene';
 import { BELL, bellGrass, bellPaved } from './highbell';
 import { CapitalScene } from './kingdom/CapitalScene';
 import { KingdomBlocks } from './kingdom/KingdomBlocks';
-import type { Royal } from './kingdom/plan';
+import type { Royal, Stand } from './kingdom/plan';
 import { EMBERWICK, emberwickPlacements, Villagers, type DrySpot, type Threat } from './village/Emberwick';
 import type { CutBlade } from '../destruction/cutBlade';
 import type { PropModelId } from './props/PropKit';
@@ -682,8 +682,13 @@ export class World {
 
   /** #265: the capital's finished streets. */
   raiseCapital(gltf: GLTF | null, castle: GLTF | null): void {
-    if (gltf) this.group.add(new CapitalScene(new Map([...unpack(gltf), ...(castle ? unpack(castle) : [])]), this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z)).group);
+    if (!gltf) return;
+    this.capital = new CapitalScene(new Map([...unpack(gltf), ...(castle ? unpack(castle) : [])]), this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), this.city);
+    this.group.add(this.capital.group);
   }
+
+  private capital: CapitalScene | null = null;
+  private city: readonly Stand[] = [];
 
   /** #152: what stands round the Hollow Court. */
   private court: CourtScene | null = null;
@@ -713,7 +718,9 @@ export class World {
     });
     this.group.add(this.highbell.group);
     const royal = new URLSearchParams(location.search).get('royal') as Royal | null;
-    this.group.add(new KingdomBlocks(this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), royal ?? 'built').group);
+    const kingdom = new KingdomBlocks(this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), royal ?? 'built');
+    this.city = kingdom.city;
+    this.group.add(kingdom.group);
     this.valleyGroups.push(this.highbell.group);
     const t = this.terrainField;
     this.verge = new Verge({ ground: (x, z) => t.heightAt(x, z), road: (x, z) => t.pathEdge(x, z), water: (x, z) => t.waterMask(x, z, 0.3), wind: this.flora.windUniforms, focus: this.vergeEye });
@@ -1888,6 +1895,7 @@ export class World {
   /** Snap the shadow frustum in light space to avoid shimmering edges. */
   private readonly seen = new THREE.Frustum();
   private readonly seenFrom = new THREE.Matrix4();
+  private readonly seenAt = new THREE.Vector3();
 
   /** #240: right before a frame is drawn: trees and rocks nobody sees are left out. */
   cullScatter(camera: THREE.Camera): void {
@@ -1897,6 +1905,7 @@ export class World {
     this.sun.updateMatrixWorld();
     this.sun.shadow.updateMatrices(this.sun);
     this.scatterField.cull(this.seen, this.sun.shadow.getFrustum());
+    this.capital?.field.cull(camera.getWorldPosition(this.seenAt), this.seen, this.sun.shadow.getFrustum());
   }
 
   private followSun(focus: THREE.Vector3): void {

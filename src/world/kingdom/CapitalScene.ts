@@ -4,19 +4,25 @@ import { masonry } from '../anime/masonry';
 import type { Piece } from '../anime/Places';
 import { mood } from '../anime/moods';
 import { mulberry32, noise2 } from '../noise';
-import { AXIS, CARRIAGE, HILL_FOOT, KINGDOM, lineDistance, onAxis } from './plan';
+import { CityField } from './CityField';
+import { AXIS, CARRIAGE, HILL_FOOT, KINGDOM, lineDistance, onAxis, type Stand } from './plan';
 
 /** The first finished stretch of the King's Way (#265), metres from the castle: between the two outermost ring streets. */
-export const FINISHED = { from: 367, to: 403, half: 11.2 } as const;
+export const FINISHED = { from: 367, to: 421, half: 11.2 } as const;
 
 /** Houses by the street, in order from the castle outward: piece, its width, how deep it is. */
 const NORTH = [['cd-common-a', 7, 7.6], ['cd-tavern', 15.7, 9], ['cd-craft', 9.4, 8.5]] as const;
 const SOUTH = [['cd-common-b', 9, 8], ['cd-common-a', 7, 7.6], ['cd-common-b', 9, 8]] as const;
 
-/** Bushes: walked through, and too small to throw a shadow of their own. */
-const SOFT = new Set(['cd-bush-a', 'cd-bush-b']);
+/** Between the last ring street and the city's gate. */
+const LAST = [['cd-common-d', 10.4, 8.2]] as const;
+
+/** Stands once, or needs no far version: drawn by itself. The rest is `CityField`'s. */
+const ALONE = /^cd-(street|hall|gate|ribs|tower|ranges|landing|rampart|parapet)$/;
 
 const CASTLE = new Set(['cd-hall', 'cd-gate', 'cd-ribs', 'cd-tower', 'cd-ranges', 'cd-landing', 'cd-rampart', 'cd-parapet']);
+
+const STEM = new THREE.CylinderGeometry(0.2, 0.26, 3, 6).translate(0, 1.4, 0);
 
 /** Caldrath's real houses and streets, from assets-src/blender/world/caldrath.py. Every kind is one instanced draw. Solid. */
 export class CapitalScene {
@@ -28,17 +34,20 @@ export class CapitalScene {
   /** What burns by day too: the light deep in the castle's gate. */
   private readonly ember = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly stands = new Map<string, THREE.Matrix4[]>();
+  /** Houses, trees, stalls, lamps and what grows on the hill; `World.cullScatter` fills it before each frame. */
+  readonly field: CityField;
 
-  constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number) {
+  constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
+    this.field = new CityField(this.pieces, (part) => (part.endsWith('-glass') ? this.glass : /turret|crag/.test(part) ? this.castleStone : this.stone));
     const along = Math.atan2(AXIS.x, AXIS.z);
     for (let f = FINISHED.from + 3; f < FINISHED.to; f += 6) {
       const [x, z] = onAxis(f);
       this.stand('cd-street', x, ground(x, z) + 0.13, z, along);
     }
-    for (const [side, row] of [[-1, NORTH], [1, SOUTH]] as const) {
+    for (const [side, row, from, to] of [[-1, NORTH, 367, 399.5], [1, SOUTH, 367, 399.5], [-1, LAST, 407, 419], [1, LAST, 407, 419]] as const) {
       const long = row.reduce((sum, [, w]) => sum + w + 0.75, -0.75);
-      let f = (FINISHED.from + FINISHED.to) / 2 - long / 2;
+      let f = (from + to) / 2 - long / 2;
       // Turned to the street: a front looks along +z.
       const yaw = Math.atan2(AXIS.z * side, -AXIS.x * side);
       for (const [name, w, deep] of row) {
@@ -48,15 +57,23 @@ export class CapitalScene {
         this.stand(name, x, ground(x, z) + 0.34, z, yaw);
         f += w + 0.75;
       }
-      for (let i = 0; i < 4; i++) {
-        const [x, z] = onAxis(FINISHED.from + 4 + i * 9.4, side * 7.95);
+      for (let i = 0; i < (from < 400 ? 4 : 1); i++) {
+        const [x, z] = onAxis(from + 4 + i * 9.4, side * 7.95);
         this.stand('cd-lamp', x, ground(x, z) + 0.32, z, along);
       }
     }
     const { capital } = KINGDOM;
     for (const part of ['hall', 'gate', 'ribs', 'tower', 'ranges', 'landing']) this.stand(`cd-${part}`, capital.x, capital.hillLevel + 0.16, capital.z, along);
     this.hill(ground);
-    for (const [name, at] of this.stands) this.draw(name, at);
+    for (const { name, x, y, z, yaw, size } of city) this.stand(name, x, y, z, yaw, size);
+    for (const [name, at] of this.stands) {
+      if (ALONE.test(name)) this.draw(name, at);
+      else {
+        this.field.add(name, at);
+        this.solid(name, at);
+      }
+    }
+    this.group.add(this.field.group);
   }
 
   /** The castle's hill: a bastion round its top, a wall along the carriage road. */
@@ -88,6 +105,13 @@ export class CapitalScene {
         this.stand('cd-parapet', px, a.y + (b.y - a.y) * t, pz, facing(-dz / long, dx / long));
       }
     }
+    // The castle's tail: watchtowers down the road's wall, each a little smaller.
+    for (const [n, i] of [[0, 28], [1, 21], [2, 14], [3, 7], [4, 1]]) {
+      const { at: [x, z], y } = CARRIAGE[i];
+      const [cx, cz] = onAxis(0);
+      const out = Math.hypot(x - cx, z - cz);
+      this.stand('cd-turret', x + ((x - cx) / out) * 5.4, y, z + ((z - cz) / out) * 5.4, facing(x - cx, z - cz), 1.15 - n * 0.08);
+    }
     this.plant(road, ground);
   }
 
@@ -113,8 +137,8 @@ export class CapitalScene {
       }
     };
     sow(34, 3.2, 9.5, 0.42, ['cd-crag-a', 'cd-crag-b'], 0.9, [0.75, 1.25], true);
-    sow(170, 1.1, 6.6, 0.3, ['cd-cypress-a', 'cd-cypress-b'], 0.2, [0.85, 1.25]);
-    sow(520, 0.75, 6.4, 0.36, ['cd-bush-a', 'cd-bush-a', 'cd-bush-b'], 0.25, [0.7, 1.5]);
+    sow(210, 1.1, 6.6, 0.2, ['cd-cypress-a', 'cd-cypress-b'], 0.2, [0.85, 1.25]);
+    sow(900, 0.75, 6.4, 0.22, ['cd-bush-a', 'cd-bush-a', 'cd-bush-b'], 0.25, [0.7, 1.5]);
   }
 
   private readonly dusk = (): void => {
@@ -139,14 +163,21 @@ export class CapitalScene {
       if (mesh.material === this.glass) mesh.onBeforeRender = this.dusk;
       at.forEach((m, i) => {
         mesh.setMatrixAt(i, m);
-        if (own && !SOFT.has(name)) this.collide(piece.geometry, m);
+        if (own) this.collide(piece.geometry, m);
       });
       mesh.name = part;
-      mesh.castShadow = own && !SOFT.has(name);
+      mesh.castShadow = own;
       mesh.receiveShadow = own;
       mesh.computeBoundingSphere();
       this.group.add(mesh);
     }
+  }
+
+  /** Houses are walked against in their light version, trees by their stem, bushes not at all. */
+  private solid(name: string, at: readonly THREE.Matrix4[]): void {
+    if (name.startsWith('cd-bush')) return;
+    const g = name.startsWith('cd-tree') ? STEM : (this.pieces.get(`${name}-lite`) ?? this.pieces.get(name))?.geometry;
+    if (g) for (const m of at) this.collide(g, m);
   }
 
   private collide(g: THREE.BufferGeometry, m: THREE.Matrix4): void {
