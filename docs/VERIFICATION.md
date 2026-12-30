@@ -57,6 +57,7 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   back-pressure (a ~50 ms frame every ~13). Judge hitches with `graphics.fpsCap` 60. On absolute the window is headed:
   don't run it while the owner is playing. orion baseline (2026-12-22): 145–185 fps, p95 ≤ 7.6 ms, 279–651 draws.
 - Cleave (#257): `ULT_ONLY=cleave npm run ultimate:check` (real mouse: the 2 s window, the line is seen, the hang hurts nobody, tilt, trees, the free line) and `RIVALS_ONLY=cleave npm run rivals:check` (every guard, dome and raised wall breaks; a side-step helps; a rival uses it). Film: `sound-reel.ts cleave`.
+- Interruptions (#258) and the perfect dodge in a duel (#259): `RIVALS_ONLY=interrupt,dodge npm run rivals:check`. Cleave as long as it was drawn: `ULT_ONLY=cleave`. Film: `sound-reel.ts dodge`. Harness: `rival.force({ evade: true })`, `rival.state().player.lag`.
 - Slicing (#21): `npm run slice:check` (production preview, GPU): one 87 m Cleave in the Training Grounds slices
   3 trees, the mountain-slab test block, 4 pillars and a hut (anchored stumps, tops slide off), re-slicing to
   generation 4, Reset world restores; in the valley a Cleave through 15 grove trees (no slice > 12 ms; impact frame ≤ 100 ms, #40)
