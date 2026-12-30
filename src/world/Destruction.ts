@@ -1454,8 +1454,8 @@ export class Destruction {
       this.debris.spawn({ x, y, z, count: Math.min(14, 4 + Math.round(size * 2)), colors: VOXEL_DEBRIS, material: 'stone', spread: Math.min(3, size * 0.7), height: 1.5, life: 5 });
     };
     this.group.add(voxels.group);
-    voxels.onDetach = (soup, vx, vy, vz) => {
-      this.slices.addLoose(soup, 'stone', vx, vy, vz);
+    voxels.onDetach = ({ soup, shade }, vx, vy, vz) => {
+      this.slices.addLoose(soup, 'stone', vx, vy, vz, shade);
     };
     voxels.onEdit = (edit) => {
       const size = Math.cbrt(Math.max(1, edit.removed));

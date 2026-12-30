@@ -85,6 +85,8 @@ try {
   await page.waitForTimeout(300);
   at = await hero();
   check(!at.inside && at.z > HOME.halfZ, 'out by the door again', at);
+  // The walk ends a step sooner or later, now and then 4 cm out of the door's reach: from the top step.
+  await place(HOME.door.x, HOME.halfZ + 0.9, 0);
   await press();
   check(!(await home()).open, 'G shuts it behind them', { home: await home(), at: await hero(), prompt: await prompt() });
   check(errors.length === 0, 'no console errors', errors.slice(0, 3));

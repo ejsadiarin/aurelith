@@ -1,5 +1,5 @@
-import { meshAndPaint, type MeshJob, type PaintedMesh } from './meshJob';
-import type { LayerRequest, MeshRequest, MeshResult } from './mesher.worker';
+import { meshAndPaint, meshSevered, type MeshJob, type PaintedMesh, type SeveredPiece } from './meshJob';
+import type { LayerRequest, MeshRequest, MeshResult, SeveredRequest, SeveredResult } from './mesher.worker';
 import { chunkOf, type VoxelLayer } from './VoxelVolume';
 
 /**
@@ -9,6 +9,7 @@ import { chunkOf, type VoxelLayer } from './VoxelVolume';
 export class MesherPool {
   private readonly workers: Worker[] = [];
   private readonly pending = new Map<number, (out: PaintedMesh & { ms: number }) => void>();
+  private readonly severing = new Map<number, (out: SeveredPiece | null) => void>();
   private nextId = 1;
   private turn = 0;
   readonly stats = { jobs: 0, lastMs: 0, maxMs: 0, inline: 0 };
@@ -18,7 +19,7 @@ export class MesherPool {
     for (let i = 0; i < size; i++) {
       try {
         const worker = new Worker(new URL('./mesher.worker.ts', import.meta.url), { type: 'module' });
-        worker.onmessage = (event: MessageEvent<MeshResult>) => this.done(event.data);
+        worker.onmessage = (event: MessageEvent<MeshResult | SeveredResult>) => this.done(event.data);
         this.workers.push(worker);
       } catch {
         break;
@@ -27,7 +28,7 @@ export class MesherPool {
   }
 
   get busy(): number {
-    return this.pending.size;
+    return this.pending.size + this.severing.size;
   }
 
   mesh(input: MeshJob): Promise<PaintedMesh & { ms: number }> {
@@ -59,7 +60,29 @@ export class MesherPool {
     return results;
   }
 
-  private done(result: MeshResult): void {
+  /** A severed piece as a shaded soup; null when nothing worth a body is left of it. */
+  meshSevered(job: MeshJob): Promise<SeveredPiece | null> {
+    this.stats.jobs++;
+    if (this.workers.length === 0) {
+      this.stats.inline++;
+      return Promise.resolve(meshSevered(job));
+    }
+    const request: SeveredRequest = { id: this.nextId++, severed: job };
+    const transfer: Transferable[] = [job.sdf.buffer as ArrayBuffer];
+    if (job.material) transfer.push(job.material.buffer as ArrayBuffer);
+    return new Promise((resolve) => {
+      this.severing.set(request.id, resolve);
+      this.workers[this.turn++ % this.workers.length].postMessage(request, transfer);
+    });
+  }
+
+  private done(result: MeshResult | SeveredResult): void {
+    if ('severed' in result) {
+      const settle = this.severing.get(result.id);
+      this.severing.delete(result.id);
+      settle?.(result.severed);
+      return;
+    }
     const resolve = this.pending.get(result.id);
     if (!resolve) return;
     this.pending.delete(result.id);
@@ -72,5 +95,6 @@ export class MesherPool {
     for (const worker of this.workers) worker.terminate();
     this.workers.length = 0;
     this.pending.clear();
+    this.severing.clear();
   }
 }
