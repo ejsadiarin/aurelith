@@ -427,13 +427,6 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     statue(kx, kz, 46, Math.atan2(AXIS.x, AXIS.z) + s * 0.32, s < 0 ? 'cd-giant-l' : 'cd-giant-r');
   }
 
-  capital(g, add, tower, figure, statue, city, paving, pools, rnd, royal);
-  const inCity = city.filter((s) => s.name in LOT).length;
-  for (const v of VILLAGES) village(v, g, add, tower, figure, house, paving, rnd);
-  const houses = inCity + blocks.filter((b) => b.shape === 'roof' && b.w > 6).length;
-  for (const pts of ROADS_K) paving.push({ pts, half: 2.8 });
-  countryside(g, add, city, rnd);
-  const GROUPS: Partial<Record<(typeof SQUARES)[number]['id'], number>> = { market: 30, ranks: 5, nobles: 7, crafts: 9, fair: 9 };
   // The first view is framed like a picture: blossom to both sides, the crown's colours, and people who have stopped to look.
   const toCity = Math.atan2(-AXIS.x, -AXIS.z);
   const rim = (name: string, f: number, q: number, size: number, turn = 0, sink = 0): void => {
@@ -452,6 +445,13 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
   const gazers = [[-13, -7.4, 'woman', 0.1], [-13.1, -6.3, 'man', -0.15], [-10.5, 8.2, 'noblef', 0], [-10.2, 9.2, 'noble', 0.3], [-4, 11.4, 'pupil', 1.9], [-4.4, 12.6, 'pupilf', -1.3], [12, -10.6, 'guard', Math.PI], [12, 10.6, 'guard', Math.PI]] as const;
   for (const [f, q, who, turn] of gazers) figure(...onAxis(la + f, q), who, undefined, toCity + turn);
 
+  capital(g, add, tower, figure, statue, city, paving, pools, rnd, royal);
+  const inCity = city.filter((s) => s.name in LOT).length;
+  for (const v of VILLAGES) village(v, g, add, tower, figure, house, paving, rnd);
+  const houses = inCity + blocks.filter((b) => b.shape === 'roof' && b.w > 6).length;
+  for (const pts of ROADS_K) paving.push({ pts, half: 2.8 });
+  countryside(g, add, city, rnd);
+  const GROUPS: Partial<Record<(typeof SQUARES)[number]['id'], number>> = { market: 30, ranks: 5, nobles: 7, crafts: 9, fair: 9 };
   const squares = SQUARES.map(({ id, at, r }) => ({ x: at[0], z: at[1], r, groups: GROUPS[id] ?? 0 }));
   // The four great streets are paved in one piece; people keep to both sides of their middle.
   const great = [0, 1, 2, 3].flatMap((k) => {
@@ -850,6 +850,7 @@ function countryside(g: Ground, add: Add, city: Stand[], rnd: () => number): voi
       for (let row = -3; row <= 3; row++) add('box', x, y - 1.5, z + row * 2.6, 20, 2.3, 1.5, 0, i % 3 ? TONE.field : TONE.leaf);
     }
   }
+  const woods = new Map<string, true>();
   for (let i = 0; i < 9000; i++) {
     const x = -930 - rnd() * 1850;
     const z = -330 + rnd() * 1380;
@@ -875,7 +876,6 @@ function countryside(g: Ground, add: Add, city: Stand[], rnd: () => number): voi
 /** Three ways the royal castle could look like a dragon's home. Local frame: +f toward the gate; everything 1.35 times the first sketch. */
 const K = 1.35;
 const Y0 = CAP.hillLevel;
-  const woods = new Map<string, true>();
 const at = (f: number, s: number): [number, number] => onAxis(f * K, s * K);
 const YAW = Math.atan2(AXIS.x, AXIS.z);
 const local = (f: number, s: number): [number, number, number] => {
