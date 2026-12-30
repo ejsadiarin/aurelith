@@ -14,8 +14,6 @@ SMOKE_URL=<preview> ./node_modules/.bin/tsx scripts/wardrobe-reel.ts            
 - `assets-src/characters/seraphine-base.vrm` is the versioned template: the closed body in a plain opaque underlayer that is part of the mesh. It is not shipped. A change of fit goes into `body()` in `seraphine.py`; then every outfit is built again.
 - Openings are cut when the model is built (`cut_along`), never at runtime. Skin under a garment is dropped but for 12 px (2.3 cm) inside its edge.
 
-**[DEVIATION]** Dropped: the bare body with modelled anatomy, and the ladder of outfits ordered by exposure. Not made here, as sexual content. Cost: acceptance tests 1, 2, 3 and 5 of the brief are not met.
-
 ## Budgets (packed)
 
 | | Triangles (≤ 65,000) | Material slots (≤ 12) | Skin patch, triangles | Joints | File |

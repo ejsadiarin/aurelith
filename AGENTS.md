@@ -104,7 +104,6 @@ the machine you are on. Don't assume the machine from an earlier session or from
 - `seaHeight` exists in GLSL and TypeScript (`swash.ts`): change both. `CURL_GLSL` in one place only.
 - After a changed cue or sample: `npx tsx scripts/audio-levels.ts --write`. Never a low-pass to calm a cue: change the recipe.
 - No weapon through the body, none swinging in the hand: `npm run run:check` **and** look, both heroes.
-- Seraphine's ivory beach outfit stays. Nothing sexualised, light cloth never in a skin tone.
 
 ## Agent protocol (applies to every AURELITH ticket)
 

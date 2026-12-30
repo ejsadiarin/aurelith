@@ -5,7 +5,7 @@ hero, a rival or a villager. Elian is next. It says what worked, what cost us ro
 
 **The target look** (owner): Genshin Impact and Wuthering Waves. For us that means:
 
-- an adult, slender, long-legged figure with clear proportions; attractive and elegant, never sexualised, never childlike;
+- an adult, slender, long-legged figure with clear proportions; attractive and elegant, never childlike;
 - the face is drawn: large deep eyes, thin calm brows, a dark lash line, a tiny nose and mouth, a clean jaw;
 - two clean tones per material with a soft, **warm** shade: rose on skin, beige on pale hair, a deeper hue of itself on cloth. Never grey, never black;
 - dark thin ink round the figure and its big shapes, not between every strand;
