@@ -30,6 +30,8 @@ FLOOR = (*srgb(0xD8CCB4), 0.75)
 WARM = (*srgb(0xFFB45C), 0.0)
 SKYGLASS = (*srgb(0x4E6C9C), 0.0)
 WOOD = (*srgb(0x5E3B26), 0.0)
+# The dragon that lives here is white: so are the castle's horns and claws.
+IVORY = (*srgb(0xFFFBF2), 0.0)
 IRON = (*srgb(0x4A4038), 0.0)
 SLATE_P = (*srgb(0x35538F), 0.0)
 
@@ -257,6 +259,117 @@ def horn(s, base, lean, tall, r, col, bend=0.45, n=6):
             quad(s, lo[j], lo[k], hi[k], hi[j], col, o)
 
 
+def banner(s, M, x, z, wide, long, y=0.0):
+    """A long blue cloth with a gold hem and a white wing on it, hung on a wall that faces -y."""
+    q = Soup()
+    f = (0, -1, 0)
+    for k, c, o in ((1.0, GOLD, 0.0), (0.84, SLATE_P, 0.04)):
+        h = wide / 2 * k
+        low = z - long + (1 - k) * 2
+        v = np.array([(x - h, y - o, z), (x + h, y - o, z), (x + h, y - o, low), (x, y - o, low - wide * 0.55 * k), (x - h, y - o, low)])
+        q.add(v, [[0, 4, 1], [4, 2, 1], [4, 3, 2]], c, n=np.tile([0, -1.0, 0], (5, 1)))
+    foot = np.array([x - wide * 0.2, y - 0.08, z - long * 0.62])
+    for k in range(4):
+        a = math.radians(80 - k * 20)
+        ln = wide * (1.05 - 0.17 * k)
+        d, n = np.array([math.cos(a), 0, math.sin(a)]), np.array([-math.sin(a), 0, math.cos(a)])
+        b = foot + np.array([0, -0.01 * k, -wide * 0.13 * k])
+        quad(q, b, b + d * ln * 0.55 - n * wide * 0.09, b + d * ln, b + d * ln * 0.55 + n * wide * 0.07, IVORY, f)
+    brick(q, np.eye(4), x - wide * 0.6, x + wide * 0.6, y - 0.22, y + 0.3, z - 0.1, z + 0.2, GOLD)
+    s.merge(q, M)
+
+
+# ---------------------------------------------------------------- the city's walls
+
+
+def city_walls():
+    """Fifteen metres of the city's wall, its tower, the two gatehouses, a bridge over the moat. Outward is -y, z = 0 the street."""
+    for tag in ("", "-lite"):
+        s, w = Soup(), Soup()
+        long, top = 15.8, 17.0
+        I = np.eye(4)
+        brick(s, I, -long / 2, long / 2, -2.2, 2.2, -7, top, STONE)
+        brick(s, I, -long / 2, long / 2, -2.9, 2.4, -7, 2.6, STONE_S)
+        if tag:
+            brick(s, I, -long / 2, long / 2, -2.9, 2.2, top, top + 1.2, PALE)
+            for i in range(5):
+                x = -long / 2 + (i + 0.5) * long / 5
+                brick(s, I, x - 0.85, x + 0.85, -2.9, -2.1, top + 1.2, top + 3.2, STONE)
+        else:
+            quad(s, (-long / 2, -2.9, 2.6), (long / 2, -2.9, 2.6), (long / 2, -2.2, 3.6), (-long / 2, -2.2, 3.6), PALE, (0, -0.8, 0.6))
+            brick(s, I, -long / 2, long / 2, -2.4, 2.3, top * 0.62, top * 0.62 + 0.45, PALE)
+            brick(s, I, -1.0, 1.0, -3.6, -2.0, -7, top - 3.4, STONE)
+            quad(s, (-1.0, -3.6, top - 3.4), (1.0, -3.6, top - 3.4), (1.0, -2.2, top - 1.6), (-1.0, -2.2, top - 1.6), PALE, (0, -0.7, 0.7))
+            battlement(s, turned(0, 0, -2.0), long, top, out=0.95, deep=4.2)
+            brick(s, I, -long / 2, long / 2, 1.8, 2.2, top + 1.2, top + 2.1, PALE)
+            for x in (-4.4, 4.4):
+                brick(s, I, x - 0.16, x + 0.16, -2.24, -2.0, 5.5, 8.3, IRON)
+        put("cd-wall" + tag, s)
+        s, w = Soup(), Soup()
+        if tag:
+            spin(s, [(5.6, -7), (4.9, 3), (4.6, 21)], 10, STONE)
+            spin(s, [(5.4, 20.6), (5.4, 25)], 10, STONE, smooth_=False)
+            spin(s, [(4.9, 26), (0.1, 38)], 10, SLATE, smooth_=False)
+        else:
+            drum(s, w, 0, 0, 4.7, 22, cone=12, slits=((6, 0), (13, 0), (13, 60), (13, -60)), foot=-7)
+            put("cd-walltower-glass", w)
+        put("cd-walltower" + tag, s)
+    for name, top, high, cone in (("cd-citygate", 23.0, 32.0, 19.0), ("cd-ringgate", 16.5, 22.0, 13.0)):
+        s, w = Soup(), Soup()
+        spring, rise, hw = top * 0.36, top * 0.36, 7.4
+        wall(s, -10, 10, -6, top, -4.6, 4.6, [(0, hw, -6, spring, rise)], STONE, n=10)
+        for y, turn in ((-4.6, 0), (-4.6, 180)):
+            q = Soup()
+            moulding(q, 0, hw, 0, spring, rise, y, 0.9, 0.4, PALE, 10)
+            moulding(q, 0, hw + 0.9, 0, spring, rise, y, 0.25, 0.46, GOLD, 10)
+            brick(q, np.eye(4), -10, 10, y - 0.3, y + 0.1, top - 1.9, top - 1.4, PALE)
+            battlement(q, turned(0, 0, y), 20, top, out=1.0, deep=4.6)
+            s.merge(q, turned(turn))
+        line = pointed(0, hw, spring, rise, 16)
+        low = spring + rise * 0.55
+        for u in np.arange(-6.3, 6.4, 1.26):
+            up = float(np.interp(u, line[:, 0], line[:, 1])) + 0.2
+            if up > low + 0.6:
+                brick(s, np.eye(4), u - 0.17, u + 0.17, -0.17, 0.17, low, up, IRON)
+                spin(s, [(0.001, low - 1.0), (0.27, low)], 4, IRON, (u, 0, 0), smooth_=False)
+        r_ = float(np.interp(low + 1.4, line[:17, 1], -line[:17, 0]))
+        brick(s, np.eye(4), -r_, r_, -0.13, 0.13, low + 1.2, low + 1.5, IRON)
+        for sg in (-1, 1):
+            drum(s, w, sg * 14.6, 0, 5.7, high, cone=cone, slits=((high * 0.62, 0), (high * 0.62, 180), (high * 0.3, sg * 50)), foot=-7)
+            banner(s, turned(0, sg * 14.6, -5.85), 0, high * 0.58, 3.0, high * 0.32)
+            horn(s, (sg * 8.0, -4.4, top + 0.6), (sg * 0.35, -1), 6.0, 0.85, IVORY)
+        put(name, s)
+        put(f"{name}-glass", w)
+    # The moat's bridge: 24 m from ring to ring, two pointed arches; z = 0 is its deck.
+    s = Soup()
+    q = Soup()
+    for y0, y1, n in ((-10.4, -9.4, 0), (9.4, 10.4, 0)):
+        wall(q, -12, 12, -9, -0.5, y0, y1, [(-5.4, 4.1, -9, -5.0, 3.6), (5.4, 4.1, -9, -5.0, 3.6)], STONE, n=8)
+    for cx in (-5.4, 5.4):
+        p = np.concatenate([[(cx - 4.1, -9)], pointed(cx, 4.1, -5.0, 3.6, 8), [(cx + 4.1, -9)]])
+        for a, b in zip(p, p[1:]):
+            n = np.array([b[1] - a[1], 0, -(b[0] - a[0])])
+            quad(q, (a[0], -9.4, a[1]), (b[0], -9.4, b[1]), (b[0], 9.4, b[1]), (a[0], 9.4, a[1]), tint((*STONE[:3], 0.0), 0.7), n / np.linalg.norm(n))
+        for deg in (0, 180):
+            m = Soup()
+            moulding(m, cx, 4.1, -9, -5.0, 3.6, -10.4, 0.7, 0.18, PALE, 8)
+            q.merge(m, turned(deg))
+    for deg in (0, 180):
+        m = Soup()
+        spin(m, [(1.6, -9), (1.6, -3.4), (0.9, -2.2)], 6, STONE, (0, -10.4, 0), smooth_=False)
+        brick(m, np.eye(4), -12.4, 12.4, -10.75, -9.3, -0.55, 0.12, PALE)
+        for i in range(24):
+            spin(m, [(0.2, 0.12), (0.1, 0.35), (0.21, 0.62), (0.09, 0.9), (0.16, 1.0)], 6, PALE, (-11.5 + i, -10.0, 0))
+        brick(m, np.eye(4), -12.4, 12.4, -10.25, -9.75, 1.0, 1.25, PALE)
+        for x in (-12, 0, 12):
+            brick(m, np.eye(4), x - 0.6, x + 0.6, -10.65, -9.45, -0.4, 1.7, PALE)
+            spin(m, [(0.35, 1.7), (0.6, 2.1), (0.4, 2.6), (0.001, 3.0)], 8, IVORY, (x, -10.05, 0))
+        q.merge(m, turned(deg))
+    quad(q, (-12.4, -9.4, 0.1), (12.4, -9.4, 0.1), (12.4, 9.4, 0.1), (-12.4, 9.4, 0.1), FLOOR, (0, 0, 1))
+    s.merge(q, turned(90))
+    put("cd-bridge", s)
+
+
 def wings():
     """The two walls that hold the court: from the gate's drums they climb to the keep, tower by tower, like folded wings."""
     s, w = Soup(), Soup()
@@ -290,7 +403,7 @@ def wings():
             drum(s, w, sg * x, y, r, top, cone=(17, 19, 22)[i], slits=((9, 0), (17, 40), (top - 8, -20)), face=face)
             # The wing's claw at each joint.
             o = np.array([sg * x, y]) / math.hypot(x, y)
-            horn(s, (*(np.array([sg * x, y]) + o * r * 0.9), top - 4), o, 9.5, 1.15, PALE)
+            horn(s, (*(np.array([sg * x, y]) + o * r * 0.9), top - 4), o, 9.5, 1.15, IVORY)
     put("cd-ranges", s)
     put("cd-ranges-glass", w)
 
@@ -300,7 +413,7 @@ def turret():
     s = Soup()
     w = Soup()
     drum(s, w, 0, 0, 2.7, 9.5, cone=8.5, slits=((4.0, 0),), foot=-9)
-    horn(s, (0, -2.5, 7.0), (0, -1), 4.6, 0.6, PALE)
+    horn(s, (0, -2.5, 7.0), (0, -1), 4.6, 0.6, IVORY)
     put("cd-turret", s)
     put("cd-turret-glass", w)
 
@@ -335,7 +448,7 @@ def hall():
     # A dragon's back: spines along the ridge, tallest in the middle.
     for i in range(13):
         k = i / 12
-        horn(s, (0, Y0 + 9 + k * (Y1 - Y0 - 12), EAVE + RISE - 0.6), (0, 1), 3.2 + 4.2 * math.sin(math.pi * k), 0.85, PALE, bend=0.6, n=4)
+        horn(s, (0, Y0 + 9 + k * (Y1 - Y0 - 12), EAVE + RISE - 0.6), (0, 1), 3.2 + 4.2 * math.sin(math.pi * k), 0.85, IVORY, bend=0.6, n=4)
     # The back: a plain gable.
     box(s, -HW - 1.6, HW + 1.6, Y1 - 1.6, Y1, -4, EAVE, STONE, 0.05)
     v = np.array([(-HW - 1.6, Y1, EAVE), (HW + 1.6, Y1, EAVE), (0, Y1, EAVE + RISE + 0.6)])
@@ -413,7 +526,7 @@ def front():
     box(s, -half, half, y - 0.35, y + 0.2, top + 1.0, top + 1.6, PALE, 0.08)
     box(s, -half, half, y - 0.45, y + 0.2, top + 1.6, top + 1.95, GOLD, 0.05)
     for sg in (-1, 1):
-        horn(s, (sg * 11.5, y + 5, top + 7), (sg * 0.8, -0.5), 19, 2.3, PALE, bend=0.5, n=9)
+        horn(s, (sg * 11.5, y + 5, top + 7), (sg * 0.8, -0.5), 19, 2.3, IVORY, bend=0.5, n=9)
         # The wing: five feathers of gold, each longer than the last.
         for k in range(5):
             a = math.radians(14 + k * 17)
@@ -428,8 +541,10 @@ def front():
     for k, c, o in ((1.0, GOLD, 1.0), (0.84, SLATE_P, 1.08)):
         s.add(v * k + np.array([0, y - o, top + 0.9]), [[0, 4, 1], [4, 2, 1], [4, 3, 2]], c, n=np.tile([0, -1.0, 0], (5, 1)))
     # Two drum towers hold the gate, not twins.
-    drum(s, w, -(half + 6.2), y + 5.5, 7.8, 53, cone=0, slits=((14, 0), (26, 0), (38, 0), (20, -45), (32, -45)))
-    drum(s, w, half + 6.2, y + 5.5, 7.8, 60, cone=27, slits=((14, 0), (26, 0), (38, 0), (48, 0), (20, 45), (32, 45)))
+    drum(s, w, -(half + 6.2), y + 5.5, 7.8, 53, cone=0, slits=((40, 0), (20, -45), (32, -45)))
+    drum(s, w, half + 6.2, y + 5.5, 7.8, 60, cone=27, slits=((40, 0), (49, 0), (20, 45), (32, 45)))
+    for sg in (-1, 1):
+        banner(s, turned(0, sg * (half + 6.2), y + 5.5 - 7.95), 0, 36.5, 4.6, 17)
     # The door for people, beside a gate for a dragon: two metres and a half high.
     dx = half + 7.4
     y -= 5.0
@@ -447,9 +562,9 @@ def ribs():
     s = Soup()
     for y, top in ((-20.0, 93.0), (2.0, 108.0), (23.0, 90.0)):
         rib(s, y, HW + 13.0, 30.0, top, 5.6, 5.2)
-        horn(s, (0, y, top + 1.0), (0, 1), 10.5, 1.9, PALE, bend=0.65)
+        horn(s, (0, y, top + 1.0), (0, 1), 10.5, 1.9, IVORY, bend=0.65)
         for sg in (-1, 1):
-            horn(s, (sg * 16.5, y, top - 23.5), (sg * 0.55, 0.8), 7.5, 1.4, PALE, bend=0.6)
+            horn(s, (sg * 16.5, y, top - 23.5), (sg * 0.55, 0.8), 7.5, 1.4, IVORY, bend=0.6)
         # A flying half arch ties each pier to the hall's wall.
         for sg in (-1, 1):
             a = np.linspace(0, math.pi / 2, 7)
@@ -482,7 +597,7 @@ def tower():
         moulding(q, 0, half - 1.35, 58.6, 68.5, 7.4, -r, 0.5, 0.35, GOLD if i % 2 == 0 else PALE, 7)
         s.merge(q, turned(i * 45, x, y))
         q = Soup()
-        horn(q, (0, -r - 3.7, 58.4), (0, -1), 7.0, 1.2, PALE, bend=0.4)
+        horn(q, (0, -r - 3.7, 58.4), (0, -1), 7.0, 1.2, IVORY, bend=0.4)
         s.merge(q, turned(i * 45 + 22.5, x, y))
     c = r * 1.2
     spin(s, [(r, 78.5), (c, top - 1), (c, top + 1.4), (c - 1.2, top + 1.4), (c - 1.2, top + 0.2), (0.01, top + 0.2)], 32, PALE, at, smooth_=False)
@@ -494,7 +609,7 @@ def tower():
     # Four claws close over the crown.
     for i in range(4):
         q = Soup()
-        horn(q, (0, -c + 1.4, top), (0, 1), 17, 1.9, PALE, bend=0.32, n=8)
+        horn(q, (0, -c + 1.4, top), (0, 1), 17, 1.9, IVORY, bend=0.32, n=8)
         s.merge(q, turned(45 + 90 * i, x, y))
     # The watchtower, highest of all.
     sx, sy = 3.5, y + 4.0
@@ -660,7 +775,7 @@ def preview(path):
 
 def main():
     kit.fresh(kit.Mood())
-    for make in (hall, front, ribs, tower, wings, turret, landing, rampart, cypress, shrubs, crags):
+    for make in (hall, front, ribs, tower, wings, turret, landing, rampart, city_walls, cypress, shrubs, crags):
         make()
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=ARGS[0], export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=False, export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_extras=True, export_lights=False)

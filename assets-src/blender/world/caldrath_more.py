@@ -128,7 +128,7 @@ def craft():
     cx, half = (x0 + x1) / 2, (x1 - x0) / 2
     h1, z1, rise = 3.15, 4.15, 4.5
     back = -d + 3.1
-    box(s, x0 - 0.12, x1 + 0.12, -d - 0.12, d + 0.12, -3, 0.08, STONE, 0.07)
+    box(s, x0 - 0.12, x1 + 0.12, -d - 0.12, d + 0.12, -6, 0.08, STONE, 0.07)
     # The stone storey round its one deep bay: two piers, the house behind.
     box(s, x0, x1, back, d, 0.06, h1, STONE, 0.04)
     pl, pr = x0 + 1.0, x1 - 0.85

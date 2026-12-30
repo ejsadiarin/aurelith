@@ -11,7 +11,7 @@ try {
   const at = (): Promise<{ x: number; y: number; z: number }> => debug(page, '(() => { const q = __a.state().player.pos; return { x: q.x, y: q.y, z: q.z }; })()');
   const spots: Array<[string, number, number]> = [['bridge', -580, 560], ['gate', -752, 560], ['hall', -815, 560], ['terrace', -880, 560], ...([950, 700, 432, 330, 270, 228, 200, 160, 120, 90, 50] as const).map((f): [string, number, number] => [`way ${f}`, ...onAxis(f, 2)])];
   for (const [name, x, z] of spots) {
-    await debug(page, `__a.teleport(${x}, ${z}, 70)`);
+    await debug(page, `__a.teleport(${x}, ${z}, ${name === 'way 432' ? 18 : 70})`);
     await page.waitForTimeout(300);
     const a = await at();
     await page.waitForTimeout(1200);

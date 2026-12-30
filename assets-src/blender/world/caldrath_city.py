@@ -93,7 +93,7 @@ def block(name, x0, x1, y0, y1, h, z1, rise, across=False, more_=None):
     """Far off: stone, plaster, a line of timber where they meet, the roof. `across`: the gable looks to the street."""
     s = Soup()
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-    plain_box(s, x0, x1, y0, y1, -3, h, STONE)
+    plain_box(s, x0, x1, y0, y1, -6, h, STONE)
     plain_box(s, x0 - 0.06, x1 + 0.06, y0 - 0.06, y1 + 0.06, h, h + 0.35, (*srgb(0x7E5A40), 0.0))
     plain_box(s, x0, x1, y0, y1, h + 0.35, z1, (*shade(PLASTER[:3], 0.88), PLASTER[3]))
     q = Soup()

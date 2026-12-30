@@ -91,8 +91,8 @@ function crossAt(x: number, z: number): [number, number, boolean] {
 }
 
 /** Two rises in the lower city, so that from the terrace roofs stand over the wall on both sides of the castle (Astra's review, 2026-12-30). */
-const RISES = [onAxis(335, -150), onAxis(335, 150)];
-const riseAt = (x: number, z: number): number => RISES.reduce((sum, [rx, rz]) => sum + 18 * (1 - smoothstep(24, 80, Math.hypot(x - rx, z - rz))), 0);
+const RISES = [onAxis(300, -150), onAxis(300, 150)];
+const riseAt = (x: number, z: number): number => RISES.reduce((sum, [rx, rz]) => sum + 25 * (1 - smoothstep(24, 95, Math.hypot(x - rx, z - rz))), 0);
 
 /** The carriage road: from behind the castle hill once round its side and up to the front, about 1 in 7. */
 export const CARRIAGE = Array.from({ length: 33 }, (_, i): { at: [number, number]; y: number } => {
@@ -401,10 +401,8 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
     // The moat's bridge.
     const { from, to } = CAP.moat;
     const [mx, mz] = polar((from + to) / 2, a);
-    add('box', mx, CAP.innerLevel - 1.4, mz, to - from + 3, 1.5, 20, -a, TONE.royal);
+    city.push({ name: 'cd-bridge', x: mx, y: CAP.innerLevel, z: mz, yaw: Math.atan2(Math.cos(a), Math.sin(a)), size: 1 });
     for (const s of [-1, 1]) {
-      const side = (s * 9.6) / ((from + to) / 2);
-      add('box', ...raised(polar((from + to) / 2, a + side), CAP.innerLevel), to - from + 3, 1.2, 0.8, -a, TONE.royal);
       for (const r of [from + 1, to - 1]) statue(...polar(r + (r < 228 ? -6 : 6), a + (s * 12.5) / r), 8, -a + Math.PI / 2);
     }
   }
@@ -479,24 +477,22 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   }
   // Two walls, a gatehouse wherever a great street goes through.
   for (const [r, tall, y, every] of [[CAP.r, 20, CAP.level, 4], [CAP.inner + 2, 15, CAP.innerLevel - 5, 3]] as const) {
-    const n = Math.round((r * Math.PI * 2) / 15);
+    const n = Math.round((r * Math.PI * 2) / (15.2 * (tall / 20)));
     for (let i = 0; i < n; i++) {
       const a = ((i + 0.5) / n) * Math.PI * 2;
       const quarter = Math.abs(Math.sin((a - base) * 2)) * r * 0.5;
       if (quarter < 15) continue;
       const [x, z] = polar(r, a);
-      add('box', x, y - 6, z, 15.6, tall + 6, 4.4, -a - Math.PI / 2, TONE.wall);
-      if (i % every === 0) tower(x, y, z, 4.4, tall + 6);
+      const yaw = Math.atan2(Math.cos(a), Math.sin(a));
+      city.push({ name: 'cd-wall', x, y, z, yaw, size: tall / 20 });
+      if (i % every === 0) city.push({ name: 'cd-walltower', x, y, z, yaw, size: tall / 20 });
     }
     for (let k = 0; k < 4; k++) {
       const a = base + (k * Math.PI) / 2;
       const [gx, gz] = polar(r, a);
-      const top = r === CAP.r ? 24 : 18;
       const floor = r === CAP.r ? CAP.level : CAP.innerLevel;
-      add('box', gx, floor + top - 7, gz, 26, 9, 9, -a - Math.PI / 2, TONE.royal);
+      city.push({ name: r === CAP.r ? 'cd-citygate' : 'cd-ringgate', x: gx, y: floor, z: gz, yaw: Math.atan2(Math.cos(a), Math.sin(a)), size: 1 });
       for (const s of [-1, 1]) {
-        const [tx, tz] = polar(r, a + (s * 13.5) / r);
-        tower(tx, floor, tz, 5.4, top + 10, TONE.royal, TONE.nobleRoof);
         figure(...polar(r + 9, a + (s * 6) / r), TONE.knightsRoof);
       }
     }

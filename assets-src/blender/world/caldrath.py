@@ -173,7 +173,7 @@ def quoins(s, x, y, z0, z1, sx, sy):
 
 def base(s, x0, x1, y0, y1, h):
     """The stone storey: a battered plinth, the wall, corner stones, a string course."""
-    box(s, x0 - 0.12, x1 + 0.12, y0 - 0.12, y1 + 0.12, -3, 0.45, STONE, 0.07)
+    box(s, x0 - 0.12, x1 + 0.12, y0 - 0.12, y1 + 0.12, -6, 0.45, STONE, 0.07)
     box(s, x0, x1, y0, y1, 0.4, h, STONE, 0.04)
     for x, sx in ((x0, -1), (x1, 1)):
         for y, sy in ((y0, -1), (y1, 1)):
