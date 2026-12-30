@@ -14,7 +14,7 @@ export const DUEL = {
   damage: 0.2,
   /** #210, #214: a skill that is right against a crowd of Hollow and too much against one hero: this share of it. */
   share: {
-    basic: 0.5, zoltraak: 0.48, zolring: 0.6, zoltrain: 0.75, zolrain: 0.65, wardshock: 0.5,
+    basic: 0.5, zoltraak: 0.55, zolring: 0.7, zoltrain: 0.85, zolrain: 0.75, wardshock: 0.5,
     faultline: 0.5, cinderquake: 0.65, sunrend: 0.8,
     // #225: the water forms did twice what any other style did in measured duels. `tidal0` is the first form.
     tidal0: 0.55, tidal5: 0.55, tidal6: 0.45, tidal7: 0.6, tidal9: 0.45,
