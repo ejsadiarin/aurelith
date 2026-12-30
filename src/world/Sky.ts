@@ -74,6 +74,40 @@ const domeFrag = /* glsl */ `
     }
     return sum * smoothstep(0.03, 0.22, dir.y) * 0.17;
   }
+  /** Quiet ribbons of light over every clear night: two folded bands, far simpler than the Steppe's northern lights. */
+  vec3 ribbons(vec3 dir, float t) {
+    vec3 sum = vec3(0.0);
+    vec2 p = dir.xz / (dir.y + 0.35);
+    for (int i = 0; i < 2; i++) {
+      float fi = float(i);
+      float bend = (vnoise(vec2(p.x * 1.7 + fi * 7.0, t * 0.02 + fi)) - 0.5) * 1.7 + (vnoise(vec2(p.x * 4.2 - t * 0.03, p.y * 1.3 + fi * 5.0)) - 0.5) * 0.7;
+      float off = p.y + 0.55 - fi * 1.35 - bend;
+      // Sharp below, running out in long rays above.
+      float band = smoothstep(-0.035, 0.02, off) * exp(-max(off, 0.0) * 3.4);
+      float rays = 0.5 + 0.8 * vnoise(vec2(p.x * 13.0 + bend * 4.0, t * 0.16 + fi * 3.0));
+      float part = smoothstep(0.3, 0.7, vnoise(vec2(p.x * 0.8 - t * 0.012, 3.0 + fi * 9.0)));
+      vec3 tone = mix(vec3(0.16, 0.95, 0.78), vec3(0.6, 0.38, 1.0), smoothstep(0.03, 0.6, off));
+      sum += band * rays * part * tone;
+    }
+    return sum * smoothstep(0.05, 0.3, dir.y);
+  }
+  /** Now and then a falling star: one try in every seven seconds, seen for less than one. */
+  vec3 fallingStar(vec3 dir, float t) {
+    float slot = floor(t / 7.0);
+    float life = fract(t / 7.0) * 7.0 / 0.9;
+    float r1 = hash21(vec2(slot, 1.7)), r2 = hash21(vec2(slot, 5.1)), r3 = hash21(vec2(slot, 9.3));
+    if (life > 1.0 || r3 > 0.7) return vec3(0.0);
+    float az = r1 * 6.2832, el = 0.45 + r2 * 0.5;
+    vec3 from = vec3(sin(az) * cos(el), sin(el), cos(az) * cos(el));
+    vec3 side = normalize(vec3(cos(az), 0.0, -sin(az))) * (r2 > 0.5 ? 1.0 : -1.0);
+    vec3 way = normalize(side - vec3(0.0, 0.55, 0.0));
+    way = normalize(way - from * dot(way, from));
+    vec3 q = dir - from * dot(dir, from);
+    float along = dot(q, way), across = length(q - way * along);
+    float head = life * 0.42;
+    float tail = smoothstep(head - 0.17, head, along) * step(along, head) * step(0.0, dot(dir, from));
+    return vec3(0.85, 0.94, 1.0) * tail * tail * smoothstep(0.0032, 0.0006, across) * sin(life * 3.1416) * 2.6;
+  }
   void main() {
     vec3 dir = normalize(vDir);
     float h = dir.y;
@@ -97,6 +131,13 @@ const domeFrag = /* glsl */ `
     }
     float sd = max(dot(dir, M_SUN_DIR), 0.0);
     col += M_SUN * (smoothstep(0.35, 0.6, pow(sd, 2600.0)) * 5.0 + pow(sd, 380.0) * 0.8) * M_GLOW;
+    // The old sun's halo: a faint ring round it, warm within, cool without.
+    float ringAt = acos(clamp(dot(dir, M_SUN_DIR), -1.0, 1.0));
+    if (abs(ringAt - 0.4) < 0.07) {
+      float lit = M_GLOW * (1.0 - M_RAIN) * (1.0 - M_STARS) * smoothstep(0.0, 0.14, h) * (0.75 + 0.25 * vnoise(dir.xz * 9.0 + M_TIME * 0.05));
+      vec3 bow = vec3(smoothstep(0.022, 0.0, abs(ringAt - 0.388)), smoothstep(0.022, 0.0, abs(ringAt - 0.4)), smoothstep(0.026, 0.0, abs(ringAt - 0.413)));
+      col += (bow * vec3(1.0, 0.86, 0.8) + smoothstep(0.07, 0.0, abs(ringAt - 0.4)) * 0.25) * 0.17 * lit;
+    }
     if (M_STARS > 0.01) {
       vec3 q = abs(dir);
       vec2 face = q.y > max(q.x, q.z) ? dir.xz / q.y : q.x > q.z ? dir.zy / q.x + 5.0 : dir.xy / q.z + 9.0;
@@ -112,6 +153,10 @@ const domeFrag = /* glsl */ `
       float veil = smoothstep(0.42, 0.72, fbm(band * 1.4)) * smoothstep(0.35, 0.75, vnoise(band * 0.7 + 3.0));
       float fade = smoothstep(0.02, 0.3, h) * M_STARS;
       col += (mix(vec3(1.0, 0.86, 0.75), vec3(0.72, 0.86, 1.0), hash21(id + 1.7)) * star * 2.6 + vec3(0.26, 0.28, 0.72) * veil * 0.13) * fade;
+    }
+    if (M_STARS > 0.05 && h > 0.05) {
+      float clear = M_STARS * (1.0 - M_RAIN);
+      col += ribbons(dir, M_TIME) * clear * (1.0 - min(M_AURORA * 2.0, 1.0)) * 0.34 + fallingStar(dir, M_TIME) * clear;
     }
     if (M_AURORA > 0.01 && h > 0.03) col += aurora(dir, M_TIME, hash21(gl_FragCoord.xy)) * M_AURORA;
     // Below the horizon the world dissolves into its own haze.

@@ -23,7 +23,7 @@ import { CLOUD_SEA, LAMPS, MOOD, mood } from './moods';
 import { hullUniforms, OVERLAY_GLSL, overlayUniforms, waterScene } from './WaterPass';
 import { carry, floatStep, floorAt, onBoard, ROWBOAT, SAILBOAT, type Hull, type Mooring, type Pose } from './floating';
 import { seaHeight } from './swash';
-import { ChimneySmoke } from './Ambience';
+import { ChimneySmoke, IsleMotes } from './Ambience';
 
 /**
  * The set-pieces of the anime world (#128), modelled in Blender
@@ -398,6 +398,9 @@ export class Places {
         this.isleTrees.push([_v.x, _v.y, _v.z, trees[i + 3] * scale]);
       }
     }
+    const motes = new IsleMotes(list.map(([, x, y, z, , scale]) => ({ x, y, z, scale })));
+    this.overlay.push(motes.mesh);
+    waterScene.add(motes.mesh);
     // Isles far out, rank behind rank: out of reach, seen only from above the clouds.
     const rnd = mulberry32(640);
     const far: Record<string, Array<[number, number, number, number, number]>> = { 'isle-a': [], 'isle-b': [], 'isle-c': [] };

@@ -277,3 +277,76 @@ export class ChimneySmoke {
     this.mesh.renderOrder = 8;
   }
 }
+
+const MOTES = 64;
+
+/** Motes of light that circle the floating islands: gold by day, sea-green by night. One draw for all of them. */
+export class IsleMotes {
+  readonly mesh: THREE.Mesh;
+
+  constructor(isles: ReadonlyArray<{ x: number; y: number; z: number; scale: number }>) {
+    const rnd = mulberry32(262);
+    const pos: number[] = [];
+    const seed: number[] = [];
+    for (const c of isles) {
+      for (let i = 0; i < MOTES; i++) {
+        pos.push(c.x, c.y, c.z);
+        seed.push(rnd() * Math.PI * 2, (9 + rnd() * 13) * c.scale, rnd(), rnd());
+      }
+    }
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(pos), 3));
+    g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(seed), 4));
+    g.instanceCount = isles.length * MOTES;
+    this.mesh = new THREE.Mesh(
+      g,
+      new THREE.ShaderMaterial({
+        name: 'isle-motes',
+        uniforms: { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS } },
+        vertexShader: /* glsl */ `
+          ${MOOD_GLSL}
+          attribute vec3 aAt;
+          attribute vec4 aSeed; // angle, radius, height and size, pace
+          varying vec2 vUv;
+          varying float vLit;
+          void main() {
+            float life = fract(aSeed.z + M_TIME * (0.012 + 0.012 * aSeed.w));
+            float a = aSeed.x + M_TIME * (0.03 + 0.05 * aSeed.w);
+            vec3 p = aAt + vec3(cos(a) * aSeed.y, -14.0 + life * 30.0 + sin(M_TIME * 0.4 + aSeed.x * 3.0) * 0.8, sin(a) * aSeed.y);
+            // Never smaller than a point of light can be seen from the meadow.
+            float size = max(0.3 + 0.45 * fract(aSeed.w * 7.3), distance(p, cameraPosition) * (0.0032 + 0.0026 * fract(aSeed.w * 7.3)));
+            vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+            vec3 u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+            p += (r * position.x + u * position.y) * size;
+            vUv = position.xy;
+            vLit = smoothstep(0.0, 0.15, life) * smoothstep(1.0, 0.7, life) * (0.55 + 0.45 * sin(M_TIME * (0.8 + aSeed.w) + aSeed.x * 9.0)) * (1.0 - M_RAIN);
+            gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+          }`,
+        fragmentShader: /* glsl */ `
+          ${MOOD_GLSL}
+          ${OVERLAY_GLSL}
+          varying vec2 vUv;
+          varying float vLit;
+          void main() {
+            float d = length(vUv);
+            if (d > 1.0 || overlayHidden()) discard;
+            float glow = exp(-d * d * 5.0) * 0.5 + smoothstep(0.34, 0.1, d);
+            vec3 tone = mix(vec3(1.0, 0.78, 0.36), vec3(0.42, 1.0, 0.86), min(M_STARS, 1.0));
+            gl_FragColor = vec4(tone * glow * vLit * (1.5 + 0.7 * M_STARS), 1.0);
+          }`,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthTest: false,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        fog: false,
+        toneMapped: false,
+      }),
+    );
+    this.mesh.name = 'isle-motes';
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 8;
+  }
+}
