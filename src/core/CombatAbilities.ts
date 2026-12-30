@@ -2214,7 +2214,7 @@ export class CombatAbilities extends ElementalCombat {
     const from = this.playerPos.clone();
     const nextX = THREE.MathUtils.clamp(
       this.playerPos.x + dx * distance,
-      -PLAYER_BOUNDS.x,
+      PLAYER_BOUNDS.xMin,
       PLAYER_BOUNDS.x,
     );
     const nextZ = THREE.MathUtils.clamp(

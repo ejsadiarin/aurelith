@@ -865,7 +865,7 @@ export class InputController extends SkillShots {
     const point = this.groundAlongRay(this.raycaster.ray);
     if (!point) return null;
     return new THREE.Vector3(
-      THREE.MathUtils.clamp(point.x, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x),
+      THREE.MathUtils.clamp(point.x, PLAYER_BOUNDS.xMin, PLAYER_BOUNDS.x),
       point.y,
       THREE.MathUtils.clamp(point.z, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax),
     );

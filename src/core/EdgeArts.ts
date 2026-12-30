@@ -88,7 +88,7 @@ export class EdgeArts extends TwinArts {
     const yaw = away > 0.1 ? Math.atan2(to.x - p.x, to.z - p.z) : this.playerFacing;
     // The feet stop short; what comes down where it was aimed is the axe.
     const go = Math.max(0, away - s.short);
-    this.spot.set(THREE.MathUtils.clamp(p.x + Math.sin(yaw) * go, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x), 0, THREE.MathUtils.clamp(p.z + Math.cos(yaw) * go, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax));
+    this.spot.set(THREE.MathUtils.clamp(p.x + Math.sin(yaw) * go, PLAYER_BOUNDS.xMin, PLAYER_BOUNDS.x), 0, THREE.MathUtils.clamp(p.z + Math.cos(yaw) * go, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax));
     if (this.blade) this.blade.yaw = yaw;
     sunfallMark(this.vfx.matter, this.spot.x + Math.sin(yaw) * s.short, this.spot.z + Math.cos(yaw) * s.short, s.radius, s.crouch + s.air + 0.1);
   }

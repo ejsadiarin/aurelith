@@ -26,7 +26,7 @@ const POSES: Array<[string, P, P]> = [
   ['08-royal-castle', on(170, 75, 62), on(0, 0, 112)],
   ['09-from-the-castle', on(56, 6, 64), on(700, 0, 0)],
   ['10-the-lists', on(262, -330, 46), on(215, -245, 16)],
-  ['15-moat', on(262, 60, 34), on(180, -30, 26)],
+  ['15-moat', on(272, 44, 40), on(196, -40, 22)],
   ['16-academy', on(-60, -215, 58), on(-180, -290, 24)],
   ['11-from-the-air', on(760, 380, 330), on(0, 0, 40)],
   ['12-harbour', [-1590, 34, 1075], [-1880, 70, 560]],
@@ -58,7 +58,7 @@ try {
     await sharp(await page.screenshot({ type: 'png' })).jpeg({ quality: 88 }).toFile(`.shots/kingdom/${royal}-${name}.jpg`);
   }
   if (process.env.FILM) {
-    const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', '24', '-i', '-', '-c:v', 'libx264', '-crf', '24', '-pix_fmt', 'yuv420p', `.shots/kingdom/walk-${royal}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
+    const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', '24', '-i', '-', '-c:v', 'libx264', '-crf', '24', '-pix_fmt', 'yuv420p', `.shots/kingdom/walk-${royal}-${process.env.PART ?? 'all'}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
     const run = [0];
     for (let i = 1; i < WALK.length; i++) run.push(run[i - 1] + Math.hypot(WALK[i][0] - WALK[i - 1][0], WALK[i][2] - WALK[i - 1][2]));
     const along = (d: number): P => {
@@ -69,10 +69,12 @@ try {
     };
     const smooth = (d: number, r: number): P => [0, 1, 2].map((c) => [-1, -0.5, 0, 0.5, 1].reduce((sum, o) => sum + along(d + o * r)[c], 0) / 5) as P;
     let last = -1e9;
-    for (let d = 0; d < run[run.length - 1]; d += 1.6) {
+    const [from, to] = (process.env.PART ?? '0,1').split(',').map((v) => Number(v) * run[run.length - 1]);
+    for (let d = from; d < to; d += 1.7) {
       if (d - last > 25) {
         const [x, , z] = along(Math.max(0, d - 6));
-        await debug(page, `__a.teleport(${x}, ${z})`);
+        await debug(page, `__a.teleport(${x}, ${z}, ${along(d)[1]})`);
+        if (last < 0) await page.waitForTimeout(3000);
         last = d;
       }
       const [eye, look] = [smooth(d, 8), smooth(d + 38, 16)];
@@ -83,6 +85,7 @@ try {
     ff.stdin.end();
     await new Promise((ok) => ff.once('close', ok));
   }
+  await page.context().close();
   if (errors.length) console.log('ERRORS', errors.slice(0, 3).join('\n').slice(0, 1200));
 } finally {
   await closeBrowser(browser);

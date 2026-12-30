@@ -343,7 +343,7 @@ export class GuardArts extends ShieldArts {
     if (this.dash || this.flight.active || distance === 0) return;
     const from = this.playerPos.clone();
     const to = from.clone();
-    to.x = THREE.MathUtils.clamp(from.x + dx * distance, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    to.x = THREE.MathUtils.clamp(from.x + dx * distance, PLAYER_BOUNDS.xMin, PLAYER_BOUNDS.x);
     to.z = THREE.MathUtils.clamp(from.z + dz * distance, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
     this.dash = { from, to, t: 0, dur: seconds, keepFacing: true, quiet: true };
   }

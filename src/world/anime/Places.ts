@@ -19,6 +19,7 @@ import { CloudSea, FarRanges } from './Far';
 import { MOOD_GLSL } from './light';
 import { hang, withMarks, withRoom, withSwing } from './made';
 import { YARD_PATHS, YARD_THINGS } from '../village/yards';
+import { kingdomAir } from '../kingdom/plan';
 import { CLOUD_SEA, LAMPS, MOOD, mood } from './moods';
 import { hullUniforms, OVERLAY_GLSL, overlayUniforms, waterScene } from './WaterPass';
 import { carry, floatStep, floorAt, onBoard, ROWBOAT, SAILBOAT, type Hull, type Mooring, type Pose } from './floating';
@@ -925,7 +926,7 @@ export class Places {
     this.sea.update(eye, valley);
     this.towers.update(eye, valley);
     // The sea of clouds closes over them on the way down.
-    const high = valley && eye.y > CLOUD_SEA.level + 5;
+    const high = valley && eye.y > CLOUD_SEA.level + 5 && kingdomAir(eye.x, eye.z) < 0.5;
     for (const o of this.farIsles) o.visible = high;
   }
 }

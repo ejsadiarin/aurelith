@@ -21,6 +21,8 @@ export interface FlightInput {
 }
 
 export interface FlightBounds {
+  /** The west edge; the mirror of `maxX` when left out. */
+  minX?: number;
   maxX: number;
   minZ: number;
   maxZ: number;
@@ -315,8 +317,9 @@ export class FlightController {
 
   private clampHorizontal(position: THREE.Vector3, bounds: FlightBounds): void {
     const maxX = Math.max(0, bounds.maxX);
-    if (position.x < -maxX) {
-      position.x = -maxX;
+    const minX = bounds.minX ?? -maxX;
+    if (position.x < minX) {
+      position.x = minX;
       if (this.velocity.x < 0) this.velocity.x = 0;
     } else if (position.x > maxX) {
       position.x = maxX;

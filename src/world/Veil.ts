@@ -20,9 +20,9 @@ export class Veil {
     const height = 70;
     const sides: Array<[number, number, number, number]> = [
       // cx, cz, length, rotationY
-      [0, b.zMin, b.x * 2, 0],
-      [0, b.zMax, b.x * 2, Math.PI],
-      [-b.x, (b.zMin + b.zMax) / 2, b.zMax - b.zMin, Math.PI / 2],
+      [(b.x + b.xMin) / 2, b.zMin, b.x - b.xMin, 0],
+      [(b.x + b.xMin) / 2, b.zMax, b.x - b.xMin, Math.PI],
+      [b.xMin, (b.zMin + b.zMax) / 2, b.zMax - b.zMin, Math.PI / 2],
       [b.x, (b.zMin + b.zMax) / 2, b.zMax - b.zMin, -Math.PI / 2],
     ];
     const positions: number[] = [];
@@ -99,7 +99,7 @@ export class Veil {
     this.uniforms.uPlayer.value.copy(focus);
     // Only draw near the edge.
     const b = WALK_BOUNDS;
-    const edge = Math.min(b.x - Math.abs(focus.x), focus.z - b.zMin, b.zMax - focus.z);
+    const edge = Math.min(b.x - focus.x, focus.x - b.xMin, focus.z - b.zMin, b.zMax - focus.z);
     this.mesh.visible = edge < 80;
   }
 

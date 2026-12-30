@@ -193,7 +193,7 @@ export class StormArts extends FireArts {
     const yaw = away > 0.1 ? Math.atan2(to.x - p.x, to.z - p.z) : this.playerFacing;
     // The feet come down beside them, not inside.
     const go = Math.max(0, away - (at ? at.radius + 0.7 : 0));
-    this.spot.set(THREE.MathUtils.clamp(p.x + Math.sin(yaw) * go, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x), 0, THREE.MathUtils.clamp(p.z + Math.cos(yaw) * go, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax));
+    this.spot.set(THREE.MathUtils.clamp(p.x + Math.sin(yaw) * go, PLAYER_BOUNDS.xMin, PLAYER_BOUNDS.x), 0, THREE.MathUtils.clamp(p.z + Math.cos(yaw) * go, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax));
     this.carried = at;
     if (this.blade) this.blade.yaw = yaw;
   }

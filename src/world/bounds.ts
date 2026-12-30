@@ -7,8 +7,8 @@
 
 export interface WalkBounds {
   x: number;
-  /** The west edge, where it lies further out than the east one. */
-  xMin?: number;
+  /** The west edge: the world reaches further west than east (#264). */
+  xMin: number;
   zMin: number;
   zMax: number;
   /** Width of the soft band inside the hard edge where the push grows (0 = none). */
@@ -17,7 +17,7 @@ export interface WalkBounds {
 
 export const ZONE_BOUNDS: Record<'valley' | 'training', WalkBounds> = {
   valley: { x: 1290, xMin: -2700, zMin: -1250, zMax: 1290, soft: 24 },
-  training: { x: 71, zMin: -75, zMax: 71, soft: 0 },
+  training: { x: 71, xMin: -71, zMin: -75, zMax: 71, soft: 0 },
 };
 
 export const WALK_BOUNDS: WalkBounds = { ...ZONE_BOUNDS.valley };
@@ -42,7 +42,7 @@ function band(value: number, min: number, max: number, soft: number): number {
  */
 export function boundaryPush(x: number, z: number, out: number[]): number {
   const b = WALK_BOUNDS;
-  const px = band(x, b.xMin ?? -b.x, b.x, b.soft);
+  const px = band(x, b.xMin, b.x, b.soft);
   const pz = band(z, b.zMin, b.zMax, b.soft);
   const sx = px * px * (3 - 2 * Math.abs(px)) * Math.sign(px);
   const sz = pz * pz * (3 - 2 * Math.abs(pz)) * Math.sign(pz);

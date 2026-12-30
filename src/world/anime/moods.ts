@@ -1,3 +1,4 @@
+import { kingdomAir } from '../kingdom/plan';
 import * as THREE from 'three';
 import { DAY_MINUTES, FIRST_HOUR, HOURS, lightAt, type Light, PHASES, phaseShares, wrapHour } from './hours';
 import { rainLight } from './rainLight';
@@ -146,7 +147,7 @@ export function moodWeights(x: number, z: number, y: number, zone: 'valley' | 't
   }
   out.skyfall += 1 - outer;
   const t = Math.min(1, Math.max(0, (y - CLOUD_SEA.from) / (CLOUD_SEA.to - CLOUD_SEA.from)));
-  const high = t * t * (3 - 2 * t);
+  const high = t * t * (3 - 2 * t) * (1 - kingdomAir(x, z));
   if (high > 0) {
     for (const id of IDS) out[id] *= 1 - high;
     out.cloudsea += high;
@@ -348,7 +349,7 @@ export class MoodState {
     M[20] /= l;
     M[21] /= l;
     M[22] /= l;
-    M[15] /= Math.max(0.3, this.viewScale);
+    M[15] /= Math.max(0.3, this.viewScale) * (1 + 1.5 * kingdomAir(x, z));
     M[26] = time;
     M[57] = x;
     M[58] = z;

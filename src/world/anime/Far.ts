@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { kingdomAir } from '../kingdom/plan';
 import { MOOD_GLSL } from './light';
 import { CLOUD_SEA, LAMPS, MOOD, mood } from './moods';
 
@@ -206,7 +207,8 @@ export class CloudSea {
     this.mesh.visible = false;
   }
 
-  update(eye: THREE.Vector3, on: boolean): void {
+  update(eye: THREE.Vector3, valley: boolean): void {
+    const on = valley && kingdomAir(eye.x, eye.z) < 0.5;
     // Walking or flying up through it, the sea rises out of the valleys below the eye.
     const k = on ? Math.min(1, Math.max(0, (eye.y - CLOUD_SEA.level - 1) / 9), mood.weights.cloudsea * 1.6) : 0;
     const show = Math.min(1, k * 7);

@@ -458,7 +458,7 @@ export class BladeArts extends ArcaneArts {
   protected rush(length: number, seconds: number, yaw: number): void {
     const p = this.playerPos;
     length = Math.min(length, this.airReach);
-    const x = THREE.MathUtils.clamp(p.x + Math.sin(yaw) * length, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    const x = THREE.MathUtils.clamp(p.x + Math.sin(yaw) * length, PLAYER_BOUNDS.xMin, PLAYER_BOUNDS.x);
     const z = THREE.MathUtils.clamp(p.z + Math.cos(yaw) * length, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
     this.from.copy(p);
     this.dash = { from: p.clone(), to: new THREE.Vector3(x, 0, z), t: 0, dur: seconds, keepFacing: true, quiet: true, skill: true, through: true };
@@ -730,7 +730,7 @@ export class BladeArts extends ArcaneArts {
     }
     petalLanding(this.playerPos, aim, target ? { x: target.pos.x, z: target.pos.z, radius: target.radius } : null, _land);
     this.spot.set(_land.x, 0, _land.z);
-    this.spot.x = THREE.MathUtils.clamp(this.spot.x, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    this.spot.x = THREE.MathUtils.clamp(this.spot.x, PLAYER_BOUNDS.xMin, PLAYER_BOUNDS.x);
     this.spot.z = THREE.MathUtils.clamp(this.spot.z, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
     this.carried = target;
     this.petalFrom = this.playerPos.y;

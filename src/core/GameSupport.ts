@@ -188,6 +188,7 @@ import { WALK_BOUNDS } from '../world/bounds';
 export { WALK_BOUNDS as PLAYER_BOUNDS } from '../world/bounds';
 /** The whole walkable world (#136), out over the sea too; at least the old valley's reach. */
 export const FLIGHT_BOUNDS = {
+  get minX(): number { return Math.min(-300, WALK_BOUNDS.xMin); },
   get maxX(): number { return Math.max(300, WALK_BOUNDS.x); },
   get minZ(): number { return Math.min(-300, WALK_BOUNDS.zMin); },
   get maxZ(): number { return Math.max(300, WALK_BOUNDS.zMax); },

@@ -585,7 +585,7 @@ export class SpearArts extends BladeArts {
       }
     }
     petalLanding(p, aim, over ? { x: over.pos.x, z: over.pos.z, radius: over.radius } : null, _to, h.past + 0.6);
-    this.spot.set(THREE.MathUtils.clamp(_to.x, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x), 0, THREE.MathUtils.clamp(_to.z, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax));
+    this.spot.set(THREE.MathUtils.clamp(_to.x, PLAYER_BOUNDS.xMin, PLAYER_BOUNDS.x), 0, THREE.MathUtils.clamp(_to.z, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax));
     this.vaultOver = over;
     this.vaultFrom = p.y;
     if (this.blade) this.blade.yaw = Math.atan2(this.spot.x - p.x, this.spot.z - p.z);

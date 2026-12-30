@@ -92,7 +92,7 @@ export class HandArts extends WardArts {
       z = on.pos.z + Math.cos(yaw) * off;
       facing = yaw + Math.PI;
     }
-    x = THREE.MathUtils.clamp(x, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    x = THREE.MathUtils.clamp(x, PLAYER_BOUNDS.xMin, PLAYER_BOUNDS.x);
     z = THREE.MathUtils.clamp(z, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
     // Never into something solid: back towards where it began until there is room.
     for (let i = 0; i < 10 && this.blocked(x, z); i++) {

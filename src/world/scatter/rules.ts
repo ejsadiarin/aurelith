@@ -13,6 +13,7 @@ import { fbm2, noise2 } from '../noise';
 import { inland, landBox, landDistance, type LandId } from '../atlas';
 import { TOWN } from '../town';
 import { BELL, bellPaved, bellView } from '../highbell';
+import { kingdomView } from '../kingdom/plan';
 import { outerness, type RegionId } from '../regions';
 
 export interface ScatterSampler {
@@ -370,7 +371,7 @@ export function scatter(seed: number, sampler: ScatterSampler, regions?: readonl
           const scale = layer.scale[0] + (layer.scale[1] - layer.scale[0]) * scaleR;
           const r = layer.radius * scale;
           // #239: the Bell Coast has no palms, open views and clean paving.
-          if (x < -110 && z > 400 && ((layer.name === 'palms' && x > -760) || (layer.kind === 'tree' && bellView(x, z)) || bellPaved(x, z, 3))) continue;
+          if (x < -110 && z > 400 && ((layer.name === 'palms' && x > -760) || (layer.kind === 'tree' && (bellView(x, z) || kingdomView(x, z))) || bellPaved(x, z, 3))) continue;
           if (layer.island && (sampler.island?.(x, z) ?? 0) < 0.6) continue;
           if (layer.inland) {
             const d = inland(x, z);

@@ -1476,7 +1476,7 @@ export class EnemyManager {
     }
     enemy.pos.x += vx * dt;
     enemy.pos.z += vz * dt;
-    enemy.pos.x = THREE.MathUtils.clamp(enemy.pos.x, -WALK_BOUNDS.x + 2, WALK_BOUNDS.x - 2);
+    enemy.pos.x = THREE.MathUtils.clamp(enemy.pos.x, WALK_BOUNDS.xMin + 2, WALK_BOUNDS.x - 2);
     enemy.pos.z = THREE.MathUtils.clamp(enemy.pos.z, WALK_BOUNDS.zMin + 2, WALK_BOUNDS.zMax - 2);
   }
 

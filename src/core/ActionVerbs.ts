@@ -331,7 +331,7 @@ export class ActionVerbs extends AttackMove {
     dx /= len;
     dz /= len;
     const distance = LOCOMOTION.dash.distance;
-    const nextX = THREE.MathUtils.clamp(this.playerPos.x + dx * distance, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    const nextX = THREE.MathUtils.clamp(this.playerPos.x + dx * distance, PLAYER_BOUNDS.xMin, PLAYER_BOUNDS.x);
     const nextZ = THREE.MathUtils.clamp(this.playerPos.z + dz * distance, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
     const from = this.playerPos.clone();
     const to = new THREE.Vector3(nextX, this.world.heightAt(nextX, nextZ), nextZ);

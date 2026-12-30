@@ -401,7 +401,7 @@ export class PlayerController extends CameraDirector {
     }
     this.dashEmit = Math.max(0, this.dashEmit - dt);
 
-    let nextX = THREE.MathUtils.clamp(this.playerPos.x + this.loco.vx * dt, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    let nextX = THREE.MathUtils.clamp(this.playerPos.x + this.loco.vx * dt, PLAYER_BOUNDS.xMin, PLAYER_BOUNDS.x);
     let nextZ = THREE.MathUtils.clamp(
       this.playerPos.z + this.loco.vz * dt,
       PLAYER_BOUNDS.zMin,
@@ -527,7 +527,7 @@ export class PlayerController extends CameraDirector {
     _swim.scale = this.pilgrim ? this.pilgrim.stats.moveSpeed / BASE_MOVE_SPEED : 1;
     const level = this.world.waterTop(playerPos.x, playerPos.z);
     swim.step(_swim, level, this.world.groundAt(playerPos.x, playerPos.z, playerPos.y), dt);
-    let nextX = THREE.MathUtils.clamp(playerPos.x + swim.vx * dt, -PLAYER_BOUNDS.x, PLAYER_BOUNDS.x);
+    let nextX = THREE.MathUtils.clamp(playerPos.x + swim.vx * dt, PLAYER_BOUNDS.xMin, PLAYER_BOUNDS.x);
     let nextZ = THREE.MathUtils.clamp(playerPos.z + swim.vz * dt, PLAYER_BOUNDS.zMin, PLAYER_BOUNDS.zMax);
     const veil = boundaryPush(nextX, nextZ, _push);
     if (veil > 0) {

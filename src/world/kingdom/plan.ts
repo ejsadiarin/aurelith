@@ -158,6 +158,19 @@ export function valleyAt(x: number, z: number): number {
   return smoothstep(-1290, -1420, x) * smoothstep(-2900, -2720, x) * smoothstep(-420, -200, z);
 }
 
+/** 1 in the kingdom's own air: clear to the castle, and no sea of clouds over a capital that climbs to 58 m. */
+export function kingdomAir(x: number, z: number): number {
+  return smoothstep(-780, -860, x) * smoothstep(-430, -300, z);
+}
+
+/** The first view stays open: no tall tree between the terrace and the capital, wider the further one looks. */
+export function kingdomView(x: number, z: number): boolean {
+  if (x > -858 || x < CAP.x) return false;
+  const f = (x - CAP.x) * AXIS.x + (z - CAP.z) * AXIS.z;
+  const s = Math.abs(-(x - CAP.x) * AXIS.z + (z - CAP.z) * AXIS.x);
+  return f > CAP.r - 10 && s < 34 + Math.max(0, LEN - f) * 0.55;
+}
+
 /* What stands ------------------------------------------------------------- */
 
 export type Shape = 'box' | 'roof' | 'round' | 'cone';
@@ -236,7 +249,8 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
   };
   const statue = (x: number, z: number, tall: number, yaw: number, tone: number = TONE.royal): void => {
     const [y, k] = [g(x, z), tall / 10];
-    add('box', x, y - 2, z, 4.4 * k, 2 + 2.6 * k, 4.4 * k, yaw, TONE.wall);
+    const foot = Math.min(4.4 * k, 3 + 1.7 * k);
+    add('box', x, y - 2, z, foot, 2 + 2.6 * k, foot, yaw, TONE.wall);
     add('box', x, y + 2.6 * k, z, 1.9 * k, 3.4 * k, 1.5 * k, yaw, tone);
     add('box', x, y + 6 * k, z, 2.9 * k, 2.6 * k, 1.7 * k, yaw, tone);
     add('round', x, y + 8.6 * k, z, 1.2 * k, 1.4 * k, 1.2 * k, 0, tone);
@@ -650,7 +664,7 @@ function countryside(g: Ground, add: Add, rnd: () => number): void {
   for (let i = 0; i < 9000; i++) {
     const x = -930 - rnd() * 1850;
     const z = -330 + rnd() * 1380;
-    if (noise2(x * 0.008 + 3, z * 0.008) < 0.6 || !free(x, z, 3)) continue;
+    if (noise2(x * 0.008 + 3, z * 0.008) < 0.6 || !free(x, z, 3) || kingdomView(x, z)) continue;
     const [y, k] = [g(x, z), 0.8 + rnd() * 0.7];
     if (y > 75) continue;
     add('cone', x, y + 1, z, 5.4 * k, 11 * k, 5.4 * k, 0, rnd() > 0.5 ? TONE.leaf : TONE.leaf2);
