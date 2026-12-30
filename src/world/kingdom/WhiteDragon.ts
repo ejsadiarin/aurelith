@@ -10,16 +10,49 @@ export const LAIR = new THREE.Vector3(-1.4, 0.92, -15.4);
 /** The point it turns about in the air, in its own space. */
 const HEART = new THREE.Vector3(0, 2.9, 0.4);
 /** Over the great arches: here climbing ends and the round over the city begins and ends. */
-const GATE_OF_SKY = new THREE.Vector3(0, 133, -12.5);
+const GATE_OF_SKY = new THREE.Vector3(0, 133, -12.1);
 /** The round over the capital, in the castle's space. It comes in from the side, clear of the tall watchtower. */
 const ROUND = new THREE.CatmullRomCurve3(
-  ([[0, 133, -12.5], [10, 136, 40], [70, 122, 140], [190, 100, 130], [255, 88, -20], [190, 84, -190], [10, 92, -262], [-190, 86, -190], [-262, 78, 10], [-190, 72, 190], [-40, 70, 250], [120, 84, 215], [215, 104, 70], [150, 124, -25], [60, 132, -18], [0, 133, -12.5]] as const).map(([x, y, z]) => new THREE.Vector3(x, y, z)),
+  ([[0, 133, -12.1], [10, 136, 40], [70, 122, 140], [190, 100, 130], [255, 88, -20], [190, 84, -190], [10, 92, -262], [-190, 86, -190], [-262, 78, 10], [-190, 72, 190], [-40, 70, 250], [120, 84, 215], [215, 104, 70], [150, 124, -25], [60, 132, -18], [0, 133, -12.1]] as const).map(([x, y, z]) => new THREE.Vector3(x, y, z)),
   false,
   'centripetal',
 );
 const SPEED = 17;
+// Finely measured: else its speed would jump from one stretch to the next.
+ROUND.arcLengthDivisions = 1600;
+const LONG = ROUND.getLength();
+/**
+ * Halfway round it rests on the keep's crown and looks out over the city, across the parapet on the side where neither the watchtower
+ * nor the arches stand in its way: the forefeet on two merlons, the hind feet on the roof. Measured on the castle's own stones
+ * (tests/dragon.test.ts lays rays); a changed keep in caldrath_castle.py needs a new look at this.
+ */
+export const PERCH = new THREE.Vector3(-11.33, 86.2, -45.4);
+const PERCH_YAW = -Math.PI / 2;
+/** Metres along the round where it leaves for the crown, and where it is back on its way. */
+const ASIDE = { from: 900, to: 1290 } as const;
+
+/** A way made of bows: each [bend out of its start, bend into its end, end]. */
+function bows(from: THREE.Vector3, ...rest: ReadonlyArray<readonly [THREE.Vector3, THREE.Vector3, THREE.Vector3]>): THREE.CurvePath<THREE.Vector3> {
+  const path = new THREE.CurvePath<THREE.Vector3>();
+  path.arcLengthDivisions = 800;
+  let a = from;
+  for (const [b, c, d] of rest) {
+    path.add(new THREE.CubicBezierCurve3(a, b, c, d));
+    a = d;
+  }
+  return path;
+}
+const v3 = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
+/** A point of the round, and another `ahead` metres along its line there: so a bow joins it without a kink. */
+const onRound = (s: number, ahead = 0): THREE.Vector3 => ROUND.getPointAt(s / LONG).addScaledVector(ROUND.getTangentAt(s / LONG), ahead);
+/** Behind the keep it comes in high over the crown's stone claws and sinks between them. */
+const TO_PERCH = bows(onRound(ASIDE.from), [onRound(ASIDE.from, 90), v3(-82, 108, -175), v3(-54, 110, -112)], [v3(-52, 112.2, -80), v3(-39, 131, -45.4), PERCH]);
+/** Off the parapet, over the roofs of the western city and back into the round. */
+const FROM_PERCH = bows(PERCH, [v3(-13, 104, -45.4), v3(-62, 96, -43), v3(-125, 87, -38)], [v3(-191, 83.4, -32), onRound(ASIDE.to, -72), onRound(ASIDE.to)]);
+const TO_LONG = TO_PERCH.getLength();
+const FROM_LONG = FROM_PERCH.getLength();
 /** Seconds: how long it rests between two flights, gathers itself, climbs, comes down, folds up. */
-const TIME = { rest: 75, crouch: 2.4, climb: 9.5, down: 10, fold: 2.6 } as const;
+const TIME = { rest: 75, crouch: 2.4, climb: 9.5, down: 12.5, fold: 4.2, perch: 46, spread: 1.8 } as const;
 /** It lies down for the night, and wakes, in this many seconds. */
 const TO_BED = 7;
 /** By then it is on its way home (hours). */
@@ -62,9 +95,22 @@ const FLY: Pose = {
   hips: [0, 0, -1], spine: [0, 0.02, 1], chest: [0, 0.04, 1], breast: [0, 0.16, 1], neck1: [0, 0.3, 0.95], neck2: [0, 0.26, 0.96], neck3: [0, 0.1, 1], neck4: [0, -0.06, 1], neck5: [0, -0.12, 1], head: [0, -0.16, 1],
   legFL: [0.3, -0.45, -0.84], shinFL: [0, -0.1, 0.99], pawFL: [0, -0.86, -0.5], legBL: [0.36, -0.86, -0.18], shinBL: [0.03, -0.32, -0.95], pawBL: [0.02, -0.5, -0.86], toeBL: [0, -0.88, -0.47],
 };
+/**
+ * On the keep's crown: it sits upright like a lion on a gatepost, haunches and hind feet as they rest, the forefeet four metres higher on
+ * the parapet, the wings folded along the raised back, the tail laid behind it before the watchtower.
+ */
+const SIT: Pose = {
+  spine: [0, 0.82, 0.57], chest: [0, 0.88, 0.47], breast: [0, 0.88, 0.47], neck1: [0, 0.95, 0.3], neck2: [0, 0.98, 0.16], neck3: [0, 0.98, 0.2], neck4: [0, 0.86, 0.5], neck5: [0, 0.5, 0.86], head: [0, -0.1, 1],
+  legFL: [0.295, -0.955, -0.035], shinFL: [-0.161, -0.527, 0.835], pawFL: [0, -0.14, 0.99], legBL: [0.814, -0.562, 0.145], shinBL: [-0.78, 0.356, -0.515], pawBL: [0.06, -0.799, 0.599], toeBL: [0, -0.07, 1],
+  armL: [0.55, 0.16, -0.78], foreL: [0.12, 0.8, 0.59], f1L: [0.05, -0.82, -0.56], f2L: [0.1, -0.87, -0.46], f3L: [0.1, -0.92, -0.36], f4L: [0.04, -0.96, -0.26],
+  tail1: [0.45, -0.36, -0.82], tail2: [0.75, -0.36, -0.55], tail3: [0.95, -0.2, 0.3], tail4: [0.4, -0.11, 0.92], tail5: [-0.15, -0.05, 0.99], tail6: [-0.55, -0.02, 0.83], tail7: [-0.88, 0, 0.42],
+};
 const SPINE_UP = ['hips', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6', 'tail7'];
 const SPINE_ON = ['spine', 'chest', 'breast', 'neck1', 'neck2', 'neck3', 'neck4', 'neck5', 'head'];
 const FINGERS = [0.16, 0.74, 1.24, 1.72];
+
+/** How high a wing stands at this point of the beat (radians over the level); carried high or between walls it beats with less. */
+const liftAt = (beat: number, raise: number, narrow: number): number => 0.16 + raise + (0.52 - 0.35 * raise) * (1 - 0.45 * narrow) * Math.sin(beat);
 
 interface Joint {
   bone: THREE.Bone;
@@ -77,6 +123,7 @@ interface Joint {
   turn: THREE.Quaternion;
   sleep: THREE.Vector3;
   fly: THREE.Vector3;
+  sit: THREE.Vector3;
   wing: 0 | 1 | -1;
   /** Which part of a wing: shoulder, elbow, or how far a finger is fanned. */
   part: 'arm' | 'fore' | number;
@@ -97,6 +144,9 @@ const _r = new THREE.Quaternion();
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const smooth = THREE.MathUtils.smootherstep;
+
+/** An angle by its shorter way. */
+const wrap = (a: number): number => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 /** The turn that takes one pair (way, back) to another. */
 function turnTo(out: THREE.Quaternion, d0: THREE.Vector3, u0: THREE.Vector3, d1: THREE.Vector3, u1: THREE.Vector3): THREE.Quaternion {
@@ -172,7 +222,7 @@ function dragonHide(breath: { value: number }): THREE.MeshStandardMaterial {
   return material;
 }
 
-type Doing = 'rest' | 'crouch' | 'climb' | 'round' | 'down' | 'fold';
+type Doing = 'rest' | 'crouch' | 'climb' | 'round' | 'settle' | 'perch' | 'leave' | 'down' | 'fold';
 
 /**
  * The white dragon of Caldrath (#265; model and bones: assets-src/blender/world/caldrath_dragon.py). It lies in the castle's
@@ -200,7 +250,18 @@ export class WhiteDragon {
   private wings = 0;
   private beat = 0;
   private along = 0;
+  /** How far it sits upright, how high it carries its wings over the beat's middle, how fast it goes on its way. */
+  private sit = 0;
+  private raise = 0;
+  /** How far it draws in its wings, and carries its tail up and to the left: so both stay clear of the watchtower and the stone claws. */
+  private narrow = 0;
+  private tailUp = 0;
+  private speed = 0;
+  /** How deep it breathes: less on the wing. */
+  private calm = 1;
   private bank = 0;
+  private yaw = 0;
+  private nose = 0;
   private time = 0;
   /** How far the head is turned now, and how fast it turns: it has weight, it neither starts nor stops at once. */
   private readonly look = { side: 0, down: 0, sideBy: 0, downBy: 0 };
@@ -208,7 +269,9 @@ export class WhiteDragon {
   private greeting: number | null = null;
   private readonly headAt = new THREE.Vector3();
   private headDown = 0;
-  private readonly length = ROUND.getLength();
+  private readonly course = { rise: 0, pitch: 0, bank: 0 };
+  /** Seconds it sits on the crown this time. */
+  private stay: number = TIME.perch;
   private readonly at = LAIR.clone();
   private readonly turn = new THREE.Quaternion();
   private readonly face = new THREE.Vector3(0, 0, 1);
@@ -255,7 +318,7 @@ export class WhiteDragon {
         const twin = name.endsWith('R') ? p[`${name.slice(0, -1)}L`] : undefined;
         return twin ? new THREE.Vector3(-twin[0], twin[1], twin[2]).normalize() : dir.clone();
       };
-      this.joints.push({ bone, parent: this.by.get(bone.parent?.name ?? '') ?? -1, rest, dir, up: new THREE.Vector3(), turn: new THREE.Quaternion(), sleep: pose(SLEEP), fly: pose(FLY), wing, part: name.startsWith('arm') ? 'arm' : name.startsWith('fore') ? 'fore' : (FINGERS[Number(name[1]) - 1] ?? 0), tail: name.startsWith('tail') ? Number(name[4]) : 0, neck: name.startsWith('neck') || name === 'head', leg: /^(leg|shin|paw|toe)/.test(name), to: new THREE.Vector3() });
+      this.joints.push({ bone, parent: this.by.get(bone.parent?.name ?? '') ?? -1, rest, dir, up: new THREE.Vector3(), turn: new THREE.Quaternion(), sleep: pose(SLEEP), fly: pose(FLY), sit: pose(SIT), wing, part: name.startsWith('arm') ? 'arm' : name.startsWith('fore') ? 'fore' : (FINGERS[Number(name[1]) - 1] ?? 0), tail: name.startsWith('tail') ? Number(name[4]) : 0, neck: name.startsWith('neck') || name === 'head', leg: /^(leg|shin|paw|toe)/.test(name), to: new THREE.Vector3() });
     }
     // Its back, carried along the spine both ways; a wing's back is its outer side.
     this.carry(SPINE_ON, (j) => j.dir, (j, u) => void j.up.copy(u));
@@ -271,15 +334,17 @@ export class WhiteDragon {
   }
 
   /** Seconds since it began what it does; for pictures and checks. */
-  state(): { doing: Doing; asleep: number; clock: number; at: [number, number, number]; look: [number, number]; greeting: number | null } {
-    return { doing: this.doing, asleep: this.asleep, clock: this.clock, at: this.at.toArray(), look: [this.look.side, this.look.down], greeting: this.greeting };
+  state(): { doing: Doing; asleep: number; clock: number; along: number; at: [number, number, number]; look: [number, number]; greeting: number | null } {
+    return { doing: this.doing, asleep: this.asleep, clock: this.clock, along: this.along, at: this.at.toArray(), look: [this.look.side, this.look.down], greeting: this.greeting };
   }
 
   /** For pictures and checks: begin something now, `into` seconds in it. */
   begin(doing: Doing, into = 0): void {
     this.doing = doing;
     this.clock = into;
-    this.along = doing === 'round' ? into * SPEED : 0;
+    this.along = into * SPEED;
+    this.stay = TIME.perch;
+    this.speed = doing === 'leave' && !into ? 1 : SPEED;
   }
 
   get home(): boolean {
@@ -302,8 +367,9 @@ export class WhiteDragon {
     this.act(dt, hour);
     this.watch(dt, hero);
     const sleep = smooth(this.asleep, 0, 1);
-    this.breath.value = Math.sin(this.time * (0.9 - 0.25 * sleep) + 0.5 * Math.sin(this.time * 0.9)) * (this.home ? 1 + 0.5 * sleep : 0.3);
-    if (this.lids) this.lids.visible = sleep > 0.45 || (this.home && this.time % 6.3 < 0.16);
+    this.calm = THREE.MathUtils.damp(this.calm, this.home || this.doing === 'perch' ? 1 : 0.3, 1.5, dt);
+    this.breath.value = Math.sin(this.time * (0.9 - 0.25 * sleep) + 0.5 * Math.sin(this.time * 0.9)) * (this.calm + 0.5 * sleep);
+    if (this.lids) this.lids.visible = sleep > 0.45 || (this.calm > 0.6 && this.time % 6.3 < 0.16);
     // Between the hall's fires warm light holds against the blue shade; under the open sky it is plain white.
     const warm = 1 - smooth(this.at.y, 14, 45);
     this.hide.color.setRGB(1 + 0.12 * warm, 1, 1 - 0.14 * warm);
@@ -335,6 +401,12 @@ export class WhiteDragon {
       side = to.side * held;
       down = THREE.MathUtils.clamp(to.down - this.headDown, -GAZE.up, GAZE.down) * held;
     }
+    if (this.doing === 'perch') {
+      // From up there it looks over the city, slowly, from one end to the other.
+      const calm = smooth(this.clock, 1, 5) * (1 - smooth(this.clock, this.stay - 4, this.stay - 1));
+      side = 0.75 * Math.sin((this.clock - 3) * 0.24) * calm;
+      down = (0.16 + 0.12 * Math.sin(this.clock * 0.17)) * calm;
+    }
     // A spring without overshoot.
     const k = GAZE.rate;
     look.sideBy += (k * k * (side - look.side) - 2 * k * look.sideBy) * dt;
@@ -360,6 +432,10 @@ export class WhiteDragon {
     let pitch = 0;
     let bank = 0;
     let rate = 0;
+    let sit = 0;
+    let raise = 0;
+    let narrow = 0;
+    let tailUp = 0;
     if (this.doing === 'rest') {
       this.at.copy(LAIR);
       this.face.set(0, 0, 1);
@@ -372,46 +448,133 @@ export class WhiteDragon {
       if (t > TIME.crouch) this.begin('climb');
     } else if (this.doing === 'climb') {
       const k = Math.min(1, t / TIME.climb);
-      const up = k * k * (1.6 - 0.6 * k);
+      // Slower at the top, where it lies down on the air.
+      const up = k * k * (1.6 + 0.7 * k - 1.3 * k * k);
       this.at.lerpVectors(LAIR, GATE_OF_SKY, smooth(k, 0, 0.5)).setY(THREE.MathUtils.lerp(LAIR.y, GATE_OF_SKY.y, up));
       wings = THREE.MathUtils.lerp(0.42, 1, smooth(k, 0.05, 0.4));
-      pitch = -1.15 * smooth(k, 0, 0.18) * (1 - smooth(k, 0.72, 1));
+      // Between the arches there is only just room for it: it goes up straight, and lies down on the air above them.
+      pitch = -(1.15 + 0.25 * smooth(k, 0.3, 0.5)) * smooth(k, 0, 0.18) * (1 - smooth(k, 0.84, 1));
+      narrow = smooth(k, 0.4, 0.55) * (1 - smooth(k, 0.85, 1));
       rate = 6.4 - 1.6 * k;
       if (k >= 1) this.begin('round');
     } else if (this.doing === 'round') {
-      this.along += SPEED * dt * (0.55 + 0.45 * smooth(this.along, 0, 60));
-      const u = Math.min(1, this.along / this.length);
-      ROUND.getPointAt(u, this.at);
-      ROUND.getTangentAt(u, _to);
-      ROUND.getTangentAt(Math.min(1, u + 14 / this.length), _c);
-      bank = THREE.MathUtils.clamp((_to.z * _c.x - _to.x * _c.z) * 2.4, -0.75, 0.75);
-      pitch = -Math.asin(THREE.MathUtils.clamp(_to.y, -1, 1));
-      this.face.set(_to.x, 0, _to.z).normalize();
+      const before = this.along;
+      this.along += Math.min(SPEED * (0.2 + 0.8 * smooth(this.along, -8, 45)), Math.sqrt(4 + 2.9 * Math.max(0, LONG - this.along))) * dt;
+      if (before < ASIDE.from && this.along >= ASIDE.from && hour > DAY.from && hour < DAY.to) {
+        const over = this.along - ASIDE.from;
+        this.begin('settle');
+        this.along = over;
+        this.glide(TO_PERCH, TO_LONG, over);
+      } else this.glide(ROUND, LONG, this.along);
+      ({ pitch, bank } = this.course);
       wings = 1;
       // It beats when it climbs, and now and then; between, it glides.
-      rate = 1.1 + 3.4 * Math.max(smooth(_to.y, -0.02, 0.12), smooth(Math.sin(this.time * 0.42), 0.1, 0.7), 1 - smooth(this.along, 0, 90));
-      if (u >= 1) this.begin('down');
+      rate = 1.1 + 3.4 * Math.max(smooth(this.course.rise, -0.02, 0.12), smooth(Math.sin(this.time * 0.42), 0.1, 0.7), 1 - smooth(this.along, 0, 90));
+      if (this.doing === 'round' && this.along >= LONG) this.begin('down');
+    } else if (this.doing === 'settle') {
+      // It brakes with its wings, turns to the city as it sinks, and sits down.
+      const left = Math.max(0, TO_LONG - this.along);
+      this.speed = Math.min(this.speed, Math.sqrt(0.5 + 2 * 1.45 * left));
+      this.along += this.speed * dt;
+      this.glide(TO_PERCH, TO_LONG, this.along);
+      const near = 1 - smooth(left, 27, 80);
+      const yaw = Math.atan2(this.face.x, this.face.z);
+      // It swings a little too far and back: so its tail passes before the watchtower.
+      const a = THREE.MathUtils.lerp(yaw, PERCH_YAW - 0.24 * smooth(left, 14, 30), near);
+      this.face.set(Math.sin(a), 0, Math.cos(a));
+      sit = 1 - smooth(left, 9, 27);
+      pitch = THREE.MathUtils.lerp(this.course.pitch, -0.5 * smooth(left, 9, 24), near);
+      bank = this.course.bank * (1 - near);
+      wings = 1 - 0.25 * (1 - smooth(left, 4, 20));
+      raise = 1.32 * (1 - smooth(left, 6, 24));
+      narrow = 1 - smooth(left, 26, 60);
+      tailUp = 1;
+      rate = 1.6 + 4.2 * (1 - smooth(left, 30, 95));
+      if (left < 0.02) {
+        this.begin('perch');
+      }
+    } else if (this.doing === 'perch') {
+      this.at.copy(PERCH);
+      this.face.set(Math.sin(PERCH_YAW), 0, Math.cos(PERCH_YAW));
+      // Evening calls it home.
+      if (hour < DAY.from || hour > DAY.to) this.stay = Math.min(this.stay, Math.max(t + 3, TIME.fold + 2));
+      const open = smooth(t, this.stay - TIME.spread, this.stay);
+      // Once in between it lifts its wings high over the city: a sign one sees from the streets.
+      const shown = Math.min(smooth(t, 14, 16.5), 1 - smooth(t, 23, 25.6), 1 - smooth(t, this.stay - 5, this.stay - 3));
+      sit = 1;
+      raise = 1.32;
+      narrow = 1;
+      tailUp = Math.max(1 - smooth(t, 0.4, 4.6), smooth(t, this.stay - 4, this.stay - 0.4));
+      wings = Math.max(0.75 * (1 - smooth(t, 0, 2.6)), 0.8 * open, 0.8 * shown);
+      if (t > this.stay) this.begin('leave');
+    } else if (this.doing === 'leave') {
+      this.speed = Math.min(SPEED, this.speed + 5 * dt);
+      this.along += this.speed * dt;
+      const over = this.along - FROM_LONG;
+      this.glide(FROM_PERCH, FROM_LONG, this.along);
+      const off = smooth(this.along, 0, 22);
+      sit = 1 - smooth(this.along, 8, 24);
+      const yaw = Math.atan2(this.face.x, this.face.z);
+      const a = THREE.MathUtils.lerp(PERCH_YAW, yaw, off);
+      this.face.set(Math.sin(a), 0, Math.cos(a));
+      pitch = this.course.pitch * off;
+      bank = this.course.bank * off;
+      wings = THREE.MathUtils.lerp(0.8, 1, off);
+      raise = 1.32 * (1 - smooth(this.along, 8, 26));
+      narrow = 1 - smooth(this.along, 20, 34);
+      tailUp = 1;
+      rate = 1.6 + 4.4 * (1 - smooth(this.along, 40, 120));
+      if (over >= 0) {
+        this.begin('round');
+        this.along = ASIDE.to + over;
+      }
     } else if (this.doing === 'down') {
       const k = Math.min(1, t / TIME.down);
-      this.at.lerpVectors(GATE_OF_SKY, LAIR, smooth(k, 0.45, 1)).setY(THREE.MathUtils.lerp(GATE_OF_SKY.y, LAIR.y, k + 0.16 * Math.sin(k * Math.PI)));
-      // It comes in along the arches and turns to the throne on its way down.
-      const a = THREE.MathUtils.lerp(-Math.PI / 2, 0, smooth(k, 0, 0.6));
+      this.at.lerpVectors(GATE_OF_SKY, LAIR, smooth(k, 0.45, 1)).setY(THREE.MathUtils.lerp(GATE_OF_SKY.y, LAIR.y, smooth(k, 0.04, 1)));
+      // It comes in along the arches and turns to the throne before it sinks between them: across them its wings have no room.
+      const a = THREE.MathUtils.lerp(-Math.PI / 2, 0, smooth(k, 0, 0.24));
       this.face.set(Math.sin(a), 0, Math.cos(a));
-      pitch = -0.62 * smooth(k, 0.05, 0.3) * (1 - smooth(k, 0.86, 1));
+      pitch = -(0.7 + 0.7 * (1 - smooth(k, 0.55, 0.72))) * smooth(k, 0.06, 0.24) * (1 - smooth(k, 0.86, 1));
+      narrow = smooth(k, 0.15, 0.3) * (1 - smooth(k, 0.55, 0.7));
       wings = THREE.MathUtils.lerp(1, 0.5, smooth(k, 0.6, 1));
       rate = 5.6;
+      if (k > 0.75) tailUp = 1;
       if (k >= 1) this.begin('fold');
     } else {
       this.at.copy(LAIR);
       this.face.set(0, 0, 1);
-      wings = 0.5 * (1 - smooth(t / TIME.fold, 0, 1));
+      wings = 0.5 * (1 - smooth(t, 0, 2.6));
+      tailUp = 0.9 * (1 - smooth(t, 0, TIME.fold));
       if (t > TIME.fold) this.begin('rest');
     }
     this.wings = THREE.MathUtils.damp(this.wings, wings, 7, dt);
     this.bank = THREE.MathUtils.damp(this.bank, bank, 1.6, dt);
+    this.sit = THREE.MathUtils.damp(this.sit, sit, 6, dt);
+    this.raise = THREE.MathUtils.damp(this.raise, raise, 3, dt);
+    this.narrow = THREE.MathUtils.damp(this.narrow, narrow, 3, dt);
+    this.tailUp = THREE.MathUtils.damp(this.tailUp, tailUp, 3, dt);
     this.beat += rate * dt;
-    this.turn.setFromAxisAngle(Y, Math.atan2(this.face.x, this.face.z));
-    this.turn.multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), pitch)).multiply(_q.setFromAxisAngle(_a.set(0, 0, 1), this.bank));
+    // Sitting, the wings come to rest at the top of a beat: the leap begins with a stroke down.
+    if (this.doing === 'perch' || this.doing === 'crouch') this.beat = THREE.MathUtils.damp(this.beat, 1.7 + Math.PI * 2 * Math.round((this.beat - 1.7) / (Math.PI * 2)), 1.2, dt);
+    // It comes round and noses up or down with weight, also from one way into the next.
+    const yaw = Math.atan2(this.face.x, this.face.z);
+    this.yaw = yaw + wrap(this.yaw - yaw) * Math.exp(-5 * dt);
+    this.nose = THREE.MathUtils.damp(this.nose, pitch, 5, dt);
+    this.turn.setFromAxisAngle(Y, this.yaw);
+    this.turn.multiply(_q.setFromAxisAngle(_a.set(1, 0, 0), this.nose)).multiply(_q.setFromAxisAngle(_a.set(0, 0, 1), this.bank));
+  }
+
+  /** Puts it `s` metres along a way, looking where it leads; the slope and the lean of the bend go into `course`. */
+  private glide(way: THREE.Curve<THREE.Vector3>, long: number, s: number): void {
+    const u = Math.min(1, s / long);
+    way.getPointAt(u, this.at);
+    way.getTangentAt(u, _to);
+    way.getTangentAt(Math.min(1, u + 14 / long), _c);
+    const { course } = this;
+    course.rise = _to.y;
+    course.bank = THREE.MathUtils.clamp((_to.z * _c.x - _to.x * _c.z) * 2.4, -0.75, 0.75);
+    course.pitch = -Math.asin(THREE.MathUtils.clamp(_to.y, -1, 1));
+    if (Math.hypot(_to.x, _to.z) > 1e-3) this.face.set(_to.x, 0, _to.z).normalize();
   }
 
   /** The back's direction, carried from bone to bone by the smallest turn. */
@@ -431,30 +594,53 @@ export class WhiteDragon {
 
   private wanted(j: Joint, sleep: number, out: THREE.Vector3): THREE.Vector3 {
     const { wings, beat, time } = this;
-    out.copy(j.dir).lerp(j.sleep, sleep);
+    const { sit, raise, narrow } = this;
+    const aside = narrow * this.tailUp;
+    // How much of it the air carries: when it sits only the wings are still spread.
+    // The tail lies down last and rises first.
+    const air = Math.max(wings * (1 - sit), j.tail ? this.tailUp : 0);
+    out.copy(j.dir).lerp(j.sleep, sleep).lerp(j.sit, sit);
     if (j.wing) {
       // Shoulder first, then elbow, then the hand: a beat runs outward.
-      const lift = (late: number): number => 0.16 + 0.52 * Math.sin(beat - late);
+      const lift = (late: number): number => liftAt(beat - late, raise, narrow);
       const up = Math.max(0, Math.cos(beat - 0.4)) * 0.3;
       const hand = lift(1.0);
       if (j.part === 'arm') _b.set(Math.cos(lift(0)), Math.sin(lift(0)), 0.1 - up * 0.5);
       else if (j.part === 'fore') _b.set(Math.cos(lift(0.45)), Math.sin(lift(0.45)), 0.34 + up);
       else {
-        const fan = j.part + up * 0.7;
+        const fan = j.part * (1 - 0.55 * narrow) + up * 0.7;
         _b.set(Math.cos(fan) * Math.cos(hand), Math.cos(fan) * Math.sin(hand) + 0.05 * Math.sin(beat - 1.9), -Math.sin(fan));
       }
       _b.x *= j.wing;
-      return out.lerp(_b.normalize(), wings).normalize();
+      out.lerp(_b.normalize(), wings);
+      // Between watchtower and claws it folds its hands outward, not back.
+      if (typeof j.part === 'number') out.x += j.wing * narrow * 1.4 * wings * (1 - wings);
+      return out.normalize();
     }
     const { tail } = j;
     if (tail) {
-      _b.set(0.05 * tail * Math.sin(time * 0.8 - tail * 0.55) - this.bank * 0.09 * tail, -0.05 + 0.045 * tail * Math.sin(beat - 1 - tail * 0.5), -1).normalize();
+      _b.set(0.05 * tail * (1 - 0.8 * aside) * Math.sin(time * 0.8 - tail * 0.55) - this.bank * 0.09 * tail + (tail < 4 ? 0.56 : 0.05) * aside, -0.05 + 0.045 * tail * (1 - 0.6 * aside) * Math.sin(beat - 1 - tail * 0.5) + 0.62 * aside, -1).normalize();
       // The tail lies curled the long way round: it opens from its root.
-      out.lerp(_b, smooth(wings * 1.7 - tail * 0.1, 0, 1));
-      if (wings < 0.02) out.x += 0.035 * tail * Math.sin(time * 0.35 - tail * 0.7) * (1 - 0.8 * sleep);
+      const open = smooth(air * 1.7 - tail * 0.1, 0, 1);
+      out.normalize();
+      if (sit > 0.5) {
+        // Between watchtower and stone claws there is room only above it: each piece is lifted over.
+        const over = tail > 3 ? 4 * open * (1 - open) : 0;
+        out.lerp(_b, open).y += 0.9 * over;
+        out.x += 0.4 * over;
+      } else {
+        // From its curl and back each piece swings round by the left, never through itself.
+        let from = Math.atan2(out.x, -out.z);
+        if (from < -Math.PI / 2) from += Math.PI * 2;
+        const a = from + (Math.atan2(_b.x, -_b.z) - from) * open;
+        const y = THREE.MathUtils.lerp(out.y, _b.y, open);
+        const flat = Math.sqrt(1 - y * y);
+        out.set(Math.sin(a) * flat, y, -Math.cos(a) * flat);
+      }
+      if (air < 0.02) out.x += 0.035 * tail * Math.sin(time * 0.35 - tail * 0.7) * (1 - 0.8 * Math.max(sleep, sit));
       return out.normalize();
     }
-    out.lerp(j.fly, j.neck ? smooth(wings, 0.1, 1) : wings);
+    out.lerp(j.fly, j.neck ? smooth(air, 0.1, 1) : air);
     if (j.neck) {
       // It looks about a little, and into the bend when it flies one.
       const calm = 1 - sleep;
@@ -480,7 +666,7 @@ export class WhiteDragon {
       _q.setFromAxisAngle(Y, look.side * share[0]).multiply(_r.setFromAxisAngle(X, look.down * share[1] + bow * BOW_BY[j.bone.name]));
       j.turn.premultiply(_q);
     }
-    const lift = 0.16 + 0.52 * Math.sin(this.beat - 0.5);
+    const lift = liftAt(this.beat - 0.5, this.raise, this.narrow);
     for (const j of joints) {
       if (j.wing) {
         // The outer side of a folded wing is the upper side of a spread one.

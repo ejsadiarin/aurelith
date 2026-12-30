@@ -23,7 +23,13 @@ const SHOTS: Shot[] = [
   { name: 'round-1', hour: 11, doing: 'round', into: 6, eye: [54, 121, 138] },
   { name: 'round-2', hour: 11, doing: 'round', into: 34, eye: [205, 74, -160] },
   { name: 'round-3', hour: 16, doing: 'round', into: 70, eye: [-232, 66, -88] },
-  { name: 'down', hour: 16, doing: 'down', into: 4, eye: [8, 22, 8] },
+  { name: 'settle', hour: 11, doing: 'settle', into: 14.8, eye: [-58, 92, -8] },
+  { name: 'perch-1', hour: 11, doing: 'perch', into: 9, eye: [-42, 93, -22], look: [-9, 94, -45] },
+  { name: 'perch-2', hour: 16, doing: 'perch', into: 12, eye: [-30, 101, -66], look: [-10, 95, -45] },
+  { name: 'perch-city', hour: 11, doing: 'perch', into: 9, eye: [-214, -22, 60], look: [-30, 58, -36] },
+  { name: 'perch-front', hour: 16, doing: 'perch', into: 20, eye: [-226, -24, 196], look: [-24, 52, -36] },
+  { name: 'leave', hour: 11, doing: 'leave', into: 0, eye: [-44, 90, -16], look: [-18, 94, -45], wait: 900 },
+  { name: 'down', hour: 16, doing: 'down', into: 6.5, eye: [8, 22, 8] },
 ];
 const browser = await launchChromium(false);
 try {
