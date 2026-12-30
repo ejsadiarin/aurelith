@@ -9,6 +9,7 @@
  */
 import { COURT, courtDistance } from './court';
 import { inland, MOVED, nearestLand, rimAt, sandAt, type LandId } from './atlas';
+import { KINGDOM, kingdomAir } from './kingdom/plan';
 
 export type RegionId =
   | 'halo-fields'
@@ -96,12 +97,26 @@ export function outerness(x: number, z: number): number {
 /** #152: a place of its own within the Halo Fields' borders. */
 const HOLLOW_COURT: Region = { ...REGIONS['halo-fields'], name: 'Hollow Court', title: 'The Hollow Court', sub: 'Every champion sent to the Arch is still here', minimap: '#3a2f2e' };
 
+/** The kingdom of knights (#167) has names of its own (placeholders of #265); ground, plants and sounds go on as the land under it has them. */
+const CALDRATH = { name: 'Caldrath', title: 'Caldrath', sub: 'White walls, and an oath on every one', minimap: '#a89a7c' };
+const KINGS_LANDS = { name: "King's Lands", title: "The King's Lands", sub: 'One straight road to the castle' };
+const named = new Map<object, Map<RegionId, Region>>([[CALDRATH, new Map()], [KINGS_LANDS, new Map()]]);
+function inKingdom(land: Region, x: number, z: number): Region {
+  if (kingdomAir(x, z) < 0.5 || z > 1100) return land;
+  const city = Math.hypot(x - KINGDOM.capital.x, z - KINGDOM.capital.z) < KINGDOM.capital.r;
+  if (!city && land.id === 'mountains') return land;
+  const own = city ? CALDRATH : KINGS_LANDS;
+  const known = named.get(own)!;
+  let region = known.get(land.id);
+  if (!region) known.set(land.id, (region = { ...land, ...own }));
+  return region;
+}
+
 /** The region at a point; height above 24 m inside the valley reads as the Spires. */
 export function regionAt(x: number, z: number, y = 0): Region {
   const r = Math.max(Math.abs(x), Math.abs(z));
   if (r < RING * 0.84) return y > 24 ? REGIONS['sundered-spires'] : REGIONS['halo-fields'];
   if (courtDistance(x, z) < COURT.clear) return HOLLOW_COURT;
   if (r < RING * 1.14) return REGIONS['sundered-spires'];
-  if (rimAt(x, z) > 0.3) return REGIONS.mountains;
-  return REGIONS[sectorAt(x, z)];
+  return inKingdom(REGIONS[rimAt(x, z) > 0.3 ? 'mountains' : sectorAt(x, z)], x, z);
 }

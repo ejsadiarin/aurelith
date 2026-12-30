@@ -30,7 +30,7 @@ import { CHARGE_THRESHOLD, type ChargeSpell } from '../game/aimShapes';
 import { HERO_FULL, HERO_PORTRAITS } from './portraits';
 import type { Enemy } from '../game/Enemies';
 import type { Vector3 } from 'three';
-import { regionAt, type RegionId } from '../world/regions';
+import { regionAt } from '../world/regions';
 import {
   RARITIES,
   RARITY_META,
@@ -370,7 +370,7 @@ export class UI {
   private lastLevel = -1;
   private lastHudZone = '';
   /** Outer regions (#20) already announced with a banner this session. */
-  private readonly announcedRegions = new Set<RegionId>();
+  private readonly announcedRegions = new Set<string>();
   private zoneShiftTimer = 0;
   private lastBossPhase = '';
   private lastBossHp = '';
@@ -2707,8 +2707,8 @@ export class UI {
     } else if (outer) {
       zone = region.name;
       hudZone = region.title;
-      if (!this.announcedRegions.has(region.id)) {
-        this.announcedRegions.add(region.id);
+      if (!this.announcedRegions.has(region.name)) {
+        this.announcedRegions.add(region.name);
         this.showBanner('Entering', region.title, region.sub, 4200);
       }
     } else if (Math.max(Math.abs(player.x), Math.abs(player.z)) > 126) {
