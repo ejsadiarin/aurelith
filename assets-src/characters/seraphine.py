@@ -122,6 +122,9 @@ elif HAIR == "hime":  # to the cheek, cut straight across
 #        row   front edge (off, z), outermost (off, z), back edge (off, z): the coat's panels
 COAT = [[360, 46, 577, 61, 611, 40, 652], [368, 48.5, 577, 66, 613, 42, 656], [380, 51.5, 576, 73.5, 617, 43, 661], [400, 55, 576, 83, 620, 44, 671], [420, 58, 576.5, 90.5, 622, 45, 679], [440, 60.5, 577.5, 97, 624, 45.5, 685], [460, 63, 579, 102, 626, 46, 690], [500, 67.5, 581.5, 107, 629, 46, 696], [556, 72.5, 584, 114, 632, 46, 701], [652, 79, 587, 127.5, 636, 46, 708], [748, 87, 589.5, 141.5, 640, 46, 716], [848, 95, 592, 154.5, 645, 46, 724]]
 HEM = wardrobe.LOOK[OUTFIT]["hem"] or 846.0 if OUTFIT else 846.0
+SHORT = HEELS and "SHORT" in os.environ  # instead of the coat a short panel at each hip, longest at the side; her legs stay free
+if SHORT:
+    HEM = 526.0
 if HEELS:  # cut for the base body: room behind and at the side where its hips are fuller, falling back into the old line
     _room = lambda r: float(np.interp(r, [366, 400, 430, 465, 500, 560, 660], [0, 9, 17, 18, 15, 8, 0]))
     _at = lambda r: [float(np.interp(r, [q[0] for q in COAT], [q[k] for q in COAT])) for k in range(1, 7)]
@@ -997,7 +1000,10 @@ def coat(bv, bw, arm):
     k_, r_ = np.meshgrid(np.linspace(0, 1, NU), np.concatenate([np.linspace(361, 482, HIPS), np.linspace(490, HEM, NV - HIPS)]))
 
     def surface(k, r):
-        t = curve(COAT, r)
+        t, k0 = curve(COAT, r), k
+        if SHORT:  # only over the hip, and close to it
+            k = 0.17 + 0.62 * k
+            t = t - np.stack([0, 0, 1, 0, 0, 0] * np.ones((len(t), 6)) * (11 * smooth(r, 380, HEM))[:, None], 0)
         xf, zf, xs, zs, xb, zb = t.T
         m = 0.5
         a, b = np.clip(k / m, 0, 1) * math.pi / 2, np.clip((k - m) / (1 - m), 0, 1) * math.pi / 2
@@ -1009,6 +1015,8 @@ def coat(bv, bw, arm):
         x, z = x + (xf + (xs - xf) * k / m - x) * slant, z + (zf + (zs - zf) * k / m - z) * slant
         # Pleats, deeper to the hem.
         d = 1.9 * smooth(r, 470, 800) * np.sin(k * math.tau * 4.5 + 0.6)
+        if SHORT:
+            return x, z, r - 62 * smooth(r, 366, HEM) * (1 - np.sin(np.pi * np.clip(k0, 0, 1)) ** 0.8)
         return x + d * np.sin(np.pi * k), z - d * np.cos(np.pi * k), r - 5.5 * np.sin(np.pi * k) * smooth(r, 600, HEM)
 
     cols = np.linspace(0.04, 0.96, 5)
@@ -1032,9 +1040,12 @@ def coat(bv, bw, arm):
             c = mixed(c, PLUM_LOW * 0.92, (1 - smooth(np.abs(d), f, f + 0.004)) * smooth(r, l - 5, l + 5) * 0.8)
             c = mixed(c, PLUM_LOW * 0.6, line(d - f, 0.001, 0.0012) * smooth(r, l, l + 30) * 0.55)
         e = np.minimum(k, 1 - k) * w
-        c = gold(c, r - (HEM - 30), 1.6, 0.2)
+        if not SHORT:
+            c = gold(c, r - (HEM - 30), 1.6, 0.2)
         c = c + (gold(c, r - (HEM - 7.5), 7.3, wiggle(k * 9, 2)) - c)
         c = gold(c, e - 1.8, 2.8, wiggle(r * 0.02, 1))
+        if SHORT:
+            return c
         d = inside(HIP, z, r)
         c = mixed(c, LEG * 0.94, smooth(d, -0.3, 0.3))
         return mixed(c, INK, line(d, 0.55) * 0.85)
@@ -1070,6 +1081,8 @@ def coat(bv, bw, arm):
         put("coat" + s, v, f, uv, "coat", ww, n=n, extra=dict(r=r, w=wide), keep=SAME)
         ends[s] = names
         put("lining" + s, v - n * (0.0004 + 0.0026 * smooth(np.minimum(np.minimum(k, 1 - k) * wide, HEM - r), 0, 4))[:, None], f[:, ::-1], uv, "lining", ww, "liner", n=-n, extra=dict(r=r, w=wide), keep=SAME)
+    if SHORT:
+        return
     # From the side the sheets show the far panel's front before the near one's, on either side: again cloth that only its inside shows.
     def inner(q):
         c = mixed(LINING * 0.8, LINING * 0.6, smooth(np.sin(q.uv[:, 0] * 9 + 0.6), 0.1, 0.4))
@@ -1869,7 +1882,7 @@ if __name__ == "__main__":
     down = lambda a, b, k: [(rig.TPOSE[b] - rig.TPOSE[a]) * t for t in np.linspace(0, 1, k)]
     colliders = [("Bip_C_UpperChest", [P(0, 0.05, 0.01), P(0, -0.03, 0.01)], 0.09), ("Bip_C_Hips", [P(-0.04, -0.01, 0.0), P(0.04, -0.01, 0.0)], 0.108)]
     for s in "LR":
-        colliders += [(f"Bip_{s}_UpperLeg", down(f"Bip_{s}_UpperLeg", f"Bip_{s}_LowerLeg", 5), 0.086 if WEAR else 0.073), (f"Bip_{s}_LowerLeg", down(f"Bip_{s}_LowerLeg", f"Bip_{s}_Foot", 5), 0.072 if WEAR else 0.054)]
+        colliders += [(f"Bip_{s}_UpperLeg", down(f"Bip_{s}_UpperLeg", f"Bip_{s}_LowerLeg", 5), 0.086 if WEAR and not SHORT else 0.073), (f"Bip_{s}_LowerLeg", down(f"Bip_{s}_LowerLeg", f"Bip_{s}_Foot", 5), 0.072 if WEAR else 0.054)]
     if SEA and not BASE and DYE != "ivory":  # another colour of the same clothes: only the picture differs
         Image.fromarray(model.recolour()).save(f"{OUT}.{DYE}.png")
         sys.exit()
@@ -1883,6 +1896,6 @@ if __name__ == "__main__":
     sheet = model.write(OUT, "Seraphine",
         dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name=f"Ser_Painted_{key_}Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), **(dict(plain=dict(name="Ser_Painted_Plain_SKIN", shade=SHADE["skin"])) if DOLL else {}), hair=dict(name=f"Ser_Painted_{key_}HAIR", shade=SHADE["hair"], outline=True), under=dict(name=f"Ser_Painted_{key_}Under_HAIR", shade=(0.86, 0.84, 0.92)), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92)), **(dict(nail=dict(name="Ser_Painted_Nail_Liner_CLOTH", shade=(0.86, 0.84, 0.92))) if BASE else {}), **(outfits.materials("Ser") if WEAR else {})),
         # stiffness, gravity, drag, radius, what it lies on
-        dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), **(outfits.springs(rig) if WEAR else {}), **(dict(Sleeve=(0.7, 0.4, 0.4, 0.012, [1, 2, 3])) if OUTFIT == "ritual" else {}), Coat=(1.2, 0.2, 0.38, 0.03, [2, 3, 4, 5]) if WEAR else (0.8, 0.45, 0.4, 0.012, [2, 3, 4, 5]) if SEA or OUTFIT == "town" else (1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
+        dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), **(outfits.springs(rig) if WEAR else {}), **(dict(Sleeve=(0.7, 0.4, 0.4, 0.012, [1, 2, 3])) if OUTFIT == "ritual" else {}), Coat=(1.8, 0.1, 0.4, 0.003, [2, 3, 4, 5]) if SHORT else (1.2, 0.2, 0.38, 0.03, [2, 3, 4, 5]) if WEAR else (0.8, 0.45, 0.4, 0.012, [2, 3, 4, 5]) if SEA or OUTFIT == "town" else (1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
     if len(sys.argv) > 3:
         Image.fromarray(sheet[..., :3]).resize((2048, 2048)).save(sys.argv[3])
