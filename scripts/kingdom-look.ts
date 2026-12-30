@@ -5,23 +5,33 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
+import { KINGDOM } from '../src/world/kingdom/plan';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 const royal = process.env.ROYAL ?? 'ribs';
 type P = [number, number, number];
-/** Name, hero (x, z), eye and look; heights are metres over the sea. */
-const POSES: Array<[string, [number, number], P, P]> = [
-  ['1-road', [-440, 604], [-428, 14, 612], [-700, 24, 545]],
-  ['2-bridge', [-512, 560], [-500, 10.4, 563], [-760, 19, 558]],
-  ['3-hall', [-782, 560], [-773, 10, 562], [-868, 20, 559]],
-  ['4-first-view', [-884, 560], [-872, 22, 562], [-1150, 34, 440]],
-  ['5-kings-way', [-985, 546], [-976, 9.5, 549], [-1190, 50, 420]],
-  ['6-market', [-1034, 540], [-1020, 10.5, 548], [-1130, 24, 455]],
-  ['7-ramp', [-1130, 453], [-1120, 19, 464], [-1212, 72, 362]],
-  ['8-back-over-the-city', [-1186, 392], [-1194, 49, 383], [-960, 12, 545]],
-  ['9-from-above', [-1000, 700], [-880, 190, 800], [-1090, 0, 470]],
+const c = KINGDOM.capital;
+const far = Math.hypot(KINGDOM.view.x - c.x, KINGDOM.view.z - c.z);
+const [AX, AZ] = [(KINGDOM.view.x - c.x) / far, (KINGDOM.view.z - c.z) / far];
+/** `f` metres from the castle toward the gate, `s` beside that line, at height y. */
+const on = (f: number, s: number, y: number): P => [c.x + AX * f - AZ * s, y, c.z + AZ * f + AX * s];
+const POSES: Array<[string, P, P]> = [
+  ['01-bridge', [-496, 11, 564], [-760, 22, 558]],
+  ['02-hall', [-773, 10, 562], [-868, 20, 559]],
+  ['03-first-view', [-869, 23, 562], on(0, 0, 95)],
+  ['04-kings-road', on(850, 5, 8.6), on(0, 0, 110)],
+  ['05-city-gate', on(520, -4, 19), on(300, 0, 60)],
+  ['06-market', on(368, 9, 20), on(0, 0, 115)],
+  ['07-five-ranks', on(210, 5, 35), on(0, 0, 120)],
+  ['08-royal-castle', on(150, 62, 58), on(0, 0, 120)],
+  ['09-from-the-castle', on(56, 6, 68), on(700, 0, 0)],
+  ['10-the-lists', on(262, -330, 46), on(215, -245, 16)],
+  ['11-from-the-air', on(760, 380, 330), on(0, 0, 40)],
+  ['12-harbour', [-1590, 34, 1075], [-1880, 70, 560]],
+  ['13-quarry', [-2110, 74, -220], [-2000, 60, 300]],
+  ['14-front', [-2560, 40, 470], [-2680, 24, 340]],
 ];
-const WALK: P[] = [[-440, 13, 606], [-500, 10, 561], [-600, 9.6, 560], [-700, 9.6, 560], [-775, 10, 560], [-866, 19.8, 560], [-886, 20, 560], [-932, 8.6, 556], [-985, 8.6, 547], [-1030, 9, 536], [-1106, 17, 482], [-1134, 19, 448], [-1182, 46.5, 395], [-1192, 47, 384]];
+const WALK: P[] = [[-440, 13, 606], [-500, 10, 561], [-600, 9.6, 560], [-700, 9.6, 560], [-775, 10, 560], [-866, 19.8, 560], on(1000, 0, 19.8), on(966, 0, 8.6), on(800, 0, 10), on(500, 0, 19), on(330, 0, 19), on(270, 0, 19), on(214, 0, 33), on(160, 0, 33), on(64, 0, 65), on(52, 0, 65)];
 
 const own = process.env.SMOKE_URL ? null : await startPreview(4346);
 const browser = await launchChromium(false);
@@ -35,8 +45,9 @@ try {
   await debug(page, "(() => { __a.settings.preset('high'); __a.settings.set('graphics.fpsCap', 0); })()");
   const cam = (e: P, l: P): Promise<unknown> => debug(page, `__a.camera({x:${e[0]},y:${e[1]},z:${e[2]}},{x:${l[0]},y:${l[1]},z:${l[2]}})`);
   const only = process.env.ONLY?.split(',');
-  for (const [name, [x, z], eye, look] of POSES) {
-    if (only && !only.some((o) => name.startsWith(o))) continue;
+  for (const [name, eye, look] of POSES) {
+    const [x, z] = [eye[0] + (look[0] - eye[0]) * 0.02, eye[2] + (look[2] - eye[2]) * 0.02];
+    if (only && !only.some((o) => name.includes(o))) continue;
     await debug(page, `__a.teleport(${x}, ${z})`);
     await cam(eye, look);
     await page.waitForTimeout(2600);
@@ -56,7 +67,7 @@ try {
     };
     const smooth = (d: number, r: number): P => [0, 1, 2].map((c) => [-1, -0.5, 0, 0.5, 1].reduce((sum, o) => sum + along(d + o * r)[c], 0) / 5) as P;
     let last = -1e9;
-    for (let d = 0; d < run[run.length - 1]; d += 0.75) {
+    for (let d = 0; d < run[run.length - 1]; d += 1.6) {
       if (d - last > 25) {
         const [x, , z] = along(Math.max(0, d - 6));
         await debug(page, `__a.teleport(${x}, ${z})`);

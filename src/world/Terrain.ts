@@ -16,7 +16,7 @@ import { MIRROR, TOWN, TOWN_LANES } from './town';
 import { inland, landDistance, MOVED, rimAt, RIVERS, ROADS, type RiverNode } from './atlas';
 
 /** The whole map (#136): 3 km, a multiple of the largest chunk (512 m); the old 220 m valley is its heart. */
-export const TERRAIN_SIZE = 3072;
+export const TERRAIN_SIZE = 6144;
 export const TERRAIN_HALF = TERRAIN_SIZE / 2;
 /** Half extent of the valley's rampart ring (the original 220 m map). */
 export const RING_HALF = 110;
@@ -970,12 +970,15 @@ function rawHeight(x: number, z: number): number {
     if (d < k.outer) h = lerp(h, firstWorld(fx, fz), 1 - smoothstep(k.inner, k.outer, d));
   }
   h = courtGround(x, z, h);
-  if (z <= 100) return waterside(x, z, h);
+  if (z <= 100) {
+    h = waterside(x, z, h);
+    return x < -1290 ? kingdomGround(x, z, h, 100) : h;
+  }
   h = shoreHeight(x, z, h);
   // Rivers end at the sea: no banks run on under it.
   const d = z > 300 ? inland(x, z) : 100;
   h = bellGround(x, z, d < -16 ? h : lerp(h, waterside(x, z, h), smoothstep(-16, 6, d)), d);
-  return x < -760 && x > -1290 && z > 280 && z < 740 ? kingdomGround(x, z, h, brookAt(GLOW_BROOK, x, z, _brook)) : h;
+  return x < -760 ? kingdomGround(x, z, h, x > -1010 ? brookAt(GLOW_BROOK, x, z, _brook) : 100) : h;
 }
 
 /** Emberwick's shelf, and the beds and banks of brooks, rivers and lakes. */

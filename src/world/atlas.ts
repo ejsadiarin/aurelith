@@ -4,6 +4,7 @@
  * asks "where am I" or "how far is the sea" asks here.
  */
 import { inletAt } from './highbell';
+import { valleyAt } from './kingdom/plan';
 import { clamp, fbm2, noise2, smoothstep } from './noise';
 import plan from './plan.json';
 
@@ -71,7 +72,7 @@ export function resample(line: readonly Point[], step: number): Point[] {
 /* Coast ------------------------------------------------------------------ */
 
 const COAST_STEP = 8;
-const COAST_FROM = -1700;
+const COAST_FROM = -3100;
 const COAST = ((): Float32Array => {
   const line = smoothLine(plan.coast as Point[]);
   const out = new Float32Array((-COAST_FROM * 2) / COAST_STEP + 1);
@@ -124,9 +125,11 @@ const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 /** The mountain rim north, east and west (0 on the land, 1 at the edge). */
 export function rimAt(x: number, z: number): number {
   if (z > -790 && x < 840 && x > -890) return 0;
+  // Behind Whisperwood's range lies the kingdom, with mountains of its own.
+  if (x < -1590 && z > -30 && x > -2550) return 0;
   const wx = x + (noise2(x * 0.0045 + 3.3, z * 0.0045 + 0.6) - 0.5) * 250 + (noise2(x * 0.017, z * 0.017 + 4) - 0.5) * 70;
   const wz = z + (noise2(x * 0.0045, z * 0.0045 + 8.4) - 0.5) * 250 + (noise2(x * 0.017 + 9, z * 0.017) - 0.5) * 70;
-  return Math.max(smoothstep(-960, -1290, wz), smoothstep(1010, 1290, wx) * smoothstep(640, 250, z), smoothstep(-1060, -1290, wx) * smoothstep(400, 0, z));
+  return Math.max(smoothstep(-960, -1290, wz), smoothstep(1010, 1290, wx) * smoothstep(640, 250, z), smoothstep(-1060, -1290, wx) * smoothstep(400, 0, z) * (1 - valleyAt(wx, wz)), smoothstep(-2740, -2980, wx));
 }
 
 /* Lands ------------------------------------------------------------------ */

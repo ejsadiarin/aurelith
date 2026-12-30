@@ -19,7 +19,6 @@ import {
   LAKE,
   WATER_BODIES,
   brookAt,
-  GLOW_BROOK,
   islandness,
   pondNorm,
   type TerrainEdit,
@@ -708,7 +707,7 @@ export class World {
     });
     this.group.add(this.highbell.group);
     const royal = new URLSearchParams(location.search).get('royal') as Royal | null;
-    this.group.add(new KingdomBlocks(this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), (x, z) => brookAt(GLOW_BROOK, x, z, [0]), royal ?? 'ribs').group);
+    this.group.add(new KingdomBlocks(this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), royal ?? 'ribs').group);
     this.valleyGroups.push(this.highbell.group);
     const t = this.terrainField;
     this.verge = new Verge({ ground: (x, z) => t.heightAt(x, z), road: (x, z) => t.pathEdge(x, z), water: (x, z) => t.waterMask(x, z, 0.3), wind: this.flora.windUniforms, focus: this.vergeEye });

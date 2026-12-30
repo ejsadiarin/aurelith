@@ -42,7 +42,7 @@ const INLET = { x: -580, sea: -605, head: 502, narrow: 66, wide: 64 } as const;
 
 /** Metres from the arm of the sea that reaches up to the bridge (negative on it); Infinity far from it. */
 export function inletAt(x: number, z: number): number {
-  if (x < -790 || x > -420 || z < 380) return Infinity;
+  if (x < -790 || x > -420 || z < 380 || z > 900) return Infinity;
   const dx = Math.abs(x - lerp(INLET.x, INLET.sea, smoothstep(600, 760, z)));
   const d = z < INLET.head ? Math.hypot(dx, z - INLET.head) - INLET.narrow : dx - lerp(INLET.narrow, INLET.wide, smoothstep(600, 800, z));
   const w = d + (noise2(x * 0.045 + 2, z * 0.045 - 6) - 0.5) * 9 * smoothstep(20, 60, Math.abs(z - BELL.bridge.z));
