@@ -551,7 +551,7 @@ class Model:
         """`lift`: how much of the film curve's toe is made good."""
         self.lift = lift
         self.rig, self.size, self.parts, self.charts = rig, size, [], {}
-        self.clay = set()
+        self.clay, self.forms = set(), None
 
     def put(self, name, v, f, uv, chart, w, material="cloth", n=None, morph=None, extra=None, keep=False):
         """`uv` 0..1 on the chart; `extra`: more values a point carries for the paint; `keep`: the packer leaves its shape alone."""
@@ -585,6 +585,14 @@ class Model:
                 c["at"] = (r[0] + 4, r[1] + 4)
             take(c["at"][0] - 4, c["at"][1] - 4, c["w"] + 8, c["h"] + 8)
 
+    def clayed(self, q):
+        """The forms drawn on the skin (`forms`: colour against plain skin), in grey and plainer to see."""
+        if self.forms is None:
+            return np.repeat(CLAY_TONE[None], len(q.p), 0)
+        if not hasattr(q, "arm"):
+            q.arm = np.full(len(q.p), -1.0)
+        return CLAY_TONE * np.clip(self.forms(q)[:, :3].mean(1, keepdims=True), 0.5, 1.05) ** 1.7
+
     def _bake(self, name):
         c = self.charts[name]
         done = np.zeros((c["h"], c["w"]), bool)
@@ -613,7 +621,7 @@ class Model:
             for i in range(0, 1 if len(xs) < 400000 else len(xs), 400000):  # in pieces: less memory
                 cut = pt if len(xs) < 400000 else type("Points", (), {n: x[i : i + 400000] for n, x in vars(pt).items() if isinstance(x, np.ndarray)})
                 at_ = slice(i, i + 400000) if len(xs) >= 400000 else slice(None)
-                rgb = np.repeat(CLAY_TONE[None], len(cut.p), 0) if name in self.clay else c["paint"](cut)
+                rgb = self.clayed(cut) if name in self.clay else c["paint"](cut)
                 img[ys[at_], xs[at_], :3] = rgb[:, :3]
                 img[ys[at_], xs[at_], 3] = rgb[:, 3] if rgb.shape[1] == 4 else 255
             bad = ~np.isfinite(img[ys, xs]).all(1)

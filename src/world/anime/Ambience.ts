@@ -207,7 +207,8 @@ export class ChimneySmoke {
     g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(pos), 3));
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(seed), 4));
     g.instanceCount = at.length * PUFFS;
-    const uniforms: Record<string, THREE.IUniform> = { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS } };
+    const uniforms: Record<string, THREE.IUniform> = { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS }, uClouds: { value: null } };
+    void cloudPicture().then((t) => (uniforms.uClouds.value = t));
     this.mesh = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({
@@ -235,6 +236,7 @@ export class ChimneySmoke {
         fragmentShader: /* glsl */ `
           ${MOOD_GLSL}
           ${OVERLAY_GLSL}
+          uniform sampler2D uClouds;
           varying vec2 vUv;
           varying vec3 vLife;
           float sh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -252,6 +254,13 @@ export class ChimneySmoke {
             float curl = sn(q * 1.9 + vLife.y) * 0.65 + sn(q * 4.3 - vLife.y + vLife.x * 2.0) * 0.35;
             float body = smoothstep(0.02, 0.62, 1.0 - length(vUv) - curl * 0.42);
             float s = clamp(0.5 + 0.38 * vUv.y + 0.3 * vUv.x * vLife.z + (curl - 0.5) * 0.5, 0.0, 1.0);
+            // In it a painted cloud of the sky, small and turned, so no two flat undersides stand over each other.
+            float kind = floor(fract(vLife.y * 0.731) * 8.0);
+            vec2 at = clamp(q * 0.56 + vec2(0.5, 0.42), 0.02, 0.98);
+            vec4 t = texture2D(uClouds, vec2((mod(kind, 4.0) + at.x) * 0.25, 1.0 - (floor(kind / 4.0) + 1.0 - at.y) * 0.5));
+            float puff = t.a * smoothstep(1.0, 0.72, length(vUv));
+            s = mix(s, smoothstep(0.05, 0.6, mix(t.g, t.r, 0.5 + 0.5 * vLife.z) * 0.78 + t.b * 0.22), puff * 0.75);
+            body = max(body * 0.8, puff * 1.25);
             vec3 col = mix(M_CLOUD_LO * 0.9 + 0.08, M_CLOUD_MID * 0.6 + M_SUN * 0.3, s);
             gl_FragColor = vec4(col, body * 0.5 * smoothstep(0.0, 0.08, vLife.x) * pow(1.0 - vLife.x, 1.3) * smoothstep(0.0, 0.8, gap));
           }`,

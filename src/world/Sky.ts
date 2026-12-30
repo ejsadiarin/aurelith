@@ -84,8 +84,8 @@ const domeFrag = /* glsl */ `
       vec2 p = vec2(dir.x * 0.55 + dir.z * 0.25, dir.z * 1.9 - dir.x * 0.7) * k + vec2(M_TIME * 0.007, M_TIME * 0.0016);
       p += 0.35 * vec2(vnoise(p * 1.3), vnoise(p * 1.3 + 9.0));
       float w = smoothstep(0.42, 0.78, fbm(p * 1.5)) * smoothstep(0.4, 0.66, vnoise(p * 0.55 + vec2(4.0, 9.0)));
-      // Seen end on, along their threads, high clouds draw together to a beam like a searchlight's: there are none that way.
-      w *= 1.0 - smoothstep(0.5, 0.88, abs(dot(normalize(dir.xz + 1e-5), vec2(0.938, 0.346))));
+      // Seen end on, along their threads, high clouds draw together to a beam like a searchlight's: only a breath of them that way.
+      w *= 1.0 - 0.75 * smoothstep(0.72, 0.97, abs(dot(normalize(dir.xz + 1e-5), vec2(0.938, 0.346))));
       col = mix(col, M_CLOUD_HI, w * smoothstep(0.03, 0.2, h) * M_CIRRUS);
     }
     if (M_RAIN > 0.004 && h > 0.0) {
@@ -244,7 +244,7 @@ export class Sky {
     for (let i = 0; i < 9; i++) items.push([((i + rnd() * 0.6) / 9) * 360, 3.5 + rnd() * 4.5, 15 + rnd() * 9, [0, 2, 4, 5, 1][Math.floor(rnd() * 5)], rnd() < 0.5 ? 1 : 0, 0.05 + rnd() * 0.22]);
     // A stray in front of a tower reads as part of it (a beak, the same in every picture): strays keep to the gaps between towers.
     const gaps = items.slice(17).map(([az], i, all) => az + (((all[(i + 1) % all.length][0] - az + 360) % 360)) / 2);
-    for (let i = 0; i < 9; i++) items.push([gaps[i] + (rnd() - 0.5) * 8, 13 + rnd() * 17, 5 + rnd() * 5, [3, 7, 6][Math.floor(rnd() * 3)], rnd() < 0.5 ? 1 : 0, 0.05 + rnd() * 0.2]);
+    for (let i = 0; i < 18; i++) items.push([gaps[i % 9] + (rnd() - 0.5) * (i < 9 ? 8 : 16), 13 + rnd() * 17, 5 + rnd() * 5, [3, 7, 6][Math.floor(rnd() * 3)], rnd() < 0.5 ? 1 : 0, 0.05 + rnd() * 0.2]);
     items.sort((a, b) => b[5] - a[5]);
     for (const [az, el, half, sprite, flip, dim] of items) {
       sky.push(az * rad, el * rad, half * rad, dim);

@@ -349,6 +349,7 @@ def seaside():
 
         hidden = outfits.hidden("his " + WEAR, r, along)[f].all(1)
         keep &= row(v[f]).max(1) < 560
+    model.forms = lambda q: bare(q) / SKIN
     chart("body", *([1100 if WEAR else 1500] * 2), bare)
     put("bare", v, f[keep & ~throat & ~hidden], uv, "body", ww, "skin", n=n, extra=dict(arm=along), keep=False)
     a_ = np.arctan2(o, 613 - z)

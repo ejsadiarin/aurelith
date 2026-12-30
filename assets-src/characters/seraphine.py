@@ -1504,6 +1504,15 @@ def bare_skin(bv, bw, b, under, shod=False):
         c = mixed(c, SKIN_LOW, 0.5 * smooth(q.n[:, 1], -0.2, -0.7) * (r > 930))
         return c
 
+    def clay(q):
+        c, r, a = bare(q), row(q.p), np.abs(off(q.p))
+        fr = (1 - smooth(q.n[:, 2], 0.0, 0.25)) * (q.arm < 0.1)
+        fold = np.interp(a, [0, 4, 12, 28, 42, 52, 60], [245, 259, 268.5, 272, 266, 254, 238])
+        c = mixed(c, SKIN_LOW, 0.8 * fr * smooth(r, fold - 1, fold + 1) * (1 - smooth(r, fold + 5, fold + 22)))  # the shade under the chest
+        c = mixed(c, SKIN_LOW, 0.55 * fr * smooth(0.6 + 3.4 * smooth(r, 226, 254) - a, -1.4, 1.4) * smooth(r, 218, 236) * (1 - smooth(r, 256, 268)))
+        return mixed(c, SKIN_LOW, 0.5 * fr * pen([(47, 262), (39, 286), (25, 300), (9, 304)], a, r, 1.2, 0.8)) / SKIN  # the ribs' arch
+
+    model.forms = clay
     chart("body", *([1100 if shod else 1500] * 2), bare)
     feet_ = r[f].min(1) > 884
     if shod:
