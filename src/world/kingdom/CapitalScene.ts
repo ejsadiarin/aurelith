@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { MeshShape, Physics } from '../../physics/Physics';
 import { masonry } from '../anime/masonry';
+import { glowMap } from '../anime/AirPass';
 import type { Piece } from '../anime/Places';
 import { mood } from '../anime/moods';
 import { mulberry32, noise2 } from '../noise';
@@ -75,6 +76,7 @@ export class CapitalScene {
     this.group.add(this.royal.group, this.royal.outside);
     this.hill(ground);
     for (const { name, x, y, z, yaw, size } of city) this.stand(name, x, y, z, yaw, size);
+    this.lights(city);
     for (const [name, at] of this.stands) {
       if (ALONE.test(name)) this.draw(name, at);
       else {
@@ -150,6 +152,26 @@ export class CapitalScene {
     sow(34, 3.2, 9.5, 0.42, ['cd-crag-a', 'cd-crag-b'], 0.9, [0.75, 1.25], true);
     sow(210, 1.1, 6.6, 0.2, ['cd-cypress-a', 'cd-cypress-b'], 0.2, [0.85, 1.25]);
     sow(900, 0.75, 6.4, 0.22, ['cd-bush-a', 'cd-bush-a', 'cd-bush-b'], 0.25, [0.7, 1.5]);
+  }
+
+  /** Every lamp a warm island on the stones by night; taverns, shops and gates have theirs. No light of three's: `GlowMap`. */
+  private lights(city: readonly Stand[]): void {
+    const warm = new THREE.Color(1, 0.6, 0.26);
+    const glow = (x: number, y: number, z: number, reach: number, power: number): void => void glowMap.glows.push({ x, y, z, reach, color: warm, power });
+    const p = new THREE.Vector3();
+    for (const m of this.stands.get('cd-lamp') ?? []) {
+      p.setFromMatrixPosition(m);
+      glow(p.x, p.y + 1, p.z, 9.5, 1.25);
+    }
+    for (const { name, x, y, z, yaw } of city) {
+      const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
+      if (name === 'cd-tavern') glow(x + fx * 5.5, y + 1.4, z + fz * 5.5, 10, 2.2);
+      else if (/^cd-stall/.test(name)) glow(x + fx * 0.9, y + 1.3, z + fz * 0.9, 7.5, 1.7);
+      else if (/armoury|feast|regalia/.test(name)) glow(x + fx * 3, y + 1.6, z + fz * 3, 9.5, 2.2);
+      else if (/gate$/.test(name)) for (const s of [-1, 1]) glow(x + fx * 9 - fz * 6 * s, y + 2, z + fz * 9 + fx * 6 * s, 13, 2.4);
+      else if (name === 'cd-fountain') glow(x, y + 1.5, z, 15, 0.8);
+      else if (name === 'cd-oath') glow(x + fx * 3, y + 1.5, z + fz * 3, 11, 2.4);
+    }
   }
 
   private readonly dusk = (): void => {

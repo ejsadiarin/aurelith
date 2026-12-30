@@ -15,7 +15,7 @@ describe("Caldrath's people (#266)", () => {
     expect(people.length).toBeGreaterThan(400);
     expect(people.length).toBeLessThan(1300);
     expect(count(12)).toBeGreaterThan(count(2) * 3);
-    expect(people.filter((p) => p.who === 'guard').every((p) => outNow(p, 3))).toBe(true);
+    expect(people.filter((p) => p.who === 'guard' && !p.drills).every((p) => outNow(p, 3))).toBe(true);
   });
 
   it('are the same people at the same places every time', () => {

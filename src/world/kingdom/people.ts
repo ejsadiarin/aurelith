@@ -29,6 +29,8 @@ export interface Person {
   walk?: Walk;
   /** On the street from one hour to another; without: always. */
   hours?: readonly [number, number];
+  /** Practises a stroke all day, everybody in the yard at once. */
+  drills?: true;
   /** Stands behind a stall. */
   sells?: true;
   seed: number;

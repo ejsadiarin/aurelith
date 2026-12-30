@@ -370,9 +370,9 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
   };
   const rnd = mulberry32(264);
   const people: Person[] = [];
-  const figure: Figure = (x, z, who = (['man', 'woman', 'man2', 'woman2'] as const)[people.length % 4], y, yaw = people.length * 2.4) => {
+  const figure: Figure = (x, z, who = (['man', 'woman', 'man2', 'woman2'] as const)[people.length % 4], y, yaw = people.length * 2.4, drills) => {
     const guard = who === 'guard' || who === 'knight';
-    people.push({ who, x, z, y, yaw, hours: guard ? undefined : [6.5, 21], seed: 900 + people.length });
+    people.push({ who, x, z, y, yaw, hours: drills ? [7, 18.5] : guard ? undefined : [6.5, 21], drills, seed: 900 + people.length });
   };
   // Stone knights look along `yaw`; ten units tall in the model.
   const statue = (x: number, z: number, tall: number, yaw: number, name = 'cd-knight-3'): void => void city.push({ name, x, y: g(x, z), z, yaw, size: tall / 10 });
@@ -470,7 +470,7 @@ const COMMON = ['cd-common-a', 'cd-common-b', 'cd-common-c', 'cd-common-d'] as c
 
 type House = (x: number, z: number, w: number, d: number, h: number, yaw: number, wall: number, cap: number) => void;
 /** Somebody who stands: who, how high (without: on the ground), where they look (0 = +z). */
-type Figure = (x: number, z: number, who?: Who, y?: number, yaw?: number) => void;
+type Figure = (x: number, z: number, who?: Who, y?: number, yaw?: number, drills?: true) => void;
 type Statue = (x: number, z: number, tall: number, yaw: number, name?: string) => void;
 
 function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Statue, city: Stand[], paving: Paving[], pools: Pool[], rnd: () => number, royal: Royal): void {
@@ -690,7 +690,7 @@ function academy(cx: number, cz: number, g: Ground, city: Stand[], paving: Pavin
   }
   SCHOOL_TREES.forEach(([f, q, kind], i) => put(`cd-tree-${kind}`, f, q, i * 1.7, kind === 'c' ? 1 : 1.1 + ((i * 7) % 4) * 0.12));
   // Pupils: at drill on the sand, and here and there in the park, in the ivory and pine green of their uniform.
-  for (let i = 0; i < 3; i++) for (let k = 0; k < 7; k++) figure(...to(6 + i * 4, 81 + k * 4.4), (i + k) % 2 ? 'pupil' : 'pupilf', undefined, yaw);
+  for (let i = 0; i < 3; i++) for (let k = 0; k < 7; k++) figure(...to(6 + i * 4, 81 + k * 4.4), (i + k) % 2 ? 'pupil' : 'pupilf', undefined, yaw, true);
   // Who teaches them stands before them.
   figure(...to(19.5, 94), 'knight', undefined, yaw + Math.PI);
   SCHOOL_FOLK.forEach(([f, q], i) => {
@@ -729,7 +729,7 @@ function stadium(cx: number, cz: number, g: Ground, city: Stand[], paving: Pavin
     }
   }
   for (const q of [-1, 1]) for (const f of [-1, 1]) statue(...to(f * 10, q * 94), 10, yaw - (q * Math.PI) / 2 + Math.PI, 'cd-knight-5');
-  for (let i = 0; i < 24; i++) figure(...to(-16 + (i % 4) * 3.2, -26 + Math.floor(i / 4) * 9), 'guard', undefined, yaw);
+  for (let i = 0; i < 24; i++) figure(...to(-16 + (i % 4) * 3.2, -26 + Math.floor(i / 4) * 9), 'guard', undefined, yaw, true);
 }
 const tuple = ([x, z]: [number, number], g: Ground): [number, number, number] => [x, g(x, z), z];
 

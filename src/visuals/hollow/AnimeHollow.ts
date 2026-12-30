@@ -163,6 +163,11 @@ export class AnimeHollow {
 
   private presented: string | null = null;
 
+  /** Seconds; 0 without such a clip. */
+  clipLength(name: string): number {
+    return this.template.clips.get(name)?.duration ?? 0;
+  }
+
   /** Stunned: its upper body goes round. */
   private readonly dizzy: DizzyPose;
 

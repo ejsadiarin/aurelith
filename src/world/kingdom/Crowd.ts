@@ -58,6 +58,7 @@ interface Cast {
   template: AnimeTemplate;
   idle: Reel;
   walk: Reel;
+  drill: Reel | null;
   /** Metres one stride of the walk covers at size 1. */
   stride: number;
   drawings: Array<{ mesh: THREE.InstancedMesh; frame: THREE.InstancedBufferAttribute; tone: THREE.InstancedBufferAttribute; used: number }>;
@@ -149,14 +150,14 @@ export class Crowd {
     const { bones, boneInverses } = body.skeleton;
     const mixer = new THREE.AnimationMixer(model);
     const { moves } = template.spec;
-    const reels = [moves.idle, moves.walk].map((name, i) => {
+    const reels = [moves.idle, moves.walk, ...(moves.drill && template.clips.has(moves.drill) ? [moves.drill] : [])].map((name, i) => {
       const clip = template.clips.get(name) as THREE.AnimationClip;
       return { clip, frames: Math.min(110, Math.max(2, Math.round(clip.duration * (i ? FPS.walk : FPS.idle)))) };
     });
-    const rows = reels[0].frames + reels[1].frames;
+    const rows = reels.reduce((sum, r) => sum + r.frames, 0);
     const data = new Uint16Array(bones.length * 3 * rows * 4);
     let row = 0;
-    const [idle, walk] = reels.map(({ clip, frames }): Reel => {
+    const [idle, walk, drill = null] = reels.map(({ clip, frames }): Reel => {
       const from = row;
       const action = mixer.clipAction(clip).reset().play();
       for (let k = 0; k < frames; k++, row++) {
@@ -215,7 +216,7 @@ export class Crowd {
       this.group.add(mesh);
       return { mesh, frame, tone, used: 0 };
     });
-    return { template, idle, walk, stride: (template.gait.get(moves.walk) ?? 1) * walk.seconds, drawings, bones: texture };
+    return { template, idle, walk, drill, stride: (template.gait.get(moves.walk) ?? 1) * walk.seconds, drawings, bones: texture };
   }
 
   private castOf(who: Who): [Who, Cast] | null {
@@ -253,6 +254,9 @@ export class Crowd {
       body.root.position.set(now.x, soul.y, now.z);
       const { rotation } = body.root;
       rotation.y += Math.atan2(Math.sin(now.yaw - rotation.y), Math.cos(now.yaw - rotation.y)) * (1 - Math.exp(-9 * dt));
+      const { drill } = this.cast.get(body.variant as Who)?.template.spec.moves ?? {};
+      const clip = person.drills && soul.held <= 0 && drill ? body.clipLength(drill) : 0;
+      body.present(clip > 0 ? drill! : null, clip > 0 ? this.stroke(clip) : 0, 0.15);
       body.update(dt, elapsed, { moving: now.moving, speed: now.moving ? (person.walk?.speed ?? 0) : 0, distance: soul.far });
     }
   }
@@ -340,8 +344,9 @@ export class Crowd {
       if (!found) continue;
       const [, cast] = found;
       const drawing = cast.drawings[d < REACH.mid ? 0 : 1];
-      const phase = this.phaseOf(soul, cast);
-      const reel = now.moving ? cast.walk : cast.idle;
+      const strikes = person.drills && soul.held <= 0 ? cast.drill : null;
+      const phase = strikes ? this.stroke(strikes.seconds) / strikes.seconds : this.phaseOf(soul, cast);
+      const reel = strikes ?? (now.moving ? cast.walk : cast.idle);
       drawing.frame.array[drawing.used] = reel.row + (Math.floor(phase * reel.frames) % reel.frames);
       _m.compose(_p.set(now.x, soul.y, now.z), _q.setFromAxisAngle(UP, now.yaw), _s.setScalar(soul.size));
       _m.toArray(drawing.mesh.instanceMatrix.array, drawing.used * 16);
@@ -363,6 +368,11 @@ export class Crowd {
       tone.addUpdateRange(0, used * 4);
       tone.needsUpdate = true;
     }
+  }
+
+  /** Seconds into the stroke everybody in the yard makes together; between two they wait for the call. */
+  private stroke(long: number): number {
+    return Math.min(long * 0.995, this.clock % (long + 1.1));
   }
 
   /** Where in their clip: feet by the metres walked, breath by the time. */
@@ -404,6 +414,7 @@ export class Crowd {
     const { body } = soul;
     if (!body) return;
     body.root.visible = false;
+    body.present(null);
     soul.waits = false;
     soul.held = 0;
     const who = body.variant as Who;
