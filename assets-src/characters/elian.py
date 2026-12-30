@@ -14,7 +14,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import RGB, ARM, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounded, rounder, sample, smooth, swell, tress, to_line, unit
+from kit import RGB, ARM, CLAY, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounded, rounder, sample, smooth, swell, tress, to_line, unit
 
 SEA = "--seaside" in sys.argv  # dressed for the beach; its colours: lagoon (the first), ivory, coral, midnight
 if SEA:
@@ -529,7 +529,7 @@ def trunks(own, w0):
     k = smooth(r, 440, 458) * smooth(a, 30, 22) * (1 - smooth(back, 0.4, 0.6)) * (1 - smooth(r, 520, 545))
     n = calm(v, f, 10)
     n = unit(n + (unit(np.stack([v[:, 0] * 3.0, np.full(len(v), -0.1), np.full(len(v), -1.0)], 1)) - n) * k[:, None])
-    v = v - P(0, 0, 1) * ((z - np.interp(r, rows, edge)) * k * S)[:, None] + own["n"] * 0.0036
+    v = v - P(0, 0, 1) * ((z - np.interp(r, rows, edge)) * k * S)[:, None] + own["n"] * (0 if CLAY else 0.0036)
     v = ease(v, f, smooth(r, 456, 474) * smooth(a, 32, 20) * (1 - smooth(r, 524, 545)) * (1 - 0.6 * back), 14)
     g = np.minimum(np.minimum(r - (406 - 3 * back), 566 + 3 * np.cos((a - 48) / 14) - r), (0.3 - own["along"]) * 400)
     v, w, f = cut_along(v, np.concatenate([n, np.clip(g, -30, 60)[:, None], w0], 1), f, g)

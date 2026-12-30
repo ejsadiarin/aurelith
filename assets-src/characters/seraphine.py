@@ -12,7 +12,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import ARM, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounder, sample, shrink, smooth, spread, swell, tress, to_line, unit, wiggle
+from kit import ARM, CLAY, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounder, sample, shrink, smooth, spread, swell, tress, to_line, unit, wiggle
 
 SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivory, lagoon, coral, midnight
 if SEA:
@@ -1437,7 +1437,7 @@ def underwear(bv, bw, arm, b):
         else:
             at_ = bv
         ext = np.concatenate([b["uv"], n, np.clip(g, -9, 9)[:, None], bw], 1)
-        sv, sw, sf = cut_along(at_ + b["n"] * lift_, ext, f, g)
+        sv, sw, sf = cut_along(at_ + b["n"] * (0 if CLAY else lift_), ext, f, g)
         chart(name, 900, 900, cotton(name, bands))
         ww = Weights(rig, len(sv))
         ww.w[:, : bw.shape[1]] = sw[:, 6:]
