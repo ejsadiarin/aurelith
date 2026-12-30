@@ -288,7 +288,7 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     add('round', x, y + 1.45, z, 0.32, 0.32, 0.32, 0, tone);
   };
   // Stone knights look along `yaw`; ten units tall in the model.
-  const statue = (x: number, z: number, tall: number, yaw: number, name = 'cd-knight'): void => void city.push({ name, x, y: g(x, z), z, yaw, size: tall / 10 });
+  const statue = (x: number, z: number, tall: number, yaw: number, name = 'cd-knight-3'): void => void city.push({ name, x, y: g(x, z), z, yaw, size: tall / 10 });
   const house = (x: number, z: number, w: number, d: number, h: number, yaw: number, wall: number, cap: number): void => {
     const y = g(x, z);
     add('box', x, y - 4, z, w, h + 4, d, yaw, wall);
@@ -323,10 +323,11 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
       const f = [915, 894, 852, 831, 790, 769, 728, 707, 548, 527][i];
       const [sx, sz] = onAxis(f, s * 15);
       const [tx, tz] = [AXIS.z * s, -AXIS.x * s];
-      statue(sx, sz, 11, Math.atan2(tx, tz));
+      const rank = Math.floor(i / 2) + 1;
+      statue(sx, sz, 11, Math.atan2(tx, tz), `cd-knight-${rank}`);
       const [cx, cz] = onAxis(f - 3.6, s * 15);
-      add('box', cx, g(cx, cz), cz, 0.35, 11, 0.35, 0, TONE.dark);
-      add('box', cx, g(cx, cz) + 6.4, cz, 0.12, 4.4, 2.2, yawAxis, RANKS[Math.floor(i / 2)]);
+      // Its colours look at whoever comes up the road.
+      city.push({ name: `cd-standard-${rank}`, x: cx, y: g(cx, cz), z: cz, yaw: Math.atan2(AXIS.x, AXIS.z), size: 1 });
     }
     // Two stone knights as tall as towers keep the capital's gate.
     const [kx, kz] = onAxis(CAP.r + 26, s * 42);
@@ -432,14 +433,9 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   }
   const fountain = (x: number, z: number, r: number): void => {
     const y = g(x, z);
-    for (let i = 0; i < 16; i++) {
-      const a = ((i + 0.5) / 16) * Math.PI * 2;
-      add('box', x + Math.cos(a) * r, y - 0.5, z + Math.sin(a) * r, 0.7, 1.5, r * 0.42, -a, TONE.royal);
-    }
-    pools.push({ x, y: y + 0.7, z, r, inner: 0 }, { x, y: y + r * 0.62, z, r: r * 0.42, inner: 0 });
-    add('round', x, y, z, r * 0.3, r * 0.5, r * 0.3, 0, TONE.royal);
-    add('round', x, y + r * 0.5, z, r * 0.92, r * 0.1, r * 0.92, 0, TONE.royal);
-    add('round', x, y + r * 0.6, z, r * 0.14, r * 0.5, r * 0.14, 0, TONE.royal);
+    const k = r / 6;
+    city.push({ name: 'cd-fountain', x, y, z, yaw: 0, size: k });
+    pools.push({ x, y: y + 0.82 * k, z, r: 5.58 * k, inner: 0 }, { x, y: y + 3.72 * k, z, r: 2.5 * k, inner: 0 });
   };
   paving.push({ x: CAP.x, z: CAP.z, r: CAP.hill - 1 });
   paving.push({ pts: CARRIAGE.map((c) => c.at), half: 3.8 });
@@ -523,11 +519,11 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
       if (rnd() > 0.14) city.push({ name: `cd-stall-${'abc'[Math.floor(rnd() * 3)]}`, x, y: g(x, z) + 0.12, z, yaw: Math.atan2(Math.cos(a) * look, Math.sin(a) * look), size: 1 });
     }
   }
-  RANKS.forEach((tone, i) => {
+  RANKS.forEach((_, i) => {
     for (const s of [-1, 1]) {
       const [x, z] = onAxis(196 - i * 11, s * (12 + Math.sin((i / 4) * Math.PI) * 7));
-      add('box', x, g(x, z) - 1, z, 2.6, 7 + i * 3, 2.6, 0, TONE.royal);
-      add('box', x, g(x, z) + 6 + i * 3, z, 3.2, 1.6, 3.2, 0, tone);
+      const yaw = Math.atan2(AXIS.x, AXIS.z);
+      city.push({ name: `cd-column-${i + 1}`, x, y: g(x, z), z, yaw, size: 1 }, { name: `cd-knight-${i + 1}`, x, y: g(x, z) + 7 + i * 3, z, yaw, size: 0.42 });
     }
   });
   for (let i = 0; i < 44; i++) {
@@ -544,7 +540,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   fountain(crafts.x, crafts.z, 8);
   for (const s of [-1, 1]) fountain(...onAxis(44, s * 34), 7);
   academy(school.x, school.z, g, add, tower, figure, statue, fountain);
-  statue(fair.x, fair.z, 24, base);
+  statue(fair.x, fair.z, 24, base, 'cd-knight-5');
   // Trees: an avenue along each great street, a ring by the moat, gardens among the nobles, one here and there in the lanes.
   const tree = ([x, z]: [number, number], k: number, tone: number): void => {
     city.push({ name: tone === TONE.blossom ? 'cd-tree-c' : tone === TONE.leaf ? 'cd-tree-a' : 'cd-tree-b', x, y: g(x, z), z, yaw: rnd() * 6, size: k * 0.95 });
@@ -624,7 +620,7 @@ function academy(cx: number, cz: number, g: Ground, add: Add, tower: Tower, figu
     tower(...raised(to(30, q * 40), y), 4.6, 24, TONE.noble, TONE.nobleRoof);
     wing(32, q * 24, 26, 9, 9, true);
     tower(...raised(to(32, q * 9.5), y), 3.6, 19, TONE.royal, TONE.nobleRoof);
-    for (const f of [-22, -4, 14]) statue(...to(f, q * 28), 7, a);
+    for (const f of [-22, -4, 14]) statue(...to(f, q * 28), 7, a, 'cd-knight-1');
   }
   add('box', ...raised(to(-32, 0), y - 4), 13, 62, 13, -a, TONE.royal);
   add('cone', ...raised(to(-32, 0), y + 58), 18, 24, 18, 0, TONE.royalRoof);

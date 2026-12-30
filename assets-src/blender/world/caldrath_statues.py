@@ -1,6 +1,8 @@
 """Caldrath's stone knights (#265), after Astra's sheet 03 A: called by caldrath_castle.py.
 
-`cd-knight`: the road's sentry, both hands on a sword, point down. `cd-giant-l` / `-r`: the two at the city's gate, heads
+`cd-knight-1` to `-5`: the road's sentries, both hands on a sword, point down, one for each rank after sheet 05 A: Grey plain,
+Blue with a cape on one shoulder, Purple with winged ears, Red with collar and plume, Black with horns and a long cloak.
+`cd-column-*` and `cd-standard-*` carry the ranks' colours, `cd-fountain` is six metres to its rim. `cd-giant-l` / `-r`: the two at the city's gate, heads
 bowed, wings of a dragon on their helmets, hands on a shield shaped like a folded wing. Ten units from the street to the
 crown of the head, the plinth's top at 2.2; they look to -y. The game makes them 7 to 46 m tall.
 """
@@ -16,6 +18,8 @@ SKIN = srgb(0xE9DEC9)
 DEEP = srgb(0xC9BCA4)
 DARK = (*srgb(0x2A2522), 0.0)
 GILT = srgb(0xD9AE55)
+IVORY = srgb(0xFBF4E6)
+CLOTH = [srgb(0x9C9CA2), srgb(0x3459B4), srgb(0x74459C), srgb(0xAE3030), srgb(0x2B2A33)]
 UP = 2.2
 
 
@@ -78,7 +82,7 @@ def ball(s, x, y, z, rx, ry, rz, n, col=SKIN):
     skin(s, [ring(x, y, z + math.sin(t) * rz, max(0.01, math.cos(t)) * rx, max(0.01, math.cos(t)) * ry, n) for t in np.linspace(-1.5, 1.5, max(4, n // 2))], col)
 
 
-def helm(s, n, winged):
+def helm(s, n, winged, rank=0):
     """The head about its own middle: a closed helm that comes to an edge in front, a slit for the eyes, a crest."""
     edge = lambda a: 1.0 + 0.2 * max(0.0, math.cos(a + math.pi / 2)) ** 6
     prof = ((-0.62, 0.33, 0.36), (-0.42, 0.43, 0.5), (-0.1, 0.48, 0.56), (0.18, 0.485, 0.57), (0.42, 0.42, 0.5), (0.6, 0.27, 0.34), (0.69, 0.05, 0.08))
@@ -102,6 +106,23 @@ def helm(s, n, winged):
     for sg in (-1, 1):
         for i in range(8):
             quad(s, low[i] + [sg * 0.07, 0, 0], low[i + 1] + [sg * 0.07, 0, 0], top[i + 1], top[i], (*shade(SKIN, 0.95), 0.0), (sg, 0, 0))
+    if rank == 2:
+        # A stiff brush over the crown.
+        for sg in (-1, 1):
+            for i in range(6):
+                q, r_ = [(0, -0.42 + 0.95 * u, 0.6 + 0.12 * math.sin(math.pi * u)) for u in (i / 6, (i + 1) / 6)]
+                h = [0.62 * math.sin(math.pi * (0.12 + 0.8 * u)) for u in (i / 6, (i + 1) / 6)]
+                quad(s, (sg * 0.07, *q[1:]), (sg * 0.07, *r_[1:]), (0, r_[1] + 0.12, r_[2] + h[1]), (0, q[1] + 0.12, q[2] + h[0]), (*shade(SKIN, 0.92 + 0.12 * (i % 2)), 0.0), (sg, 0, 0))
+    if rank == 3:
+        for sg in (-1, 1):
+            wing(s, np.array([sg * 0.46, -0.1, 0.05]), [np.array(q) * [sg, 1, 1] for q in ((0.56, 0.05, 1.42), (0.7, 0.42, 0.95), (0.62, 0.5, 0.3))], n, 0.08, np.array([sg, -0.3, 0.0]), 0.1)
+    if rank == 4:
+        # A plume that falls to the shoulder blades.
+        for x, k in ((0.0, 1.0), (-0.13, 0.9), (0.13, 0.86)):
+            limb(s, [(x * 0.3, 0.05, 0.62, 0.07), (x, 0.2, 1.02 * k, 0.17), (x * 1.5, 0.75, 1.12 * k, 0.24), (x * 2, 1.25, 0.72 * k, 0.24), (x * 2.2, 1.48, 0.05, 0.18), (x * 1.6, 1.42, -0.55 * k, 0.03)], n, shade(SKIN, 0.95 + abs(x)))
+    if rank == 5:
+        for x, y, tall, back in ((0, -0.3, 0.75, 0.75), (0.2, -0.1, 0.72, 0.95), (-0.2, -0.1, 0.72, 0.95), (0.36, 0.12, 0.45, 1.05), (-0.36, 0.12, 0.45, 1.05)):
+            limb(s, [(x, y, 0.45, 0.13), (x * 1.35, y + back * 0.25, 0.55 + tall * 0.6, 0.11), (x * 1.6, y + back * 0.7, 0.6 + tall, 0.07), (x * 1.7, y + back * 1.3, 0.55 + tall * 1.02, 0.015)], max(5, n // 2), IVORY)
     if winged:
         for sg in (-1, 1):
             # Swept back along the head and up, as a dragon holds them before it folds them.
@@ -130,17 +151,17 @@ def wing(s, root, tips, n, thick, face, hollow=0.2):
                 s.add(v, [[0, 1, 2]], (*shade(SKIN, 0.9 if sg > 0 else 0.8), 0.0), n=np.tile(np.array(face) * sg / np.linalg.norm(face), (3, 1)))
 
 
-def cape(s, n, wide, seed):
+def cape(s, n, wide, seed, span=None, low=0.12, flare=1.3):
     """From the shoulders to the plinth in deep folds, open in front."""
     rows, cols = [], []
     many = n * 6 + 1
     for i, t in enumerate(np.linspace(0, 1, 9 if n > 8 else 5)):
         open_ = 0.95 - 0.28 * t
-        a = np.linspace(open_, math.tau - open_, many)
+        a = np.linspace(open_, math.tau - open_, many) if span is None else np.linspace(*span, many)
         fold = np.sign(np.cos(a * 11 + seed)) * np.abs(np.cos(a * 11 + seed)) ** 0.7 * 0.55 + np.cos(a * 7 + seed * 2.3 + t * 0.7) * 0.45
         k = 1 + (0.05 + 0.12 * t) * fold
-        rx, ry = 1.42 + (wide - 1.42) * t ** 1.3, 0.72 + (wide * 0.78 - 0.72) * t
-        z = 6.42 - 6.3 * t + 0.16 * t * np.cos(a * 5 + seed)
+        rx, ry = 1.42 + (wide - 1.42) * t ** flare, 0.72 + (wide * 0.78 - 0.72) * t
+        z = 6.42 - (6.42 - low) * t + 0.16 * t * np.cos(a * 5 + seed)
         # Over the shoulders it lies on them.
         z = z - (0.35 * np.abs(np.sin(a)) if i == 0 else 0)
         rows.append(np.stack([np.sin(a) * rx * k, -np.cos(a) * ry * k + 0.1 + 0.25 * t, np.broadcast_to(z, a.shape)], 1))
@@ -148,7 +169,38 @@ def cape(s, n, wide, seed):
     skin(s, rows, np.array(cols), closed=False, two=True)
 
 
-def figure(giant, n):
+def tabard(s, rank):
+    """The cloth that falls from the belt, wider and longer with each rank, its hem gold from the second on."""
+    w, low = 0.3 + 0.03 * rank, 2.5 - 0.2 * rank
+    at = lambda x, z: (x, -0.62 - 0.36 * min(1, (4.5 - z) / 1.6), z)
+    for a, b in ((4.45, 3.6), (3.6, low)):
+        for o, c in ((0.0, GILT if rank > 1 else shade(SKIN, 0.85)), (0.055, shade(SKIN, 1.04))):
+            k = w - o
+            quad(s, *[np.array(at(x, z)) - [0, o * 0.7, 0] for x, z in ((-k, a), (k, a), (k, b), (-k, b))], (*c, 0.0), (0, -1, 0.1))
+    for o, c in ((0.0, GILT if rank > 1 else shade(SKIN, 0.85)), (0.055, shade(SKIN, 1.04))):
+        k = w - o
+        v = np.array([at(-k, low), at(k, low), at(0, low - 0.4 + o * 1.6)]) - [0, o * 0.7, 0]
+        s.add(v, [[0, 2, 1]], (*c, 0.0), n=np.tile([0, -1.0, 0.1], (3, 1)))
+
+
+def shoulders(s, n, rank):
+    """What the higher ranks wear on their shoulders."""
+    for sg in (-1, 1):
+        if rank == 3:
+            for k in range(3):
+                x, z, r = 1.3 + 0.13 * k, 6.28 - 0.24 * k, 0.62 - 0.05 * k
+                skin(s, [ring(sg * x, 0, z + d, r * m, 0.58 * m, n) for d, m in ((0.24, 0.35), (0.12, 0.85), (-0.12, 1.12), (-0.18, 1.1))], shade(SKIN, 1.05 - 0.06 * k))
+        if rank == 5:
+            for k in range(4):
+                a = math.radians(48 - 27 * k)
+                ln = 1.3 - 0.14 * k
+                for y in (-0.3, 0.12, 0.45):
+                    root = np.array([sg * 1.15, y * 0.7, 6.2 - 0.1 * k])
+                    d = np.array([sg * math.cos(a), y * 0.45, math.sin(a)])
+                    limb(s, [(*root, 0.2), (*(root + d * ln * 0.5 + [0, 0, -0.05]), 0.17), (*(root + d * ln * 0.85 + [0, 0, 0.1]), 0.09), (*(root + d * ln * 1.05 + [0, 0, 0.3]), 0.012)], max(5, n // 2), IVORY if k == 0 else shade(SKIN, 1.02))
+
+
+def figure(giant, n, rank=0):
     s = Soup()
     # Legs in plate, a fall of cloth over the thighs.
     for sg in (-1, 1):
@@ -174,11 +226,35 @@ def figure(giant, n):
         for k in range(4):
             x = sg * (hand[0] - 0.17 + 0.115 * k)
             limb(s, [(x, hand[1] - 0.12, z + 0.08, 0.075), (x, hand[1] - 0.27, z - 0.02, 0.07), (x, hand[1] - 0.26, z - 0.2, 0.05)], 5)
-    cape(s, n, 2.45 if giant else 1.95, 1.3)
+    if giant:
+        cape(s, n, 2.45, 1.3)
+    elif rank == 2:
+        cape(s, n, 1.75, 1.3, span=(0.75, 3.9), low=1.6)
+    elif rank == 3:
+        for a in ((1.0, 2.2), (4.08, 5.28)):
+            q = Soup()
+            cape(q, max(6, n // 2), 1.9, 1.3, span=a, low=1.2)
+            # Tails from the hips, not from the shoulders.
+            for v in q.v:
+                v[:, 2] = np.minimum(v[:, 2] * 0.62 + 0.45, 4.4)
+                v[:, :2] *= 0.8
+            s.merge(q)
+    elif rank == 4:
+        cape(s, n, 2.0, 1.3)
+    elif rank == 5:
+        cape(s, n, 2.35, 1.3, flare=1.9)
+    if rank:
+        tabard(s, rank)
+        shoulders(s, n, rank)
     # The mantle over the shoulders, two round clasps.
     drape = lambda a: 1 + 0.055 * math.cos(a * 9)
-    skin(s, [ring(0, 0.04, 6.72, 0.42, 0.42, n * 2), ring(0, 0.04, 6.56, 0.8, 0.6, n * 2, drape), ring(0, 0.05, 6.3, 1.32, 0.78, n * 2, drape), ring(0, 0.05, 6.02, 1.56, 0.86, n * 2, drape)], shade(SKIN, 0.97), shut=False)
-    for sg in (-1, 1):
+    if giant or rank in (4, 5):
+        skin(s, [ring(0, 0.04, 6.72, 0.42, 0.42, n * 2), ring(0, 0.04, 6.56, 0.8, 0.6, n * 2, drape), ring(0, 0.05, 6.3, 1.32, 0.78, n * 2, drape), ring(0, 0.05, 6.02, 1.56, 0.86, n * 2, drape)], shade(SKIN, 0.97), shut=False)
+    if rank in (4, 5):
+        # The high collar, open in front.
+        a = np.linspace(0.75, math.tau - 0.75, n * 2 + 1)
+        skin(s, [np.stack([np.sin(a) * r, -np.cos(a) * r * 0.9 + 0.05, z + 0.22 * (1 - np.cos(a)) * k], 1) for r, z, k in ((0.55, 6.5, 0), (0.7, 6.75, 0.6), (0.86, 6.95, 1.0))], shade(SKIN, 1.02), closed=False, two=True)
+    for sg in (-1, 1) if giant or rank > 3 else (1,) if rank == 2 else ():
         ball(s, sg * 0.62, -0.68, 6.2, 0.2, 0.14, 0.2, n, GILT)
     # Edges of the plates: collar, belt, breast, knees.
     for z, rx, ry in ((4.62, 0.82, 0.63), (4.42, 0.82, 0.63)):
@@ -189,7 +265,7 @@ def figure(giant, n):
             limb(s, [(sg * 0.46, 0.05, z - 0.03, r), (sg * 0.46, 0.05, z, r + 0.045), (sg * 0.46, 0.05, z + 0.03, r)], n, shade(SKIN, 1.08))
     # The head, bowed.
     q = Soup()
-    helm(q, n, giant)
+    helm(q, n, giant, rank)
     a = math.radians(21 if giant else 9)
     c, k = math.cos(a), math.sin(a)
     big = 1.2 if giant else 1.08
@@ -291,20 +367,92 @@ def carve(s):
         c[:, :3] = c[:, :3] * (np.array([0.42, 0.36, 0.34]) + (1.04 - np.array([0.42, 0.36, 0.34])) * np.clip(k_ * 1.12, 0, 1)[:, None] ** 0.9)
 
 
+def column(rank):
+    """A column of the five ranks' square, three metres higher with each; a knight of that rank stands on it."""
+    s = Soup()
+    top = 7.0 + 3 * (rank - 1)
+    brick(s, np.eye(4), -1.7, 1.7, -1.7, 1.7, -1.5, 0.5, cc.STONE)
+    brick(s, np.eye(4), -1.4, 1.4, -1.4, 1.4, 0.5, 1.1, cc.PALE)
+    flute = lambda a: 1 - 0.05 * (math.cos(a * 12) > 0)
+    skin(s, [ring(0, 0, z, r, r, 48, flute) for z, r in ((1.1, 0.98), (1.5, 0.9), (top - 1.4, 0.78), (top - 1.1, 0.84))], SKIN)
+    spin(s, [(0.86, top - 1.2), (1.0, top - 1.05), (0.86, top - 0.9), (1.35, top - 0.35)], 16, (*GILT, 0.0))
+    brick(s, np.eye(4), -1.5, 1.5, -1.5, 1.5, top - 0.38, top, cc.PALE)
+    for k in range(4):
+        cloth(s, turned(90 * k, 0, 0), 0, -0.98, top - 1.5, 1.1, 2.6 + 0.3 * rank, rank)
+    put(f"cd-column-{rank}", s)
+
+
+def cloth(s, M, x, y, z, wide, long, rank):
+    """A hanging banner in the rank's colour, a gold edge, one gold bar for each rank."""
+    q = Soup()
+    h = wide / 2
+    for k, c in ((0, GILT), (1, CLOTH[rank - 1])):
+        e, o = 0.09 * k, 0.03 * k
+        v = np.array([(x - h + e, y - o, z), (x + h - e, y - o, z), (x + h - e, y - o, z - long + e), (x, y - o, z - long - wide * 0.4 + e * 1.5), (x - h + e, y - o, z - long + e)])
+        q.add(v, [[0, 4, 1], [4, 2, 1], [4, 3, 2]], (*c, 0.0), n=np.tile([0, -1.0, 0], (5, 1)))
+    for i in range(rank):
+        a = z - long * 0.34 - i * wide * 0.2
+        quad(q, (x - h * 0.55, y - 0.05, a), (x, y - 0.05, a - wide * 0.16), (x, y - 0.05, a - wide * 0.27), (x - h * 0.55, y - 0.05, a - wide * 0.11), (*GILT, 0.0), (0, -1, 0))
+        quad(q, (x + h * 0.55, y - 0.05, a), (x, y - 0.05, a - wide * 0.16), (x, y - 0.05, a - wide * 0.27), (x + h * 0.55, y - 0.05, a - wide * 0.11), (*GILT, 0.0), (0, -1, 0))
+    s.merge(q, M)
+
+
+def standard(rank):
+    """The rank's banner on its pole, eleven metres, seen from both sides."""
+    s = Soup()
+    spin(s, [(0.62, -1.2), (0.62, 0.35), (0.4, 0.55), (0.16, 0.9)], 8, cc.STONE, smooth_=False)
+    spin(s, [(0.13, 0.7), (0.09, 10.6)], 8, cc.WOOD)
+    spin(s, [(0.09, 10.5), (0.24, 10.75), (0.05, 11.0), (0.2, 11.2), (0.001, 12.0)], 8, (*GILT, 0.0))
+    limb(s, [(-1.25, 0, 10.0, 0.05), (0, 0, 10.05, 0.07), (1.25, 0, 10.0, 0.05)], 6, GILT)
+    for deg in (0, 180):
+        cloth(s, turned(deg), 0, -0.12, 9.95, 2.2, 4.6, rank)
+    put(f"cd-standard-{rank}", s)
+
+
+def fountain():
+    """Six metres from its middle to its rim; the water is the game's."""
+    s = Soup()
+    spin(s, [(6.5, -1.0), (6.5, 0.22), (6.2, 0.3), (6.05, 0.75), (6.35, 0.9), (6.35, 1.1), (5.6, 1.1), (5.55, 0.9), (5.55, -0.2), (0.01, -0.2)], 32, cc.PALE, smooth_=False)
+    for i in range(8):
+        a = turned(45 * i + 22.5)
+        brick(s, a, -0.5, 0.5, -6.75, -5.5, -1.0, 1.3, cc.STONE)
+        q = Soup()
+        spin(q, [(0.36, 1.3), (0.5, 1.6), (0.3, 1.95), (0.001, 2.25)], 8, cc.IVORY, (0, -6.1, 0))
+        s.merge(q, a)
+    flute = lambda a: 1 - 0.06 * (math.cos(a * 8) > 0)
+    skin(s, [ring(0, 0, z, r, r, 32, flute) for z, r in ((-0.2, 1.5), (0.5, 1.2), (1.0, 0.75), (2.4, 0.62), (2.9, 0.95))], SKIN)
+    spin(s, [(0.9, 2.85), (2.1, 3.2), (2.75, 3.62), (2.85, 3.85), (2.6, 3.85), (2.45, 3.55), (0.01, 3.45)], 24, cc.PALE)
+    spin(s, [(0.55, 3.4), (0.34, 4.0), (0.3, 5.0), (0.6, 5.3)], 12, cc.STONE)
+    spin(s, [(0.55, 5.25), (1.15, 5.5), (1.2, 5.7), (0.3, 5.65)], 16, cc.PALE)
+    # Two raised wings close round a bud: the country's sign.
+    for deg in (0, 90, 180, 270):
+        q = Soup()
+        wing(q, np.array([0.12, 0, 5.6]), [np.array(p_) for p_ in ((0.42, 0.0, 7.5), (0.95, 0.0, 7.0), (1.15, 0.0, 6.25))], 10, 0.07, np.array([0, -1.0, 0]), 0.14)
+        s.merge(q, turned(deg + 45))
+    spin(s, [(0.2, 5.6), (0.34, 6.1), (0.2, 6.7), (0.001, 7.1)], 10, (*GILT, 0.0))
+    put("cd-fountain", s)
+
+
+def stand(name, n, giant=False, rank=0, mirror=False, lite=False):
+    s = Soup()
+    plinth(s, lite)
+    up = np.eye(4)
+    up[2, 3] = UP
+    s.merge(figure(giant, n, rank), up)
+    s.c = [np.array(c, np.float32) for c in s.c]
+    carve(s)
+    if mirror:
+        s.v = [v * [-1, 1, 1] for v in s.v]
+        s.n = [k * [-1, 1, 1] for k in s.n]
+    put(name, s)
+
+
 def make():
-    for name, giant in (("cd-knight", False), ("cd-giant", True)):
-        for tag, n in (("", 14 if giant else 10), ("-lite", 6)):
-            if giant and tag:
-                continue
-            up = np.eye(4)
-            up[2, 3] = UP
-            for hand, mirror in (("-l", 1), ("-r", -1)) if giant else (("", 1),):
-                s = Soup()
-                plinth(s, bool(tag))
-                s.merge(figure(giant, n), up)
-                s.c = [np.array(c, np.float32) for c in s.c]
-                carve(s)
-                if mirror < 0:
-                    s.v = [v * [-1, 1, 1] for v in s.v]
-                    s.n = [k * [-1, 1, 1] for k in s.n]
-                put(name + hand + tag, s)
+    for rank in range(1, 6):
+        stand(f"cd-knight-{rank}", 10, rank=rank)
+        stand(f"cd-knight-{rank}-lite", 5, rank=rank, lite=True)
+        column(rank)
+        standard(rank)
+    stand("cd-giant-l", 14, giant=True)
+    stand("cd-giant-r", 14, giant=True, mirror=True)
+    fountain()
