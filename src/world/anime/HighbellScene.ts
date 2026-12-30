@@ -48,6 +48,8 @@ export class HighbellScene {
 
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly host: HighbellHost) {
     this.group.name = 'highbell';
+    // The glass and columns in the gate would bar the way (#264, plan).
+    (this.pieces as Map<string, Piece>).delete('hb-gate-glass');
     this.crossing();
     this.court();
     this.castle();
@@ -99,7 +101,6 @@ export class HighbellScene {
     const y = BELL.court.level;
     const bays = Math.round((to - from) / 10.7);
     const step = (to - from) / bays;
-    this.many('hb-bridge', Array.from({ length: bays }, (_, i): At => [from + (i + 0.5) * step, y, z, 0]));
     const lamps: At[] = [];
     for (let i = 0; i <= bays; i += 2) {
       for (const s of [-1, 1]) {
@@ -108,7 +109,7 @@ export class HighbellScene {
         this.lamp(x, y + 5, z + s * 6.5);
       }
     }
-    this.many('hb-lamp', lamps, true);
+    void lamps;
     const high: At[] = [];
     for (let i = 0; i < 20; i++) high.push([-515 - i * 13, 24, 452, 0]);
     // The castle's long wall, north and south of the gate.
@@ -168,12 +169,12 @@ export class HighbellScene {
       const x = -784 - rnd() * 66;
       const z = 432 + rnd() * 256;
       const y = g(x, z);
-      if (y < 17 || taken.some(([a, b, r]) => Math.hypot(a - x, b - z) < r + 6)) continue;
+      if (y < 17 || Math.abs(z - 560) < 17 || taken.some(([a, b, r]) => Math.hypot(a - x, b - z) < r + 6)) continue;
       taken.push([x, z, 6]);
       by['abc'[Math.floor(rnd() * 3)]].push([x, y - 0.4, z, Math.PI / 2 + (rnd() - 0.5) * 0.5, 0.85 + rnd() * 0.35]);
     }
     for (const [kind, at] of Object.entries(by)) this.many(`hb-house-${kind}`, at);
-    this.many('hb-keep', [[-806, g(-806, 560) + 1, 560, Math.PI / 2, 1.55], [-836, g(-836, 590) + 2, 590, Math.PI / 2, 1.1]]);
+    this.many('hb-keep', [[-806, 38, 560, Math.PI / 2, 1.55], [-836, g(-836, 590) + 2, 590, Math.PI / 2, 1.1]]);
     this.many('hb-tower', [[-800, g(-800, 505) + 1, 505, 0, 1.25], [-812, g(-812, 622) + 1, 622, 0, 1.3], [-790, g(-790, 668), 668, 0], [-792, g(-792, 452), 452, 0, 0.9]]);
   }
 
@@ -188,7 +189,7 @@ export class HighbellScene {
     this.many('hb-arch', arches.slice(1));
     this.many('hb-bell', arches.map(([x, y, z, yaw]): At => [x, y + 11.9, z, yaw, 1.15]), false);
     const lamps: At[] = [];
-    for (const [x, z] of [[-385, 670], [-396, 684], [-443, 602], [-545, 551], [-545, 569], [-300, 703], [-222, 640]] as const) {
+    for (const [x, z] of [[-385, 670], [-396, 684], [-443, 602], [-490, 548], [-490, 572], [-300, 703], [-222, 640]] as const) {
       lamps.push([x, g(x, z) - 0.1, z, 0.6, 0.95]);
       this.lamp(x, g(x, z) + 4, z);
     }

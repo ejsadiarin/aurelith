@@ -1,5 +1,6 @@
 import { courtGround } from './court';
 import { bellGround } from './highbell';
+import { kingdomGround } from './kingdom/plan';
 import { YARD_PATHS } from './village/yards';
 import * as THREE from 'three';
 import { rand } from '../core/rng';
@@ -973,7 +974,8 @@ function rawHeight(x: number, z: number): number {
   h = shoreHeight(x, z, h);
   // Rivers end at the sea: no banks run on under it.
   const d = z > 300 ? inland(x, z) : 100;
-  return bellGround(x, z, d < -16 ? h : lerp(h, waterside(x, z, h), smoothstep(-16, 6, d)), d);
+  h = bellGround(x, z, d < -16 ? h : lerp(h, waterside(x, z, h), smoothstep(-16, 6, d)), d);
+  return x < -760 && x > -1290 && z > 280 && z < 740 ? kingdomGround(x, z, h, brookAt(GLOW_BROOK, x, z, _brook)) : h;
 }
 
 /** Emberwick's shelf, and the beds and banks of brooks, rivers and lakes. */

@@ -19,6 +19,7 @@ import {
   LAKE,
   WATER_BODIES,
   brookAt,
+  GLOW_BROOK,
   islandness,
   pondNorm,
   type TerrainEdit,
@@ -82,6 +83,8 @@ import { Steed } from './creatures/Steed';
 import { Verge } from './anime/Verge';
 import { HighbellScene } from './anime/HighbellScene';
 import { BELL, bellGrass, bellPaved } from './highbell';
+import { KingdomBlocks } from './kingdom/KingdomBlocks';
+import type { Royal } from './kingdom/plan';
 import { EMBERWICK, emberwickPlacements, Villagers, type DrySpot, type Threat } from './village/Emberwick';
 import type { CutBlade } from '../destruction/cutBlade';
 import type { PropModelId } from './props/PropKit';
@@ -704,6 +707,8 @@ export class World {
       stand: (name, x, y, z, yaw, scale) => void places.stand(name, x, y, z, yaw, scale),
     });
     this.group.add(this.highbell.group);
+    const royal = new URLSearchParams(location.search).get('royal') as Royal | null;
+    this.group.add(new KingdomBlocks(this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), (x, z) => brookAt(GLOW_BROOK, x, z, [0]), royal ?? 'ribs').group);
     this.valleyGroups.push(this.highbell.group);
     const t = this.terrainField;
     this.verge = new Verge({ ground: (x, z) => t.heightAt(x, z), road: (x, z) => t.pathEdge(x, z), water: (x, z) => t.waterMask(x, z, 0.3), wind: this.flora.windUniforms, focus: this.vergeEye });

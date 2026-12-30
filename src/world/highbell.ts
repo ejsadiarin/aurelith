@@ -1,3 +1,4 @@
+import { kingdomPaved } from './kingdom/plan';
 import { clamp, fbm2, lerp, noise2, smoothstep } from './noise';
 
 /**
@@ -12,7 +13,7 @@ export const BELL = {
   /** The paved court before the gate. */
   court: { x: -705, z: 560, r: 46, level: 7 },
   /** The bridge over the inlet, west to east, and half its width. */
-  bridge: { from: -660, to: -553, z: 560, half: 6.2 },
+  bridge: { from: -660, to: -500, z: 560, half: 11 },
   /** The gate stands on the west side of the court and looks east. */
   gate: { x: -762, z: 560 },
   /** The rock the castle leans on. */
@@ -37,12 +38,12 @@ export const OUTCROPS: ReadonlyArray<readonly [number, number, number, 'a' | 'b'
   [-531, 521, 2.2, 'a'], [-522, 511, 3.1, 'a'], [-540, 510, 2.1, 'b'], [-529, 592, 2, 'a'], [-538, 601, 2.8, 'a'], [-524, 604, 1.8, 'b'],
 ];
 
-const INLET = { x: -605, head: 502, narrow: 42, wide: 64 } as const;
+const INLET = { x: -580, sea: -605, head: 502, narrow: 66, wide: 64 } as const;
 
 /** Metres from the arm of the sea that reaches up to the bridge (negative on it); Infinity far from it. */
 export function inletAt(x: number, z: number): number {
   if (x < -790 || x > -420 || z < 380) return Infinity;
-  const dx = Math.abs(x - INLET.x);
+  const dx = Math.abs(x - lerp(INLET.x, INLET.sea, smoothstep(600, 760, z)));
   const d = z < INLET.head ? Math.hypot(dx, z - INLET.head) - INLET.narrow : dx - lerp(INLET.narrow, INLET.wide, smoothstep(600, 800, z));
   const w = d + (noise2(x * 0.045 + 2, z * 0.045 - 6) - 0.5) * 9 * smoothstep(20, 60, Math.abs(z - BELL.bridge.z));
   // Its banks are steep and green: hardly any sand.
@@ -106,6 +107,7 @@ export function bellGround(x: number, z: number, h: number, sea = 100): number {
 
 /** On the deck of the bridge or the floor of the court or under an outcrop (m to spare)? Nothing grows there. */
 export function bellPaved(x: number, z: number, spare = 0): boolean {
+  if (kingdomPaved(x, z, spare)) return true;
   const { court, bridge, gate } = BELL;
   if (x > -560 && x < -300 && z > 500 && z < 700 && OUTCROPS.some(([ox, oz, k]) => Math.hypot(x - ox, z - oz) < k * 1.5 + spare)) return true;
   if (Math.hypot(x - court.x, z - court.z) < court.r + 1 + spare) return true;
@@ -134,7 +136,8 @@ export function bellView(x: number, z: number): boolean {
 
 /** How freely grass grows (0 on the paving). */
 export function bellGrass(x: number, z: number): number {
-  if (x < -800 || x > -530 || z < 480 || z > 640) return 1;
+  if (kingdomPaved(x, z)) return 0;
+  if (x < -800 || x > -490 || z < 480 || z > 640) return 1;
   const { court } = BELL;
   if (bellPaved(x, z)) return 0;
   return clamp((Math.hypot(x - court.x, z - court.z) - court.r - 1) / 3, 0, 1);
