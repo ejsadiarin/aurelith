@@ -287,18 +287,8 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     add('round', x, y, z, 0.55, 1.45, 0.55, 0, tone);
     add('round', x, y + 1.45, z, 0.32, 0.32, 0.32, 0, tone);
   };
-  const statue = (x: number, z: number, tall: number, yaw: number, tone: number = TONE.royal): void => {
-    const [y, k] = [g(x, z), tall / 10];
-    const foot = Math.min(4.4 * k, 3 + 1.7 * k);
-    add('box', x, y - 2, z, foot, 2 + 2.6 * k, foot, yaw, TONE.wall);
-    add('box', x, y + 2.6 * k, z, 1.9 * k, 3.4 * k, 1.5 * k, yaw, tone);
-    add('box', x, y + 6 * k, z, 2.9 * k, 2.6 * k, 1.7 * k, yaw, tone);
-    add('round', x, y + 8.6 * k, z, 1.2 * k, 1.4 * k, 1.2 * k, 0, tone);
-    // The sword, held point down before the body.
-    const [fx, fz] = [Math.sin(yaw) * 1.4 * k, Math.cos(yaw) * 1.4 * k];
-    add('box', x + fx, y + 2.6 * k, z + fz, 0.45 * k, 5.2 * k, 0.25 * k, yaw, TONE.stone3);
-    add('box', x + fx, y + 6.6 * k, z + fz, 1.9 * k, 0.35 * k, 0.35 * k, yaw, TONE.stone3);
-  };
+  // Stone knights look along `yaw`; ten units tall in the model.
+  const statue = (x: number, z: number, tall: number, yaw: number, name = 'cd-knight'): void => void city.push({ name, x, y: g(x, z), z, yaw, size: tall / 10 });
   const house = (x: number, z: number, w: number, d: number, h: number, yaw: number, wall: number, cap: number): void => {
     const y = g(x, z);
     add('box', x, y - 4, z, w, h + 4, d, yaw, wall);
@@ -340,7 +330,8 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     }
     // Two stone knights as tall as towers keep the capital's gate.
     const [kx, kz] = onAxis(CAP.r + 26, s * 42);
-    statue(kx, kz, 46, Math.atan2(AXIS.x, AXIS.z));
+    // Turned a little to whoever comes up the road.
+    statue(kx, kz, 46, Math.atan2(AXIS.x, AXIS.z) + s * 0.32, s < 0 ? 'cd-giant-l' : 'cd-giant-r');
   }
 
   capital(g, add, tower, figure, statue, city, paving, pools, rnd, royal);
@@ -409,7 +400,7 @@ const COMMON = ['cd-common-a', 'cd-common-b', 'cd-common-c', 'cd-common-d'] as c
 
 type House = (x: number, z: number, w: number, d: number, h: number, yaw: number, wall: number, cap: number) => void;
 type Figure = (x: number, z: number, tone?: number, y?: number) => void;
-type Statue = (x: number, z: number, tall: number, yaw: number, tone?: number) => void;
+type Statue = (x: number, z: number, tall: number, yaw: number, name?: string) => void;
 
 function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Statue, city: Stand[], paving: Paving[], pools: Pool[], rnd: () => number, royal: Royal): void {
   const base = Math.atan2(AXIS.z, AXIS.x);
