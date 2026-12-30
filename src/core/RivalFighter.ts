@@ -434,7 +434,7 @@ export class RivalFighter extends DuelBody {
     if (!this.cutsNext || this.occupied || this.airborne) return this.cutsNext;
     this.cutsNext = false;
     const roll = SLASHES[Math.floor(this.host.random() * SLASHES.length)];
-    this.launchUltimate('cleave', () => this.hangSlash({ roll, half: 4.5 }, { x: player.pos.x, y: player.pos.y + 1, z: player.pos.z, hit: 1 }));
+    this.launchUltimate('cleave', () => this.hangSlash({ roll, half: 4.5, grow: 0.3 }, { x: player.pos.x, y: player.pos.y + 1, z: player.pos.z, hit: 1 }));
     return true;
   }
 

@@ -75,12 +75,14 @@ export class GuardArts extends ShieldArts {
     const held = this.stunGuard.take(seconds, this.elapsed);
     if (held <= 0) return false;
     const lost = this.blade?.id ?? this.chargeState.spell ?? this.mage.action.id;
-    this.cancelAim();
+    this.loseAim();
     this.cancelCharge();
     this.stopChase('cast');
     this.moveTarget = null;
-    this.dropBlade();
-    this.mage.stun(held);
+    this.loseCast(() => {
+      this.dropBlade();
+      this.mage.stun(held);
+    });
     this.audio.hurt();
     this.tellTrouble('stunned', held, lost);
     return true;

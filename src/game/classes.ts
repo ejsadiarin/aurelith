@@ -56,7 +56,7 @@ export const HERO_CLASSES: Record<ClassId, HeroClassDefinition> = {
     basicGlyph: 'i-bolt',
     basicDescription: 'A swift mote of starfire. Click a Hollow to loose it.',
     basicRange: 13,
-    basicCooldown: 0.8,
+    basicCooldown: 1,
     basicDamage: 1.4 / 0.9,
     basicKind: 'bolt',
     basicColor: 0xffd889,

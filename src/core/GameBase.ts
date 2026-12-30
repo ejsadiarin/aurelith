@@ -1448,6 +1448,11 @@ export class GameBase {
   protected endAttack(): void {}
   protected cancelCharge(): void {}
   protected cancelCleave(): void {}
+  protected loseAim(): void {}
+  /** Something ends whatever the hero is casting (#258). */
+  protected loseCast(drop: () => void): void {
+    drop();
+  }
   protected cancelAim(): void {}
   /* #80 builds: filled by EncounterDirector. */
   protected unequipItem(slot: 'weapon' | 'offhand'): void {}

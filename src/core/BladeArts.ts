@@ -536,13 +536,22 @@ export class BladeArts extends ArcaneArts {
     this.endBlade();
   }
 
+  /** A dash that is stopped on its way before it has cut anybody counts as not gone off, too. */
+  protected override stillBegins(spell: SpellId): boolean {
+    const b = this.blade;
+    if (!b || b.id !== spell) return super.stillBegins(spell);
+    return b.phase === 'tell' || (b.phase === 'move' && this.lastBlade?.hits === 0);
+  }
+
   /** A blow got through: it breaks the start of a skill, unless the hero is rallied. */
   private shaken(): void {
     const b = this.blade;
     if (!b || this.steadyFooting() || (b.phase !== 'tell' && b.id !== 'reed')) return;
     if (this.lastBlade) this.lastBlade.interrupted = true;
-    this.mage.abortActions();
-    this.dropBlade();
+    this.loseCast(() => {
+      this.mage.abortActions();
+      this.dropBlade();
+    });
     this.tellTrouble('interrupted', 0, b.id);
   }
 

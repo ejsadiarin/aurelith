@@ -68,6 +68,8 @@ import { AIM_SHAPES } from '../game/aimShapes';
 /** #60: Hollow a single stroke cuts in two (the rest take the usual death). */
 /** #107: an Ultimate's blow, in spell power. */
 const CLEAVE_DAMAGE = 9;
+/** #258: a skill that was interrupted before it went off is ready again after this (s). */
+const INTERRUPTED_REST = 0.5;
 /** #114: how many places along the stroke burst open at most. */
 const CLEAVE_BURSTS = 12;
 const CLEAVE_SEVER_MAX = 6;
@@ -1078,6 +1080,33 @@ export class CombatAbilities extends ElementalCombat {
     return this.pilgrim?.castCost(spell, cost) ?? cost;
   }
 
+  // ---- a cast that is cut short (#258) ----------------------------------------------
+
+  /** The last skill that was paid for, until it goes off. */
+  private underway: { spell: SpellId; focus: number; at: number } | null = null;
+
+  /** Has it not gone off yet? */
+  protected stillBegins(spell: SpellId): boolean {
+    void spell;
+    const { id, phase } = this.mage.action;
+    return id !== null && id !== 'basic' && phase === 'windup';
+  }
+
+  /** Per frame: once it is off, nothing brings it back. */
+  protected watchCast(): void {
+    if (this.underway && this.elapsed > this.underway.at && !this.stillBegins(this.underway.spell)) this.underway = null;
+  }
+
+  /** Whoever is struck out of a cast before it goes off has it again after a moment, with its Focus: an interruption costs time, not the skill. */
+  protected override loseCast(drop: () => void): void {
+    const lost = this.underway && this.stillBegins(this.underway.spell) ? this.underway : null;
+    this.underway = null;
+    drop();
+    const { pilgrim } = this;
+    if (!lost || !pilgrim || !pilgrim.giveBack(lost.spell, INTERRUPTED_REST)) return;
+    pilgrim.mana = Math.min(pilgrim.stats.maxMana, pilgrim.mana + lost.focus);
+  }
+
   protected castSpell(spell: Exclude<SpellId, 'bolt'>): void {
     if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
     const meta = SPELLS[spell];
@@ -1109,6 +1138,7 @@ export class CombatAbilities extends ElementalCombat {
     }
 
     const targetPos = this.getAimTarget(spell);
+    const focus = this.pilgrim.mana;
     if (!this.pilgrim.spendMana(cost)) return;
     this.events.emit('cast', { id: spell, source: 'player', point: targetPos.clone() });
 
@@ -1138,6 +1168,7 @@ export class CombatAbilities extends ElementalCombat {
       );
     }
     this.pilgrim.startCooldown(spell, meta.cooldown);
+    this.underway = { spell, focus: focus - this.pilgrim.mana, at: this.elapsed };
     this.combatTimer = 6;
     this.ui.pulseSpell(spell);
     this.fireHint('spell', `Magic answers intention. ${this.keysOf('skill1', 'skill2', 'skill3', 'skill4', 'skill5')} hold your skills, ${this.keyOf('skill7')} your guard, ${this.keysOf('buff1', 'buff2', 'buff3')} your buffs.`, 3800);
@@ -1440,6 +1471,7 @@ export class CombatAbilities extends ElementalCombat {
       this.showPlayerStatus('NOT ENOUGH FOCUS');
       return false;
     }
+    const focus = this.pilgrim.mana;
     if (!this.pilgrim.spendMana(meta.cost)) return false;
     // A skill shot (#31) fixes the aim at release time of the key, not of the pose.
     const aim = this.skillShotPoint ? this.skillShotPoint.clone() : null;
@@ -1454,6 +1486,7 @@ export class CombatAbilities extends ElementalCombat {
 
     const extra = spell === 'thunder' && ratio >= 0.62 ? 1.6 : 0;
     this.pilgrim.startCooldown(spell, meta.cooldown + extra + ratio * (spell === 'rasengan' ? 1.2 : 0));
+    this.underway = { spell, focus: focus - this.pilgrim.mana, at: this.elapsed };
     this.combatTimer = 6;
     this.ui.pulseSpell(spell);
     return true;

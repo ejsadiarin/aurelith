@@ -960,11 +960,15 @@ export class Pilgrim {
   startCooldown(spell: SpellId, baseSeconds: number, extraReduction = 0): number {
     const reduction = clamp(this.stats.cooldownReduction + extraReduction, 0, 0.65);
     const seconds = baseSeconds * (1 - reduction);
+    const run0 = this.repeats.get(spell);
+    this.paid = { spell, run: run0 ? { ...run0 } : null, stack: null };
     const stacked = CHARGES[spell];
     if (stacked) {
       const spent = this.spent.get(spell) ?? [];
       this.spent.set(spell, spent);
-      spent.push({ left: seconds, total: seconds });
+      const stack = { left: seconds, total: seconds };
+      this.paid.stack = stack;
+      spent.push(stack);
       this.cooldowns[spell] = spent.length < stacked.stacks ? stacked.gap : Math.max(stacked.gap, Math.min(...spent.map((s) => s.left)));
       return this.cooldowns[spell];
     }
@@ -983,6 +987,25 @@ export class Pilgrim {
     }
     this.cooldowns[spell] = seconds;
     return seconds;
+  }
+
+  /** What the last cast cost in time, for as long as it can still be cut short. */
+  private paid: { spell: SpellId; run: { left: number; window: number; seconds: number } | null; stack: { left: number; total: number } | null } | null = null;
+
+  /** #258: it was cut short before it went off: the stack, or the cast of its run, is there again after `wait`. */
+  giveBack(spell: SpellId, wait: number): boolean {
+    const paid = this.paid;
+    if (!paid || paid.spell !== spell) return false;
+    this.paid = null;
+    if (paid.stack) {
+      const spent = this.spent.get(spell);
+      const i = spent?.indexOf(paid.stack) ?? -1;
+      if (spent && i >= 0) spent.splice(i, 1);
+    }
+    if (paid.run) this.repeats.set(spell, { ...paid.run, window: Math.max(paid.run.window, wait + 0.5) });
+    else this.repeats.delete(spell);
+    this.cooldowns[spell] = wait;
+    return true;
   }
 
   /**
