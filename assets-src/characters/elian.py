@@ -30,6 +30,7 @@ WEAR = None  # what the creator's bodies wear (outfits.py): traveller, mage, fig
 if "--wear" in sys.argv:
     WEAR = sys.argv.pop(sys.argv.index("--wear") + 1)
     sys.argv.remove("--wear")
+OWN = WEAR == "own"  # his own clothes over the base body (#262), in his own shoes
 EARS = "round"
 if "--ears" in sys.argv:  # round (his) or elf
     EARS = sys.argv.pop(sys.argv.index("--ears") + 1)
@@ -39,7 +40,7 @@ if "--hair" in sys.argv:  # a (his, swept), tied, back, messy, buzz, samurai
     HAIR_CUT = sys.argv.pop(sys.argv.index("--hair") + 1)
     sys.argv.remove("--hair")
 OUT = sys.argv[2]
-SOLE, TALL, CZ = (996.0, 1.9375, 610.0) if BASE else (1004.0, 1.96, 610.0)  # the base is 1.90 m barefoot
+SOLE, TALL, CZ = (1004.0, 1.9375, 610.0) if OWN else (996.0, 1.9375, 610.0) if BASE else (1004.0, 1.96, 610.0)  # the base is 1.90 m barefoot
 S = TALL / 981
 Y = lambda r: (SOLE - np.asarray(r, float)) * S
 X = lambda o: -np.asarray(o, float) * S
@@ -1248,9 +1249,9 @@ def collars(bv, bw, arm):
         c = mixed(c, mixed(TRIM, TRIM_LOW, 0.7 * smooth(q.e, 12, 13)), 1 - smooth(d, 5.1, 5.5))
         return mixed(c, TRIM_LOW * 0.85, q.inn * 0.9)
 
-    if BASE:
+    if BASE and not OWN:
         pass
-    elif SEA:  # an open collar, folded down
+    elif SEA and not OWN:  # an open collar, folded down
         def soft(q):
             c = np.repeat(SHIRT[None], len(q.h), 0) * lit(q, 0.12)[:, None]
             c = mixed(c, SHIRT_LOW, 0.7 * smooth(q.inn, 0.4, 0.6))
@@ -1611,7 +1612,8 @@ def shoes():
         c = mixed(c, INK, line(r - np.interp(z, [600, 625, 655], [976, 962, 958]), 0.45) * (z > 600) * 0.7)
         return mixed(c, INK, line(o, 0.4) * (z > 648) * (r > 958) * 0.7)
 
-    if SEA:  # canvas on a rope sole, cut low
+    BEACH = SEA and not OWN
+    if BEACH:  # canvas on a rope sole, cut low
         def upper(q):
             o, r, z = q.o - ANKLE[0], q.r, q.z
             c = np.repeat(CORD[None], len(r), 0) * lit(q, 0.14)[:, None]
@@ -1622,7 +1624,7 @@ def shoes():
             return mixed(c, INK, 0.8 * (1 - smooth(r - np.interp(z, [560, 585, 610, 655], [957, 962, 960, 953]), 0.3, 1.0)))
 
     chart("shoe", 640, 300, upper)
-    chart("sole", 128, 128, (lambda q: mixed(np.array([214.0, 186, 140]), np.array([170.0, 138, 96]), smooth(np.sin(q.uv[:, 0] * 260 + q.uv[:, 1] * 9), 0.1, 0.5) * 0.8)) if SEA else lambda q: mixed(SHOE_LOW * 1.15, SHOE_LIT, 0.7 * smooth(np.abs(q.n[:, 1]), 0.75, 0.25) * smooth(q.uv[:, 1], 0.62, 0.35)))
+    chart("sole", 128, 128, (lambda q: mixed(np.array([214.0, 186, 140]), np.array([170.0, 138, 96]), smooth(np.sin(q.uv[:, 0] * 260 + q.uv[:, 1] * 9), 0.1, 0.5) * 0.8)) if BEACH else lambda q: mixed(SHOE_LOW * 1.15, SHOE_LIT, 0.7 * smooth(np.abs(q.n[:, 1]), 0.75, 0.25) * smooth(q.uv[:, 1], 0.62, 0.35)))
     # Trouser legs that fall on them.
     hro = np.array([874, 882, 890, 898, 905, 910, 915, 920, 925, 930, 934, 939, 944, 949, 953, 957])
 
@@ -1658,12 +1660,12 @@ def shoes():
         sx, cz = np.sign(np.sin(a)) * np.abs(np.sin(a)) ** e, np.sign(np.cos(a)) * np.abs(np.cos(a)) ** e
         z = (t[:, 1] + t[:, 2])[:, None] / 2 - (t[:, 2] - t[:, 1])[:, None] / 2 * cz
         waist = lambda z: 1 - 0.17 * smooth(z, 575, 612) + 0.05 * smooth(z, 622, 645)
-        if SEA:  # its rim: low over the instep and round the heel
+        if BEACH:  # its rim: low over the instep and round the heel
             top_ = np.interp(z, [560, 585, 610, 655], [957, 962, 960, 953])
             ro_ = np.maximum(ro[:, None], top_)
-        loaf("shoe", x0 + t[:, 0, None] * sx * waist(z), ro_ if SEA else np.repeat(ro[:, None], 37, 1), z, "shoe")
+        loaf("shoe", x0 + t[:, 0, None] * sx * waist(z), ro_ if BEACH else np.repeat(ro[:, None], 37, 1), z, "shoe")
         for name, rows_, z0, z1, half in (("welt", (991, 991.4, 998, 998.6), 516.6, 655.6, 24.4), ("sole", (998, 998.4, 1003.4, 1004), 516.8, 594, 24.2), ("heel", (985, 985.6, 1003.4, 1004), 606, 654.8, 20.4)):
-            if SEA:  # one flat rope sole from toe to heel
+            if BEACH:  # one flat rope sole from toe to heel
                 if name == "heel":
                     continue
                 z1, rows_ = 655.4, (991, 991.4, 1003.4, 1004) if name == "welt" else rows_
@@ -1673,7 +1675,7 @@ def shoes():
             k = np.array([0.97, 1, 1, 0.97, 0.02])[:, None]
             z = (z0 + z1) / 2 - (z1 - z0) / 2 * cz * k
             loaf(name, x0 + half * sx * k * (waist(z) if name != "heel" else 1), np.repeat(rr[:, None], 37, 1), z, "sole")
-        if SEA:  # the base body has no feet: from the shin down his ankle is ours, into the shoe
+        if BEACH:  # the base body has no feet: from the shin down his ankle is ours, into the shoe
             ar = np.array([893, 899, 905, 912, 919, 926, 933, 940, 947, 954, 962, 970])
             v = rings([[893, 62.4, 14.2, 610.1, 638.9], [905, 62.8, 13.8, 609.8, 639], [915, 62.8, 13.7, 608.6, 640], [925, 62.8, 14.2, 606.4, 641.6], [935, 62.8, 15, 603, 644], [945, 62.8, 15.6, 597, 646.6], [955, 62.8, 16, 590, 648.4], [970, 62.8, 16.4, 578, 649]], ar, 32, sg)
 
@@ -2077,7 +2079,7 @@ if __name__ == "__main__":
         colliders += [(f"Bip_{s}_UpperLeg", down(f"Bip_{s}_UpperLeg", f"Bip_{s}_LowerLeg", 5), 0.087), (f"Bip_{s}_LowerLeg", down(f"Bip_{s}_LowerLeg", f"Bip_{s}_Foot", 5), 0.066)]
     # What the cape lies on when he stands: rounds along the back of the coat, or it sinks through the cloth and its trim breaks off.
     hips = rig.TPOSE["Bip_C_Hips"]
-    for r_ in () if SEA else (450, 500, 550, 600, 650, 700):
+    for r_ in () if SEA and not OWN else (450, 500, 550, 600, 650, 700):
         k_ = np.interp(r_, [450, 700], [48, 62])
         z_ = np.interp(r_, [451, 511, 571, 611, 671, 711], [663.5, 667.5, 674.5, 681, 689.5, 695])
         colliders.append(("Bip_C_Hips", [XYZ(o_, r_, z_ - 17 - k_ - abs(o_) * 0.1) - hips for o_ in (-52, 0, 52)], k_ * S))
@@ -2093,7 +2095,7 @@ if __name__ == "__main__":
     sheet = model.write(OUT, "Elian",
         {k: m for k, m in dict(**(outfits.materials("Eli") if WEAR else {}), face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named(key_ + "Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), plain=named("Plain_SKIN", shade=SHADE["skin"]), hair=named(key_ + "HAIR", shade=SHADE["hair"], outline=True), under=named(key_ + "Under_HAIR", shade=(0.80, 0.80, 0.84)), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84)), nail=named("Nail_Liner_CLOTH", shade=(0.80, 0.80, 0.84))).items() if any(q["material"] == k for q in model.parts)},
         # stiffness, gravity, drag, radius, what it lies on
-        dict(**(dict(LongHair=(1.1, 0.05, 0.4, 0.015, [0])) if CUT in ("tied", "samurai") else {}), **(outfits.springs(rig, Coat=(1.2, 0.2, 0.38, 0.012, [2, 3, 4, 5])) if WEAR else {})) if BASE else dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
+        dict(**(dict(LongHair=(1.1, 0.05, 0.4, 0.015, [0])) if CUT in ("tied", "samurai") else {}), **(dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])) if OWN else outfits.springs(rig, Coat=(1.2, 0.2, 0.38, 0.012, [2, 3, 4, 5])) if WEAR else {})) if BASE else dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
     # The other colours of the same clothes: only the picture differs, <out>.<dye>.png. Hue, how strong, how light; the borders' own colour.
     if "DYES" in os.environ and not SEA:
         import colorsys

@@ -7,7 +7,7 @@ import math
 
 import numpy as np
 
-from kit import P, Weights, curve, cut_along, cut_folds, ease, grid_uv, line, mixed, near, normals, outward, pen, quads, smooth, unit
+from kit import P, Weights, calm, curve, cut_along, cut_folds, ease, grid_uv, line, mixed, near, normals, outward, pen, quads, smooth, unit
 from wardrobe import RGB, Tailor
 
 
@@ -177,24 +177,58 @@ class Cutter(Tailor):
 
 def hidden(which, r, t):
     """Which points of the skin cloth covers, by row and place on the arm."""
-    if which == "heroine":
+    if which in ("heroine", "own"):
         return np.where(t < -0.5, r > 160, t < 1.84)
+    if which == "his own":
+        return np.where(t < -0.5, r > 196, t < 1.66)
     return np.where(t < -0.5, r > (196 if which.startswith("his") else 178), t < (1.10 if which == "his traveller" else 1.82))
 
 
 def wear(which, h, bv, bw, arm, b, own=None):
-    dict(heroine=heroine, traveller=his_traveller if own else traveller, mage=his_mage if own else mage, fighter=his_fighter if own else fighter)[which](Cutter(h, bv, bw, arm, b, own))
+    dict(heroine=heroine, own=his_own if own else heroine, traveller=his_traveller if own else traveller, mage=his_mage if own else mage, fighter=his_fighter if own else fighter)[which](Cutter(h, bv, bw, arm, b, own))
 
 
 def heroine(w):
     """Seraphine's own clothes, each over the base body (#262): the suit a close garment instead of paint on the skin, belt, coat and boots as they are."""
     h = w.h
-    end = np.minimum(np.where(w.t < -0.5, w.r - 153, (1.89 - w.t) * 109), 890 - w.r)
-    w.shell("suit", np.where((w.t > -0.5) & (w.t < 0.3), 12, end), 1.6, (2200, 2200), h.suit, "cloth")
+    # Trousers are cloth: the light runs over them in broad planes, not over every muscle beneath.
+    v, f, n = w.v, w.b["f"], w.b["n"]
+    k = smooth(w.r, 372, 396)[:, None] * (w.t < -0.5)[:, None]
+    w.b = dict(w.b, n=unit(n + (calm(v, f, 90) - n) * k))
+    end = np.minimum(np.where(w.t < -0.5, w.r - 157, (1.89 - w.t) * 109), 890 - w.r)
+    w.shell("suit", np.where((w.t > -0.5) & (w.t < 0.3), 12, end), 1.6, (1800, 1800), h.suit, "cloth")
     h.girdle(w.v, w.w, w.arm)
     h.coat(w.v, w.w, w.arm)
     h.boots()
     w.skin("heroine")
+
+
+def his_own(w):
+    """Elian's own clothes over the base body (#262): jacket and trousers a close garment in the shape his clothes have, the rest as it is."""
+    h, b, v = w.h, w.b, w.v
+    r, o, z, t, f, n = w.r, w.o, w.z, w.t, b["f"], b["n"]
+    c, a = t[f].mean(1), np.abs(o)
+    mid = np.abs(o)[f].mean(1)
+    flesh = (c > 1.72) | (r[f].mean(1) < 184) & (c < 0) & (mid < np.where(r[f].mean(1) < 171, 60, 27)) | (r[f].min(1) >= 877)
+    ahead, sleeve = n[f][..., 2].mean(1) < 0, c > 0.12
+    soft = lambda x: 6 * np.log1p(np.exp(np.clip(x / 6, -30, 30)))
+    lean = a - np.interp(r, [217, 350, 476], [90, 125, 159.5])
+    ww = Weights(w.rig, len(v))
+    ww.w[:, : w.w.shape[1]] = w.w
+    ww = ww.done()
+    for name in ("before", "behind"):  # plain views, so that a straight trim stays straight
+        h.chart(name, 1210, 1930, h.suit)
+    for part, on, side, drop, z0, z1 in (("", ~sleeve, 1.0, 0, 585, 628), ("arms", sleeve, np.tanh(lean / 4), 340, 634, 646)):
+        for name, on2, deep in (("before", ahead, soft(z - z0)), ("behind", ~ahead, soft(z1 - z))):
+            u = o + (np.sign(o) if drop else np.tanh(o / 14)) * (0.55 * side * deep + (66 if drop else 0))
+            plain = np.stack([np.clip((u + 240) / 480, 0, 1), np.clip((r + drop - 140) / 765, 0, 1)], 1)
+            h.put(name + part, v, f[~flesh & on & on2], plain, name, ww, "cloth", n=n, extra=dict(arm=t))
+    h.belt(v, w.w, w.arm)
+    h.shoulders()
+    h.cuffs()
+    h.skirts()
+    h.cape(v, w.w, w.arm)
+    h.shoes()
 
 
 def shaded(q, col, low, side=0.72):

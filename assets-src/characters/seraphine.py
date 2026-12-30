@@ -36,7 +36,7 @@ if "--wear" in sys.argv:
     WEAR = sys.argv.pop(sys.argv.index("--wear") + 1)
     sys.argv.remove("--wear")
 SEA = SEA or BASE  # bare feet and her own skin
-HEELS = WEAR == "heroine"  # her own clothes over the base body (#262): she stands in her boots, not barefoot
+HEELS = WEAR in ("own", "heroine")  # her own clothes over the base body (#262): she stands in her boots, not barefoot
 CLEAN = "--old" not in sys.argv  # since 2026-12-26: one flat tone on a round face, hair in broad clumps (docs/CHARACTERS.md); --old: as before
 sys.argv = [x for x in sys.argv if x != "--old"]
 OUTFIT = None  # her other clothes (wardrobe.py)
@@ -122,6 +122,10 @@ elif HAIR == "hime":  # to the cheek, cut straight across
 #        row   front edge (off, z), outermost (off, z), back edge (off, z): the coat's panels
 COAT = [[360, 46, 577, 61, 611, 40, 652], [368, 48.5, 577, 66, 613, 42, 656], [380, 51.5, 576, 73.5, 617, 43, 661], [400, 55, 576, 83, 620, 44, 671], [420, 58, 576.5, 90.5, 622, 45, 679], [440, 60.5, 577.5, 97, 624, 45.5, 685], [460, 63, 579, 102, 626, 46, 690], [500, 67.5, 581.5, 107, 629, 46, 696], [556, 72.5, 584, 114, 632, 46, 701], [652, 79, 587, 127.5, 636, 46, 708], [748, 87, 589.5, 141.5, 640, 46, 716], [848, 95, 592, 154.5, 645, 46, 724]]
 HEM = wardrobe.LOOK[OUTFIT]["hem"] or 846.0 if OUTFIT else 846.0
+if HEELS:  # cut for the base body: room behind and at the side where its hips are fuller, falling back into the old line
+    _room = lambda r: float(np.interp(r, [366, 400, 430, 465, 500, 560, 660], [0, 9, 17, 18, 15, 8, 0]))
+    _at = lambda r: [float(np.interp(r, [q[0] for q in COAT], [q[k] for q in COAT])) for k in range(1, 7)]
+    COAT = [[r, a, b, c + 0.25 * _room(r), d, e, g + _room(r)] for r, (a, b, c, d, e, g) in ((r, _at(r)) for r in sorted({q[0] for q in COAT} | {400, 430, 465, 500, 560, 660}))]
 if HEM > 848:  # to the floor: the panels go on as they fall
     COAT.append([HEM + 2, 100, 594, 163, 649, 46, 731])
 #        the hole over the hip, in the side view: z, row
