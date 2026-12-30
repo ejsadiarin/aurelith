@@ -23,6 +23,10 @@ describe('gate selection (npm run gates)', () => {
     expect(ids(['src/world/voxel/shapes.ts'])).toEqual(['build', 'test', 'smoke', 'climb', 'voxel', 'perf']);
   });
 
+  it("a hero's new model runs what looks at how they move and hold things", () => {
+    expect(ids(['public/assets/models/vrm/seraphine.vrm'])).toEqual(expect.arrayContaining(['vrm', 'motion', 'run', 'loco', 'hand', 'emotes', 'outfits']));
+  });
+
   it("a check's own script triggers it", () => {
     expect(ids(['scripts/combat-check.ts'])).toEqual(['build', 'test', 'smoke', 'combat']);
   });

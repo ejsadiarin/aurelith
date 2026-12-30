@@ -237,14 +237,14 @@ export const GATES: readonly Gate[] = [
   {
     id: 'loco',
     script: 'loco:metrics',
-    triggers: ['src/core/PlayerController.ts', 'src/game/Locomotion.ts', 'src/visuals/hero/', 'src/core/CameraDirector.ts', 'src/game/Flight.ts'],
+    triggers: ['public/assets/models/vrm/', 'src/core/PlayerController.ts', 'src/game/Locomotion.ts', 'src/visuals/hero/', 'src/core/CameraDirector.ts', 'src/game/Flight.ts'],
     browser: true,
   },
   {
     // #244, #246: the left click outside a fight, the locked view, right click on an enemy.
     id: 'hand',
     script: 'hand:check',
-    triggers: ['src/core/InputController.ts', 'src/core/ActionVerbs.ts', 'src/core/CameraDirector.ts', 'src/core/EncounterDirector.ts', 'src/core/Dialogue.ts'],
+    triggers: ['public/assets/models/vrm/', 'src/core/InputController.ts', 'src/core/ActionVerbs.ts', 'src/core/CameraDirector.ts', 'src/core/EncounterDirector.ts', 'src/core/Dialogue.ts'],
     browser: true,
   },
   {
@@ -265,7 +265,7 @@ export const GATES: readonly Gate[] = [
     // #213: nothing held goes through the body or turns in the hand, on the run and round it.
     id: 'run',
     script: 'run:check',
-    triggers: ['src/visuals/hero/', 'src/visuals/anim/', 'src/visuals/vrm/', 'src/game/Locomotion.ts', 'src/game/ride.ts', 'public/assets/models/hero/', 'scripts/run-check.ts'],
+    triggers: ['public/assets/models/vrm/', 'src/visuals/hero/', 'src/visuals/anim/', 'src/visuals/vrm/', 'src/game/Locomotion.ts', 'src/game/ride.ts', 'public/assets/models/hero/', 'scripts/run-check.ts'],
     browser: true,
     parallel: true,
   },
@@ -273,7 +273,7 @@ export const GATES: readonly Gate[] = [
     // #76: pops, foot slides and facing over 29 movement and combat cases.
     id: 'motion',
     script: 'motion:probe',
-    triggers: ['src/visuals/hero/', 'src/visuals/anim/', 'src/visuals/Mage.ts', 'src/combat/abilityAnims.ts', 'src/combat/swings.ts', 'src/combat/AnimEvents.ts', 'src/core/PlayerController.ts', 'src/game/Locomotion.ts', 'public/assets/models/hero/anims.glb', 'scripts/lib/motion.ts'],
+    triggers: ['public/assets/models/vrm/', 'src/visuals/hero/', 'src/visuals/anim/', 'src/visuals/Mage.ts', 'src/combat/abilityAnims.ts', 'src/combat/swings.ts', 'src/combat/AnimEvents.ts', 'src/core/PlayerController.ts', 'src/game/Locomotion.ts', 'public/assets/models/hero/anims.glb', 'scripts/lib/motion.ts'],
     browser: true,
     parallel: true,
   },
@@ -320,10 +320,10 @@ export const GATES: readonly Gate[] = [
   // #160: every pair of weapons casts what either knows, with the right one in the hand.
   { id: 'pairs', script: 'pairs:check', triggers: ['src/training/', 'src/ui/training.css', 'src/ui/SkillPicker.ts', 'src/ui/skillPicker.css', 'src/core/TrainingMode.ts', 'src/core/SecondHand.ts'], browser: true, parallel: true },
   // The Outfits tab: heroes, clothes, ready-made and own colours.
-  { id: 'emotes', script: 'emotes:check', triggers: ['src/game/emotes.ts', 'src/ui/EmoteWheel.ts', 'src/ui/emoteWheel.css', 'src/visuals/vrm/VrmFace.ts'], browser: true, parallel: true },
+  { id: 'emotes', script: 'emotes:check', triggers: ['public/assets/models/vrm/', 'src/game/emotes.ts', 'src/ui/EmoteWheel.ts', 'src/ui/emoteWheel.css', 'src/visuals/vrm/VrmFace.ts'], browser: true, parallel: true },
   // #155: the character creator, from the title into the world and back out of a save.
   { id: 'creator', script: 'creator:check', triggers: ['src/ui/Creator.ts', 'src/ui/HeroStage.ts', 'src/ui/creator.css', 'src/game/looks.ts', 'src/visuals/vrm/', 'src/visuals/Mage.ts', 'public/assets/models/vrm/created/'], browser: true },
-  { id: 'outfits', script: 'outfits:check', triggers: ['src/training/', 'src/ui/training.css', 'src/game/attire.ts', 'src/visuals/vrm/tint.ts', 'src/core/TrainingMode.ts'], browser: true, parallel: true },
+  { id: 'outfits', script: 'outfits:check', triggers: ['public/assets/models/vrm/', 'src/training/', 'src/ui/training.css', 'src/game/attire.ts', 'src/visuals/vrm/tint.ts', 'src/core/TrainingMode.ts'], browser: true, parallel: true },
   { id: 'second', script: 'second:check', triggers: ['src/combat/freeHand.ts', 'src/core/SecondHand.ts', 'src/game/builds.ts', 'src/game/Pilgrim.ts', 'src/visuals/hero/WeaponCarry.ts', 'src/ui/LoadoutView.ts', 'src/ui/weapons.ts'], browser: true },
   { id: 'weather', script: 'weather:check', triggers: ['src/world/weather.ts', 'src/world/anime/Rain.ts', 'src/world/anime/rainLight.ts', 'src/audio/Soundscape.ts', 'src/world/World.ts'], browser: true },
   // #236: the house one can walk into: its door, its walls, couch and bed.

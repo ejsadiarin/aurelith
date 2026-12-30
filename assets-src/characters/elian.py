@@ -40,7 +40,7 @@ if "--hair" in sys.argv:  # a (his, swept), tied, back, messy, buzz, samurai
     HAIR_CUT = sys.argv.pop(sys.argv.index("--hair") + 1)
     sys.argv.remove("--hair")
 OUT = sys.argv[2]
-SOLE, TALL, CZ = (1004.0, 1.9375, 610.0) if OWN else (996.0, 1.9375, 610.0) if BASE else (1004.0, 1.96, 610.0)  # the base is 1.90 m barefoot
+SOLE, TALL, CZ = (1004.0, 1.96, 610.0) if OWN else (996.0, 1.9375, 610.0) if BASE else (1004.0, 1.96, 610.0)  # the base is 1.90 m barefoot
 S = TALL / 981
 Y = lambda r: (SOLE - np.asarray(r, float)) * S
 X = lambda o: -np.asarray(o, float) * S

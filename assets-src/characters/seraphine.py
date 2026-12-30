@@ -44,7 +44,7 @@ if "--outfit" in sys.argv:
     OUTFIT = sys.argv[sys.argv.index("--outfit") + 1]
     sys.argv = sys.argv[: sys.argv.index("--outfit")]
 DIR, OUT = sys.argv[1], sys.argv[2]
-SOLE, TOP, TALL, CX, CZ = 1000.0, 19.0, 1.947 if BASE else 1.86, 260.0, 620.0  # the base is 1.90 m barefoot
+SOLE, TOP, TALL, CX, CZ = 1000.0, 19.0, 1.947 if BASE and not HEELS else 1.86, 260.0, 620.0  # the base is 1.90 m barefoot; in her own clothes she is as tall as she always was
 S = TALL / (SOLE - TOP)
 FOOT = 1.12 * TALL / 1.86  # the bare foot against the base body's
 GROUND = 925 + 0.087 * FOOT / S if SEA and not HEELS else SOLE  # the row she stands on: barefoot she is as much smaller as her heels were high

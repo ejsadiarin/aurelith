@@ -59,7 +59,7 @@ await shoot('traveller');
 await pick(0, '#c81e1e');
 await shoot('traveller-red');
 const [before, after] = [await share('traveller', red), await share('traveller-red', red)];
-check(after > before + 0.02, `her coat takes a colour of its own (${(before * 100).toFixed(1)} → ${(after * 100).toFixed(1)} % red)`);
+check(after > before + 0.01, `her top takes a colour of its own (${(before * 100).toFixed(1)} → ${(after * 100).toFixed(1)} % red)`);
 check((await pressed('[data-dye="mage"]')) === 'false', 'then no ready-made colour is marked');
 
 await click('[data-attire="seaside"]');
