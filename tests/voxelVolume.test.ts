@@ -3,7 +3,7 @@ import { surfaceNets } from '../src/world/voxel/SurfaceNets';
 import { SPIRE_SITES, VOXEL_SPIRES } from '../src/world/Crags';
 import { slabShape } from '../src/world/TrainingArena';
 import { spireShape } from '../src/world/voxel/shapes';
-import { VoxelVolume, type VolumeShape } from '../src/world/voxel/VoxelVolume';
+import { chunkOf, VoxelVolume, type VolumeShape } from '../src/world/voxel/VoxelVolume';
 
 /** A 6 m wide, 20 m tall spire standing on flat ground at y = 0. */
 const spire: VolumeShape = {
@@ -79,7 +79,15 @@ describe('voxel volumes (#23)', () => {
     const volume = new VoxelVolume(spire);
     const [cx, cy, cz] = volume.chunkCounts();
     let tris = 0;
-    for (let k = 0; k < cz; k++) for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) tris += surfaceNets(volume.chunkInput(i, j, k)).indices.length;
+    for (let k = 0; k < cz; k++) {
+      // As the workers get them: cut out of a copy of their layer.
+      const layer = volume.layer(k);
+      for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) {
+        const input = chunkOf(layer, i, j);
+        expect(input).toEqual(volume.chunkInput(i, j, k));
+        tris += surfaceNets(input).indices.length;
+      }
+    }
     const whole = surfaceNets({ sdf: volume.data, nx: volume.nx, ny: volume.ny, nz: volume.nz, scale: 0.5, ox: volume.ox, oy: volume.oy, oz: volume.oz });
     expect(tris).toBe(whole.indices.length);
     expect(volume.bytes).toBeLessThan(1e6);
@@ -144,5 +152,38 @@ describe('voxel volumes (#23)', () => {
     for (const index of VOXEL_SPIRES) expect(islands(new VoxelVolume(spireShape(SPIRE_SITES[index], hills)), hills)).toEqual([]);
     const slab = slabShape();
     expect(islands(new VoxelVolume(slab), slab.ground)).toEqual([]);
+  });
+
+  it('#42: a slab passes over rows it cannot change, and only over those', () => {
+    let state = 5;
+    const rnd = (): number => ((state = (Math.imul(state, 1103515245) + 12345) >>> 0) >>> 8) / 0x1000000;
+    let cut = 0;
+    for (let run = 0; run < 30; run++) {
+      const volume = new VoxelVolume(spire);
+      for (let step = 0; step < 6; step++) {
+        const [x, y, z] = [rnd() * 7 - 3.5, rnd() * 20, rnd() * 7 - 3.5];
+        if (rnd() < 0.3) volume.carveSphere(x, y, z, 0.8 + rnd() * 2.6);
+        // New rock in what was a row of air.
+        if (rnd() < 0.5) volume.addSphere(x * 1.1, y, z * 1.1, 0.7 + rnd(), 2);
+        if (rnd() < 0.3) volume.detach();
+        const l = Math.hypot(0.6 * x, 3, z);
+        const [nx, ny, nz] = [(0.6 * x) / l, 3 / l, z / l];
+        const d = ny * y;
+        const expected = volume.data.slice();
+        for (let k = 1; k < volume.nz - 1; k++) for (let j = 1; j < volume.ny - 1; j++) for (let i = 1; i < volume.nx - 1; i++) {
+          const at = volume.index(i, j, k);
+          const far = Math.abs(nx * (volume.ox + i * 0.5) + ny * (volume.oy + j * 0.5) + nz * (volume.oz + k * 0.5) - d);
+          if (far <= 0.4 + 3 && 0.4 - far > expected[at]) {
+            expected[at] = 0.4 - far;
+            cut++;
+          }
+        }
+        volume.carveSlab(nx, ny, nz, d, 0.8);
+        let worst = 0;
+        for (let i = 0; i < expected.length; i++) worst = Math.max(worst, Math.abs(expected[i] - volume.data[i]));
+        expect(worst).toBeLessThan(1e-5);
+      }
+    }
+    expect(cut).toBeGreaterThan(10000);
   });
 });

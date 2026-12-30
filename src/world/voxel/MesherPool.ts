@@ -1,5 +1,6 @@
 import { meshAndPaint, type MeshJob, type PaintedMesh } from './meshJob';
-import type { MeshRequest, MeshResult } from './mesher.worker';
+import type { LayerRequest, MeshRequest, MeshResult } from './mesher.worker';
+import { chunkOf, type VoxelLayer } from './VoxelVolume';
 
 /**
  * Two Surface Nets + paint workers (#23); falls back to meshing inline where Workers
@@ -46,6 +47,16 @@ export class MesherPool {
       this.pending.set(id, resolve);
       worker.postMessage(request, transfer);
     });
+  }
+
+  /** Mesh chunks [i, j] of one layer, whose samples go to a worker in one piece (#42). One promise per chunk, in order. */
+  meshLayer(layer: VoxelLayer, painter: number, chunks: ReadonlyArray<readonly [number, number]>): Array<Promise<PaintedMesh & { ms: number }>> {
+    if (this.workers.length === 0) return chunks.map(([i, j]) => this.mesh({ ...chunkOf(layer, i, j), painter }));
+    this.stats.jobs += chunks.length;
+    const request: LayerRequest = { layer, painter, chunks: chunks.map(([i, j]) => ({ id: this.nextId++, i, j })) };
+    const results = request.chunks.map(({ id }) => new Promise<PaintedMesh & { ms: number }>((resolve) => this.pending.set(id, resolve)));
+    this.workers[this.turn++ % this.workers.length].postMessage(request, [layer.data.buffer as ArrayBuffer, layer.mat.buffer as ArrayBuffer]);
+    return results;
   }
 
   private done(result: MeshResult): void {
