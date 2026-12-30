@@ -21,6 +21,7 @@ function unit(shape: Shape): THREE.BufferGeometry {
 export class KingdomBlocks {
   readonly group = new THREE.Group();
   private readonly paving = masonry('castle');
+  private readonly water = new THREE.MeshStandardMaterial({ color: 0x3f9fc4, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 });
   private readonly material = masonry('castle');
 
   constructor(physics: Physics, ground: (x: number, z: number) => number, royal: Royal) {
@@ -71,6 +72,12 @@ export class KingdomBlocks {
     }
     for (const s of Object.values(shapes)) s.dispose();
     this.pave(plan.paving, ground);
+    for (const p of plan.pools) {
+      const g = new THREE.RingGeometry(p.inner, p.r, p.inner ? 160 : 28).rotateX(-Math.PI / 2);
+      const mesh = new THREE.Mesh(g, this.water);
+      mesh.position.set(p.x, p.y, p.z);
+      this.group.add(mesh);
+    }
   }
 
   /** Slabs laid on the land, a hand above it: only to look at. */
@@ -128,5 +135,6 @@ export class KingdomBlocks {
     this.group.traverse((o) => void (o instanceof THREE.Mesh && o.geometry.dispose()));
     this.material.dispose();
     this.paving.dispose();
+    this.water.dispose();
   }
 }

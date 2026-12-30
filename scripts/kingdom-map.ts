@@ -27,12 +27,13 @@ const plan = kingdomPlan(g, 'ribs');
 const hex = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 const paving = plan.paving.map((p) => 'r' in p ? `<circle cx="${px(p.x)}" cy="${pz(p.z)}" r="${p.r * K}" fill="#f1e8d2"/>`
   : `<polyline points="${p.pts.map(([x, z]) => `${px(x)},${pz(z)}`).join(' ')}" fill="none" stroke="${p.half > 5 ? '#f3d58a' : '#eee4cc'}" stroke-width="${p.half * 2 * K}" stroke-linejoin="round"/>`).join('');
+const pools = plan.pools.map((p) => p.inner ? `<circle cx="${px(p.x)}" cy="${pz(p.z)}" r="${((p.r + p.inner) / 2) * K}" fill="none" stroke="#4f9dbd" stroke-width="${(p.r - p.inner) * K}"/>` : `<circle cx="${px(p.x)}" cy="${pz(p.z)}" r="${p.r * K}" fill="#4f9dbd"/>`);
 const shapes = plan.blocks.filter((b) => b.w > 1.5 && b.d > 1).sort((a, b) => a.y + a.h - b.y - b.h).map((b) => b.shape === 'box' || b.shape === 'roof'
   ? `<rect x="${(-b.w / 2) * K}" y="${(-b.d / 2) * K}" width="${b.w * K}" height="${b.d * K}" transform="translate(${px(b.x)} ${pz(b.z)}) rotate(${(-b.yaw * 180) / Math.PI})" fill="${hex(b.tone)}" stroke="#2a2a33" stroke-width="${faceOf(b.tone) === FACE.plain ? 0 : 0.35}"/>`
   : `<circle cx="${px(b.x)}" cy="${pz(b.z)}" r="${(b.w / 2) * K}" fill="${hex(b.tone)}"/>`).join('');
 const label = (x: number, z: number, text: string, size = 26): string => `<text x="${px(x)}" y="${pz(z)}" font-size="${size}" text-anchor="middle" font-family="DejaVu Sans" font-weight="700" fill="#1b2030" stroke="#fffbe8" stroke-width="6" paint-order="stroke">${text}</text>`;
 const { capital } = KINGDOM;
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${paving}${shapes}
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${paving}${pools[0]}${shapes}${pools.slice(1).join('')}
 ${label(-580, 520, 'New bridge', 22)}${label(-790, 640, 'Highbell: the gateway', 22)}${label(-880, 530, 'First view', 20)}${label(-1170, 545, "King's Road", 22)}${label(capital.x, capital.z + 8, 'Royal castle', 30)}${label(capital.x, capital.z - capital.r - 22, 'THE CAPITAL', 40)}
 ${SQUARES.map((s) => label(s.at[0], s.at[1] + 5, s.name.replace("'", '&#39;'), 19)).join('')}${VILLAGES.map((v) => label(v.x, v.z - v.r - 14, v.name.replace("'", '&#39;'), 26)).join('')}
 <rect x="${W - 330}" y="${H - 46}" width="${200 * K}" height="8" fill="#1b2030"/><text x="${W - 330}" y="${H - 54}" font-size="22" font-family="DejaVu Sans" fill="#1b2030">200 m</text></svg>`;

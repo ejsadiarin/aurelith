@@ -10,7 +10,7 @@ export const KINGDOM = {
   hall: { from: -768, to: -866, z: 560, half: 8, low: 7, high: 17, roof: 35 },
   /** The terrace behind the castle: the first view. */
   view: { x: -880, z: 560, r: 21, level: 17 },
-  capital: { x: -1900, z: 470, r: 430, level: 16, inner: 212, innerLevel: 30, hill: 62, hillLevel: 62 },
+  capital: { x: -1900, z: 470, r: 430, level: 16, inner: 212, innerLevel: 24, hill: 62, hillLevel: 58, moat: { from: 219, to: 238, bed: 18.4, water: 19.4 } },
   /** The kingdom's land. */
   land: { x0: -2820, x1: -860, z0: -300, z1: 1120 },
   roadHalf: 8,
@@ -63,7 +63,10 @@ export function lineDistance(pts: ReadonlyArray<P2>, x: number, z: number): numb
 function ringLevel(r: number): number {
   const { hill, hillLevel, inner, innerLevel, level } = CAP;
   if (r < inner) return lerp(hillLevel, innerLevel, smoothstep(hill, hill + 24, r));
-  return lerp(innerLevel, level, smoothstep(inner, inner + 7, r));
+  // The moat, a promenade at the bridges' height beyond it, then the lower city.
+  const { from, to, bed } = CAP.moat;
+  if (r < (from + to) / 2) return lerp(innerLevel, bed, smoothstep(from, from + 1.5, r));
+  return r < 256 ? lerp(bed, innerLevel, smoothstep(to - 1.5, to, r)) : lerp(innerLevel, level, smoothstep(256, 290, r));
 }
 
 /** The four gates' streets lie on two lines through the castle: how far along one, how far beside it. */
@@ -95,8 +98,7 @@ export function kingdomGround(x: number, z: number, h: number, brook: number): n
       let g = ringLevel(r);
       const [along, beside, front] = crossAt(x, z);
       const edge = smoothstep(roadHalf, roadHalf + 2.5, beside);
-      // Ramps through the inner wall on all four sides, and one long one up to the castle.
-      if (along > CAP.inner && along < CAP.inner + 60) g = lerp(lerp(CAP.innerLevel, CAP.level, (along - CAP.inner) / 56), g, edge);
+      // One long ramp up to the castle.
       if (front && along > CAP.hill - 2 && along < 158) g = lerp(lerp(CAP.hillLevel, CAP.innerLevel, clamp((along - CAP.hill) / 92, 0, 1)), g, edge);
       h = lerp(g, h, smoothstep(CAP.r + 14, CAP.r + 130, r));
     }
@@ -150,6 +152,14 @@ export interface Block {
 }
 /** A street or square of slabs laid on the land. */
 export type Paving = { pts: P2[]; half: number } | { x: number; z: number; r: number };
+/** Still water: a disc, or a ring from `inner` to r. */
+export interface Pool {
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  inner: number;
+}
 
 export const TONE = { stone: 0xcfcabd, stone2: 0xc2b9a6, stone3: 0xb4b5b8, roof: 0x5f6f8c, roof2: 0x77584c, wall: 0xbdb8ab, royal: 0xe9e2d2, royalRoof: 0xc9a14a, noble: 0xd6d8dc, nobleRoof: 0x3f5596, knightsRoof: 0x8e4238, dark: 0x343843, cloth: 0xd98b35, folk: 0xf6efe0, leaf: 0x6fa04a, leaf2: 0x4f8a4a, field: 0xd9bf5c };
 const ROOFS = new Set<number>([TONE.roof, TONE.roof2, TONE.royalRoof, TONE.nobleRoof, TONE.knightsRoof]);
@@ -167,16 +177,18 @@ export const SQUARES = [
   { id: 'market', name: 'Great market', at: onAxis(330), r: 44 },
   { id: 'ranks', name: 'Five ranks', at: onAxis(172), r: 26 },
   { id: 'lists', name: 'The lists', at: onAxis(215, -255), r: 48 },
+  { id: 'school', name: "Knights' academy", at: onAxis(-172, -286), r: 60 },
   { id: 'nobles', name: 'Noble houses', at: onAxis(-60, 150), r: 26 },
   { id: 'crafts', name: "Guilds' square", at: onAxis(40, 325), r: 30 },
   { id: 'fair', name: 'Festival square', at: onAxis(-310, 60), r: 40 },
 ] as const;
 
-const RINGS = [128, 168, 245, 285, 325, 365, 403];
+const RINGS = [128, 168, 246, 285, 325, 365, 403];
 
 export interface KingdomPlan {
   blocks: Block[];
   paving: Paving[];
+  pools: Pool[];
   /** Houses in the capital and in the villages. */
   houses: [number, number];
 }
@@ -185,6 +197,7 @@ export interface KingdomPlan {
 export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
   const blocks: Block[] = [];
   const paving: Paving[] = [];
+  const pools: Pool[] = [];
   const add: Add = (shape, x, y, z, w, h, d, yaw = 0, tone = TONE.stone) => void blocks.push({ shape, x, y, z, w, h, d, yaw, tone });
   const tower: Tower = (x, y, z, r, h, tone = TONE.wall, cap = TONE.roof) => {
     add('round', x, y - 6, z, r * 2, h + 6, r * 2, 0, tone);
@@ -238,13 +251,13 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     statue(kx, kz, 46, Math.atan2(AXIS.x, AXIS.z));
   }
 
-  capital(g, add, tower, figure, statue, house, paving, rnd, royal);
+  capital(g, add, tower, figure, statue, house, paving, pools, rnd, royal);
   const inCity = blocks.filter((b) => b.shape === 'roof' && b.w > 6).length;
   for (const v of VILLAGES) village(v, g, add, tower, figure, house, paving, rnd);
   const houses = blocks.filter((b) => b.shape === 'roof' && b.w > 6).length;
   for (const pts of ROADS_K) paving.push({ pts, half: 2.8 });
   countryside(g, add, rnd);
-  return { blocks, paving, houses: [inCity, houses - inCity] };
+  return { blocks, paving, pools, houses: [inCity, houses - inCity] };
 }
 
 /** The larger bridge, the hall through Highbell's rock, the terrace. */
@@ -291,7 +304,7 @@ type House = (x: number, z: number, w: number, d: number, h: number, yaw: number
 type Figure = (x: number, z: number, tone?: number, y?: number) => void;
 type Statue = (x: number, z: number, tall: number, yaw: number, tone?: number) => void;
 
-function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Statue, house: House, paving: Paving[], rnd: () => number, royal: Royal): void {
+function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Statue, house: House, paving: Paving[], pools: Pool[], rnd: () => number, royal: Royal): void {
   const base = Math.atan2(AXIS.z, AXIS.x);
   const polar = (r: number, a: number): [number, number] => [CAP.x + Math.cos(a) * r, CAP.z + Math.sin(a) * r];
   /** Ring streets are not drawn with a compass: they wander by a few metres. */
@@ -300,8 +313,38 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   // Four great streets.
   for (let k = 0; k < 4; k++) {
     const a = base + (k * Math.PI) / 2;
-    paving.push({ pts: [polar(k ? CAP.hill + 26 : CAP.hill - 6, a), polar(CAP.inner, a), polar(CAP.inner + 60, a), polar(CAP.r + 2, a)], half: KINGDOM.roadHalf });
+    paving.push({ pts: [polar(k ? CAP.hill + 26 : CAP.hill - 6, a), polar(CAP.moat.from, a)], half: KINGDOM.roadHalf }, { pts: [polar(CAP.moat.to, a), polar(CAP.r + 2, a)], half: KINGDOM.roadHalf });
+    // The moat's bridge.
+    const { from, to } = CAP.moat;
+    const [mx, mz] = polar((from + to) / 2, a);
+    add('box', mx, CAP.innerLevel - 1.4, mz, to - from + 3, 1.5, 20, -a, TONE.royal);
+    for (const s of [-1, 1]) {
+      const side = (s * 9.6) / ((from + to) / 2);
+      add('box', ...raised(polar((from + to) / 2, a + side), CAP.innerLevel), to - from + 3, 1.2, 0.8, -a, TONE.royal);
+      for (const r of [from + 1, to - 1]) statue(...polar(r + (r < 228 ? -6 : 6), a + (s * 12.5) / r), 8, -a + Math.PI / 2);
+    }
   }
+  pools.push({ x: CAP.x, y: CAP.moat.water, z: CAP.z, r: CAP.moat.to - 0.4, inner: CAP.moat.from + 0.4 });
+  // Its quay walls.
+  for (const [r, out] of [[CAP.moat.from + 0.6, 0], [CAP.moat.to - 0.6, 1]] as const) {
+    const n = Math.round(r / 1.6);
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * Math.PI * 2;
+      const bridge = Math.abs(Math.sin((a - base) * 2)) * r * 0.5 < 11;
+      add('box', ...raised(polar(r, a), CAP.moat.bed - 1), 1.2, CAP.innerLevel - CAP.moat.bed + (out && !bridge ? 1.9 : 1), ((Math.PI * 2) / n) * r + 0.3, -a, TONE.wall);
+    }
+  }
+  const fountain = (x: number, z: number, r: number): void => {
+    const y = g(x, z);
+    for (let i = 0; i < 16; i++) {
+      const a = ((i + 0.5) / 16) * Math.PI * 2;
+      add('box', x + Math.cos(a) * r, y - 0.5, z + Math.sin(a) * r, 0.7, 1.5, r * 0.42, -a, TONE.royal);
+    }
+    pools.push({ x, y: y + 0.7, z, r, inner: 0 }, { x, y: y + r * 0.62, z, r: r * 0.42, inner: 0 });
+    add('round', x, y, z, r * 0.3, r * 0.5, r * 0.3, 0, TONE.royal);
+    add('round', x, y + r * 0.5, z, r * 0.92, r * 0.1, r * 0.92, 0, TONE.royal);
+    add('round', x, y + r * 0.6, z, r * 0.14, r * 0.5, r * 0.14, 0, TONE.royal);
+  };
   paving.push({ x: CAP.x, z: CAP.z, r: CAP.hill - 1 });
   // Lanes from ring to ring, between them.
   const LANES = 24;
@@ -317,7 +360,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
     // Houses on both sides.
     for (const s of [-1, 1]) {
       const rowR = r + s * (r < CAP.inner ? 13 : 9.9);
-      if (rowR > CAP.r - 14 || (rowR > CAP.inner - 9 && rowR < CAP.inner + 14) || rowR < CAP.hill + 32) continue;
+      if (rowR > CAP.r - 14 || (rowR > CAP.inner - 9 && rowR < CAP.moat.to + 9) || rowR < CAP.hill + 32) continue;
       for (let a = 0; a < Math.PI * 2; ) {
         const noble = r < CAP.inner;
         const w = noble ? 14 + rnd() * 7 : 8 + rnd() * 6;
@@ -333,7 +376,8 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
         if ((!noble || Math.round(lane) % 3 === 0) && near < 2.9 + w / 2) continue;
         if (SQUARES.some((q) => Math.hypot(x - q.at[0], z - q.at[1]) < q.r + 6.5)) continue;
         const [lx, lz] = SQUARES[2].at;
-        const knights = !noble && Math.hypot(x - lx, z - lz) < 135;
+        const [ax, az] = SQUARES[3].at;
+        const knights = !noble && Math.min(Math.hypot(x - lx, z - lz), Math.hypot(x - ax, z - az)) < 135;
         const h = (noble ? 11 : 6.5) + rnd() * 6 + (r === RINGS[2] ? 2 : 0);
         house(x, z, w, noble ? 12 : 9 + rnd() * 2, h, -at - Math.PI / 2, noble ? TONE.noble : [TONE.stone, TONE.stone2, TONE.stone3][Math.floor(rnd() * 3)], noble ? TONE.nobleRoof : knights ? TONE.knightsRoof : rnd() > 0.7 ? TONE.roof2 : TONE.roof);
         if (noble && rnd() > 0.8) tower(...tuple(polar(rowR + 7, at + step / 2), g), 2.6, 20 + rnd() * 6, TONE.noble, TONE.nobleRoof);
@@ -365,7 +409,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
     }
   }
   // Squares.
-  const [market, ranks, lists, nobles, crafts, fair] = SQUARES.map((s) => ({ x: s.at[0], z: s.at[1], r: s.r }));
+  const [market, ranks, lists, school, nobles, crafts, fair] = SQUARES.map((s) => ({ x: s.at[0], z: s.at[1], r: s.r }));
   for (const ring of [22, 33]) {
     for (let i = 0; i < ring; i++) {
       const a = (i / ring) * Math.PI * 2;
@@ -392,8 +436,11 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
     }
   }
   for (let i = 0; i < 20; i++) figure(lists.x - 14 + (i % 5) * 7, lists.z - 10 + Math.floor(i / 5) * 7, TONE.knightsRoof);
-  statue(nobles.x, nobles.z, 16, 0);
-  statue(crafts.x, crafts.z, 13, 1);
+  for (const s of [-1, 1]) fountain(...onAxis(330, s * 14), 6);
+  fountain(nobles.x, nobles.z, 9);
+  fountain(crafts.x, crafts.z, 8);
+  for (const s of [-1, 1]) fountain(...onAxis(44, s * 34), 7);
+  academy(school.x, school.z, g, add, tower, figure, statue, fountain);
   statue(fair.x, fair.z, 24, base);
   // Folk on the great streets.
   for (let k = 0; k < 4; k++) {
@@ -401,6 +448,40 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
     for (let r = 100; r < CAP.r + 40; r += k ? 6 : 2.4) figure(...polar(r, a + ((rnd() - 0.5) * 14) / r));
   }
   ROYAL[royal](add, tower);
+}
+const raised = ([x, z]: [number, number], y: number): [number, number, number] => [x, y, z];
+
+/**
+ * The knights' academy: a great hall with a clock tower, two wings and a gatehouse round a drill yard, and a statue
+ * for every founder. Its front looks to the castle.
+ */
+function academy(cx: number, cz: number, g: Ground, add: Add, tower: Tower, figure: Figure, statue: Statue, fountain: (x: number, z: number, r: number) => void): void {
+  const y = g(cx, cz);
+  const a = Math.atan2(CAP.z - cz, CAP.x - cx);
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  /** f toward the castle, q to the side. */
+  const to = (f: number, q: number): [number, number] => [cx + c * f - s * q, cz + s * f + c * q];
+  const wing = (f: number, q: number, long: number, deep: number, tall: number, across: boolean): void => {
+    const yaw = across ? -a - Math.PI / 2 : -a;
+    const [x, z] = to(f, q);
+    add('box', x, y - 5, z, long, tall + 5, deep, yaw, TONE.noble);
+    add('roof', x, y + tall, z, long + 1.4, deep * 0.62, deep + 1.4, yaw, TONE.nobleRoof);
+  };
+  wing(-42, 0, 74, 20, 24, true);
+  for (const q of [-1, 1]) {
+    wing(-4, q * 40, 60, 13, 14, false);
+    tower(...raised(to(-42, q * 38), y), 6, 34, TONE.noble, TONE.nobleRoof);
+    tower(...raised(to(30, q * 40), y), 4.6, 24, TONE.noble, TONE.nobleRoof);
+    wing(32, q * 24, 26, 9, 9, true);
+    tower(...raised(to(32, q * 9.5), y), 3.6, 19, TONE.royal, TONE.nobleRoof);
+    for (const f of [-22, -4, 14]) statue(...to(f, q * 28), 7, a);
+  }
+  add('box', ...raised(to(-32, 0), y - 4), 13, 62, 13, -a, TONE.royal);
+  add('cone', ...raised(to(-32, 0), y + 58), 18, 24, 18, 0, TONE.royalRoof);
+  add('box', ...raised(to(32, 0), y + 10), 6, 7, 17, -a, TONE.royal);
+  fountain(...to(18, 0), 5);
+  // Pupils at drill, in rows.
+  for (let i = 0; i < 6; i++) for (let k = 0; k < 7; k++) figure(...to(-18 + i * 4.5, -13.5 + k * 4.5), RANKS[Math.min(1, i % 3)]);
 }
 const tuple = ([x, z]: [number, number], g: Ground): [number, number, number] => [x, g(x, z), z];
 
