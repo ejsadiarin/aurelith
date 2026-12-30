@@ -20,8 +20,8 @@ const FAR = 6;
 /** How high the two places stand, whatever the sun does: a low sun would throw shade sideways instead of below a hem. */
 const HIGH = (55 * Math.PI) / 180;
 const LOW = (28 * Math.PI) / 180;
-/** Only what stands off by about three centimetres casts: hair, arms, bust, panels. Less, and tight cloth blotches itself in every crease. */
-const BIAS = 0.03;
+/** Only what stands off by about a centimetre casts; garments lie 3 to 4 mm off the skin. */
+const BIAS = 0.012;
 /** From the eye, m: full until the first, gone at the second. */
 const FADE = [12, 18] as const;
 
@@ -31,7 +31,7 @@ uniform highp sampler2DShadow uCsMap;
 uniform mat4 uCsHigh;
 uniform mat4 uCsLow;
 uniform vec3 uCsTo[ 2 ]; // toward the two places
-uniform vec4 uCs; // amount, second step
+uniform vec4 uCs; // amount, second step, how much darker than the cloth's own shade
 float clothCut( mat4 m, vec3 at, float half_ ) {
   vec3 c = ( m * vec4( at, 1.0 ) ).xyz * 0.5 + 0.5;
   if ( any( lessThan( c, vec3( 0.002 ) ) ) || any( greaterThan( c, vec3( 0.998 ) ) ) ) return 0.0;
@@ -108,7 +108,7 @@ export class ClothShade {
       uCsHigh: { value: new THREE.Matrix4() },
       uCsLow: { value: new THREE.Matrix4() },
       uCsTo: { value: [new THREE.Vector3(), new THREE.Vector3()] },
-      uCs: { value: new THREE.Vector4(1, 1, 1, 0) },
+      uCs: { value: new THREE.Vector4(1, 1, 0, 0) },
     };
     this.scene.matrixWorldAutoUpdate = false;
   }
@@ -219,6 +219,7 @@ export function takeClothShade(material: MToonMaterial, shade: ClothShade, much:
       float csOne = smoothstep( 0.35, 0.65, clothCut( uCsHigh, csAt, 0.0 ) ) * uCs.x * smoothstep( 0.1, 0.35, dot( csN, uCsTo[ 0 ] ) );
       float csTwo = csOne > 0.0 ? csOne * uCs.y * smoothstep( 0.35, 0.65, clothCut( uCsLow, csAt, 1.0 ) ) * smoothstep( 0.25, 0.55, dot( csN, uCsTo[ 1 ] ) ) : 0.0;
       material.shadeColor *= mix( vec3( 1.0 ), vec3( 0.75, 0.66, 0.70 ), csTwo * ${much.toFixed(2)} );
+      material.shadeColor *= mix( vec3( 1.0 ), vec3( 0.62, 0.55, 0.62 ), csOne * uCs.z );
       material.shadingShift -= 2.0 * csOne * ${much.toFixed(2)};
     }
   }
