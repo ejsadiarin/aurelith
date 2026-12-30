@@ -184,7 +184,7 @@ export class Ambience {
   }
 }
 
-const PUFFS = 9;
+const PUFFS = 14;
 
 /** Smoke from the chimneys: a few of the painted clouds, small, rising and leaning with the wind. */
 export class ChimneySmoke {
@@ -198,17 +198,16 @@ export class ChimneySmoke {
       const phase = rnd();
       for (let i = 0; i < PUFFS; i++) {
         pos.push(c.x, c.y, c.z);
-        seed.push((i + phase) / PUFFS, rnd(), Math.floor(rnd() * 8), rnd());
+        seed.push((i + phase) / PUFFS, rnd(), rnd() * 40, rnd());
       }
     }
     const g = new THREE.InstancedBufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1.25, 0, -1, 1.25, 0], 3));
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
     g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(pos), 3));
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(seed), 4));
     g.instanceCount = at.length * PUFFS;
-    const uniforms: Record<string, THREE.IUniform> = { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS }, uClouds: { value: null } };
-    void cloudPicture().then((t) => (uniforms.uClouds.value = t));
+    const uniforms: Record<string, THREE.IUniform> = { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS } };
     this.mesh = new THREE.Mesh(
       g,
       new THREE.ShaderMaterial({
@@ -219,33 +218,42 @@ export class ChimneySmoke {
           attribute vec3 aAt;
           attribute vec4 aSeed;
           varying vec2 vUv;
-          varying vec2 vLife;
+          varying vec3 vLife;
           void main() {
-            float life = fract(aSeed.x + M_TIME * 0.055);
+            // Uneven in time and place, or the puffs stand in a column.
+            float life = fract(aSeed.x + (aSeed.y - 0.5) * 0.06 + M_TIME * 0.055);
             float up = life * 7.5;
-            vec3 p = aAt + vec3(0.32, 0.0, 0.14) * up * (0.4 + life) + vec3(sin(M_TIME * 0.7 + aSeed.y * 6.0) * 0.25 * life, up, 0.0);
-            float size = 0.34 + life * 1.55;
+            vec3 p = aAt + vec3(0.32, 0.0, 0.14) * up * (0.4 + life) + vec3(sin(M_TIME * 0.7 + aSeed.y * 6.0) * 0.45 * life, up, 0.0);
+            float size = (0.3 + life * 1.5) * (0.75 + 0.5 * aSeed.w);
             vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-            p += r * position.x * size + vec3(0.0, (position.y - 0.5) * size, 0.0);
-            float flip = aSeed.w > 0.5 ? 1.0 : -1.0;
-            vec2 cell = vec2(mod(aSeed.z, 4.0), floor(aSeed.z / 4.0));
-            vUv = vec2((cell.x + 0.5 + position.x * flip * 0.48) * 0.25, 1.0 - (cell.y + 1.0 - position.y / 1.25 * 0.98) * 0.5);
-            vLife = vec2(life, dot(M_SUN_DIR, r) * flip * 0.5 + 0.5);
+            vec3 u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+            p += (r * position.x + u * position.y) * size;
+            vUv = position.xy;
+            vLife = vec3(life, aSeed.z, dot(M_SUN_DIR, r));
             gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
           }`,
         fragmentShader: /* glsl */ `
           ${MOOD_GLSL}
           ${OVERLAY_GLSL}
-          uniform sampler2D uClouds;
           varying vec2 vUv;
-          varying vec2 vLife;
+          varying vec3 vLife;
+          float sh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+          float sn(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(sh(i), sh(i + vec2(1.0, 0.0)), f.x), mix(sh(i + vec2(0.0, 1.0)), sh(i + vec2(1.0, 1.0)), f.x), f.y);
+          }
           void main() {
             float gap = overlayGap();
             if (gap < 0.0) discard;
-            vec4 t = texture2D(uClouds, vUv);
-            float s = smoothstep(0.05, 0.6, mix(t.g, t.r, vLife.y) * 0.78 + t.b * 0.22);
+            // A round breath of smoke whose rim curls and frays as it rises; each turned another way.
+            float turn = vLife.y + vLife.x * 1.4;
+            vec2 q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * vUv;
+            float curl = sn(q * 1.9 + vLife.y) * 0.65 + sn(q * 4.3 - vLife.y + vLife.x * 2.0) * 0.35;
+            float body = smoothstep(0.02, 0.62, 1.0 - length(vUv) - curl * 0.42);
+            float s = clamp(0.5 + 0.38 * vUv.y + 0.3 * vUv.x * vLife.z + (curl - 0.5) * 0.5, 0.0, 1.0);
             vec3 col = mix(M_CLOUD_LO * 0.9 + 0.08, M_CLOUD_MID * 0.6 + M_SUN * 0.3, s);
-            gl_FragColor = vec4(col, t.a * 0.62 * smoothstep(0.0, 0.08, vLife.x) * pow(1.0 - vLife.x, 1.3) * smoothstep(0.0, 0.8, gap));
+            gl_FragColor = vec4(col, body * 0.5 * smoothstep(0.0, 0.08, vLife.x) * pow(1.0 - vLife.x, 1.3) * smoothstep(0.0, 0.8, gap));
           }`,
         transparent: true,
         depthTest: false,

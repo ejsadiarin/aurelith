@@ -482,7 +482,8 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
     vec3 rc = rockC * mix(0.8, 1.06, smoothstep(0.45, 0.9, ny + sunDot * 0.2));
     rc = mix(rc, rc * vec3(0.72, 0.72, 0.9), smoothstep(0.48, 0.82, hollow) * 0.4);
     float strata = 0.5 + 0.5 * sin(tW.y * 1.15 + tFbm2(xz * 0.12) * 5.0);
-    rc *= 0.92 + 0.16 * strata;
+    // Layers one can see are no pattern; on a far mountainside they were fine even stripes.
+    rc *= 1.0 + 0.16 * (strata - 0.5) * (1.0 - smoothstep(70.0, 240.0, tDist));
     float low = 1.0 - smoothstep(11.0, 14.0, tW.y);
     rc = mix(rc, turf.rgb, smoothstep(0.48, 0.78, patchN + ny * 0.2) * 0.6 * max(low, snow));
     rc = tRock(rc, tW, gN);
