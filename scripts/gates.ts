@@ -3,7 +3,8 @@
  * preview server, fastest first, stopping at the first failure.
  *
  *   npm run gates                   checks for the changes since the upstream branch (+ uncommitted + untracked)
- *   npm run gates -- --all          every check (once per wave, before a release)
+ *   npm run gates -- --all          every check (once a day, while nobody plays)
+ *   npm run gates -- --polite       waits before each browser check while Firefox is open (the owner plays) or memory is short
  *   npm run gates -- --only smoke,arts
  *   npm run gates -- --base HEAD~3  diff against another ref
  *   npm run gates -- --dry-run      print the selection and why, run nothing
@@ -95,6 +96,14 @@ function run(gate: Gate, env: Record<string, string>): Promise<Result> {
   });
 }
 
+/** `--polite`: no game window while the owner plays in Firefox, or with less than 4000 MB to spare. */
+async function clear(): Promise<void> {
+  if (!flag('polite')) return;
+  const busy = (): boolean => sh("pgrep -x 'firefox|firefox-bin'") !== '' || Number(sh("free -m | awk 'NR==2{print $7}'") || 9999) < 4000;
+  if (busy()) console.log('… waiting: Firefox is open or memory is short');
+  while (busy()) await new Promise((r) => setTimeout(r, 10_000));
+}
+
 async function main(): Promise<void> {
   mkdirSync(LOGS, { recursive: true });
   const only = value('only')?.split(',');
@@ -134,11 +143,15 @@ async function main(): Promise<void> {
       let next = 0;
       await Promise.all(
         Array.from({ length: Math.min(jobs, pool.length) }, async () => {
-          while (next < pool.length && !failed()) results.push(await run(pool[next++], env));
+          while (next < pool.length && !failed()) {
+            await clear();
+            if (next < pool.length) results.push(await run(pool[next++], env));
+          }
         }),
       );
       for (const g of browser.filter((x) => !x.parallel)) {
         if (failed()) break;
+        await clear();
         results.push(await run(g, env));
       }
     } finally {

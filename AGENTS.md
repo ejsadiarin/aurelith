@@ -120,7 +120,8 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
 
 1. **Branching.** Work in a worktree on a branch of its own, or on `main`, with small, focused commits (Conventional Commits: `feat(combat): …`, `fix(ui): …`). Reference this issue in the commit body (`Refs #N`, and `Closes #N` on the final commit). After every green milestone, not only at the end, bring it to the local `main` and push from there (Release flow, below). Never push a worktree's branch to `origin main`.
 2. **Gates (all must pass before each push).** `npm run gates` runs the ones a change needs (below plus the feature checks its
-   paths trigger). Run `npm run gates -- --all` once per wave and before a release. When adding a check, add it to
+   paths trigger); that is enough for a release (owner, 2026-12-30). `npm run gates -- --all --keep-going --polite` runs once a day, while the owner is not
+   playing; what it finds is fixed at once or rolled back. When adding a check, add it to
    `scripts/lib/gateMap.ts` with the paths that trigger it.
    - `npm run build`: typecheck plus production build, zero TS errors.
    - `npm run test`: unit tests (Vitest).
@@ -171,7 +172,8 @@ The private repository `aurelith-notes` (beside this one, `~/personal/aurelith-n
 The local `main` (the repo's main checkout, not a worktree) is where all work comes together. "Redeploy", "deploy", "release" and "make it live" mean all
 of steps 1–3, in this order:
 
-1. **Commit** in the worktree. **The full check run is the agent's job and comes before the merge**: `npm run gates -- --all` green on what will be merged.
+1. **Commit** in the worktree. **The checks are the agent's job and come before the merge**: `npm run gates -- --base origin/main` green on what will be merged, in one call (one build).
+   When a check fails that the selection had left out, the gap in `scripts/lib/gateMap.ts` is closed in the same commit.
    The release script does not replace it: it repeats only the build, the unit tests and the smoke test.
 2. **Merge into the local `main`**, in the main checkout (the first line of `git worktree list`): `git fetch origin`, `git merge --ff-only origin/main`,
    then `git merge <branch>`. Resolve conflicts here. If the merge brought in work the branch was not tested with, run the gates again.
@@ -184,7 +186,7 @@ of steps 1–3, in this order:
 Afterwards the local `main`, `origin/main` and the live game are the same: `scripts/deploy-release.sh status` shows all three. Say so, or say what differs.
 
 - **Every agent may release to the homelab without asking** (owner, 2026-12-27: "You don't need my manual verification … Just deploy there"). It holds for finished work whose
-  full checks are green, and for this one command: `scripts/deploy-release.sh` (`--yes`, `--dry-run`, `status`, `rollback`), run from the main checkout. It does not hold for
+  checks (those the change needs) are green, and for this one command: `scripts/deploy-release.sh` (`--yes`, `--dry-run`, `status`, `rollback`), run from the main checkout. It does not hold for
   sirius, for anything else on the homelab, or for force-pushes. `.claude/settings.json` allows the command for Claude Code; other agents go by this line. Tell the owner afterwards what is live.
 - Don't release by hand (`git push` plus `scripts/deploy-homelab.sh`): the script is the way. If it stops, fix what it names; never work around it.
 - Never `git push origin HEAD:main` from a worktree, and never deploy what is not on the local `main`.

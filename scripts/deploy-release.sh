@@ -9,7 +9,7 @@
 #   scripts/deploy-release.sh rollback     bring back the version that was live before (again: undo that)
 #
 # It releases the local `main` of the main checkout, wherever it is called from. Merging into `main` comes first, and so does
-# the full check run (`npm run gates -- --all`): here only the build, the unit tests and the smoke test run once more.
+# the checks the change needs (`npm run gates -- --base origin/main`): here only the build, the unit tests and the smoke test run once more.
 # Safe to repeat: what is already done is skipped, nothing is ever forced, a failed build leaves the live game as it is.
 # Needs: SSH to the homelab with a key (no password is ever asked for), push rights on GitHub.
 set -euo pipefail
