@@ -1490,6 +1490,13 @@ def bare_skin(bv, bw, b, under, shod=False):
             c = mixed(c, SKIN_LOW, 0.62 * smooth(nz, 0.0, 0.3) * on * pen([(6, 488), (20, 491), (35, 489), (50, 480), (60, 468)], a, r, 2.0, 1.1))  # under the seat
             c = say(c, d_, 0.42 * leg * fr, [(25, 505), (24, 560), (14, 640), (19, 566)])  # the thigh's one long line
             c = say(c, d_, 0.45 * leg * (1 - fr), [(-17, 772), (0, 790), (17, 768), (8, 806), (0, 812), (-8, 806)])
+            # As on her sheet: the collarbones, a fine line with a soft shade beneath, the pit between them, the fold before the arm.
+            deep = SKIN_LOW * [0.93, 0.84, 0.82]
+            front = fr * (t < 0.3)
+            c = mixed(c, SKIN_LOW, 0.55 * front * pen([(7, 194), (24, 192.5), (42, 190), (58, 190.5)], a, r, 2.6, 2.4))
+            c = mixed(c, deep, 0.85 * front * pen([(5, 191.5), (13, 190.6), (26, 188.6), (42, 186), (58, 187)], a, r, 0.75, 0.45))
+            c = mixed(c, deep, 0.6 * front * pen([(3.2, 182), (3.6, 188), (6, 192)], a, r, 0.7, 0.6))
+            c = mixed(c, deep, 0.7 * front * pen([(65, 214), (62, 224), (60.5, 234)], a, r, 0.8, 0.5))
             c = mixed(c, SKIN_LOW * 0.92, 0.9 * fr * on * pen([(0, 358), (0.2, 361), (0, 364.5)], o, r, 0.8, 0.3))  # the navel
             c = mixed(c, SKIN_LOW, 0.5 * (1 - fr) * on * pen([(0, 205), (0.4, 290), (0, 372)], o, r, 0.9, 0.5))
         c = mixed(c, SKIN_LOW, 0.4 * np.exp(-(((t - 0.98) / 0.07) ** 2)) * smooth(nz, 0, 0.6))  # the elbow
