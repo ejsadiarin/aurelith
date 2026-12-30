@@ -215,7 +215,7 @@ export interface Block {
   tone: number;
 }
 /** A street or square of slabs laid on the land. */
-export type Paving = { pts: P2[]; half: number } | { x: number; z: number; r: number };
+export type Paving = { pts: P2[]; half: number } | { x: number; z: number; r: number; /** Left open in its middle. */ hole?: number };
 /** Still water: a disc, or a ring from `inner` to r. */
 export interface Pool {
   x: number;
@@ -289,15 +289,15 @@ export function schoolGreen(x: number, z: number): boolean {
   return SCHOOL_PATHS.every((p) => lineDistance([[p.f[0], p.q[0]], [p.f[1], p.q[1]]], f, q) > p.half + 0.5);
 }
 
-/** A street in pieces, without what would cross the academy's grounds. */
-function pastSchool(pts: readonly P2[]): P2[][] {
+/** A street in pieces, without what would cross the academy's grounds or the stadium. */
+function aroundPlaces(pts: readonly P2[]): P2[][] {
   const out: P2[][] = [[]];
   for (let k = 1; k < pts.length; k++) {
     const [[ax, az], [bx, bz]] = [pts[k - 1], pts[k]];
     const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 4));
     for (let i = k === 1 ? 0 : 1; i <= n; i++) {
       const [x, z] = [ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n];
-      if (inSchool(x, z, 3)) {
+      if (inSchool(x, z, 3) || Math.hypot(x - SQUARES[2].at[0], z - SQUARES[2].at[1]) < 46) {
         if (out[out.length - 1].length) out.push([]);
       } else out[out.length - 1].push([x, z]);
     }
@@ -465,7 +465,8 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   const polar = (r: number, a: number): [number, number] => [CAP.x + Math.cos(a) * r, CAP.z + Math.sin(a) * r];
   /** Ring streets are not drawn with a compass: they wander by a few metres. */
   const wander = (r: number, a: number): number => r + (r > CAP.inner ? (noise2(Math.cos(a) * 2.2 + r, Math.sin(a) * 2.2) - 0.5) * 12 : 0);
-  for (const s of SQUARES) if (s.id !== 'school') paving.push({ x: s.at[0], z: s.at[1], r: s.r });
+  // The stadium's field has sand of its own: seen from afar, slabs under it would show through.
+  for (const s of SQUARES) if (s.id !== 'school') paving.push({ x: s.at[0], z: s.at[1], r: s.r, hole: s.id === 'lists' ? 40 : 0 });
   // Four great streets.
   for (let k = 0; k < 4; k++) {
     const a = base + (k * Math.PI) / 2;
@@ -501,12 +502,12 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   for (let i = 0; i < LANES; i++) {
     if (i % 6 === 0) continue;
     const a = base + (i / LANES) * Math.PI * 2;
-    for (const pts of pastSchool([polar(226, a), polar(330, a), polar(412, a)])) paving.push({ pts, half: 2.6 });
+    for (const pts of aroundPlaces([polar(226, a), polar(330, a), polar(412, a)])) paving.push({ pts, half: 2.6 });
     if (i % 3 === 0) paving.push({ pts: [polar(100, a), polar(203, a)], half: 2.8 });
   }
   for (const r of RINGS) {
     const n = Math.round(r / 5);
-    for (const pts of pastSchool(Array.from({ length: n + 1 }, (_, i): P2 => polar(wander(r, (i / n) * Math.PI * 2), (i / n) * Math.PI * 2)))) paving.push({ pts, half: r < CAP.inner ? 3.8 : 5.4 });
+    for (const pts of aroundPlaces(Array.from({ length: n + 1 }, (_, i): P2 => polar(wander(r, (i / n) * Math.PI * 2), (i / n) * Math.PI * 2)))) paving.push({ pts, half: r < CAP.inner ? 3.8 : 5.4 });
     // Houses on both sides, their fronts on the pavement.
     const noble = r < CAP.inner;
     for (const s of [-1, 1]) {

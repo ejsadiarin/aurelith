@@ -96,7 +96,7 @@ export class KingdomBlocks {
       if ('r' in p) {
         const rings = Math.ceil(p.r / 4);
         const n = Math.ceil(p.r * 1.4);
-        for (let k = 0; k < rings; k++) {
+        for (let k = Math.round(((p.hole ?? 0) / p.r) * rings); k < rings; k++) {
           for (let i = 0; i < n; i++) {
             const at = (r: number, j: number): number[] => [p.x + Math.cos((j / n) * Math.PI * 2) * r * (p.r / rings), p.z + Math.sin((j / n) * Math.PI * 2) * r * (p.r / rings)];
             quad(at(k, i), at(k, i + 1), at(k + 1, i + 1), at(k + 1, i));
