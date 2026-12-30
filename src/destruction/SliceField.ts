@@ -2,7 +2,7 @@ import { bladePlane, type CutBlade } from './cutBlade';
 import * as THREE from 'three';
 import { LAYER, RAPIER, groups, type Physics, type Rapier } from '../physics/Physics';
 import { sliceSoup, soupBounds, soupVolume, transformSoup, type CapPainter, type Soup } from './Slicer';
-import { CREASE, soften } from '../world/softShade';
+import { CREASE, soften, wearShade, type SoftShade } from '../world/softShade';
 import { pieceLeaves } from '../world/foliage';
 import { fractureSeeds, fractureSoup, seededRandom } from './Fracture';
 
@@ -508,9 +508,9 @@ export class SliceField {
     return this.addPiece(world, EMPTY_CAPS, interior, 1, false, GLOW[interior], true);
   }
 
-  /** A loose body from outside the field (a severed voxel mountain top, #23). */
-  addLoose(world: Soup, interior: Interior, vx: number, vy: number, vz: number): Piece | null {
-    const piece = this.addPiece(world, EMPTY_CAPS, interior, 1, false, GLOW[interior]);
+  /** A loose body from outside the field (a severed voxel mountain top, #23), with its shading if a worker did it (#260). */
+  addLoose(world: Soup, interior: Interior, vx: number, vy: number, vz: number, shade?: SoftShade): Piece | null {
+    const piece = this.addPiece(world, EMPTY_CAPS, interior, 1, false, GLOW[interior], false, false, shade);
     if (!piece?.body) return piece;
     piece.body.setLinvel({ x: vx, y: vy, z: vz }, true);
     // A mountain top rides its cut on the lesser friction (a big slow slide).
@@ -1088,7 +1088,7 @@ export class SliceField {
     return true;
   }
 
-  private addPiece(world: Soup, caps: Int32Array, interior: Interior, generation: number, anchored: boolean, glow: THREE.Color, member = false, keepSmall = false): Piece | null {
+  private addPiece(world: Soup, caps: Int32Array, interior: Interior, generation: number, anchored: boolean, glow: THREE.Color, member = false, keepSmall = false, shade?: SoftShade): Piece | null {
     const volume = Math.abs(soupVolume(world));
     const b = soupBounds(world, _bounds);
     const cx = (b[0] + b[3]) * 0.5;
@@ -1113,7 +1113,8 @@ export class SliceField {
     geometry.setAttribute('color', new THREE.BufferAttribute(world.colors, 3));
     geometry.computeBoundingSphere();
     geometry.userData.parts = world.parts;
-    soften(geometry, { crease: interior === 'wood' || interior === 'thatch' ? CREASE.built : CREASE.rock, caps });
+    if (shade) wearShade(geometry, shade);
+    else soften(geometry, { crease: interior === 'wood' || interior === 'thatch' ? CREASE.built : CREASE.rock, caps });
     const mesh = new THREE.Mesh(geometry, this.material);
     mesh.position.set(cx, cy, cz);
     mesh.castShadow = true;

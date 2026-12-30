@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { surfaceNets, type NetsInput, type NetsOutput } from './SurfaceNets';
 import { PAINTERS } from './shapes';
+import { soupBounds, type Soup } from '../../destruction/Slicer';
+import { CREASE, softShade, type SoftShade } from '../softSoup';
 
 /** A chunk (or severed piece) to mesh and paint: runs in the worker, or inline without one. */
 export interface MeshJob extends NetsInput {
@@ -56,4 +58,32 @@ export function meshAndPaint(job: MeshJob): PaintedMesh {
     colors[o + 2] = _c.b;
   }
   return { ...out, colors };
+}
+
+/** A severed piece, ready to become a body: its faceted soup in world space, and its shading. */
+export interface SeveredPiece {
+  soup: Soup;
+  /** Worked out round the middle of the piece's bounds, where `SliceField.addPiece` puts its origin. */
+  shade: SoftShade;
+}
+
+/** Mesh a severed piece and shade it as rock (#260: 33 ms on the main thread for a mountain top). Null for a crumb. */
+export function meshSevered(job: MeshJob): SeveredPiece | null {
+  const { positions: P, colors: C, indices: I } = meshAndPaint(job);
+  if (I.length < 12) return null;
+  // De-index into a soup: one part (its hull is the body's collider).
+  const positions = new Float32Array(I.length * 3);
+  const colors = new Float32Array(I.length * 3);
+  for (let t = 0; t < I.length; t++) {
+    const s = I[t] * 3;
+    for (let k = 0; k < 3; k++) {
+      positions[t * 3 + k] = P[s + k];
+      colors[t * 3 + k] = C[s + k];
+    }
+  }
+  const soup: Soup = { positions, colors, parts: Int32Array.from([0, I.length]) };
+  const b = soupBounds(soup);
+  const middle = [(b[0] + b[3]) * 0.5, (b[1] + b[4]) * 0.5, (b[2] + b[5]) * 0.5];
+  const centred = positions.map((v, i) => v - middle[i % 3]);
+  return { soup, shade: softShade(centred, soup.parts, { crease: CREASE.rock }) };
 }

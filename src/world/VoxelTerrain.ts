@@ -2,10 +2,9 @@ import { strokePlane, type StrokeSample } from '../destruction/SliceField';
 import * as THREE from 'three';
 import { withRockGrain } from './rockGrain';
 import { LAYER, type Physics, type Rapier } from '../physics/Physics';
-import type { Soup } from '../destruction/Slicer';
 import { CHUNK, FRESH, VoxelVolume, type Detached, type SampleBox, type VolumeShape } from './voxel/VoxelVolume';
 import { MesherPool } from './voxel/MesherPool';
-import type { PaintedMesh } from './voxel/meshJob';
+import type { PaintedMesh, SeveredPiece } from './voxel/meshJob';
 
 /**
  * Volumetric terrain (#23): mountains, spires and cliffs as signed distance
@@ -93,8 +92,8 @@ export class VoxelTerrain {
   private glowBox: [number, number, number, number, number, number] | null = null;
   private glowAt = -100;
   private disposed = false;
-  /** A severed piece leaves the volume: its soup in world space. */
-  onDetach: ((soup: Soup, vx: number, vy: number, vz: number) => void) | null = null;
+  /** A severed piece leaves the volume: its soup in world space, shaded. */
+  onDetach: ((piece: SeveredPiece, vx: number, vy: number, vz: number) => void) | null = null;
   onEdit: ((edit: VoxelEdit) => void) | null = null;
   readonly stats = { edits: 0, lastMainMs: 0, maxMainMs: 0, lastApplyMs: 0, maxApplyMs: 0, lastSwapMs: 0, maxSwapMs: 0, maxColliderFrameMs: 0, detached: 0, chunkMeshes: 0 };
 
@@ -566,7 +565,7 @@ export class VoxelTerrain {
     let detachedCount = 0;
     let touched = false;
     const results: Array<Promise<ChunkResult | null>> = [];
-    const pieces: Array<Promise<{ soup: Soup; v: [number, number, number] } | null>> = [];
+    const pieces: Array<ReturnType<VoxelTerrain['meshPiece']>> = [];
     for (const state of this.volumes) {
       const { volume } = state;
       const before = kind === 'add' ? 0 : this.countSolid(volume, op);
@@ -599,7 +598,7 @@ export class VoxelTerrain {
       if (this.disposed) return;
       const s0 = performance.now();
       for (const result of chunks) if (result) this.swapChunk(result);
-      for (const piece of severed) if (piece) this.onDetach?.(piece.soup, piece.v[0], piece.v[1], piece.v[2]);
+      for (const piece of severed) if (piece) this.onDetach?.(piece, piece.v[0], piece.v[1], piece.v[2]);
       this.stats.lastSwapMs = performance.now() - s0;
       this.stats.maxSwapMs = Math.max(this.stats.maxSwapMs, this.stats.lastSwapMs);
       const applyMs = performance.now() - started;
@@ -730,26 +729,11 @@ export class VoxelTerrain {
     return geometry;
   }
 
-  /** Mesh a severed piece (worker) into a world-space faceted soup. */
-  private meshPiece(state: VolumeState, piece: Detached, slab: VoxelOp | null): Promise<{ soup: Soup; v: [number, number, number] } | null> {
-    const v = state.volume.voxel;
-    return this.pool.mesh({ sdf: piece.sdf, material: piece.material, nx: piece.nx, ny: piece.ny, nz: piece.nz, scale: v, ox: piece.ox, oy: piece.oy, oz: piece.oz, painter: state.region.painter }).then((out) => {
-      if (out.indices.length < 12) return null;
-      const colors = out.colors;
-      // De-index into a soup: one part (its hull is the body's collider).
-      const tris = out.indices.length;
-      const positions = new Float32Array(tris * 3);
-      const soupColors = new Float32Array(tris * 3);
-      for (let t = 0; t < tris; t++) {
-        const s = out.indices[t] * 3;
-        positions[t * 3] = out.positions[s];
-        positions[t * 3 + 1] = out.positions[s + 1];
-        positions[t * 3 + 2] = out.positions[s + 2];
-        soupColors[t * 3] = colors[s];
-        soupColors[t * 3 + 1] = colors[s + 1];
-        soupColors[t * 3 + 2] = colors[s + 2];
-      }
-      const soup: Soup = { positions, colors: soupColors, parts: Int32Array.from([0, tris]) };
+  /** Mesh and shade a severed piece (worker), and send it sliding. */
+  private meshPiece(state: VolumeState, piece: Detached, slab: VoxelOp | null): Promise<(SeveredPiece & { v: [number, number, number] }) | null> {
+    const job = { sdf: piece.sdf, material: piece.material, nx: piece.nx, ny: piece.ny, nz: piece.nz, scale: state.volume.voxel, ox: piece.ox, oy: piece.oy, oz: piece.oz, painter: state.region.painter };
+    return this.pool.meshSevered(job).then((out) => {
+      if (!out) return null;
       // A severed top starts sliding down its cut (away from the blade).
       let vx = 0;
       let vz = 0;
@@ -758,7 +742,7 @@ export class VoxelTerrain {
         vx = (slab[1] / h) * 1.6;
         vz = (slab[3] / h) * 1.6;
       }
-      return { soup, v: [vx, -0.2, vz] as [number, number, number] };
+      return { ...out, v: [vx, -0.2, vz] };
     });
   }
 
