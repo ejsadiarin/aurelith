@@ -14,6 +14,8 @@ export const KINGDOM = {
   /** The kingdom's land. */
   land: { x0: -2820, x1: -860, z0: -300, z1: 1120 },
   roadHalf: 8,
+  /** The hill the King's Road climbs before the city (owner, 2026-12-30: the first view closer): `at` metres from the castle. From the hall only the castle's towers show over it; on its top the whole city opens. */
+  lookout: { at: 660, level: 52, r: 19 },
 } as const;
 
 type P2 = readonly [number, number];
@@ -37,8 +39,8 @@ export const VILLAGES = [
 
 /** Roads between them, drawn on the land. */
 export const ROADS_K: P2[][] = [
-  [onAxis(LEN - 330), [-1210, 470], [-1190, 392]],
-  [onAxis(LEN - 330), [-1235, 640], [-1260, 745]],
+  [onAxis(LEN - 150), [-1110, 440], [-1190, 392]],
+  [onAxis(LEN - 150), [-1160, 660], [-1260, 745]],
   [[-1190, 392], [-1300, 200], [-1440, 70], [-1560, -10]],
   [[-1900, 40], [-1740, 10], [-1560, -10]],
   [[-1900, 40], [-2030, -30], [-2190, -120]],
@@ -114,6 +116,12 @@ function onCarriage(x: number, z: number, g: number): number {
   return lerp(y, g, smoothstep(4.2, 7.5, best));
 }
 
+/** The lookout's hill along the road: 0 at its feet, 1 on its flat top. */
+function lookoutAt(f: number): number {
+  const { at, r } = KINGDOM.lookout;
+  return smoothstep(CAP.r + 34, at - r - 4, f) * (1 - smoothstep(at + r + 4, LEN - 95, f));
+}
+
 /** The land as the kingdom wants it. `brook`: metres from the brook, which stays as the first bridge's river. */
 export function kingdomGround(x: number, z: number, h: number, brook: number): number {
   const { hall, view, land, roadHalf } = KINGDOM;
@@ -126,7 +134,9 @@ export function kingdomGround(x: number, z: number, h: number, brook: number): n
     // The King's Road, level across, from the river's plain up to the gate; the valley opens on both sides of it.
     if (f > CAP.r - 20 && f < LEN + 30 && s < 150) {
       const level = lerp(CAP.level, 6, smoothstep(CAP.r + 60, LEN - 130, f));
+      const up = lookoutAt(f);
       h = lerp(lerp(level, Math.min(h, level + 3), smoothstep(roadHalf + 3, 40, s)), h, smoothstep(40, 150, s));
+      if (up > 0) h = lerp(h, Math.max(h, lerp(level, KINGDOM.lookout.level, up)), 1 - smoothstep(24, 125, s));
     }
     for (const v of VILLAGES) {
       const d = Math.hypot(x - v.x, z - v.z);
@@ -163,6 +173,8 @@ export function kingdomPaved(x: number, z: number, spare = 0): boolean {
   if (x > -858) return false;
   if (Math.hypot(x - CAP.x, z - CAP.z) < CAP.r + 6 + spare) return true;
   if (Math.hypot(x - VIEW.x, z - VIEW.z) < VIEW.r + spare) return true;
+  const [lx, lz] = onAxis(KINGDOM.lookout.at);
+  if (Math.hypot(x - lx, z - lz) < KINGDOM.lookout.r + spare) return true;
   const s = Math.abs(-(x - CAP.x) * AXIS.z + (z - CAP.z) * AXIS.x);
   return (s < roadHalf + 1 + spare && x > CAP.x) || ROADS_K.some((r) => lineDistance(r, x, z) < 3.5 + spare);
 }
@@ -299,6 +311,17 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
   // The King's Road: statues in pairs, the first the least rank, the last the highest.
   const road: P2[] = [onAxis(LEN - 18), onAxis(LEN - 50), onAxis(CAP.r + 60), onAxis(CAP.r - 4)];
   paving.push({ pts: road, half: KINGDOM.roadHalf });
+  // The lookout's terrace, a low wall round it, open where the road comes and goes.
+  const { at: la, r: lr } = KINGDOM.lookout;
+  const [ox, oz] = onAxis(la);
+  paving.push({ x: ox, z: oz, r: lr - 0.4 });
+  for (let i = 0; i < 36; i++) {
+    const a = ((i + 0.5) / 36) * Math.PI * 2;
+    if (Math.abs(Math.sin(a)) * lr < KINGDOM.roadHalf + 1.5) continue;
+    const [x, z] = onAxis(la + Math.cos(a) * (lr - 0.6), Math.sin(a) * (lr - 0.6));
+    const [dx, dz] = [x - ox, z - oz];
+    add('box', x, g(x, z) - 2, z, 0.7, 3.05, 3.4, -Math.atan2(dz, dx), TONE.royal);
+  }
   const [bx, bz] = onAxis(LEN - 70);
   const yawAxis = -Math.atan2(AXIS.z, AXIS.x);
   add('box', bx, 4.7, bz, 30, 1.2, 20, yawAxis, TONE.royal);
@@ -307,7 +330,7 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     add('box', x, 5.9, z, 30, 1.2, 0.8, yawAxis, TONE.royal);
     for (let i = 0; i < 10; i++) {
       // Two pairs for each rank, close together; a long break where the villages' road crosses.
-      const f = [915, 891, 842, 818, 769, 745, 632, 608, 559, 535][i];
+      const f = [915, 894, 852, 831, 790, 769, 728, 707, 548, 527][i];
       const [sx, sz] = onAxis(f, s * 15);
       const [tx, tz] = [AXIS.z * s, -AXIS.x * s];
       statue(sx, sz, 11, Math.atan2(tx, tz));
@@ -316,7 +339,7 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
       add('box', cx, g(cx, cz) + 6.4, cz, 0.12, 4.4, 2.2, yawAxis, RANKS[Math.floor(i / 2)]);
     }
     // Two stone knights as tall as towers keep the capital's gate.
-    const [kx, kz] = onAxis(CAP.r + 26, s * 27);
+    const [kx, kz] = onAxis(CAP.r + 26, s * 42);
     statue(kx, kz, 46, Math.atan2(AXIS.x, AXIS.z));
   }
 

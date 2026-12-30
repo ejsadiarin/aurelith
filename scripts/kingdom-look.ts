@@ -18,9 +18,11 @@ const on = (f: number, s: number, y: number): P => [c.x + AX * f - AZ * s, y, c.
 const POSES: Array<[string, P, P]> = [
   ['01-bridge', [-496, 11, 564], [-760, 22, 558]],
   ['02-hall', [-773, 10, 562], [-868, 20, 559]],
-  ['03-first-view', [-869, 23, 562], on(0, 0, 95)],
+  ['03-first-view', on(673, 0, 57.4), on(0, 0, 88)],
+  ['02-out-of-the-hall', [-869, 21, 562], on(0, 0, 110)],
+  ['04-up-to-the-lookout', on(850, 5, 27), on(640, 0, 60)],
   ['04-kings-road', on(850, 5, 8.6), on(0, 0, 110)],
-  ['05-city-gate', on(520, -4, 19), on(300, 0, 60)],
+  ['05-city-gate', on(530, -5, 32), on(300, 0, 50)],
   ['06-market', on(368, 9, 20), on(0, 0, 115)],
   ['07-five-ranks', on(212, 5, 29), on(0, 0, 120)],
   ['08-royal-castle', on(170, 75, 62), on(0, 0, 112)],
