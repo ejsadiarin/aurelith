@@ -375,6 +375,17 @@ def forms(c, x, y, shapes, tone, k=0.8, soft=0.5):
     return c
 
 
+def relief(x, y, hills, side=0.3):
+    """How a light from above falls on rounded forms: (shade, light), each 0..1. No outlines, only sides turned to it or away.
+    A hill: middle x, y, half width, half height, how far it stands out, and how square it is (2 round, 4 a plate)."""
+    up = np.zeros(len(x))
+    for cx, cy, rx, ry, high, p in hills:
+        u, v = (x - cx) / rx, (y - cy) / ry
+        h = high * np.exp(-(np.abs(u) ** p + np.abs(v) ** p))
+        up += -h * p * np.abs(v) ** (p - 1) * np.sign(v) * 10 / ry - side * h * p * np.abs(u) ** (p - 1) * np.abs(np.sign(u)) * 10 / rx
+    return np.clip(-up, 0, 1.6) / (1 + np.clip(-up, 0, 1.6)) * 1.6, np.clip(up, 0, 1)
+
+
 def to_line(pts, x, y):
     """How far a point lies from a line of points."""
     d = np.full(x.shape, 1e9)
@@ -557,7 +568,7 @@ class Model:
     def put(self, name, v, f, uv, chart, w, material="cloth", n=None, morph=None, extra=None, keep=False):
         """`uv` 0..1 on the chart; `extra`: more values a point carries for the paint; `keep`: the packer leaves its shape alone."""
         if DOLL and material in ("skin", "cloth", "pale", "liner", "gold", "nail") and not name.startswith(("face", "ear", "band", "tie", "ring")):
-            material = "skin"
+            material = "plain" if material == "liner" else "skin"  # plain: skin without ink, where surfaces fold in
             self.doll.add(chart)
         self.parts.append(dict(name=name, v=v, f=f, uv=uv, chart=chart, w=w, material=material, n=normals(v, f) if n is None else n, morph=morph, extra=extra or {}, keep=keep))
 

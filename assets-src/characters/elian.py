@@ -14,7 +14,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import RGB, ARM, DOLL, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounded, rounder, sample, smooth, swell, tress, to_line, unit
+from kit import RGB, ARM, DOLL, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, inside, into_stance, line, mixed, near, normals, outward, pen, quads, relief, round_ear, rounded, rounder, sample, smooth, swell, tress, to_line, unit
 
 SEA = "--seaside" in sys.argv  # dressed for the beach; its colours: lagoon (the first), ivory, coral, midnight
 if SEA:
@@ -233,6 +233,9 @@ def body(own=False):
             v = ease(v, f, smooth(r, 345, 365) * (1 - smooth(r, 446, 470)) * smooth(a, 40, 18) * smooth(zed(v), 596, 580) * (1 - k_[:, 0]), 24)
             v0 = np.where(k_ > 0, v0, v)
             v = v * (1 - k_) + k_ * swell(v0, n, lean, r, [(3, 238, 20, 22, 2.6, 0), (-5, 306, 11, 22, 2.8, -1), (6, 292, 11, 28, 2.8, 1), (9, 378, 9, 24, 1.8, 0)], S)
+            # No step where the hips begin, none where the thigh leaves them.
+            bend = smooth(r, 372, 392) * (1 - smooth(r, 418, 440)) + smooth(r, 512, 528) * (1 - smooth(r, 552, 572))
+            v = ease(v, f, bend * (arm < 0.05), 16)
             v = ease(v, f, smooth(a, 56, 66) * (1 - smooth(a, 92, 102)) * smooth(r, 205, 222) * (1 - smooth(r, 268, 290)) * smooth(zed(v), 634, 644), 10)  # behind the armpit
         n = calm(v, f, 6 if own else 20)
         return dict(v=v, f=f, n=n, uv=uv, w0=w0, arm=arm, along=along)
@@ -288,6 +291,7 @@ def seaside():
         pen = (lambda pts, x, y, w, soft: _pen(pts, x, y, w + 1.4, soft + 2.2)) if BASE else _pen
         c = np.repeat(SKIN[None], len(r), 0)
         c = low(c, 0.42 * smooth(q.n[:, 1], 0.0, -0.55) * (t > 0))  # the arm's underside
+        bare_ = c
         # Chest and belly as a few clean shapes, quiet ones.
         c = low(c, 0.7 * body_ * pen([(18, 197), (40, 192), (66, 196)], a, r, 1.0, 0.5))  # collarbones
         c = low(c, 0.62 * body_ * smooth(inside(rounded([(3, 272), (22, 279), (44, 273), (60, 256), (66, 240), (64, 262), (47, 281), (22, 285), (3, 279)], True), a, r), -3.2 if BASE else -0.4, 2.4 if BASE else 0.4))  # under the chest
@@ -296,13 +300,23 @@ def seaside():
         for l in ([(3, 303), (14, 306), (25, 301)], [(3, 326), (14, 329), (24, 325)], [(3, 350), (13, 352), (22, 349)]):
             c = low(c, 0.45 * body_ * pen(l, a, r, 0.6, 0.5))
         c = low(c, 0.5 * body_ * pen([(30, 290), (29, 330), (24, 372), (14, 398)], a, r, 1.2, 0.6))
-        c = low(c, 0.6 * body_ * smooth(a - np.interp(r, [285, 312, 345, 372, 400], [74, 58, 46, 48, 54] if BASE else [58, 52, 45, 47, 53]), -7 if BASE else -0.5, 9 if BASE else 0.5) * smooth(r, 280, 300) * ((r < 440) if BASE else 1))  # the flank turns away
+        if BASE:  # nothing drawn: every muscle a rounded form in a light from above
+            # The chest: two broad plates whose lower edge climbs to the armpit.
+            dark_, lit2 = relief(a, r + 0.011 * np.maximum(a - 14, 0) ** 2 + 0.02 * np.maximum(10 - a, 0) ** 2, [(36, 248, 33, 33, 1.0, 3.2)], 0.12)
+            dark, lit_ = relief(a, r, [
+                (15, 303, 14, 11, 0.5, 2.6), (14.5, 327, 13.5, 11, 0.48, 2.6), (13, 351, 12.5, 11, 0.4, 2.6), (9, 388, 13, 26, 0.3, 2.4),  # the belly
+                (43, 318, 13, 40, 0.3, 2.4), (62, 268, 12, 22, 0.3, 2.2)])  # its sides, the ribs' muscle
+            c = mixed(bare_, SKIN_LOW, np.clip(1.15 * dark + 1.5 * dark_, 0, 0.95) * body_)
+            c = mixed(c, SKIN_LOW * [0.95, 0.88, 0.87], 0.42 * np.clip(dark - 0.25, 0, 1) * body_)  # deepest where two forms meet
+            c = mixed(c, np.array([255.0, 246, 238]), 0.7 * np.maximum(lit_, lit2) * body_)
+            c = low(c, 0.7 * body_ * pen([(18, 197), (40, 192), (66, 196)], a, r, 1.0, 0.5))
+        c = low(c, 0.6 * body_ * smooth(a - np.interp(r, [285, 312, 345, 372, 400], [74, 58, 46, 48, 54] if BASE else [58, 52, 45, 47, 53]), -7 if BASE else -0.5, 9 if BASE else 0.5) * smooth(r, 280, 300) * ((1 - smooth(r, 385, 440)) if BASE else 1))  # the flank turns away
         c = mixed(c, SKIN_LOW * 0.72, 0.9 * body_ * pen([(-0.3, 374), (0.3, 378), (0, 382)], o, r, 1.0, 0.4))  # navel
         back = smooth(nz, 0.1, 0.3) * (t < 0.2)
         c = low(c, 0.55 * back * pen([(0, 210), (0.6, 300), (0, 392)], o, r, 1.1, 0.6))
         # Shoulder, upper arm, elbow.
         lean = a - np.interp(r, [217, 350, 476], [90, 125, 159.5])
-        c = low(c, 0.5 * (t > 0.2) * pen([(-14, 280), (0, 292), (14, 284)], lean, r, 0.9, 0.5) * smooth(np.abs(nz), 0.2, 0.4))
+        c = low(c, 0.5 * (not BASE) * (t > 0.2) * pen([(-14, 280), (0, 292), (14, 284)], lean, r, 0.9, 0.5) * smooth(np.abs(nz), 0.2, 0.4))
         c = low(c, 0.4 * np.exp(-(((t - 0.99) / 0.05) ** 2)) * smooth(nz, 0, 0.6))
         c = low(c, 0.5 * (1 - smooth(np.abs(t - 1.35), 0.24, 0.3)) * smooth(lean, 7, 7.8) * (nz < 0.4) * (not BASE))
         # Knee and shin.
@@ -317,7 +331,12 @@ def seaside():
             d = a - np.interp(r, *np.array(LEGS_OWN)[:, :2].T)
             say = lambda c, x, k, *shapes: forms(c, x, r, shapes, SKIN_LOW, 0.42 * k, 5.5)  # soft: they are roundings, not marks
             # The arm: biceps before, the triceps' horseshoe behind, the forearm's long muscle.
-            c = say(c, lean, 0.75 * up * fr, [(6, 278), (10, 302), (8, 326), (-2, 342), (-13, 334), (-2, 347), (12, 332), (16, 300), (12, 276)], [(0, 356), (4, 384), (0, 432), (1, 384)], [(9, 354), (14, 384), (8, 440), (30, 440), (32, 360)])
+            dark, lit_ = relief(lean, r, [(1, 246, 21, 32, 0.6, 2.4), (-3, 306, 13, 34, 0.5, 2.4), (7, 372, 9, 34, 0.4, 2.2), (-6, 380, 8, 38, 0.3, 2.2)], 0.6)  # shoulder, biceps, forearm
+            c = mixed(c, SKIN_LOW, np.clip(0.55 * dark, 0, 0.7) * up * fr)
+            c = mixed(c, np.array([255.0, 246, 238]), 0.45 * lit_ * up * fr)
+            dark, _l = relief(a, r, [(33, 462, 33, 42, 0.9, 2.6)], 0.35)  # the seat, two rounds
+            c = mixed(c, SKIN_LOW, np.clip(0.8 * dark, 0, 0.8) * rear * (t < 0.1) * smooth(r, 405, 440))
+            c = mixed(c, SKIN_LOW * [0.95, 0.88, 0.87], 0.5 * rear * (t < 0.1) * _pen([(x_, 503 - 0.0105 * (x_ - 24) ** 2) for x_ in range(6, 66, 4)], a, r, 2.0, 1.8))  # the fold under it, kept
             c = say(c, lean, 0.8 * up * rear, [(-13, 284), (-11, 312), (-1, 330), (10, 312), (13, 280), (7, 304), (0, 315), (-6, 304)], [(2, 358), (0, 392), (2, 434), (-3, 392)])
             # The thigh: its middle muscle, the drop within above the knee, the outer one; the calf's edge.
             c = say(c, d, 0.7 * leg * fr, [(-6, 566), (-9, 606), (-4, 650), (-5, 606)], [(44, 540), (20, 556), (20, 606), (11, 660), (22, 648), (32, 622), (44, 590)], [(-30, 616), (-24, 642), (-10, 663), (-15, 645), (-20, 626)],
@@ -2065,7 +2084,7 @@ if __name__ == "__main__":
         model.keys = (("hair", "under"), [(0, STRAND), (0.5, HAIR_LOW), (0.7, HAIR), (0.85, HAIR_LIT), (1, GLOSS)], [(0.5, UNDER * 0.8), (0.7, UNDER)])
     key_ = "Keyed_" if BASE else ""
     sheet = model.write(OUT, "Elian",
-        {k: m for k, m in dict(**(outfits.materials("Eli") if WEAR else {}), face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named(key_ + "Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), hair=named(key_ + "HAIR", shade=SHADE["hair"], outline=True), under=named(key_ + "Under_HAIR", shade=(0.80, 0.80, 0.84)), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84)), nail=named("Nail_Liner_CLOTH", shade=(0.80, 0.80, 0.84))).items() if any(q["material"] == k for q in model.parts)},
+        {k: m for k, m in dict(**(outfits.materials("Eli") if WEAR else {}), face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named(key_ + "Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), plain=named("Plain_SKIN", shade=SHADE["skin"]), hair=named(key_ + "HAIR", shade=SHADE["hair"], outline=True), under=named(key_ + "Under_HAIR", shade=(0.80, 0.80, 0.84)), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84)), nail=named("Nail_Liner_CLOTH", shade=(0.80, 0.80, 0.84))).items() if any(q["material"] == k for q in model.parts)},
         # stiffness, gravity, drag, radius, what it lies on
         dict(**(dict(LongHair=(1.1, 0.05, 0.4, 0.015, [0])) if CUT in ("tied", "samurai") else {}), **(outfits.springs(rig, Coat=(1.2, 0.2, 0.38, 0.012, [2, 3, 4, 5])) if WEAR else {})) if BASE else dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
     # The other colours of the same clothes: only the picture differs, <out>.<dye>.png. Hue, how strong, how light; the borders' own colour.

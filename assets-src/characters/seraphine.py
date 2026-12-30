@@ -12,7 +12,7 @@ import sys
 import numpy as np
 from PIL import Image
 
-from kit import ARM, DOLL, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, round_ear, rounder, sample, shrink, smooth, spread, swell, tress, to_line, unit, wiggle
+from kit import ARM, DOLL, RGB, Base, Model, P, Rig, Weights, at, bare_body, blur, calm, curve, cut_along, ease, extent, forms, finer, cut_folds, elf_ears, grid_uv, grow, inside, into_stance, line, mixed, near, normals, outward, pen, quads, relief, round_ear, rounder, sample, shrink, smooth, spread, swell, tress, to_line, unit, wiggle
 
 SEA = "--seaside" in sys.argv  # dressed for the beach (#149); its colours: ivory, lagoon, coral, midnight
 if SEA:
@@ -34,6 +34,7 @@ if "--wear" in sys.argv:
     WEAR = sys.argv.pop(sys.argv.index("--wear") + 1)
     sys.argv.remove("--wear")
 SEA = SEA or BASE  # bare feet and her own skin
+HEELS = WEAR == "heroine"  # her own clothes over the base body (#262): she stands in her boots, not barefoot
 CLEAN = "--old" not in sys.argv  # since 2026-12-26: one flat tone on a round face, hair in broad clumps (docs/CHARACTERS.md); --old: as before
 sys.argv = [x for x in sys.argv if x != "--old"]
 OUTFIT = None  # her other clothes (wardrobe.py)
@@ -44,7 +45,7 @@ DIR, OUT = sys.argv[1], sys.argv[2]
 SOLE, TOP, TALL, CX, CZ = 1000.0, 19.0, 1.947 if BASE else 1.86, 260.0, 620.0  # the base is 1.90 m barefoot
 S = TALL / (SOLE - TOP)
 FOOT = 1.12 * TALL / 1.86  # the bare foot against the base body's
-GROUND = 925 + 0.087 * FOOT / S if SEA else SOLE  # the row she stands on: barefoot she is as much smaller as her heels were high
+GROUND = 925 + 0.087 * FOOT / S if SEA and not HEELS else SOLE  # the row she stands on: barefoot she is as much smaller as her heels were high
 Y = lambda r: (GROUND - np.asarray(r, float)) * S
 X = lambda o: -np.asarray(o, float) * S
 Z = lambda z: (np.asarray(z, float) - CZ) * S
@@ -138,7 +139,7 @@ ELBOW, WRIST = (107, 335, 645), (152, 434, 624)
 for s, x in (("L", 1), ("R", -1)):
     m = lambda o, r, z: XYZ(x * o, r, z)
     posed |= {f"Bip_{s}_{n}": m(*q) for n, q in dict(Shoulder=(14, 196, 632), UpperArm=(65, 203, 637), LowerArm=ELBOW, Hand=WRIST, UpperLeg=(42, 408, 621), LowerLeg=(39.5, 655, 623), Foot=(40.5, 925, 635), ToeBase=(39.5, 978, 585)).items()}
-if SEA:
+if SEA and not HEELS:
     for s in "LR":
         posed[f"Bip_{s}_ToeBase"] = posed[f"Bip_{s}_Foot"] + (base.was(f"Bip_{s}_ToeBase") - base.was(f"Bip_{s}_Foot")) * FOOT
 rig = Rig(base, posed, 0.94 * TALL / 1.72, curl=0.1, head=HEAD)
@@ -1482,12 +1483,19 @@ def bare_skin(bv, bw, b, under, shod=False):
             back, leg = (1 - fr) * on, r > 470
             d_ = a - curve(LEGS, np.maximum(r, 440))[:, 0]
             say = lambda c, x, k, *shapes: forms(c, x, r, shapes, SKIN_LOW, k, 4.0)  # soft: they are roundings, not marks
+            # The midriff: long soft forms in a light from above, a valley down the middle, the waist's sides.
+            dark, lit_ = relief(a, r, [(12, 311, 11.5, 21, 0.44, 2.4), (11.5, 346, 11, 19, 0.36, 2.4), (33, 322, 11, 40, 0.34, 2.2), (9, 382, 15, 20, 0.26, 2.2)], 0.75)
+            c = mixed(c, SKIN_LOW, np.clip(0.85 * dark, 0, 0.85) * fr * on * smooth(r, 284, 298))
+            c = mixed(c, np.array([255.0, 249, 245]), 0.6 * lit_ * fr * on * smooth(r, 284, 298))
+            c = mixed(c, SKIN_LOW, 0.5 * fr * on * np.exp(-((o / 2.6) ** 2)) * smooth(r, 288, 304) * (1 - smooth(r, 346, 358)))
             c = say(c, o, 0.3 * fr * on, [(-0.6, 290), (0.6, 290), (1.6, 318), (0.6, 352), (-0.6, 352), (-1.6, 318)])
             c = say(c, a, 0.24 * fr * on, [(24, 291), (27, 305), (28, 325), (25, 350), (17, 376), (22, 348), (24.5, 322)],
                     [(60, 362), (52, 376), (38, 392), (46, 388), (57, 377)],  # the hip bone
                     [(5, 192.5), (22, 187), (46, 184), (24, 190)])  # the collarbone
             c = say(c, a, 0.6 * back, [(17, 212), (21, 234), (38, 249), (56, 245), (39, 255), (22, 246)])
-            c = mixed(c, SKIN_LOW, 0.62 * smooth(nz, 0.0, 0.3) * on * pen([(6, 488), (20, 491), (35, 489), (50, 480), (60, 468)], a, r, 2.0, 1.1))  # under the seat
+            dark, _l = relief(a, r, [(33, 449, 34, 40, 0.9, 2.6)], 0.3)  # the seat: two rounds, softly shaded, the fold comes after
+            c = mixed(c, SKIN_LOW, np.clip(0.8 * dark, 0, 0.8) * smooth(nz, 0.0, 0.3) * on * smooth(r, 392, 425))
+            c = mixed(c, SKIN_LOW, 0.75 * smooth(nz, 0.0, 0.3) * on * pen([(x_, 491 - 0.0145 * (x_ - 21) ** 2) for x_ in range(5, 64, 4)], a, r, 2.0, 1.6))  # the fold under it, kept
             c = say(c, d_, 0.42 * leg * fr, [(25, 505), (24, 560), (14, 640), (19, 566)])  # the thigh's one long line
             c = say(c, d_, 0.45 * leg * (1 - fr), [(-17, 772), (0, 790), (17, 768), (8, 806), (0, 812), (-8, 806)])
             # As on her sheet: the collarbones, a fine line with a soft shade beneath, the pit between them, the fold before the arm.
@@ -1862,7 +1870,7 @@ if __name__ == "__main__":
             [(0, dyed(LINE)), (0.25, dyed(STRAND)), (0.5, UNDER_LOW), (0.7, UNDER), (0.85, dyed(IVORY_LIT))])
     key_ = "Keyed_" if BASE else ""
     sheet = model.write(OUT, "Seraphine",
-        dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name=f"Ser_Painted_{key_}Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), hair=dict(name=f"Ser_Painted_{key_}HAIR", shade=SHADE["hair"], outline=True), under=dict(name=f"Ser_Painted_{key_}Under_HAIR", shade=(0.86, 0.84, 0.92)), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92)), **(dict(nail=dict(name="Ser_Painted_Nail_Liner_CLOTH", shade=(0.86, 0.84, 0.92))) if BASE else {}), **(outfits.materials("Ser") if WEAR else {})),
+        dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name=f"Ser_Painted_{key_}Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), **(dict(plain=dict(name="Ser_Painted_Plain_SKIN", shade=SHADE["skin"])) if DOLL else {}), hair=dict(name=f"Ser_Painted_{key_}HAIR", shade=SHADE["hair"], outline=True), under=dict(name=f"Ser_Painted_{key_}Under_HAIR", shade=(0.86, 0.84, 0.92)), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92)), **(dict(nail=dict(name="Ser_Painted_Nail_Liner_CLOTH", shade=(0.86, 0.84, 0.92))) if BASE else {}), **(outfits.materials("Ser") if WEAR else {})),
         # stiffness, gravity, drag, radius, what it lies on
         dict(LongHair=(1.0, 0.04, 0.35, 0.02, [0, 1]), FrontHair=(1.2, 0.03, 0.35, 0.01, [0]), **(outfits.springs(rig) if WEAR else {}), **(dict(Sleeve=(0.7, 0.4, 0.4, 0.012, [1, 2, 3])) if OUTFIT == "ritual" else {}), Coat=(1.2, 0.2, 0.38, 0.03, [2, 3, 4, 5]) if WEAR else (0.8, 0.45, 0.4, 0.012, [2, 3, 4, 5]) if SEA or OUTFIT == "town" else (1.6, 0.03, 0.35, 0.012, [1, 2, 3, 4, 5])), colliders)
     if len(sys.argv) > 3:

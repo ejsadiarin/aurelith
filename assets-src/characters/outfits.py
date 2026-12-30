@@ -177,11 +177,24 @@ class Cutter(Tailor):
 
 def hidden(which, r, t):
     """Which points of the skin cloth covers, by row and place on the arm."""
+    if which == "heroine":
+        return np.where(t < -0.5, r > 160, t < 1.84)
     return np.where(t < -0.5, r > (196 if which.startswith("his") else 178), t < (1.10 if which == "his traveller" else 1.82))
 
 
 def wear(which, h, bv, bw, arm, b, own=None):
-    dict(traveller=his_traveller if own else traveller, mage=his_mage if own else mage, fighter=his_fighter if own else fighter)[which](Cutter(h, bv, bw, arm, b, own))
+    dict(heroine=heroine, traveller=his_traveller if own else traveller, mage=his_mage if own else mage, fighter=his_fighter if own else fighter)[which](Cutter(h, bv, bw, arm, b, own))
+
+
+def heroine(w):
+    """Seraphine's own clothes, each over the base body (#262): the suit a close garment instead of paint on the skin, belt, coat and boots as they are."""
+    h = w.h
+    end = np.minimum(np.where(w.t < -0.5, w.r - 153, (1.89 - w.t) * 109), 890 - w.r)
+    w.shell("suit", np.where((w.t > -0.5) & (w.t < 0.3), 12, end), 1.6, (2200, 2200), h.suit, "cloth")
+    h.girdle(w.v, w.w, w.arm)
+    h.coat(w.v, w.w, w.arm)
+    h.boots()
+    w.skin("heroine")
 
 
 def shaded(q, col, low, side=0.72):
