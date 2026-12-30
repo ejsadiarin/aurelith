@@ -1,11 +1,10 @@
-"""The white dragon of Caldrath at rest (#265): called by caldrath_castle.py; alone with a picture:
-blender -b -P caldrath_dragon.py -- <raw.glb> <preview.png>
+"""The white dragon of Caldrath (#265): blender -b -P caldrath_dragon.py -- <raw.glb> [preview prefix]
 
-It lies like a lion, awake, neck raised, wings half folded, the tail laid round one side. About 21 x 12 x 10 m; it looks to
--y, z = 0 is the floor under it. Head after the Dragonheart crest (Astra's crests-v3): two long horns, a mane of spines, a
+Modelled as it rests: like a lion, awake, neck raised, wings half folded, the tail laid round one side. About 21 x 12 x 10 m; it
+looks to -y, z = 0 is the floor under it. Head after the Dragonheart crest (Astra's crests-v3): two long horns, a mane of spines, a
 small horn on the nose. Flesh is one skin (voxel remesh), horns, claws, belly plates and wing skin are laid on it.
-Vertex alpha is how strongly the scales show (src/world/kingdom/RoyalHall.ts draws them), 0 = smooth. Light from the sky
-and the parts' own shade is kept in the colours.
+Vertex alpha is how strongly the scales show (src/world/kingdom/WhiteDragon.ts draws them), 0 = smooth. The parts' own shade is
+kept in the colours. `BONES` is its skeleton; how it sleeps and flies is in WhiteDragon.ts. `cd-dragon-lids` are its shut eyes.
 """
 import math
 import os
@@ -167,7 +166,7 @@ def jaw(s):
             spike(s, [at(f, g * (w - 0.03), -0.27), at(f, g * (w + 0.015), -0.3 - k * 0.6), at(f - 0.03, g * (w + 0.0), -0.3 - k * 1.3)], 0.05, 6)
 
 
-def hard(s, eyes):
+def hard(s, skull, eyes, lids):
     line = spline(SPINE, 6)
     _, u, w = frames(line[:, :3])
     if w[60][2] < 0:
@@ -217,12 +216,12 @@ def hard(s, eyes):
         d += tall * 0.78 + 0.12
     for g in (-1, 1):
         # The two long horns, the lower pair, the jaw's spikes.
-        spike(s, [at(0.1, g * 0.34, 0.2), at(-0.7, g * 0.58, 0.86), at(-1.9, g * 0.92, 1.35), at(-3.0, g * 1.12, 1.35), at(-3.9, g * 1.1, 1.75)], 0.27, 12, rings=13)
-        spike(s, [at(-0.1, g * 0.5, 0.12), at(-1.0, g * 0.95, 0.36), at(-1.8, g * 1.2, 0.34), at(-2.5, g * 1.28, 0.62)], 0.17, 9, rings=8)
+        spike(skull, [at(0.1, g * 0.34, 0.2), at(-0.7, g * 0.58, 0.86), at(-1.9, g * 0.92, 1.35), at(-3.0, g * 1.12, 1.35), at(-3.9, g * 1.1, 1.75)], 0.27, 12, rings=13)
+        spike(skull, [at(-0.1, g * 0.5, 0.12), at(-1.0, g * 0.95, 0.36), at(-1.8, g * 1.2, 0.34), at(-2.5, g * 1.28, 0.62)], 0.17, 9, rings=8)
         for f, q, z, k in ((-0.55, 0.78, -0.08, 1.25), (-0.4, 0.82, -0.36, 1.05), (-0.2, 0.7, -0.62, 0.8), (0.35, 0.6, -0.68, 0.5)):
-            spike(s, [at(f + 0.25, g * (q - 0.34), z), at(f - 0.45 * k, g * (q + 0.22 * k), z - 0.03), at(f - 1.0 * k, g * (q + 0.3 * k), z + 0.1 * k)], 0.12 * k ** 0.5, 7)
-        spike(s, [at(0.55, g * 0.56, 0.45), at(0.3, g * 0.68, 0.82), at(-0.05, g * 0.72, 0.98)], 0.1, 7)
-        spike(s, [at(2.5, g * 0.12, -0.4), at(2.35, g * 0.15, -0.72), at(2.0, g * 0.17, -0.92)], 0.08, 6)
+            spike(skull, [at(f + 0.25, g * (q - 0.34), z), at(f - 0.45 * k, g * (q + 0.22 * k), z - 0.03), at(f - 1.0 * k, g * (q + 0.3 * k), z + 0.1 * k)], 0.12 * k ** 0.5, 7)
+        spike(skull, [at(0.55, g * 0.56, 0.45), at(0.3, g * 0.68, 0.82), at(-0.05, g * 0.72, 0.98)], 0.1, 7)
+        spike(skull, [at(2.5, g * 0.12, -0.4), at(2.35, g * 0.15, -0.72), at(2.0, g * 0.17, -0.92)], 0.08, 6)
         # The eye: gold, a slit in it, under the brow.
         e = at(0.98, g * 0.555, 0.17)
         out = SIDE * g * 0.86 + FORE * 0.42 + OVER * 0.12
@@ -231,55 +230,67 @@ def hard(s, eyes):
         x /= np.linalg.norm(x)
         y = np.cross(out, x)
         a = np.arange(14) * math.tau / 14
-        for rr, (hw, hh), o, c, into in ((0, (0.26, 0.16), 0.03, DARK, s), (0, (0.21, 0.115), 0.06, np.array(srgb(0xFFB52E)), eyes), (0, (0.035, 0.105), 0.075, DARK * 0.3, eyes)):
+        for rr, (hw, hh), o, c, into in ((0, (0.26, 0.16), 0.03, DARK, skull), (0, (0.21, 0.115), 0.06, np.array(srgb(0xFFB52E)), eyes), (0, (0.035, 0.105), 0.075, DARK * 0.3, eyes)):
             ring = np.array([e + out * o + x * math.cos(t) * hw + y * math.sin(t) * hh * (1 if math.sin(t) < 0 else 0.8) for t in a])
             into.add(np.concatenate([[e + out * (o + 0.035)], ring]), [[0, 1 + j, 1 + (j + 1) % 14] for j in range(14)], (*c, 0.0), n=np.tile(out, (15, 1)))
+        for y0, y1, k_ in ((-0.19, 0.0, 0.93), (0.0, 0.17, 1.0)):
+            q = lambda u, v: e + out * (0.115 - 0.5 * u * u) + x * u + y * v * math.sqrt(max(0.0, 1 - (u / 0.29) ** 2))
+            for u0, u1 in zip(np.linspace(-0.28, 0.28, 9), np.linspace(-0.28, 0.28, 9)[1:]):
+                lids.add([q(u0, y0), q(u1, y0), q(u1, y1), q(u0, y1)], [[0, 1, 2, 3]], (*PEARL * k_, 0.0), n=np.tile(out, (4, 1)))
         n_ = at(2.8, g * 0.175, 0.07)
         v = np.array([n_ + (FORE * 0.55 + SIDE * g) * 0.06 + FORE * math.cos(t) * 0.1 + OVER * math.sin(t) * 0.05 for t in a[::2]])
-        s.add(np.concatenate([[v.mean(0)], v]), [[0, 1 + j, 1 + (j + 1) % 7] for j in range(7)], (*DARK, 0.0), n=np.tile(SIDE * g, (8, 1)))
+        skull.add(np.concatenate([[v.mean(0)], v]), [[0, 1 + j, 1 + (j + 1) % 7] for j in range(7)], (*DARK, 0.0), n=np.tile(SIDE * g, (8, 1)))
         # Claws.
         for y, x_ in ((-4.7, 2.65), (1.9, 3.4)):
             for i in range(4):
                 o = (i - 1.5) * 0.34
                 x0 = g * x_ + o * 1.4
                 spike(s, [(x0, y - 0.8, 0.36), (x0 + o * 0.12, y - 1.2, 0.36), (x0 + o * 0.16, y - 1.55, 0.05)], 0.13, 8)
-        wing(s, g)
-    spike(s, [at(2.55, 0, 0.08), at(2.45, 0, 0.4), at(2.15, 0, 0.62)], 0.13, 8)
+    spike(skull, [at(2.55, 0, 0.08), at(2.45, 0, 0.4), at(2.15, 0, 0.62)], 0.13, 8)
     # Shields down the bridge of the nose.
     for i, f in enumerate((0.55, 0.95, 1.32, 1.66, 1.97)):
         z = float(np.interp(f, [0.3, 0.9, 1.5, 2.1], [0.56, 0.42, 0.3, 0.23]))
         k = 1.0 - 0.13 * i
-        spike(s, [at(f + 0.1, 0, z - 0.1), at(f - 0.1 * k, 0, z + 0.08), at(f - 0.42 * k, 0, z + 0.17 * k + 0.05)], 0.17 * k, 8, flat=0.5)
+        spike(skull, [at(f + 0.1, 0, z - 0.1), at(f - 0.1 * k, 0, z + 0.08), at(f - 0.42 * k, 0, z + 0.17 * k + 0.05)], 0.17 * k, 8, flat=0.5)
     # The tail ends in a blade.
     for k, (dx, dy, dz) in enumerate(((-1.5, -1.0, 0.12), (-0.9, -1.4, 0.5), (-1.2, -0.3, 0.55), (-0.3, -0.9, 0.75))):
         spike(s, [(6.9, -4.3, 0.22), (6.9 + dx * 0.5, -4.3 + dy * 0.5, 0.25 + dz * 0.4), (6.9 + dx, -4.3 + dy, 0.2 + dz)], 0.15, 7)
 
 
-def wing(s, g):
+def wing(parts, g):
     """Half folded: four long fingers from the wrist back along the flank, skin between them hanging in bows."""
     wrist = np.array([4.3, -1.4, 8.4])
     tips = np.array([(4.3, 7.6, 7.4), (5.5, 8.6, 5.2), (5.8, 7.6, 3.1), (5.0, 5.6, 1.6)])
     bulge = np.array([(0.5, 0.2, 1.5), (0.9, 0.2, 1.2), (1.1, 0, 0.8), (1.0, -0.4, 0.3)])
     turn = np.array([g, 1, 1.0])
     line = lambda i, t: wrist + (tips[i] - wrist) * t + bulge[i] * 4 * t * (1 - t) * 0.62
+    side = 'L' if g > 0 else 'R'
     for i in range(4):
+        s = Soup()
         pts = [(*(line(i, t) * turn), 0.17 * (1 - t) ** 0.7 + 0.03) for t in np.linspace(0, 1, 7)]
         limb(s, pts, 8, 3, PEARL * 0.98)
+        parts.append((s, only(f'f{i + 1}{side}')))
     elbow, root = np.array([3.3, 1.7, 5.9]), np.array([1.7, 5.4, 3.7])
     sheets = [(lambda t, i=i: line(i, t), lambda t, i=i: line(i + 1, t), 0.16) for i in range(3)]
     # From the last finger to the elbow and the flank; and the small sail before the arm.
     sheets.append((lambda t: line(3, t), lambda t: elbow + (root - elbow) * t + np.array([0.5, 0, 0.3]) * 4 * t * (1 - t) * 0.5 if t > 0 else wrist, 0.12))
     sheets.append((lambda t: wrist + (np.array([1.3, -1.9, 4.6]) - wrist) * t, lambda t: wrist + (elbow - wrist) * min(1, t * 2) if t < 0.5 else elbow + (np.array([1.3, -0.4, 4.8]) - elbow) * (t * 2 - 1), 0.1))
-    for a, b, sag in sheets:
+    f = lambda i: only(f'f{i}{side}')
+    near = near_bones([f'arm{side}', f'fore{side}', 'chest', 'spine', 'hips'])
+    ties = [(f(1), f(2)), (f(2), f(3)), (f(3), f(4)), (f(4), near), (near, near)]
+    for (a, b, sag), (ta, tb) in zip(sheets, ties):
         m, n = 15, 9
         rows = np.zeros((m, n, 3))
         cols = np.zeros((m, n, 3))
+        ends = np.zeros((2, m, n, 3))
+        mixed = np.tile(np.linspace(0, 1, n), (m, 1))
         for i, t in enumerate(np.linspace(0, 1, m)):
             for j, q in enumerate(np.linspace(0, 1, n)):
                 bow = 4 * q * (1 - q)
                 tt = t * (1 - sag * bow)
                 pa, pb = a(tt), b(tt)
                 p = pa + (pb - pa) * q
+                ends[0, i, j], ends[1, i, j] = pa * turn, pb * turn
                 hang = np.linalg.norm(pb - pa) * 0.13 * bow
                 rows[i, j] = (p + np.array([-0.9, 0, -0.35]) * hang) * turn
                 cols[i, j] = SKIN_A + (SKIN_B - SKIN_A) * min(1, (0.25 + 0.75 * bow) * (0.15 + 0.85 * t))
@@ -287,11 +298,92 @@ def wing(s, g):
         k /= np.maximum(np.linalg.norm(k, axis=2, keepdims=True), 1e-9)
         if (k[:, :, 0] * g).sum() < 0:
             k = -k
-        f = [[i * n + j, i * n + j + 1, (i + 1) * n + j + 1, (i + 1) * n + j] for i in range(m - 1) for j in range(n - 1)]
+        face = [[i * n + j, i * n + j + 1, (i + 1) * n + j + 1, (i + 1) * n + j] for i in range(m - 1) for j in range(n - 1)]
+        tie = ta(ends[0].reshape(-1, 3)) * (1 - mixed.reshape(-1, 1)) + tb(ends[1].reshape(-1, 3)) * mixed.reshape(-1, 1)
         for o, dim in ((1, 1.0), (-1, 0.82)):
-            s.add((rows + k * 0.015 * o).reshape(-1, 3), f, np.concatenate([cols.reshape(-1, 3) * dim, np.zeros((m * n, 1))], 1), n=(k * o).reshape(-1, 3))
+            s = Soup()
+            s.add((rows + k * 0.03 * o).reshape(-1, 3), face, np.concatenate([cols.reshape(-1, 3) * dim, np.zeros((m * n, 1))], 1), n=(k * o).reshape(-1, 3))
+            parts.append((s, lambda v, tie=tie: tie))
     w = wrist * turn
+    s = Soup()
     spike(s, [w + [0, 0.1, 0], w + [g * 0.1, -0.35, 0.6], w + [g * 0.05, -0.2, 1.35]], 0.2, 8)
+    parts.append((s, only(f'fore{side}')))
+
+
+# ---------------------------------------------------------------- the skeleton
+
+J = [np.array(q[:3], float) for q in SPINE]
+# name: (parent, joint, end, thickness)
+BONES = {"hips": (None, J[8], J[7], 2.0), "spine": ("hips", J[8], J[9], 2.2), "chest": ("spine", J[9], J[10], 2.3), "breast": ("chest", J[10], J[11], 2.1)}
+for i, (k, t) in enumerate(zip(range(7, 0, -1), (1.6, 1.3, 1.0, 0.75, 0.55, 0.42, 0.3))):
+    BONES[f"tail{i + 1}"] = (f"tail{i}" if i else "hips", J[k], J[k - 1], t)
+for i, (k, t) in enumerate(zip(range(11, 16), (1.55, 1.15, 0.95, 0.85, 0.8))):
+    BONES[f"neck{i + 1}"] = (f"neck{i}" if i else "breast", J[k], J[k + 1], t)
+BONES["head"] = ("neck5", J[16], at(3.0, 0, -0.1), 0.85)
+for g, side in ((1, "L"), (-1, "R")):
+    m = np.array([g, 1, 1.0])
+    BONES[f"arm{side}"] = ("breast", np.array([1.1, -1.0, 4.4]) * m, np.array([3.3, 1.7, 5.9]) * m, 0.62)
+    BONES[f"fore{side}"] = (f"arm{side}", np.array([3.3, 1.7, 5.9]) * m, np.array([4.3, -1.4, 8.4]) * m, 0.4)
+    for i, tip in enumerate(((4.3, 7.6, 7.4), (5.5, 8.6, 5.2), (5.8, 7.6, 3.1), (5.0, 5.6, 1.6))):
+        BONES[f"f{i + 1}{side}"] = (f"fore{side}", np.array([4.3, -1.4, 8.4]) * m, np.array(tip) * m, 0.15)
+    BONES[f"legF{side}"] = ("breast", np.array([1.5, -1.8, 3.3]) * m, np.array([2.65, 0.3, 1.25]) * m, 1.0)
+    BONES[f"shinF{side}"] = (f"legF{side}", np.array([2.65, 0.3, 1.25]) * m, np.array([2.65, -3.5, 0.66]) * m, 0.62)
+    BONES[f"pawF{side}"] = (f"shinF{side}", np.array([2.65, -3.5, 0.66]) * m, np.array([2.65, -5.6, 0.36]) * m, 0.62)
+    BONES[f"legB{side}"] = ("hips", np.array([1.2, 6.6, 2.4]) * m, np.array([2.9, 3.6, 1.3]) * m, 1.15)
+    BONES[f"shinB{side}"] = (f"legB{side}", np.array([2.9, 3.6, 1.3]) * m, np.array([3.0, 6.0, 0.7]) * m, 0.5)
+    BONES[f"pawB{side}"] = (f"shinB{side}", np.array([3.0, 6.0, 0.7]) * m, np.array([3.4, 1.0, 0.36]) * m, 0.56)
+NAMES = list(BONES)
+
+
+def only(name):
+    """All of it hangs on one bone."""
+    def tie(v):
+        w = np.zeros((len(v), len(NAMES)))
+        w[:, NAMES.index(name)] = 1
+        return w
+    return tie
+
+
+def near_bones(names, sharp=7.0):
+    """Each point follows the bones it lies next to, measured in the limb's own thickness."""
+    def tie(v):
+        w = np.zeros((len(v), len(NAMES)))
+        for name in names:
+            _, a, b, thick = BONES[name]
+            t = np.clip(((v - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)
+            # The thin end of the tail lies beside the paws: its blade must not hang on them.
+            d = np.linalg.norm(v - a - t[:, None] * (b - a), axis=1) / (max(thick, 0.75) if name.startswith("tail") else thick)
+            w[:, NAMES.index(name)] = 1 / np.maximum(d, 0.15) ** sharp
+        low = np.sort(w, axis=1)[:, -4][:, None]
+        w = np.where(w >= low, w, 0)
+        w = w / w.sum(1, keepdims=True)
+        w = np.where(w > 0.03, w, 0)
+        return w / w.sum(1, keepdims=True)
+    return tie
+
+
+def rig(meshes):
+    """The armature, and every mesh tied to it. `meshes`: [(object, weights)]."""
+    arm = bpy.data.objects.new("dragon", bpy.data.armatures.new("dragon"))
+    bpy.context.scene.collection.objects.link(arm)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    for name, (parent, a, b, _) in BONES.items():
+        e = arm.data.edit_bones.new(name)
+        e.head, e.tail = a, b
+        if parent:
+            e.parent = arm.data.edit_bones[parent]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for ob, w in meshes:
+        for i, name in enumerate(NAMES):
+            who = np.nonzero(w[:, i] > 0.004)[0]
+            if len(who):
+                group = ob.vertex_groups.new(name=name)
+                for k in who:
+                    group.add([int(k)], float(w[k, i]), "REPLACE")
+        mod = ob.modifiers.new("rig", "ARMATURE")
+        mod.object = arm
+        ob.parent = arm
 
 
 def one_skin(s, voxel=0.075, keep=30000):
@@ -366,16 +458,27 @@ def own_shade(s, rays=28):
 
 
 def make():
-    s, eyes = Soup(), Soup()
+    parts, eyes, lids, skull, trunk = [], Soup(), Soup(), Soup(), Soup()
     v, n, f = one_skin(flesh())
-    s.add(v, f, paint(v, n), n=n)
-    jaw(s)
-    hard(s, eyes)
+    body = Soup()
+    body.add(v, f, paint(v, n), n=n)
+    jaw(skull)
+    hard(trunk, skull, eyes, lids)
+    loose = near_bones([k for k in NAMES if k[0] != "f" or k[:4] == "fore"])
+    parts = [(body, loose), (trunk, loose), (skull, only("head"))]
+    for g in (-1, 1):
+        wing(parts, g)
+    s = Soup()
+    for piece, _ in parts:
+        s.merge(piece)
     own_shade(s)
     v = s.verts()
     print("dragon", np.round(v.min(0), 1), np.round(v.max(0), 1))
-    put("cd-dragon", s)
-    put("cd-dragon-eyes", eyes)
+    ties = [np.concatenate([tie(piece.verts().astype(float)) for piece, tie in parts]), only("head")(eyes.verts()), only("head")(lids.verts())]
+    names = ["cd-dragon", "cd-dragon-eyes", "cd-dragon-lids"]
+    for name, piece in zip(names, (s, eyes, lids)):
+        put(name, piece)
+    rig([(bpy.data.objects[name], w) for name, w in zip(names, ties)])
 
 
 def look(path):
@@ -418,4 +521,9 @@ if __name__ == "__main__":
     ARGS = sys.argv[sys.argv.index("--") + 1 :]
     kit.fresh(kit.Mood())
     make()
-    look(ARGS[0])
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in bpy.data.objects:
+        o.select_set(o.type in ("MESH", "ARMATURE"))
+    bpy.ops.export_scene.gltf(filepath=ARGS[0], export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=False, export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_skins=True, export_lights=False)
+    if len(ARGS) > 1:
+        look(ARGS[1])

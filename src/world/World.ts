@@ -85,6 +85,7 @@ import { BELL, bellGrass, bellPaved } from './highbell';
 import { CapitalScene } from './kingdom/CapitalScene';
 import { KingdomBlocks } from './kingdom/KingdomBlocks';
 import type { Royal, Stand } from './kingdom/plan';
+import type { WhiteDragon } from './kingdom/WhiteDragon';
 import { EMBERWICK, emberwickPlacements, Villagers, type DrySpot, type Threat } from './village/Emberwick';
 import type { CutBlade } from '../destruction/cutBlade';
 import type { PropModelId } from './props/PropKit';
@@ -681,10 +682,16 @@ export class World {
   }
 
   /** #265: the capital's finished streets. */
-  raiseCapital(gltf: GLTF | null, castle: GLTF | null): void {
+  raiseCapital(gltf: GLTF | null, castle: GLTF | null, dragon: GLTF | null = null): void {
     if (!gltf) return;
     this.capital = new CapitalScene(new Map([...unpack(gltf), ...(castle ? unpack(castle) : [])]), this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), this.city);
     this.group.add(this.capital.group);
+    if (dragon) this.capital.royal.raiseDragon(dragon, this.valleyPhysics);
+  }
+
+  /** The white dragon of Caldrath. */
+  get dragon(): WhiteDragon | null {
+    return this.capital?.royal.dragon ?? null;
   }
 
   private capital: CapitalScene | null = null;
@@ -1721,6 +1728,7 @@ export class World {
   }
 
   update(dt: number, elapsed: number, focus: THREE.Vector3): void {
+    if (this.capital) this.capital.royal.passed += dt;
     // #139: no weather in the Training Grounds, in the Hollow Court or while a boss is up.
     weather.step(dt, this.zoneId === 'valley' && this.dread < 0.01 && mood.courtTo === 0);
     const falls = this.zoneId === 'valley' ? fallsAt(weather.kind, mood.weights) : 0;

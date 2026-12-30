@@ -789,7 +789,6 @@ def main():
     # caldrath_statues.py builds on this file: it must find this very module.
     sys.modules["caldrath_castle"] = sys.modules[__name__]
     import caldrath_academy
-    import caldrath_dragon
     import caldrath_hall
     import caldrath_stadium
     import caldrath_statues
@@ -797,7 +796,6 @@ def main():
     caldrath_statues.make()
     caldrath_academy.make()
     caldrath_stadium.make()
-    caldrath_dragon.make()
     caldrath_hall.make()
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=ARGS[0], export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=False, export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_extras=True, export_lights=False)

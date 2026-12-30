@@ -72,7 +72,7 @@ export class CapitalScene {
     for (const part of ['hall', 'gate', 'ribs', 'tower', 'ranges', 'landing']) this.stand(`cd-${part}`, capital.x, capital.hillLevel + 0.16, capital.z, along);
     const castle = new THREE.Matrix4().makeRotationY(along).setPosition(capital.x, capital.hillLevel + 0.16, capital.z);
     this.royal = new RoyalHall(this.pieces, castle, masonry('hall'), this.ember, (g, m) => this.collide(g, m));
-    this.group.add(this.royal.group);
+    this.group.add(this.royal.group, this.royal.outside);
     this.hill(ground);
     for (const { name, x, y, z, yaw, size } of city) this.stand(name, x, y, z, yaw, size);
     for (const [name, at] of this.stands) {

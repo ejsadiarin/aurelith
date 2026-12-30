@@ -1,4 +1,5 @@
 import type { OwnHero } from '../game/looks';
+import type { WhiteDragon } from '../world/kingdom/WhiteDragon';
 import { mood } from '../world/anime/moods';
 import { MatterView } from '../visuals/vfx/matter/MatterView';
 import { CAMERA } from './cameraRig';
@@ -150,7 +151,14 @@ export class Game extends SettingsLayer {
     // What the world culls, it culls for the eye that will see it: a filming camera too.
     this.applyCameraOverride();
     this.world.update(worldDt, this.elapsed, this.playerPos);
-    if (this.pilgrim) this.pilgrim.hour = mood.hour;
+    if (this.pilgrim) {
+      this.pilgrim.hour = mood.hour;
+      const { dragon } = this.world;
+      if (dragon) {
+        if (dragon.near) this.pilgrim.dragonMet = true;
+        dragon.met = this.pilgrim.dragonMet;
+      }
+    }
     this.applyDestructionFeedback();
     this.vfx.eye.copy(this.camera.position);
     this.vfx.update(worldDt, this.elapsed);
@@ -666,6 +674,13 @@ export class Game extends SettingsLayer {
     const spell = `tide${index + 1}` as SpellId;
     if (!TIDAL_FORMS[index] || !this.pilgrim || this.pilgrim.needFor(spell) !== null) return false;
     return this.debugCast(spell);
+  }
+
+  /** #265: what the white dragon does; begin something else, some seconds in it. */
+  debugDragon(...what: Partial<Parameters<WhiteDragon['begin']>>): ReturnType<WhiteDragon['state']> | null {
+    const { dragon } = this.world;
+    if (what[0]) dragon?.begin(what[0], what[1]);
+    return dragon?.state() ?? null;
   }
 
   /** Move the hero to (x, z): onto the terrain, or with `y` onto the surface below that height (#53). */

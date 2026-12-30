@@ -1,3 +1,4 @@
+import type { WhiteDragon } from '../world/kingdom/WhiteDragon';
 import type { WeaponFamily } from '../game/builds';
 /**
  * `window.__aurelith` — the test/debug surface from #2.
@@ -27,6 +28,8 @@ export interface AurelithDebugApi {
   teleport: (x: number, z: number, y?: number) => void;
   /** Take parts of the picture away by object name, to see what they cost. */
   hide: (name: string, on: boolean) => number;
+  /** The white dragon of Caldrath (#265): what it does; begin something else, `into` seconds in it. */
+  dragon: (doing?: Parameters<WhiteDragon['begin']>[0], into?: number) => ReturnType<WhiteDragon['state']> | null;
   /** The animals (#140): group, place, clip, state. */
   creatures: () => ReturnType<Game['debugCreatures']>;
   /** #148: `list()`, `food(n)`, `order(i, 'follow' | 'home')`, `rename(i, name)`, `release(i)`. */
@@ -165,6 +168,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     castTidal: (index) => game.debugCastTidal(index),
     teleport: (x, z, y) => game.debugTeleport(x, z, y),
     creatures: () => game.debugCreatures(),
+    dragon: (doing, into) => game.debugDragon(doing, into),
     get companions() {
       return game.debugCompanions();
     },

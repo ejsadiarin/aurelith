@@ -86,10 +86,10 @@ export const BASE_MOVE_SPEED = 6.35;
  * v5 (#20) `world.felled`; v6 (#25) `loadout`; v7 (#26) `ultimate`; v8 (#58) `bag`
  * (the backpack replaces the gear-only `inventory`); v9 (#57) the loadout is 7 skills +
  * 3 buffs (a six-art loadout migrates, `sanitizeLoadout`); v10 (#80) no classes: the
- * `staff` slot is `weapon` plus `offhand`, mastery and two builds; v14 (#160) `second`; v19 (#236) `purse`. Older saves migrate.
+ * `staff` slot is `weapon` plus `offhand`, mastery and two builds; v14 (#160) `second`; v19 (#236) `purse`; v20 (#265) `dragonMet`. Older saves migrate.
  */
-export const SAVE_VERSION = 19;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+export const SAVE_VERSION = 20;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 export { BAG_CAPACITY };
 
 export interface AddItemResult {
@@ -179,6 +179,8 @@ export class Pilgrim {
   playTime = 0;
   /** The time of day (#138): the world's clock runs, this keeps it for the save. */
   hour = FIRST_HOUR;
+  /** #265: has stood before the white dragon of Caldrath; from then on it flies. */
+  dragonMet = false;
   /** #149: what the hero wears; looks only. */
   attire: Attire = 'traveller';
   /** #148: tamed animals. */
@@ -1221,6 +1223,7 @@ export class Pilgrim {
     this.attire = attireFor(this.heroId, save.attire);
     this.setOwn(sanitizeOwn(save.own));
     this.hour = isFiniteNumber(save.hour) ? wrapHour(save.hour) : FIRST_HOUR;
+    this.dragonMet = save.dragonMet === true;
 
     if (save.shrinesLit && typeof save.shrinesLit === 'object') {
       this.litShrines = {
@@ -1303,6 +1306,7 @@ export class Pilgrim {
       attire: this.attire,
       dyes: { ...this.dyes },
       hour: Math.round(this.hour * 100) / 100,
+      dragonMet: this.dragonMet,
       muted: this.muted,
       loadout: [...this.loadout],
       ultimate: this.ultimate,

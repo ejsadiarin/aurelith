@@ -272,6 +272,8 @@ export interface SaveData {
   purse?: SavedPurse;
   /** #138 (save v11): the time of day, 0–24. */
   hour?: number;
+  /** #265 (save v20): the player has met the white dragon in its hall. */
+  dragonMet?: boolean;
   muted: boolean;
   savedAt: number;
   /** Terrain v2 (#18): replayable ground edits since the journey began. */
