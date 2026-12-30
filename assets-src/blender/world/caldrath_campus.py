@@ -170,31 +170,6 @@ def training_hall(s, w):
         brick(s, turned(0, x, y1 - 5.2), -0.2, 0.2, -0.2, 0.2, 0, 5.2, WOOD)
 
 
-def riding_hall(s, w):
-    """For wet days and first falls: a floor of sand under timber, a kicking board round it, the great doors open."""
-    x0, x1, y0, y1, eave, rise = 77.0, 101.0, 42.0, 72.5, 8.6, 9.0
-    cx, cy, long = (x0 + x1) / 2, (y0 + y1) / 2, y1 - y0
-    ends = [(-7.6, 1.2, 1.6, 3.6, 1.9), (0, 3.4, -4, 3.4, 3.6), (7.6, 1.2, 1.6, 3.6, 1.9)]
-    sides = [(u, 2.0, 2.2, 4.2, 2.4) for u in (-11.4, -3.8, 3.8, 11.4)]
-    shed(s, x0, x1, y0, y1, eave, rise, ends, sides, SAND, PLANK_D, 1.8)
-    for deg in (0, 180):
-        q = Soup()
-        cc.crest(q, I, 0, -long / 2 - 0.95, eave + 2.8, 3.8)
-        s.merge(q, turned(deg, cx, cy))
-    if ac.LITE:
-        return
-    frames(s, x0, x1, y0, y1, eave, rise, 4)
-    for sg in (-1, 1):
-        brick(s, I, *sorted((cx + sg * 11.1, cx + sg * 10.9)), y0 + 0.9, y1 - 0.9, 0, 1.5, PLANK)
-    for i, y in enumerate((y0 + 9, y0 + 16, y0 + 23)):
-        # Bars to jump.
-        for x in (cx - 2.4, cx + 2.4):
-            brick(s, turned(0, x, y), -0.1, 0.1, -0.3, 0.3, 0, 1.5, CREAM)
-        for z in (0.55, 0.95):
-            for k in range(4):
-                brick(s, I, cx - 2.4 + k * 1.2, cx - 1.2 + k * 1.2, y - 0.06, y + 0.06, z, z + 0.12, CREAM if (k + i) % 2 else PINE)
-
-
 YARD = (-114.0, -76.0, -43.0, 1.0)
 
 
@@ -401,17 +376,20 @@ def campus_wall(s):
 
 
 def campus():
+    import caldrath_lodge as lodge
+
     for tag in ("", "-lite"):
         with ac.level(tag):
             s, w = Soup(), Soup()
             for name, part in (
                 ("training hall", training_hall),
-                ("riding hall", riding_hall),
+                ("riding hall", lodge.riding_hall),
                 ("yard", lambda s, w: drill_ground(s)),
                 ("library", library),
                 ("refectory", lambda s, w: range_(s, w, 77.0, 92.5, -43.0, -11.0, 11.0, 10.0, 6, tall=True, spine=1.7)),
-                ("dormitory", lambda s, w: range_(s, w, 101.5, 114.0, -43.0, -11.0, 12.0, 7.5, 7)),
-                ("stables", lambda s, w: range_(s, w, 106.5, 115.0, 43.0, 69.5, 5.4, 4.6, 5, doors=True, spine=0.0)),
+                ("dormitory", lodge.dormitory),
+                ("stables", lodge.stables),
+                ("reading garden", lodge.reading_garden),
                 ("park", lambda s, w: park(s)),
                 ("wall", lambda s, w: campus_wall(s)),
             ):

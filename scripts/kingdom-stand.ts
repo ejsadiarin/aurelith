@@ -23,10 +23,35 @@ try {
     const [c, s] = [(x - cx) / long, (z - cz) / long];
     return [cx + c * f - s * q, cz + s * f + c * q];
   };
-  const low: Array<[string, number, number]> = [['school gate', ...near('school', 36, 0)], ['pond walk', ...near('school', 14, 8)], ['hall door', ...near('school', -40, 0)], ['Oath Wall', ...near('school', -21.7, -30.3)], ['arcade', ...near('school', 20, 52)], ['training hall', ...near('school', -40.5, 96)], ['riding hall', ...near('school', -46, -89)], ['drill ground', ...near('school', 10, 95)], ['library', ...near('school', 5, -95)], ['stadium field', ...near('lists', 8, 0)], ['stadium gate', ...near('lists', 0, 66)], ['stadium walk', ...near('lists', 68, 0)]];
+  const low: Array<[string, number, number]> = [['school gate', ...near('school', 36, 0)], ['pond walk', ...near('school', 14, 8)], ['hall door', ...near('school', -40, 0)], ['Oath Wall', ...near('school', -21.7, -30.3)], ['arcade', ...near('school', 20, 52)], ['training hall', ...near('school', -40.5, 96)], ['riding hall', ...near('school', -46, -89)], ['drill ground', ...near('school', 10, 95)], ['library', ...near('school', 5, -95)], ['before the riding hall', ...near('school', -38.5, -89)], ['ring', ...near('school', -58, -88)], ['gallery of the riding hall', ...near('school', -69, -88)], ['stable aisle', ...near('school', -56, -108.3)], ['tack room', ...near('school', -46, -111)], ['dormitory arcade', ...near('school', 34, -103)], ['common room', ...near('school', 26, -107.5)], ['reading garden', ...near('school', -16.5, -114)], ['stadium field', ...near('lists', 8, 0)], ['stadium gate', ...near('lists', 0, 66)], ['stadium walk', ...near('lists', 68, 0)]];
   const inside = new Set(low.map(([name]) => name));
-  if (process.env.ONLY) spots.length = 0;
-  if (!['royal', 'gateway', 'stair'].includes(process.env.ONLY ?? '')) spots.push(...low);
+  if (process.env.ONLY) spots.length = 0; // ONLY=low: the squares below; lodge: these and only the ways through the academy's houses
+  if (!['royal', 'gateway', 'stair', 'lodge'].includes(process.env.ONLY ?? '')) spots.push(...low);
+  /** Walks from point to point; right when it gets to the last one, `end` metres high if given. */
+  const follow = async (name: string, way: ReadonlyArray<readonly [number, number]>, place: (f: number, s: number) => [number, number], y: number, end?: number): Promise<void> => {
+    const goal = way.map(([f, s]) => place(f, s));
+    await debug(page, `__a.teleport(${goal[0].join(', ')}, ${y})`);
+    await page.waitForTimeout(900);
+    let p = await at();
+    const path: string[] = [];
+    let k = 1;
+    const turn = async (): Promise<void> => void (await debug(page, `__a.view({ yaw: ${Math.atan2(p.x - goal[k][0], p.z - goal[k][1])}, pitch: 0.12 })`));
+    await turn();
+    await page.keyboard.down('KeyW');
+    for (let i = 0; i < 130 && k < goal.length; i++) {
+      await page.waitForTimeout(120);
+      p = await at();
+      if (Math.hypot(p.x - goal[k][0], p.z - goal[k][1]) < (end === undefined ? 1.6 : 0.9)) {
+        path.push(`${way[k].map((v) => v.toFixed(0)).join('|')}: ${p.y.toFixed(1)}`);
+        if (++k === goal.length) break;
+      }
+      await turn();
+    }
+    await page.keyboard.up('KeyW');
+    const ok = k === goal.length && (end === undefined || Math.abs(p.y - end) < 0.5);
+    if (!ok) bad++;
+    console.log(`${ok ? '✓' : '✗'} ${name}   ${path.join('  ')}${k < goal.length ? `  stuck at ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}` : ''}`);
+  };
   // Up to the castle: straight onto the landing, by the people's stair and the step at the gate, by the carriage road. Metres toward the gate and to the side.
   if (process.env.ONLY === 'stair') {
     const ways: Array<[string, Array<[number, number]>]> = [
@@ -35,29 +60,15 @@ try {
       ['down the stair', [[56, -26.7], [80, -19.1], [97, -13.8], [99, -5], [112, 0]]],
       ['the last of the carriage road', [onSide(26), onSide(29), onSide(31), [56, 24], [48, 22]]],
     ];
-    for (const [name, way] of ways) {
-      const goal = way.map(([f, s]) => onAxis(f, s));
-      await debug(page, `__a.teleport(${goal[0].join(', ')}, ${name.startsWith('down') ? 60 : 56})`);
-      await page.waitForTimeout(900);
-      let p = await at();
-      const path: string[] = [];
-      let k = 1;
-      const turn = async (): Promise<void> => void (await debug(page, `__a.view({ yaw: ${Math.atan2(p.x - goal[k][0], p.z - goal[k][1])}, pitch: 0.12 })`));
-      await turn();
-      await page.keyboard.down('KeyW');
-      for (let i = 0; i < 130 && k < goal.length; i++) {
-        await page.waitForTimeout(120);
-        p = await at();
-        if (Math.hypot(p.x - goal[k][0], p.z - goal[k][1]) < 1.6) {
-          path.push(`${way[k].map((v) => v.toFixed(0)).join('|')}: ${p.y.toFixed(1)}`);
-          if (++k === goal.length) break;
-        }
-        await turn();
-      }
-      await page.keyboard.up('KeyW');
-      if (k < goal.length) bad++;
-      console.log(`${k === goal.length ? '✓' : '✗'} ${name}   ${path.join('  ')}${k < goal.length ? `  stuck at ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}` : ''}`);
-    }
+    for (const [name, way] of ways) await follow(name, way, onAxis, name.startsWith('down') ? 60 : 56);
+  }
+  // Into the academy's riding hall and up to its gallery, through the stables, round the dormitory's fire (#272): `low` or `lodge`.
+  if (['low', 'lodge'].includes(process.env.ONLY ?? 'low')) {
+    const school = (f: number, q: number): [number, number] => near('school', f, q);
+    await follow('riding hall', [[-37.5, -89], [-46, -89], [-55, -91], [-59, -99.2]], school, 19.5, 16.2);
+    await follow('up to its gallery', [[-59, -99.2], [-63, -99.2], [-66, -99.2], [-69.5, -99.2], [-70, -92]], school, 17, 20.4);
+    await follow('stables', [[-38.5, -103.8], [-45.6, -104.5], [-45.6, -108.6], [-65, -108.6], [-66.8, -104.2]], school, 19.5, 16.2);
+    await follow('dormitory', [[8.5, -103], [27, -103], [27, -107.5], [31, -107.5], [31.5, -103], [31.5, -97]], school, 19.5, 16.2);
   }
   // On foot from the road over Highbell's bridge, through its front and the hall in the rock to the first view (#264).
   if (process.env.ONLY === 'gateway') {
@@ -82,7 +93,7 @@ try {
     spots.push(['bridge', -580, 560], ['beside a mast', -600, 569], ['toll desk', -498.8, 554.2], ['gate', -752, 560], ['hall 1', -790, 556], ['hall 2', -815, 564], ['window', -850, 555.5], ['terrace', -880, 560], ['terrace wall', -884, 577]);
   }
   for (const [name, x, z] of spots) {
-    await debug(page, `__a.teleport(${x}, ${z}, ${name === 'way 432' ? 18 : process.env.ONLY === 'gateway' ? (x < -780 ? 18.6 : 9) : inside.has(name) ? 19.5 : 70})`);
+    await debug(page, `__a.teleport(${x}, ${z}, ${name === 'way 432' ? 18 : process.env.ONLY === 'gateway' ? (x < -780 ? 18.6 : 9) : name.startsWith('gallery') ? 23.5 : inside.has(name) ? 19.5 : 70})`);
     await page.waitForTimeout(300);
     const a = await at();
     await page.waitForTimeout(1200);
