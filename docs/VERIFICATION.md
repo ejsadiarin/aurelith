@@ -16,6 +16,7 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
 - Clips: `npx tsx scripts/clip.ts <name> -- --frames 60 --fps 30 [--setup "<js>"] [--gif]` →
   `.shots/<name>/frame-*.png` (plus `docs/shots/<name>.gif` with ffmpeg).
 - HUD footprint: `npm run hud:metrics` (asserts total ≤9%, hotbar ≤4.3%, text ≥11px).
+- The kingdom's page of the map (#265): `npm run map-kingdom:check`: its tab and the edge signs turn both ways, it opens by itself in the capital, mark, pin, longest slice.
 - World map (#137): `npm run map:check` (production preview, real keys and mouse): minimap click and O open it, Esc and O close it, the hero's mark at five places, wheel, drag, two-finger and trackpad pinch, "back to me", click card, the pin (set, seen in the view, gone on arrival) and travel to a town (#253), the world's trees on the chart, longest paint slice < 25 ms. Pictures → `docs/shots/137/`. `tests/worldMap.test.ts`. The shield and quiver come from `scripts/assets/build-weapons.ts` too (`WORN_MODELS`).
 - Hollow Court (#152): `legend:check` also asserts the place, the leap and the edge. Look: `npx tsx scripts/court-look.ts <name>` (four poses), `scripts/entrance-look.ts <name>` (the entrance, moment by moment) → `.shots/court/`; film with sound: `scripts/sound-reel.ts court`.
 - Water (#153): `npx tsx scripts/water-look.ts <tag> [low,along,down,out,lip1…lip6,wade,ankle,wade-side,stand,swim,swim-side,tread,sprint,away,wave,foes,wet,lake,leap,plunge,dive]`

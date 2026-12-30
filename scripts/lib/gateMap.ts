@@ -66,6 +66,14 @@ export const GATES: readonly Gate[] = [
     parallel: true,
   },
   {
+    // #265: the kingdom's page of the map: tab, edge sign, mark, pin.
+    id: 'mapKingdom',
+    script: 'map-kingdom:check',
+    triggers: ['src/ui/map/', 'src/world/kingdom/plan.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
     // #152: the boss's arrival, dusk and fall; the weapon stage.
     id: 'legend',
     script: 'legend:check',
