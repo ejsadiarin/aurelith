@@ -3,6 +3,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { distanceGain, DRAGON_REACH, dragonGain, type DragonSays } from '../src/audio/spatial';
 import { mood } from '../src/world/anime/moods';
 import { LAIR, WhiteDragon } from '../src/world/kingdom/WhiteDragon';
 
@@ -229,4 +230,71 @@ describe('the white dragon of Caldrath (#265)', () => {
       if (out) expect(shapes[shapes.length - 1], `${doing} ${into}`).toBe('none');
     }
   }, 60_000);
+});
+
+describe('what one hears of the white dragon (#265)', () => {
+  const listen = (d: WhiteDragon): Array<{ t: number; says: DragonSays; strength: number; at: THREE.Vector3 }> => {
+    const heard: Array<{ t: number; says: DragonSays; strength: number; at: THREE.Vector3 }> = [];
+    d.onSound = (says, strength, at) => void heard.push({ t: clock, says, strength, at: at.clone() });
+    return heard;
+  };
+  let clock = 0;
+  const run = (d: WhiteDragon, seconds: number): void => {
+    for (let t = 0; t < seconds; t += DT) {
+      clock += DT;
+      d.update(DT, nobody);
+    }
+  };
+  beforeEach(async () => {
+    clock = 0;
+    mood.hour = 11;
+    dragon = await fresh();
+    dragon.met = true;
+  });
+
+  it('breathes in and out by turns, slower asleep, and does not pant when it falls asleep', () => {
+    const heard = listen(dragon);
+    run(dragon, 60);
+    const awake = heard.filter((h) => h.says === 'in').length;
+    expect(heard.every((h, i) => h.says === (i % 2 === Number(heard[0].says === 'in') ? 'out' : 'in'))).toBe(true);
+    expect(awake).toBeGreaterThanOrEqual(7);
+    expect(awake).toBeLessThanOrEqual(10);
+    mood.hour = 23;
+    run(dragon, 8);
+    heard.length = 0;
+    run(dragon, 60);
+    expect(heard.filter((h) => h.says === 'in').length).toBeLessThan(awake);
+    expect(heard.slice(1).every((h, i) => h.t - heard[i].t > 1.2)).toBe(true);
+  });
+
+  it('beats its wings aloud when it climbs, glides in silence, calls once a flight, and sets down on stone', () => {
+    const heard = listen(dragon);
+    dragon.begin('rest', 74.9);
+    run(dragon, 250);
+    const of = (says: DragonSays): typeof heard => heard.filter((h) => h.says === says);
+    expect(of('call')).toHaveLength(1);
+    expect(of('call')[0].at.y).toBeGreaterThan(100);
+    // Off its bed, onto the crown, onto its bed.
+    expect(of('land').map((h) => Math.round(h.at.y / 40))).toEqual([0, 2, 0]);
+    expect(of('claw').length).toBeGreaterThanOrEqual(3);
+    const strokes = of('wing');
+    expect(strokes.length).toBeGreaterThan(40);
+    // Never closer than a true beat, never through the long glides, nor while it sits.
+    const waits = strokes.slice(1).map((h, i) => h.t - strokes[i].t);
+    expect(Math.min(...waits)).toBeGreaterThan(0.8);
+    expect(waits.filter((w) => w > 4).length).toBeGreaterThan(3);
+  }, 60_000);
+
+  it('carries as far as it should and is silent beyond', () => {
+    const heardAt = (says: DragonSays, d: number): number => dragonGain(says, d) * distanceGain(d);
+    for (const says of Object.keys(DRAGON_REACH) as DragonSays[]) {
+      const [, gone] = DRAGON_REACH[says];
+      expect(dragonGain(says, gone)).toBe(0);
+      for (let d = 2; d < gone; d += 5) expect(heardAt(says, d), `${says} ${d}`).toBeGreaterThanOrEqual(heardAt(says, d + 5));
+      expect(heardAt(says, 1)).toBeLessThanOrEqual(1);
+    }
+    // The call over the whole city; the breath only for whoever stands before it.
+    expect(heardAt('call', 400)).toBeGreaterThan(0.15);
+    expect(heardAt('out', 27)).toBeLessThan(0.15);
+  });
 });

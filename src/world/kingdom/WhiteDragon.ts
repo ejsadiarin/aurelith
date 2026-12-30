@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import type { DragonSays } from '../../audio/spatial';
 import type { MeshShape } from '../../physics/Physics';
 import { mood } from '../anime/moods';
 
@@ -109,6 +110,8 @@ const SPINE_UP = ['hips', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6', 
 const SPINE_ON = ['spine', 'chest', 'breast', 'neck1', 'neck2', 'neck3', 'neck4', 'neck5', 'head'];
 const FINGERS = [0.16, 0.74, 1.24, 1.72];
 
+/** The point of a beat where a stroke down is heard: the wings have just turned over (the clap comes a seventh of a second in). */
+const STROKE = 1.8;
 /** How high a wing stands at this point of the beat (radians over the level); carried high or between walls it beats with less. */
 const liftAt = (beat: number, raise: number, narrow: number): number => 0.16 + raise + (0.52 - 0.35 * raise) * (1 - 0.45 * narrow) * Math.sin(beat);
 
@@ -237,6 +240,13 @@ export class WhiteDragon {
   near = false;
   /** Its body has settled in a new place, or left: `null` while it is out. */
   onSettle: ((shape: (() => MeshShape) | null) => void) | null = null;
+  /** What it does that can be heard: how strongly (0–1), and where in the world. */
+  onSound: ((says: DragonSays, strength: number, at: THREE.Vector3) => void) | null = null;
+  /** Its breath: 1 while it draws in, -1 while it lets go. */
+  private drawing = 0;
+  private lungs = 0;
+  /** How quickly the wings beat now (radians a second). */
+  private pace = 0;
   private settled: 'awake' | 'asleep' | 'out' | '' = '';
   private body: THREE.SkinnedMesh | null = null;
   private readonly breath = { value: 0 };
@@ -368,7 +378,14 @@ export class WhiteDragon {
     this.watch(dt, hero);
     const sleep = smooth(this.asleep, 0, 1);
     this.calm = THREE.MathUtils.damp(this.calm, this.home || this.doing === 'perch' ? 1 : 0.3, 1.5, dt);
-    this.breath.value = Math.sin(this.time * (0.9 - 0.25 * sleep) + 0.5 * Math.sin(this.time * 0.9)) * (this.calm + 0.5 * sleep);
+    const breath = this.breath.value;
+    // Counted on, not worked out from the clock: falling asleep, it would pant.
+    this.lungs += (0.9 - 0.25 * sleep) * dt;
+    this.breath.value = Math.sin(this.lungs + 0.5 * Math.sin(this.time * 0.9)) * (this.calm + 0.5 * sleep);
+    const drawing = Math.sign(this.breath.value - breath);
+    // On the wing its breath is lost in the wind.
+    if (drawing && drawing !== this.drawing && this.calm > 0.9) this.say(drawing > 0 ? 'in' : 'out', 1, 'head');
+    if (drawing) this.drawing = drawing;
     if (this.lids) this.lids.visible = sleep > 0.45 || (this.calm > 0.6 && this.time % 6.3 < 0.16);
     // Between the hall's fires warm light holds against the blue shade; under the open sky it is plain white.
     const warm = 1 - smooth(this.at.y, 14, 45);
@@ -383,6 +400,12 @@ export class WhiteDragon {
       this.settled = now;
       this.onSettle?.(now === 'out' ? null : this.shape);
     }
+  }
+
+  /** Lets hear what it does, from one of its joints. */
+  private say(says: DragonSays, strength: number, joint: string): void {
+    const bone = this.joints[this.by.get(joint) ?? -1]?.bone;
+    if (bone && this.onSound) this.onSound(says, strength, bone.getWorldPosition(_to));
   }
 
   /** Awake on its bed, it follows whoever it has met with its head. */
@@ -445,7 +468,11 @@ export class WhiteDragon {
       this.at.copy(LAIR);
       this.at.y -= 0.25 * Math.sin(k * Math.PI);
       wings = 0.42 * k;
-      if (t > TIME.crouch) this.begin('climb');
+      if (t >= 0.5 && t - dt < 0.5) this.say('claw', 0.7, 'pawFL');
+      if (t > TIME.crouch) {
+        this.say('land', 0.7, 'hips');
+        this.begin('climb');
+      }
     } else if (this.doing === 'climb') {
       const k = Math.min(1, t / TIME.climb);
       // Slower at the top, where it lies down on the air.
@@ -456,6 +483,8 @@ export class WhiteDragon {
       pitch = -(1.15 + 0.25 * smooth(k, 0.3, 0.5)) * smooth(k, 0, 0.18) * (1 - smooth(k, 0.84, 1));
       narrow = smooth(k, 0.4, 0.55) * (1 - smooth(k, 0.85, 1));
       rate = 6.4 - 1.6 * k;
+      // Its one call, as it comes out over the arches: the whole city hears it.
+      if (k >= 0.8 && k - dt / TIME.climb < 0.8) this.say('call', 1, 'head');
       if (k >= 1) this.begin('round');
     } else if (this.doing === 'round') {
       const before = this.along;
@@ -491,6 +520,7 @@ export class WhiteDragon {
       tailUp = 1;
       rate = 1.6 + 4.2 * (1 - smooth(left, 30, 95));
       if (left < 0.02) {
+        this.say('land', 0.8, 'pawFL');
         this.begin('perch');
       }
     } else if (this.doing === 'perch') {
@@ -499,6 +529,8 @@ export class WhiteDragon {
       // Evening calls it home.
       if (hour < DAY.from || hour > DAY.to) this.stay = Math.min(this.stay, Math.max(t + 3, TIME.fold + 2));
       const open = smooth(t, this.stay - TIME.spread, this.stay);
+      // It shifts its grip once it sits, and before it leaps.
+      for (const [when, foot] of [[1.1, 'pawFR'], [this.stay - 1.4, 'pawFL']] as const) if (t >= when && t - dt < when) this.say('claw', 0.8, foot);
       // Once in between it lifts its wings high over the city: a sign one sees from the streets.
       const shown = Math.min(smooth(t, 14, 16.5), 1 - smooth(t, 23, 25.6), 1 - smooth(t, this.stay - 5, this.stay - 3));
       sit = 1;
@@ -506,7 +538,10 @@ export class WhiteDragon {
       narrow = 1;
       tailUp = Math.max(1 - smooth(t, 0.4, 4.6), smooth(t, this.stay - 4, this.stay - 0.4));
       wings = Math.max(0.75 * (1 - smooth(t, 0, 2.6)), 0.8 * open, 0.8 * shown);
-      if (t > this.stay) this.begin('leave');
+      if (t > this.stay) {
+        this.say('claw', 1, 'pawFR');
+        this.begin('leave');
+      }
     } else if (this.doing === 'leave') {
       this.speed = Math.min(SPEED, this.speed + 5 * dt);
       this.along += this.speed * dt;
@@ -539,7 +574,10 @@ export class WhiteDragon {
       wings = THREE.MathUtils.lerp(1, 0.5, smooth(k, 0.6, 1));
       rate = 5.6;
       if (k > 0.75) tailUp = 1;
-      if (k >= 1) this.begin('fold');
+      if (k >= 1) {
+        this.say('land', 1, 'hips');
+        this.begin('fold');
+      }
     } else {
       this.at.copy(LAIR);
       this.face.set(0, 0, 1);
@@ -553,7 +591,14 @@ export class WhiteDragon {
     this.raise = THREE.MathUtils.damp(this.raise, raise, 3, dt);
     this.narrow = THREE.MathUtils.damp(this.narrow, narrow, 3, dt);
     this.tailUp = THREE.MathUtils.damp(this.tailUp, tailUp, 3, dt);
+    const stroke = Math.floor((this.beat - STROKE) / (Math.PI * 2));
     this.beat += rate * dt;
+    this.pace = THREE.MathUtils.damp(this.pace, rate, 6, dt);
+    // Every stroke down is heard; a glide is silent.
+    if (this.wings > 0.4 && Math.floor((this.beat - STROKE) / (Math.PI * 2)) > stroke) {
+      const force = smooth(this.pace, 1.6, 5) * (1 - 0.3 * this.raise);
+      if (force > 0.03) this.say('wing', force, 'breast');
+    }
     // Sitting, the wings come to rest at the top of a beat: the leap begins with a stroke down.
     if (this.doing === 'perch' || this.doing === 'crouch') this.beat = THREE.MathUtils.damp(this.beat, 1.7 + Math.PI * 2 * Math.round((this.beat - 1.7) / (Math.PI * 2)), 1.2, dt);
     // It comes round and noses up or down with weight, also from one way into the next.

@@ -1101,7 +1101,7 @@ export class AudioDirector {
     let played = false;
     // The HRTF panner answers 7 ms late and takes four fifths of the top off a sound (#153):
     // the fight goes round it, steps and animals keep it.
-    const blow = cue.priority > 0 && !id.startsWith('call:');
+    const blow = (cue.priority > 0 && !id.startsWith('call:')) || id.startsWith('dragon:');
     // Footsteps and calls are not the fight.
     if (cue.priority > 0) this.cuedAt = e.ctx.currentTime;
     if (part !== 'impact') {

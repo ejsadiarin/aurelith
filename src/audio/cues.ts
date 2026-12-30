@@ -106,6 +106,13 @@ export const SAMPLE_FAMILIES = {
   court_air: 1,
   sky_turn: 1,
   thunder_far: 3,
+  // The white dragon of Caldrath (#265).
+  dragon_in: 2,
+  dragon_out: 3,
+  dragon_wing: 4,
+  dragon_claw: 3,
+  dragon_land: 2,
+  dragon_call: 1,
   // Kenney (#17).
   punch_heavy: 4,
   punch: 4,
@@ -1081,6 +1088,15 @@ export const CUES: Record<string, AudioCue> = {
   'thunder:far': { release: L([s('thunder_far', 1)]), priority: 4, tier: 'heavy' },
   'thunder:near': { release: L([s('thunder_crack', 1), s('thunder_far', 0.8, { at: 0.12 })]), priority: 6, tier: 'roar' },
   'warden:draw': { release: L([s('warden_draw', 1)]), priority: 7, tier: 'heavy' },
+  // #265: the white dragon, as loud as it is right beside one; how far each carries is in `dragonGain`. Asleep it breathes deeper.
+  'dragon:in': { release: L([s('dragon_in', 1)]), priority: 0, tier: 'soft' },
+  'dragon:out': { release: L([s('dragon_out', 1)]), priority: 0, tier: 'soft' },
+  'dragon:in:asleep': { release: L([s('dragon_in', 1, { rate: 0.8 })]), priority: 0, tier: 'soft' },
+  'dragon:out:asleep': { release: L([s('dragon_out', 1, { rate: 0.8 })]), priority: 0, tier: 'soft' },
+  'dragon:wing': { release: L([s('dragon_wing', 1)]), priority: 0, tier: 'skill' },
+  'dragon:claw': { release: L([s('dragon_claw', 1)]), priority: 0, tier: 'blow' },
+  'dragon:land': { release: L([s('dragon_land', 1)]), priority: 0, tier: 'heavy' },
+  'dragon:call': { release: L([s('dragon_call', 1)]), priority: 0, tier: 'roar' },
   'enemy:tell': { release: mix(L([s('strain', 1)]), L([s('swish_heavy', 0.45, { rate: 0.62, at: 0.05 })], [{ k: 'whoosh', f0: 260, f1: 620, dur: 0.4, peak: 0.09, q: 1.4 }])), priority: 3, tier: 'tell' },
   // It folds and goes to ash: a breath, no rubble.
   'enemy:death': { release: mix(L([s('soft_heavy', 0.5, { rate: 0.8 }), s('cloth', 0.6, { rate: 0.75, at: 0.05 }), s('air', 0.55, { rate: 0.6, at: 0.1 })]), BLOW.flesh(0.75, 0.5)), priority: 2, tier: 'soft' },

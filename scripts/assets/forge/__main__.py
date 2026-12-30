@@ -1,15 +1,16 @@
 """python -m forge [family…]: build designed sounds into public/assets/audio/sfx. Run from scripts/assets."""
-import subprocess, sys, zlib
+import multiprocessing, subprocess, sys, zlib
 from concurrent.futures import ProcessPoolExecutor
 from . import dsp
 from .elements import ELEMENTS
 from .hits import HITS
 from .warden import WARDEN, WIDE
+from .dragon import DRAGON
 
 OUT = dsp.SRC.parents[2] / 'public/assets/audio/sfx'
-ALL = {**HITS, **ELEMENTS, **WARDEN}
+ALL = {**HITS, **ELEMENTS, **WARDEN, **DRAGON}
 #: Beds and big moments keep their width; a hit is a point in the world, its panner gives it a side.
-STEREO = {'warden_roar', 'warden_swing', 'warden_slam', 'warden_draw', 'light_bloom', 'thunder_crack', 'thunder_roll', 'fire_loop', 'water_loop', 'cyclone_loop', 'wind_loop', 'zol_big', 'zol_grand', 'zol_draw', 'purple_draw', 'purple_blast', 'wave', 'wind_gust', 'wind_slash', 'fire_roar', 'fire_blast', 'blast'} | WIDE
+STEREO = {'dragon_call', 'warden_roar', 'warden_swing', 'warden_slam', 'warden_draw', 'light_bloom', 'thunder_crack', 'thunder_roll', 'fire_loop', 'water_loop', 'cyclone_loop', 'wind_loop', 'zol_big', 'zol_grand', 'zol_draw', 'purple_draw', 'purple_blast', 'wave', 'wind_gust', 'wind_slash', 'fire_roar', 'fire_blast', 'blast'} | WIDE
 
 # The Warden's long, dark sounds have little above 8 kHz to keep: half the bytes, nothing lost (WIDE).
 def one(job):
@@ -24,5 +25,5 @@ def one(job):
 
 if __name__ == '__main__':
     only = sys.argv[1:]; jobs = [(k, i) for k, (_, n, _) in ALL.items() if not only or k in only for i in range(n)]
-    with ProcessPoolExecutor(6) as ex:
+    with ProcessPoolExecutor(6, multiprocessing.get_context('fork')) as ex:
         for line in ex.map(one, jobs): print(line, flush=True)

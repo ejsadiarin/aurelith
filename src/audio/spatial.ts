@@ -31,6 +31,18 @@ export function distanceGain(distance: number): number {
   return PANNER.refDistance / (PANNER.refDistance + PANNER.rolloffFactor * (d - PANNER.refDistance));
 }
 
+/** What the white dragon says (#265), and how far each carries: metres to half its strength, and to silence. */
+export const DRAGON_REACH = { in: [12, 32], out: [12, 32], wing: [38, 240], claw: [16, 80], land: [34, 200], call: [170, 950] } as const;
+export type DragonSays = keyof typeof DRAGON_REACH;
+
+/** How loud something of the dragon's is at this distance, as a gain for its cue: the panner's own fall is taken out, so that silence is silence. */
+export function dragonGain(says: DragonSays, distance: number): number {
+  const [half, gone] = DRAGON_REACH[says];
+  if (distance >= gone) return 0;
+  const edge = Math.min(1, (gone - distance) / (gone * 0.35));
+  return (edge / (1 + (distance / half) ** 1.4)) / distanceGain(distance);
+}
+
 /**
  * Which side the listener hears a source on, −1 (left) … +1 (right): the
  * source direction projected on the listener's right vector (forward × up),

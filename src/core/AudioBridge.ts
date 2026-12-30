@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { AudioDirector } from '../audio/Audio';
 import { CUES, resolveCue } from '../audio/cues';
+import { dragonGain, type DragonSays } from '../audio/spatial';
 import { bodyCue, bodyOf, HARD_BODIES, touchOf } from '../audio/matter';
 import type { CombatEventMap, TypedEventBus } from './events';
 
@@ -20,6 +21,8 @@ export interface AudioBridgeHost {
   classId(): string;
   /** The weapon in hand (#108): basic attacks sound like it. Without one, like the class. */
   weapon?(): string | undefined;
+  /** #265: the white dragon of Caldrath, once it is there; it tells what it does. */
+  dragon?(): { onSound: ((says: DragonSays, strength: number, at: THREE.Vector3) => void) | null; state(): { asleep: number } } | null;
   /** Charge ratio of the last released charged art (consumed by its cast). */
   takeChargeRatio(): number;
 }
@@ -119,9 +122,21 @@ export class AudioBridge {
     this.host.audio.cue('enemy:tell', { at });
   }
 
+  /** The dragon's breath, wings, claws and call, from where it is; nothing for whoever is too far. */
+  private readonly dragonSays = (says: DragonSays, strength: number, at: THREE.Vector3): void => {
+    const gain = strength * dragonGain(says, at.distanceTo(this.host.camera.position));
+    if (gain <= 0) return;
+    const deep = (says === 'in' || says === 'out') && this.host.dragon!()!.state().asleep > 0.5;
+    this.host.audio.cue(`dragon:${says}${deep ? ':asleep' : ''}`, { at, gain, aside: true });
+  };
+
   update(): void {
     this.listen();
-    if (++this.frame % 12 === 0) this.host.audio.surroundings(this.host.surroundings());
+    if (++this.frame % 12 === 0) {
+      this.host.audio.surroundings(this.host.surroundings());
+      const dragon = this.host.dragon?.();
+      if (dragon && !dragon.onSound) dragon.onSound = this.dragonSays;
+    }
   }
 
   /** The ears go where the camera goes: every mode with a moving camera needs this, or its sounds stay behind. */
