@@ -56,7 +56,7 @@ const _clear = new THREE.Color();
  * Trunk and legs cast nothing: their own forms are painted already, and their
  * shade on themselves comes out as loose blotches. Hair, arms, panels, capes stay.
  */
-const TRUNK = /_(Hips|Spine|Chest|UpperChest|Neck|UpperLeg|LowerLeg|Foot|ToeBase)$/;
+const TRUNK = /^(pelvis|spine_\d\d|neck_\d\d|(thigh|calf|foot|ball)_[lr])$/;
 
 /** The mesh's shape without the triangles the trunk carries; shares every attribute. Null: nothing is left. */
 function withoutTrunk(mesh: THREE.SkinnedMesh): THREE.BufferGeometry | null {
@@ -64,6 +64,7 @@ function withoutTrunk(mesh: THREE.SkinnedMesh): THREE.BufferGeometry | null {
   const { skinIndex, skinWeight } = attributes;
   if (!index || !skinIndex || !skinWeight) return null;
   const trunk = mesh.skeleton.bones.map((bone) => TRUNK.test(bone.name));
+  if (!trunk.includes(true)) throw new Error('ClothShade: the trunk\'s bones have other names');
   const share = (v: number): number => {
     let sum = 0;
     for (let k = 0; k < 4; k++) if (trunk[skinIndex.getComponent(v, k)]) sum += skinWeight.getComponent(v, k);
