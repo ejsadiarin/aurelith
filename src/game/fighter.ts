@@ -14,7 +14,7 @@ export const DUEL = {
   damage: 0.2,
   /** #210, #214: a skill that is right against a crowd of Hollow and too much against one hero: this share of it. */
   share: {
-    basic: 0.5, zoltraak: 0.35, zolring: 0.6, zoltrain: 0.65, zolrain: 0.65, wardshock: 0.5,
+    basic: 0.5, zoltraak: 0.55, zolring: 0.7, zoltrain: 0.85, zolrain: 0.75, wardshock: 0.5,
     faultline: 0.5, cinderquake: 0.65, sunrend: 0.8,
     // #225: the water forms did twice what any other style did in measured duels. `tidal0` is the first form.
     tidal0: 0.55, tidal5: 0.55, tidal6: 0.45, tidal7: 0.6, tidal9: 0.45,
@@ -44,6 +44,8 @@ export const DUEL = {
   heldMost: 1.2,
   /** A parried fighter stands open this long (s). */
   parried: 1.1,
+  /** #259: whose blow was dodged perfectly moves at this pace for so long (s). The world and what has left their hand run on. */
+  outpaced: { seconds: 0.6, pace: 0.3 },
 } as const;
 
 export interface FighterBlow {
@@ -97,6 +99,10 @@ export interface Fighter {
   rooted(seconds: number): boolean;
   /** Movement multiplier of what lies on them. */
   slowed(factor: number, onIce: boolean): void;
+  /** #259: a blow strikes everything `covers` says it does; whoever has just leapt out of that dodged it perfectly. */
+  passes(covers: (x: number, y: number, z: number) => boolean): void;
+  /** #259: the other one dodged perfectly: this one's body lags for a moment. */
+  outpaced(): void;
 }
 
 export type FighterEnemy = Enemy & { fighter: Fighter };

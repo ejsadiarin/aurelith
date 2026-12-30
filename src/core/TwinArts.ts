@@ -417,7 +417,7 @@ export class TwinArts extends SpearArts {
       crescendoEnd(this.vfx.matter, this.vfx.kit, p.x, p.y, p.z, b.yaw, c.range, u);
       this.audio.cue('crescendo_last', { at: p });
       _dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw));
-      for (const enemy of enemiesInCone(this.enemies.all, p, b.yaw, c.range + 0.4, c.halfAngle)) {
+      for (const enemy of enemiesInCone(this.enemies.all, p, b.yaw, c.range + 0.4, c.halfAngle, true)) {
         this.cutDown(enemy, power, 'heavy', 'crescendo');
         if (enemy.alive) this.enemies.react(enemy, _dir, 0.3, 0, 0.12);
       }

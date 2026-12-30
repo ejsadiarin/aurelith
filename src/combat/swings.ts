@@ -753,14 +753,28 @@ const BOW: SwingSpec[] = [
   },
 ];
 
+const later = (t: number, by: number): number => +(t * by).toFixed(3);
+/** The same moves, taken more slowly. */
+const slower = (specs: readonly SwingSpec[], by: number): SwingSpec[] =>
+  specs.map((s) => ({
+    ...s,
+    release: later(s.release, by),
+    active: later(s.active, by),
+    ...(s.sheathed === undefined ? {} : { sheathed: later(s.sheathed, by) }),
+    keys: s.keys.map((k) => ({ ...k, t: later(k.t, by) })),
+    ...(s.body ? { body: s.body.map((k) => ({ ...k, t: later(k.t, by) })) } : {}),
+  }));
+/** #258: magic's basics take their time; `FAMILY` has the pace. */
+const MAGIC = 1.26;
+
 export const SWINGS: Partial<Record<WeaponFamily, readonly SwingSpec[]>> = {
   katana: KATANA,
   longsword: LONGSWORD,
   twinblades: TWIN,
   greataxe: GREATAXE,
   spear: SPEAR,
-  staff: STAFF,
-  wand: WAND,
-  runehands: RUNEHANDS,
+  staff: slower(STAFF, MAGIC),
+  wand: slower(WAND, MAGIC),
+  runehands: slower(RUNEHANDS, MAGIC),
   bow: BOW,
 };

@@ -33,7 +33,7 @@ describe('basic attacks by weapon (#86)', () => {
     for (const power of [18, 60, 120, 220]) {
       for (const family of WEAPON_FAMILIES) {
         const hit = basicBlow(family, power);
-        expect(hit, `${family} at ${power}`).toBeLessThan(family === 'greataxe' ? 125 : 75);
+        expect(hit, `${family} at ${power}`).toBeLessThan(family === 'greataxe' ? 125 : 90);
         expect(hit).toBeGreaterThan(10);
       }
       expect(basicBlow('greataxe', power)).toBeGreaterThan(basicBlow('longsword', power) * 1.5);

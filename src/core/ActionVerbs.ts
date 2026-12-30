@@ -390,7 +390,13 @@ export class ActionVerbs extends AttackMove {
     this.perfectDodge(source);
   }
 
-  private perfectDodge(source: THREE.Vector3): void {
+  /** #259: were they out of it only just: how fresh the dodge is, and from where. */
+  protected leapt(covers: (x: number, y: number, z: number) => boolean): boolean {
+    const from = this.dodgeOrigin;
+    return this.dodgeAge <= VERBS.perfect && this.witchTimer <= 0 && covers(from.x, from.y, from.z);
+  }
+
+  protected perfectDodge(source: THREE.Vector3): void {
     if (this.witchTimer > 0) return;
     this.perfectCount++;
     this.witchTimer = VERBS.witchTime;

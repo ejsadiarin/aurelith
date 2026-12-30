@@ -133,7 +133,7 @@ export class CleaveBlade {
     }
     this.edge.visible = true;
     this.edge.material.uniforms.uGrow.value = grow;
-    this.edge.material.uniforms.uWidth.value = flying ? 0.42 : 0.2;
+    this.edge.material.uniforms.uWidth.value = flying ? 0.3 + at.half * 0.045 : 0.16 + at.half * 0.02;
     this.sheet.visible = flying;
     this.sheet.material.uniforms.uTrail.value = trail;
     this.sheet.material.uniforms.uTime.value += dt;

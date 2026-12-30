@@ -394,7 +394,7 @@ export class AnimeArts extends ActionVerbs {
     });
   }
 
-  private spawnGhost(color: number): void {
+  protected spawnGhost(color: number): void {
     if (!this.afterimages) {
       this.afterimages = new Afterimages(this.scene, this.mage.root, LOCOMOTION.dash.ghosts, LOCOMOTION.dash.ghostLife);
       this.disposers.push(() => this.afterimages?.dispose());

@@ -102,8 +102,8 @@ export class Game extends SettingsLayer {
       this.pilgrim?.tick(dt, this.inCombat);
       this.flyPilot(dt);
       this.updateTidalMode(dt);
-      this.playerSpeed = this.updateMovement(dt);
-      this.updateFacing(dt);
+      this.playerSpeed = this.updateMovement(this.bodyTime(dt));
+      this.updateFacing(this.bodyTime(dt));
       this.updateCombatState(dt);
       this.updateVerbs(dt);
       this.updateStrikes(dt);
@@ -143,7 +143,7 @@ export class Game extends SettingsLayer {
     this.updateTraining(dt);
     this.world.floatBoats(this.playerPos, !this.airborne && !this.flight.active && !this.swim.active);
     this.updateFollowCamera(dt, false);
-    this.updateMage(dt);
+    this.updateMage(this.bodyTime(dt));
     this.talkView(dt);
     this.updateChargeVisual(dt);
     this.world.trample(this.enemies.all, this.playerPos);

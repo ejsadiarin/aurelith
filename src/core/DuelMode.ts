@@ -185,10 +185,10 @@ export class DuelMode extends DuelBody {
     const { duel, rival, pilgrim } = this;
     if (!duel || !rival || !pilgrim) return;
     if (duel.phase === 'over') {
-      rival.frame(dt * this.worldTimeScale());
+      rival.frame(dt);
       return;
     }
-    rival.frame(dt * this.worldTimeScale());
+    rival.frame(dt);
     if (duel.phase === 'fight') {
       const down = !rival.asFighter.alive;
       if (pilgrim.dead || down) {
@@ -263,7 +263,7 @@ export class DuelMode extends DuelBody {
         seconds: this.duel?.seconds ?? 0,
         level: this.rivalLevel,
         rival: this.duel && this.rival ? this.rival.debugRival() : null,
-        player: this.pilgrim ? { hp: this.pilgrim.hp, maxHp: this.pilgrim.stats.maxHp, focus: this.pilgrim.mana, maxFocus: this.pilgrim.stats.maxMana, x: this.playerPos.x, z: this.playerPos.z, doing: { ...this.asFighter.doing }, dead: this.pilgrim.dead } : null,
+        player: this.pilgrim ? { hp: this.pilgrim.hp, maxHp: this.pilgrim.stats.maxHp, focus: this.pilgrim.mana, maxFocus: this.pilgrim.stats.maxMana, x: this.playerPos.x, z: this.playerPos.z, doing: { ...this.asFighter.doing }, dead: this.pilgrim.dead, lag: this.lagLeft, perfects: this.perfectCount } : null,
         ledgers: this.duel ? { player: this.duel.ledgers.player.rows(), rival: this.duel.ledgers.rival.rows() } : null,
         defence: this.duel ? { player: { ...count(this.duel.ledgers.player) }, rival: { ...count(this.duel.ledgers.rival) } } : null,
         summary: this.lastSummary,
@@ -279,12 +279,14 @@ export class DuelMode extends DuelBody {
       /** The rival's own Cleave (#257). */
       slash: () => this.rival?.debugSlash() ?? null,
       /** Tell the rival: stand still (`idle`), or press one skill now. */
-      force: (what: { idle?: boolean; drill?: 'stand' | 'sidestep' | 'dodge'; press?: LoadoutArt; hold?: number; cleave?: boolean; at?: { x: number; z: number } }): boolean => {
+      force: (what: { idle?: boolean; drill?: 'stand' | 'sidestep' | 'dodge'; press?: LoadoutArt; hold?: number; cleave?: boolean; evade?: boolean; lag?: boolean; at?: { x: number; z: number } }): boolean => {
         const { rival } = this;
         if (!rival || !this.duel) return false;
         if (what.idle !== undefined) rival.standsBy = what.idle;
         if (what.drill) rival.drill = what.drill;
         if (what.cleave) rival.debugFillGauge();
+        if (what.lag) this.asFighter.outpaced();
+        if (what.evade) rival.forcedEvade = true;
         if (what.press) rival.forced = { art: what.press, hold: what.hold ?? 0.05 };
         if (what.at) rival.asFighter.moved(what.at.x - rival.asFighter.pos.x, what.at.z - rival.asFighter.pos.z);
         return true;

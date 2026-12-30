@@ -129,7 +129,7 @@ async function main(): Promise<void> {
 
     /* ---- 0. Cleave: a line in 2 s, a warning, a slash that flies (#257) ---- */
     if (want('cleave')) {
-      type Slash = { armed: boolean; left: number; hanging: boolean; flying: boolean; head: number; last: { roll: number; length: number; flown: number; struck: number; severed: number; cuts: number } | null };
+      type Slash = { armed: boolean; left: number; hanging: boolean; flying: boolean; head: number; ends: { x: number; y: number; z: number }[] | null; last: { roll: number; length: number; flown: number; struck: number; severed: number; cuts: number } | null };
       const slash = (): Promise<Slash> => debug<Slash>(page, '__a.aim.slash()');
       const P = await enter();
       await debug(page, '__a.training.panel(false)');
@@ -196,6 +196,32 @@ async function main(): Promise<void> {
       const hits = hitsOf(await stats(), 'cleave');
       if (hanging.hanging && early === 0 && flying.flying && hits === 2 && !done.flying) ok(`cleave level: hangs 0.45 s without hurting anybody, then hits both once (${done.last!.length.toFixed(1)} m long, flew ${done.last!.flown.toFixed(0)} m)`);
       else fail(`cleave level: ${JSON.stringify({ hanging, early, flying, hits, done })}`);
+
+      // #258: a long line is a long slash: where it hangs, and on its way, it covers what was drawn.
+      for (const [name, a, b] of [['level', [240, 330], [1040, 330]], ['slanted', [320, 520], [960, 200]]] as const) {
+        await ready();
+        await draw([{ x: a[0], y: a[1] }, { x: b[0], y: b[1] }]);
+        const drawn = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const seen: string[] = [];
+        let least = Infinity;
+        let flown = 0;
+        for (let i = 0; i < 90 && flown < 24; i++) {
+          await step(i ? 4 : 20, false);
+          const s = await slash();
+          if (!s.ends) break;
+          flown = s.head;
+          const [p, q] = await Promise.all(s.ends.map((e) => debug<{ clientX: number; clientY: number } | null>(page, `__a.aim.project(${e.x}, ${e.y}, ${e.z})`)));
+          if (!p || !q) continue;
+          const share = Math.hypot(q.clientX - p.clientX, q.clientY - p.clientY) / drawn;
+          least = Math.min(least, share);
+          seen.push(`${flown.toFixed(0)} m: ${Math.round(share * 100)} %`);
+          if (i === 0) await shot(`cleave-long-${name}`);
+          if (flown > 9 && flown < 13) await shot(`cleave-long-${name}-far`);
+        }
+        if (flown > 12 && least > 0.85) ok(`cleave as drawn, ${name}: at least ${Math.round(least * 100)} % of the line on the screen (${seen.slice(0, 6).join(', ')})`);
+        else fail(`cleave as drawn, ${name}: ${Math.round(least * 100)} %, flown ${flown.toFixed(0)} m (${seen.join(', ')})`);
+        await step(60, false);
+      }
 
       // An upright one: the one in its way, not the one a step beside; time runs out with the button down.
       await ready();

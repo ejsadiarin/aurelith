@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CLEAVE, slashHeight, slashMeets, slashOf, type Slash } from '../combat/cleave';
+import { CLEAVE, halfAt, slashHeight, slashMeets, slashOf, type Sight, type Slash } from '../combat/cleave';
 import type { StrokeSample } from '../destruction/SliceField';
 import type { Enemy } from '../game/Enemies';
 import type { SpellId } from '../game/types';
@@ -13,6 +13,7 @@ const MIN_PIXELS = 36;
 /** What it passes is cut in bands of this depth (m), looked at every so far across. */
 const BAND = 1.8;
 const ACROSS = 0.6;
+const MOST_ACROSS = 48;
 /** The ground is scored this often along the way (m). */
 const SCORE = 3.2;
 /** Bodies cut in two by one slash; the rest fall as usual. */
@@ -22,6 +23,8 @@ interface Flight extends BladePose {
   t: number;
   sent: boolean;
   slash: Slash;
+  /** As it hung. */
+  first: Slash;
   /** How far it has flown, been cut and scored the ground (m). */
   head: number;
   cut: number;
@@ -89,7 +92,7 @@ export class CleaveArts extends UltimateArts {
     }
     if (!this.cleave.drawing || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
     const [a, b] = this.cleave.screen;
-    const slash = a && b ? slashOf(a, b, window.innerHeight, MIN_PIXELS) : null;
+    const slash = a && b ? slashOf(a, b, this.sight(), MIN_PIXELS) : null;
     if (!slash) {
       this.cancelCleaveStroke();
       this.showPlayerStatus('DRAW A LONGER LINE');
@@ -114,6 +117,14 @@ export class CleaveArts extends UltimateArts {
     if (!ctx) return;
     ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
     this.ink.draw(ctx, this.cleave.screen, left, dt);
+  }
+
+  /** How large a line on the screen is where the slash will hang: in front of the hero. */
+  private sight(): Sight {
+    this.camera.getWorldDirection(_dir);
+    const p = this.playerPos;
+    const depth = (p.x - this.camera.position.x) * _dir.x + (p.y + 1.1 - this.camera.position.y) * _dir.y + (p.z - this.camera.position.z) * _dir.z + CLEAVE.ahead;
+    return { height: window.innerHeight, tan: Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)), depth: Math.max(2, depth) };
   }
 
   private stepDrawing(dt: number): void {
@@ -159,7 +170,7 @@ export class CleaveArts extends UltimateArts {
     this.mage.abortActions();
     this.dropSlash();
     this.cleaving = {
-      t: 0, sent: false, slash, yaw, roll: slash.roll, half: slash.half, x: sx, y: startY, z: sz, head: 0, cut: 0, scored: 0,
+      t: 0, sent: false, slash: { ...slash }, first: slash, yaw, roll: slash.roll, half: slash.half, x: sx, y: startY, z: sz, head: 0, cut: 0, scored: 0,
       climb: THREE.MathUtils.clamp((targetY - startY) / far, -0.6, 0.6), startY, beat: 0, struck: new Set(), sliced: new Set(), severed: 0,
     };
     this.lastSlash = { roll: slash.roll, length: slash.half * 2, flown: 0, struck: 0, severed: 0, cuts: 0 };
@@ -208,6 +219,7 @@ export class CleaveArts extends UltimateArts {
     const fz = Math.cos(f.yaw);
     const from = f.head;
     f.head = Math.min(CLEAVE.range, f.head + CLEAVE.speed * dt);
+    f.half = f.slash.half = halfAt(f.first, f.head);
     const step = f.head - from;
     f.x += fx * step;
     f.z += fz * step;
@@ -215,7 +227,7 @@ export class CleaveArts extends UltimateArts {
     // It follows its line, but never sinks into the land.
     f.y = Math.max(f.startY + f.climb * f.head, soil + slashHeight(f.slash));
     _at.set(f.x, f.y, f.z);
-    this.cleaveBlade.pose(f, 1, Math.min(4.5, f.head * 0.6), dt);
+    this.cleaveBlade.pose(f, 1, Math.min(3 + f.half * 0.4, f.head * 0.6), dt);
     slashFly(this.vfx.matter, f, soil, f.beat++);
     const damage = this.pilgrim.stats.spellPower * CLEAVE.damage;
     // No wall and no guard holds it (#257): what has been raised in its way comes down first.
@@ -231,7 +243,7 @@ export class CleaveArts extends UltimateArts {
       f.scored += SCORE;
       this.scoreGround(f, soil, damage, fx, fz);
     }
-    if (this.lastSlash) Object.assign(this.lastSlash, { flown: f.head, struck: f.struck.size, severed: f.severed });
+    if (this.lastSlash) Object.assign(this.lastSlash, { length: f.half * 2, flown: f.head, struck: f.struck.size, severed: f.severed });
     if (f.head < CLEAVE.range) return;
     slashEnd(this.vfx.matter, f, soil);
     this.dropSlash();
@@ -269,7 +281,7 @@ export class CleaveArts extends UltimateArts {
   private band(f: Flight, fx: number, fz: number): StrokeSample[] {
     const cos = Math.cos(f.roll);
     const sin = Math.sin(f.roll);
-    const n = Math.max(3, Math.ceil((f.half * 2) / ACROSS));
+    const n = Math.max(3, Math.min(MOST_ACROSS, Math.ceil((f.half * 2) / ACROSS)));
     const out: StrokeSample[] = [];
     for (let row = 0; row < 2; row++) {
       const back = (row * BAND) / 2;
@@ -349,8 +361,11 @@ export class CleaveArts extends UltimateArts {
   }
 
   /** Harness (`__aurelith.aim.slash()`): the drawing and the slash in the world. */
-  protected slashState(): { armed: boolean; left: number; hanging: boolean; flying: boolean; head: number; last: { roll: number; length: number; flown: number; struck: number; severed: number; cuts: number } | null } {
+  protected slashState(): { armed: boolean; left: number; hanging: boolean; flying: boolean; head: number; ends: { x: number; y: number; z: number }[] | null; last: { roll: number; length: number; flown: number; struck: number; severed: number; cuts: number } | null } {
     const f = this.cleaving;
-    return { armed: this.cleave.armed, left: this.drawLeft, hanging: Boolean(f && !f.sent), flying: Boolean(f?.sent), head: f?.head ?? 0, last: this.lastSlash };
+    const across = f ? Math.cos(f.slash.roll) * f.half : 0;
+    // Left end, right end, as the caster sees them.
+    const ends = f ? [-1, 1].map((s) => ({ x: f.x - Math.cos(f.yaw) * across * s, y: f.y + Math.sin(f.slash.roll) * f.half * s, z: f.z + Math.sin(f.yaw) * across * s })) : null;
+    return { armed: this.cleave.armed, left: this.drawLeft, hanging: Boolean(f && !f.sent), flying: Boolean(f?.sent), head: f?.head ?? 0, ends, last: this.lastSlash };
   }
 }

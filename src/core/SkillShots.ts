@@ -246,7 +246,7 @@ export class SkillShots extends SecondHand {
   /** Cast the aimed art at the current preview. */
   protected commitAim(): boolean {
     const aiming = this.aiming;
-    if (!aiming || !this.pilgrim) return false;
+    if (!aiming || !this.pilgrim || this.reeling()) return false;
     const { spell } = aiming;
     if (this.waits(aiming, 'let go')) return false;
     const ratio = this.aimRatio(spell);
@@ -283,6 +283,11 @@ export class SkillShots extends SecondHand {
       this.wallLine = null;
     }
     return true;
+  }
+
+  /** #258: a stun ends a charge; an aim that is only shown stays, to be cast as soon as they are free again. */
+  protected override loseAim(): void {
+    if (this.chargeState.active || this.aiming?.charging) this.cancelAim();
   }
 
   /** Drop the aim without casting (right-click, Esc, focus loss). */
@@ -613,7 +618,7 @@ export class SkillShots extends SecondHand {
       free: (on) => {
         this.freeForced = on;
       },
-      hang: (roll, x, z) => this.hangSlash({ roll, half: 4.5 }, { x, y: this.world.heightAt(x, z) + 1, z, hit: 1 }),
+      hang: (roll, x, z) => this.hangSlash({ roll, half: 4.5, grow: 0.3 }, { x, y: this.world.heightAt(x, z) + 1, z, hit: 1 }),
       runes: () => this.runeState(),
       stone: () => this.stoneState(),
       count: (spell) => {

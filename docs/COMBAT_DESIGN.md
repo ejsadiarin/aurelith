@@ -239,6 +239,13 @@ To add one (rain on fire, a cyclone, a storm cloud …):
    window is 0.3 s).
 9. **No stun-locks.** Repeated stuns shorten (100 %, 50 %, immune). One *Break* every 45 s frees you.
 
+### Interrupted, and dodged at the last moment (#258, #259, owner 2026-12-30)
+
+- Struck in the wind-up: a third of the cooldown is left (at least 0.5 s) and the Focus is back. A dash under way has gone off: it costs all of it.
+  An aim that is only shown costs nothing. The same for both sides of a duel.
+- A perfect dodge in a duel never slows the world: two players share one clock. The attacker's body moves at 30 % for 0.6 s, what has left their hand
+  flies on; the dodger keeps the look and the sharpened next blow. Against the Hollow the world slows as before.
+
 ### From the air (#216)
 The jump is the same for everyone and stays as it is. The katana's **Skyward** (14 Focus, 9 s) throws the hero 4.4 m up, ten degrees along WASD,
 and holds them 0.34 s at the top. From the air, however one got there, Flashcut, Thunderstep, Falling Petal, Skyclap and Skybolt may be begun,

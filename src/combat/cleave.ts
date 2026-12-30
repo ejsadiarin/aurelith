@@ -12,10 +12,9 @@ export const CLEAVE = {
   /** Metres a second, and how far. */
   speed: 45,
   range: 40,
-  /** Length of the slash (m): a stroke across the whole height of the screen gives `perScreen`. */
+  /** Length of the slash (m), at the least and at the most. In between it is as long as the line looked on the screen. */
   shortest: 4,
-  longest: 12,
-  perScreen: 14,
+  longest: 40,
   /** Height of a level slash over the ground (m): low enough to be jumped. */
   low: 0.75,
   /** A slanted one crosses the one it is aimed at about here (m). */
@@ -32,18 +31,35 @@ export interface Slash {
   /** Tilt: 0 level, π/2 upright, positive when its right end (seen by the caster) is up. */
   roll: number;
   half: number;
+  /** Half metres it gains with every metre it flies: from where it was drawn it keeps the size of the line. */
+  grow: number;
 }
 
-/** The slash a straight stroke on the screen stands for (pixels, y down); null when it is too short to mean anything. */
-export function slashOf(a: { x: number; y: number }, b: { x: number; y: number }, screenHeight: number, minPixels: number): Slash | null {
+/** Half its length after `head` metres. */
+export const halfAt = (s: Slash, head: number): number => Math.min(CLEAVE.longest / 2, s.half + s.grow * head);
+
+/** How the screen sees the world: its height in pixels, tan of half the field of view, and how far from the eye the line will hang (m). */
+export interface Sight {
+  height: number;
+  tan: number;
+  depth: number;
+}
+
+/**
+ * The slash a straight stroke on the screen stands for (pixels, y down); null
+ * when it is too short to mean anything. It is as large in the world as the
+ * line was on the screen, and grows on its way so that it stays so (#257).
+ */
+export function slashOf(a: { x: number; y: number }, b: { x: number; y: number }, sight: Sight, minPixels: number): Slash | null {
   const px = Math.hypot(b.x - a.x, b.y - a.y);
-  if (px < minPixels || screenHeight <= 0) return null;
+  if (px < minPixels || sight.height <= 0) return null;
   let roll = Math.atan2(a.y - b.y, b.x - a.x);
   // A line has no direction: drawn from the left or from the right, it is the same slash.
   if (roll > Math.PI / 2) roll -= Math.PI;
   else if (roll <= -Math.PI / 2) roll += Math.PI;
-  const length = Math.min(CLEAVE.longest, Math.max(CLEAVE.shortest, (px / screenHeight) * CLEAVE.perScreen));
-  return { roll, half: length / 2 };
+  // Half the line's length for every metre from the eye.
+  const grow = (px / sight.height) * sight.tan;
+  return { roll, grow, half: Math.min(CLEAVE.longest, Math.max(CLEAVE.shortest, grow * 2 * sight.depth)) / 2 };
 }
 
 /**

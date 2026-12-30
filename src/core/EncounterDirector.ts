@@ -146,6 +146,7 @@ export class EncounterDirector extends TidalStance {
   }
 
   protected updateCombatState(dt: number): void {
+    this.watchCast();
     this.combatTimer = Math.max(0, this.combatTimer - dt);
     this.updateFight(dt);
     const nearbyAggro = this.enemies.all.some(
@@ -1476,7 +1477,7 @@ export class EncounterDirector extends TidalStance {
     // down, root-locked until the get-up); everything else flinches away from
     // the source (#12).
     if (heavy && !result.died && this.canFall && result.actual >= this.pilgrim.stats.maxHp * 0.18) {
-      this.mage.knockdown(source);
+      this.loseCast(() => this.mage.knockdown(source));
       this.pilgrim.invuln = Math.max(this.pilgrim.invuln, 1.9);
     } else if (!steady) {
       this.mage.hurt(source);
