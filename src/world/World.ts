@@ -681,8 +681,8 @@ export class World {
   }
 
   /** #265: the capital's finished streets. */
-  raiseCapital(gltf: GLTF | null): void {
-    if (gltf) this.group.add(new CapitalScene(unpack(gltf), this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z)).group);
+  raiseCapital(gltf: GLTF | null, castle: GLTF | null): void {
+    if (gltf) this.group.add(new CapitalScene(new Map([...unpack(gltf), ...(castle ? unpack(castle) : [])]), this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z)).group);
   }
 
   /** #152: what stands round the Hollow Court. */
@@ -713,7 +713,7 @@ export class World {
     });
     this.group.add(this.highbell.group);
     const royal = new URLSearchParams(location.search).get('royal') as Royal | null;
-    this.group.add(new KingdomBlocks(this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), royal ?? 'ribs').group);
+    this.group.add(new KingdomBlocks(this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), royal ?? 'built').group);
     this.valleyGroups.push(this.highbell.group);
     const t = this.terrainField;
     this.verge = new Verge({ ground: (x, z) => t.heightAt(x, z), road: (x, z) => t.pathEdge(x, z), water: (x, z) => t.waterMask(x, z, 0.3), wind: this.flora.windUniforms, focus: this.vergeEye });

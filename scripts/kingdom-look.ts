@@ -8,7 +8,7 @@ import sharp from 'sharp';
 import { KINGDOM } from '../src/world/kingdom/plan';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
-const royal = process.env.ROYAL ?? 'ribs';
+const royal = process.env.ROYAL ?? 'built';
 type P = [number, number, number];
 const c = KINGDOM.capital;
 const far = Math.hypot(KINGDOM.view.x - c.x, KINGDOM.view.z - c.z);
@@ -32,6 +32,9 @@ const POSES: Array<[string, P, P]> = [
   ['21-tavern', on(388, 7.5, 18.6), on(381, -12, 20.6)],
   ['22-common', on(398, -6, 18), on(389, 12, 20)],
   ['23-stones', on(397, 1.5, 17.6), on(389, 9, 16.2)],
+  ['30-castle-front', on(152, 3, 27), on(0, 0, 104)],
+  ['31-castle-side', on(125, 128, 72), on(-4, 0, 98)],
+  ['32-gate', on(66, 10, 60.4), on(20, 0, 76)],
   ['11-from-the-air', on(760, 380, 330), on(0, 0, 40)],
   ['12-harbour', [-1590, 34, 1075], [-1880, 70, 560]],
   ['13-quarry', [-2110, 74, -220], [-2000, 60, 300]],

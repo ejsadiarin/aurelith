@@ -9,6 +9,7 @@ import { CLOUD_SEA, MOODS, moodWeights, type MoodId } from '../src/world/anime/m
 import { inland, landDistance, MOVED, RIVERS, ROADS, SAND } from '../src/world/atlas';
 import { onPier, PIER, PILLARS } from '../src/world/anime/sites';
 import { SITES, regionAt, type RegionId } from '../src/world/regions';
+import { KINGDOM, kingdomAir } from '../src/world/kingdom/plan';
 import { CREASE, softShade } from '../src/world/softShade';
 import { BIOMES } from '../src/world/scatter/rules';
 import { TOWN } from '../src/world/town';
@@ -38,8 +39,13 @@ describe('moods (#128)', () => {
     }
   });
 
-  it('above the sea of clouds it is always the last gold light', () => {
-    for (const s of Object.values(SITES)) expect(weights(s.x, s.z, CLOUD_SEA.to + 1).cloudsea).toBe(1);
+  it('above the sea of clouds it is always the last gold light, but in the kingdom, which has none', () => {
+    const above = CLOUD_SEA.to + 1;
+    // Whisperwood's heart lies where the kingdom's air begins to fade in: it keeps what the kingdom's air leaves.
+    for (const s of Object.values(SITES)) expect(weights(s.x, s.z, above).cloudsea).toBeCloseTo(1 - kingdomAir(s.x, s.z), 5);
+    for (const s of Object.values(SITES).filter((s) => s.x > -780)) expect(weights(s.x, s.z, above).cloudsea).toBe(1);
+    const { capital, view } = KINGDOM;
+    for (const k of [capital, view]) expect(weights(k.x, k.z, above).cloudsea).toBe(0);
   });
 });
 

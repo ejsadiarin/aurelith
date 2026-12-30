@@ -11,6 +11,7 @@ const PARS = /* glsl */ `
 varying vec3 vMaP;
 varying vec3 vMaN;
 varying float vMaA;
+varying float vMaOwn;
 float maRough;
 uniform vec2 maBlock;
 uniform float maCalm;
@@ -189,6 +190,7 @@ const COLOR = /* glsl */ `
       vec2 id;
       float seam = maCourses(q, vec2(0.72, 0.5), 0.016, px, id);
       float a = maHash(id + 4.3);
+      if (maSlab.z > 0.2) maC *= mix(vec3(0.82, 0.86, 0.94), vec3(1.16, 1.08, 1.0), vMaOwn);
       maC *= mix(1.0, 0.66 + 0.7 * a, 1.0 / (1.0 + px * 1.2));
       maC = mix(maC, maC * vec3(1.5, 1.15, 1.0), step(0.8, maHash(id + 2.0)) * 0.35);
       float lip = fract(q.y / 0.5);
@@ -196,6 +198,12 @@ const COLOR = /* glsl */ `
       maC *= 1.0 - 0.45 * seam;
       maRough = 0.42;
     } else {
+      // Plaster (0.06): cream, ochre, soft rose or grey-blue, a house at a time, brushed on by hand and washed by rain.
+      if (vMaA > 0.03) {
+        float pick = vMaOwn * 5.0;
+        vec3 coat = pick < 1.4 ? vec3(1.0) : pick < 2.5 ? vec3(1.02, 0.86, 0.6) : pick < 3.4 ? vec3(1.02, 0.8, 0.72) : pick < 4.2 ? vec3(0.84, 0.92, 0.98) : vec3(0.95, 0.96, 0.8);
+        maC *= coat * (0.9 + 0.16 * maFbm(maWall * vec2(0.7, 1.9))) * mix(vec3(1.0), vec3(0.86, 0.84, 0.8), smoothstep(0.55, 0.8, maNoise(vec2(maWall.x * 1.7, maWall.y * 0.16 + 5.0))) * 0.6);
+      }
       maC *= 0.93 + 0.14 * maFbm(maWall * 1.3 + vMaP.y);
     }
     diffuseColor.rgb = maC;
@@ -221,14 +229,14 @@ export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
     shader.uniforms.maCalm = { value: KINDS[kind].calm };
     shader.uniforms.maSlab = { value: KINDS[kind].slab };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;\n#ifdef USE_INSTANCING\n  // Laid slabs run on from one bay of a bridge to the next.\n  if (abs(vMaA - 0.75) < 0.1) vMaP.xz += instanceMatrix[3].xz;\n#endif');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;\nvarying float vMaOwn;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;\n  vMaOwn = 0.0;\n#ifdef USE_INSTANCING\n  vMaOwn = fract(sin(dot(floor(instanceMatrix[3].xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);\n  // Laid slabs run on from one bay of a bridge to the next.\n  if (abs(vMaA - 0.75) < 0.1) vMaP.xz += instanceMatrix[3].xz;\n#endif');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = maRough;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + maTilt);');
   };
-  material.customProgramCacheKey = () => 'aurelith-masonry-5';
+  material.customProgramCacheKey = () => 'aurelith-masonry-6';
   return material;
 }

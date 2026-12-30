@@ -105,6 +105,7 @@ function onCarriage(x: number, z: number, g: number): number {
 export function kingdomGround(x: number, z: number, h: number, brook: number): number {
   const { hall, view, land, roadHalf } = KINGDOM;
   if (x > -760 || x < land.x0 || z < land.z0 || z > land.z1) return h;
+  const wild = h;
   if (x < -858) {
     const r = Math.hypot(x - CAP.x, z - CAP.z);
     const f = (x - CAP.x) * AXIS.x + (z - CAP.z) * AXIS.z;
@@ -130,8 +131,8 @@ export function kingdomGround(x: number, z: number, h: number, brook: number): n
     const v = Math.hypot(x - view.x, z - view.z);
     if (v < view.r + 60) h = lerp(lerp(view.level, 6, smoothstep(view.r, view.r + 7, v)), h, smoothstep(view.r + 20, view.r + 60, v));
     if (f < LEN - 14 && f > LEN - 54 && s < roadHalf + 4) h = lerp(lerp(view.level, 6, clamp((LEN - 18 - f) / 30, 0, 1)), h, smoothstep(roadHalf, roadHalf + 4, s));
-    // The river keeps its bed.
-    if (brook < 9) h = lerp(1.2, h, smoothstep(4.5, 9, brook));
+    // The river keeps the bed and shore it came with, and the land climbs gently from them.
+    h = lerp(wild, Math.min(h, 1.3 + Math.max(0, brook - 3.6) * 0.55), smoothstep(3.6, 6, brook));
   }
   const side = Math.abs(z - hall.z);
   if (x > hall.to - 6 && x < hall.from && side < hall.half + 3) {
@@ -204,7 +205,8 @@ const ROOFS = new Set<number>([TONE.roof, TONE.roof2, TONE.royalRoof, TONE.noble
 const PLAIN = new Set<number>([TONE.dark, TONE.cloth, TONE.folk, TONE.leaf, TONE.leaf2, TONE.field, TONE.trunk, TONE.pupil, TONE.blossom]);
 export const RANKS = [0xb8b8b8, 0x3d62b8, 0x76489c, 0xa93434, 0x24242a];
 export const faceOf = (tone: number): number => (PLAIN.has(tone) || RANKS.includes(tone) ? FACE.plain : ROOFS.has(tone) ? FACE.tiles : FACE.stone);
-export type Royal = 'ribs' | 'crown' | 'perch';
+/** `built`: the real castle stands (CapitalScene); the others are the block sketches it was chosen from. */
+export type Royal = 'built' | 'ribs' | 'crown' | 'perch';
 
 type Add = (shape: Shape, x: number, y: number, z: number, w: number, h: number, d: number, yaw?: number, tone?: number) => void;
 type Tower = (x: number, y: number, z: number, r: number, h: number, tone?: number, cap?: number) => void;
@@ -541,7 +543,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
     const a = base + (k * Math.PI) / 2;
     for (let r = 100; r < CAP.r + 40; r += k ? 6 : 2.4) figure(...polar(r, a + ((rnd() - 0.5) * 14) / r));
   }
-  ROYAL[royal](add, tower);
+  if (royal !== 'built') ROYAL[royal](add, tower);
 }
 const raised = ([x, z]: [number, number], y: number): [number, number, number] => [x, y, z];
 
@@ -688,7 +690,7 @@ const local = (f: number, s: number): [number, number, number] => {
   return [x, 0, z];
 };
 
-const ROYAL: Record<Royal, (add: Add, tower: Tower) => void> = {
+const ROYAL: Record<Exclude<Royal, 'built'>, (add: Add, tower: Tower) => void> = {
   /** It lies curled on the rock: three great arches over a long hall, a neck, two wings, and an open gable a dragon walks through. */
   ribs(add0, tower0) {
     const [add, tower] = grown(add0, tower0);

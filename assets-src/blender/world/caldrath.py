@@ -23,7 +23,8 @@ ARGS = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 STONE = (*srgb(0xE3D3B4), 1.0)
 QUOIN = (*srgb(0xF0E4CB), 0.0)
 SILL = (*srgb(0xE9DCC2), 0.0)
-PLASTER = (*srgb(0xF1E3C6), 0.0)
+# 0.06: plaster, which each house wears in a colour of its own (masonry.ts).
+PLASTER = (*srgb(0xF1E3C6), 0.06)
 TIMBER = (*srgb(0x6E452B), 0.0)
 TIMBER_L = (*srgb(0x85573A), 0.0)
 SLATE = (*srgb(0x5B7096), 0.25)
