@@ -13,7 +13,7 @@ import type { SpellId } from '../game/types';
 import { faultFire } from '../visuals/vfx/arts/fireAxeArts';
 import { boulderCrash, boulderShed, boulderTear, breakerBlow, breakerBurst, faultlineBreak, upheavalBulge, upheavalRise, wallLifted } from '../visuals/vfx/arts/stoneArts';
 import { distanceXZ, type GameOptions } from './GameSupport';
-import { UltimateArts } from './UltimateArts';
+import { CleaveArts } from './CleaveArts';
 
 /**
  * The Stone set (#101): Upheaval and Boulder, and what Faultline and
@@ -89,7 +89,7 @@ const _s = new THREE.Vector3();
 const _e = new THREE.Euler();
 const _pt: PathPoint = { x: 0, y: 0, z: 0 };
 
-export class StoneArts extends UltimateArts {
+export class StoneArts extends CleaveArts {
   private readonly rising: Rising[] = [];
   private readonly rocks: Rock[] = [];
   private readonly waves: Wave[] = [];

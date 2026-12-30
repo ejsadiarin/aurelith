@@ -212,7 +212,7 @@ export const GATES: readonly Gate[] = [
   {
     id: 'ultimate',
     script: 'ultimate:check',
-    triggers: ['src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/combat/resonance.ts', 'src/combat/beamClash.ts', 'src/game/loadout.ts', 'src/game/content.ts', 'src/core/AnimeArts.ts'],
+    triggers: ['src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/core/CleaveArts.ts', 'src/core/CleaveDrawer.ts', 'src/combat/cleave.ts', 'src/combat/resonance.ts', 'src/combat/beamClash.ts', 'src/game/loadout.ts', 'src/game/content.ts', 'src/core/AnimeArts.ts'],
     browser: true,
   },
   {

@@ -447,7 +447,7 @@ interface LooseCut { normal: V; capTilt: number[]; ms: number }
 async function stroke(page: Page, x0: number, y0: number, x1: number, y1: number, before?: () => Promise<void>): Promise<{ severed?: number } | null> {
   await wield(page, 'cleave');
   // (Cleave is an Ultimate since #106: T, with a full gauge.)
-  await debug(page, "(() => { __a.ultimate.set('cleave'); __a.ultimate.fill(); })()");
+  await debug(page, "(() => { __a.aim.free(true); __a.ultimate.set('cleave'); __a.ultimate.fill(); })()");
   await page.keyboard.press('KeyT');
   await page.waitForTimeout(150);
   await page.mouse.move(x0, y0);

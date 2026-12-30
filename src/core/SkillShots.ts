@@ -583,6 +583,9 @@ export class SkillShots extends SecondHand {
     /** #56: preview vertices, the level line height, and the surface (terrain vs drape) under each sampled vertex. */
     /** #55: the last screen-drawn Cleave (samples, eye, cuts). */
     cleave: () => SkillShots['lastCleaveStroke'];
+    /** #257: the drawing and the flying slash; `free` turns the free line on anywhere. */
+    slash: () => ReturnType<SkillShots['slashState']>;
+    free: (on: boolean) => void;
     /** #62: the preview strip's centreline, the last Zoltraak hit path. */
     path: () => {
       preview: { path: boolean; points: Array<[number, number, number]> } | null;
@@ -604,6 +607,10 @@ export class SkillShots extends SecondHand {
   } {
     return {
       cleave: () => this.lastCleaveStroke,
+      slash: () => this.slashState(),
+      free: (on) => {
+        this.freeForced = on;
+      },
       runes: () => this.runeState(),
       stone: () => this.stoneState(),
       count: (spell) => {

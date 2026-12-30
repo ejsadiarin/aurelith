@@ -21,6 +21,11 @@ import type { Attire, ClassId, HeroId, SpellId } from '../game/types';
 export class TrainingMode extends DuelMode {
   protected showcase: AssetShowcase | null = null;
 
+  /** #257: the free line is a toy of the Grounds; a duel has the real Cleave or none. */
+  protected override freehand(): boolean {
+    return super.freehand() || Boolean(this.training?.active && this.training.toggles.freeCleave && !this.duel);
+  }
+
   /** Per-frame Training Grounds work: rules, director, showcase. */
   protected updateTraining(dt: number): void {
     if (this.training?.active) this.applyTrainingRules();
@@ -275,7 +280,7 @@ export class TrainingMode extends DuelMode {
   } {
     const director = this.ensureTraining();
     if (!director.active && this.mode === 'playing') director.activate(false);
-    const toggles: TrainingToggle[] = ['noCooldowns', 'infiniteFocus', 'godMode', 'hitboxes', 'freezeDummies', 'solidWorld'];
+    const toggles: TrainingToggle[] = ['noCooldowns', 'infiniteFocus', 'godMode', 'hitboxes', 'freezeDummies', 'solidWorld', 'freeCleave'];
     return {
       spawn: (type, x, z) => {
         this.debugNeedsRender = true;

@@ -1826,6 +1826,12 @@ export class UI {
     }
   }
 
+  /** #257: the time left to draw (1 to 0); null: no clock, the free line. */
+  setCleaveLeft(left: number | null): void {
+    this.chargeHint.textContent = left === null ? 'Draw any line: it cuts at once' : 'Draw a straight line';
+    this.chargeFill.style.transform = `scaleX(${(left ?? 0).toFixed(3)})`;
+  }
+
   setTarget(target: TargetInfo | null): void {
     // The Warden and a rival (#82) have bars of their own.
     if (!target || target.kind === 'warden' || target.kind === 'fighter') {

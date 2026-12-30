@@ -1719,10 +1719,12 @@ export class CombatAbilities extends ElementalCombat {
       return;
     }
     this.cancelCharge();
+    // Until the window was resized once, the canvas had its default 300 × 150 and the line fell outside it (#257).
+    this.resizeCleaveOverlay();
     this.cleave.arm();
     this.ui.setCleaveArmed(true);
     this.audio.ui();
-    this.fireHint('cleave', 'Cleave armed. Drag a line across the world. The cut follows your hand.', 5200);
+    this.fireHint('cleave', 'Drag a line and let go. The slash flies the way you drew it.', 5200);
   }
 
   protected startCleaveStroke(event: PointerEvent): void {
@@ -2097,13 +2099,13 @@ export class CombatAbilities extends ElementalCombat {
   }
 
   /** #60: a survivor's glowing scar along the stroke's line on its body. */
-  private scarAlongStroke(enemy: Enemy, samples: StrokeSample[], eye: THREE.Vector3): void {
+  protected scarAlongStroke(enemy: Enemy, samples: StrokeSample[], eye: THREE.Vector3): void {
     const plane = bodyPlane(samples, eye, enemy.pos.x, enemy.pos.z, Math.max(0.4, enemy.radius), enemy.model.root.position.y, enemy.model.height);
     if (plane) this.enemies.scarBody(enemy, plane.nx, plane.ny, plane.nz, plane.d, eye);
   }
 
   /** #60: queue a slain Hollow's cut along the stroke's plane at its body (one per frame). */
-  private severAlongStroke(enemy: Enemy, samples: StrokeSample[], eye: THREE.Vector3): boolean {
+  protected severAlongStroke(enemy: Enemy, samples: StrokeSample[], eye: THREE.Vector3): boolean {
     const h = enemy.model.height;
     const plane = bodyPlane(samples, eye, enemy.pos.x, enemy.pos.z, Math.max(0.4, enemy.radius), enemy.model.root.position.y, h);
     if (!plane) return false;

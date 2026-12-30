@@ -13,6 +13,7 @@ import { LightBeam } from './vfx/LightBeam';
 import { LightMotes } from './vfx/LightMotes';
 import { RuneMarks } from './vfx/RuneMarks';
 import { GRAND_LAYERS, SHOT_LAYERS, RuneCircle } from './vfx/RuneCircle';
+import { CleaveBlade } from './vfx/CleaveBlade';
 import { StrokeSlash } from './vfx/StrokeSlash';
 import * as Arts from './vfx/arts/signature';
 import { HexLight } from './vfx/HexLight';
@@ -570,6 +571,8 @@ export class SpellVfx {
   readonly eye = new THREE.Vector3();
   /** The screen-drawn Cleave's slash along the player's stroke. */
   readonly strokeSlash: StrokeSlash;
+  /** #257: Cleave's flying blade. */
+  readonly cleaveBlade: CleaveBlade;
   private slashCount = 0;
 
   constructor(scene: THREE.Scene) {
@@ -587,6 +590,7 @@ export class SpellVfx {
     this.runes = new RuneMarks(scene);
     this.goldSword = new GoldSword(scene, this.motes);
     this.strokeSlash = new StrokeSlash(scene);
+    this.cleaveBlade = new CleaveBlade(scene);
     scene.add(this.matter.lights, this.arrows.mesh);
     scene.add(this.hex.mesh, this.sign.mesh, this.aura.mesh, this.veil.mesh, this.wheel.mesh, this.marks.mesh);
 
@@ -685,6 +689,7 @@ export class SpellVfx {
     this.updateStorms(step, elapsed);
     this.updateOrbs(step);
     this.strokeSlash.update(step);
+    this.cleaveBlade.update(step);
     this.updateChargeOrb(step, elapsed);
     this.updateTidalAura(step, elapsed);
     this.updateFlightStreaks(step, elapsed);
@@ -3170,6 +3175,7 @@ export class SpellVfx {
     this.wheel.dispose();
     this.marks.dispose();
     this.strokeSlash.dispose();
+    this.cleaveBlade.dispose();
     this.kit.dispose();
     this.circle.dispose();
     this.grandCircle.dispose();

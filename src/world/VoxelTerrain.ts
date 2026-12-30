@@ -425,9 +425,10 @@ export class VoxelTerrain {
    * #55: cut every formation the screen stroke touched (first surface hit
    * inside its bounds) by the plane through the eye and the stroke across it.
    */
-  sliceStroke(samples: ReadonlyArray<StrokeSample>, eye: { x: number; y: number; z: number }): number {
+  sliceStroke(samples: ReadonlyArray<StrokeSample>, eye: { x: number; y: number; z: number }, seen?: Set<string>): number {
     let cuts = 0;
     for (let index = 0; index < this.volumes.length; index++) {
+      if (seen?.has(`rock:${index}`)) continue;
       const { volume } = this.volumes[index];
       const b = volume.bounds();
       let first = -1;
@@ -442,7 +443,10 @@ export class VoxelTerrain {
       if (first < 0) continue;
       const plane = strokePlane(samples[Math.max(0, first - 1)], samples[Math.min(samples.length - 1, last + 1)], eye);
       if (!plane) continue;
-      if (this.sliceSlab(index, plane.nx, plane.ny, plane.nz, plane.d, Math.max(0.5, volume.voxel * 1.6)) > 0) cuts++;
+      if (this.sliceSlab(index, plane.nx, plane.ny, plane.nz, plane.d, Math.max(0.5, volume.voxel * 1.6)) > 0) {
+        cuts++;
+        seen?.add(`rock:${index}`);
+      }
     }
     return cuts;
   }

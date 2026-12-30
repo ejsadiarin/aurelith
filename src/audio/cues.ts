@@ -926,6 +926,8 @@ export const CUES: Record<string, AudioCue> = {
   clash: { release: mix(SOLAR.roar(0.8), VOID.inhale(0.9)), impact: mix(L([s('blast', 0.7, { rate: 1.2 })]), at(0.5, SOLAR.kindle())), priority: 5, weight: 'heavy' },
 
   // ---- steel -----------------------------------------------------------------------------
+  /** #257: Cleave's line stands in the air: the one warning there is. */
+  cleave_line: { release: mix(STEEL.draw(1), GALE.breath(0.6)), priority: 5, tier: 'skill' },
   cleave: {
     release: mix(STEEL.heave(1), at(0.5, GALE.rush(1.3)), at(0.4, STEEL.draw(1))),
     impact: L([s('wood_break', 0.5), s('rock_hit', 0.7), s('wind_slash', 0.6, { rate: 0.85 })], [sub(90, 38, 0.5, 0.14)]),

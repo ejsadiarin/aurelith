@@ -1509,8 +1509,8 @@ export class World {
 
 /** Cleave and slicing arts (#21): queue plane cuts through everything the path crosses. */
   /** #55: a screen-drawn Cleave (see `Destruction.sliceStroke`). */
-  sliceStroke(samples: ReadonlyArray<StrokeSample>, eye: THREE.Vector3): number {
-    return this.firm ? 0 : this.activeDestruction.sliceStroke(samples, eye);
+  sliceStroke(samples: ReadonlyArray<StrokeSample>, eye: THREE.Vector3, seen?: Set<string>): number {
+    return this.firm ? 0 : this.activeDestruction.sliceStroke(samples, eye, seen);
   }
 
   slicePath(points: ReadonlyArray<{ x: number; z: number }>, width: number, from: { x: number; z: number }, eye: THREE.Vector3 | null = null, blade: CutBlade | null = null): number {

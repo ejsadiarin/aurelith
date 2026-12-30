@@ -21,7 +21,7 @@ import type { RivalLevel } from '../game/ai/rival';
 import { STRINGS } from '../ui/strings';
 import type { TrainingSnapshot } from './TrainingStats';
 
-export type TrainingToggle = 'noCooldowns' | 'infiniteFocus' | 'godMode' | 'hitboxes' | 'freezeDummies' | 'solidWorld';
+export type TrainingToggle = 'noCooldowns' | 'infiniteFocus' | 'godMode' | 'hitboxes' | 'freezeDummies' | 'solidWorld' | 'freeCleave';
 
 export const TOGGLE_LABELS: Record<TrainingToggle, { label: string; title: string }> = {
   noCooldowns: { label: 'No cooldowns', title: 'No cooldowns: every skill, the evade and the Ultimate are always ready. Basic attacks keep the weapon’s pace' },
@@ -30,6 +30,7 @@ export const TOGGLE_LABELS: Record<TrainingToggle, { label: string; title: strin
   hitboxes: { label: 'Show hitboxes', title: 'Show hitboxes: draw every hit query and enemy radius' },
   freezeDummies: { label: 'Dummies hold still', title: 'Freeze dummies: they hold still and stop attacking' },
   solidWorld: { label: 'Unbreakable world', title: 'Unbreakable world: skills leave no craters, cuts or rubble; what is broken now is put back' },
+  freeCleave: { label: 'Freehand Cleave', title: 'Freehand Cleave: draw any line and it cuts at once, as long as you like. For fun, and only here; never in a duel' },
 };
 
 /** #123: what one comes here for first. */

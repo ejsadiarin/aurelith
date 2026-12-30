@@ -15,7 +15,7 @@ import { TrainingStats, type TrainingSnapshot } from './TrainingStats';
 export type { TrainingToggle } from './TrainingPanel';
 
 const STORAGE_KEY = 'aurelith.training';
-const TOGGLES: TrainingToggle[] = ['noCooldowns', 'infiniteFocus', 'godMode', 'hitboxes', 'freezeDummies', 'solidWorld'];
+const TOGGLES: TrainingToggle[] = ['noCooldowns', 'infiniteFocus', 'godMode', 'hitboxes', 'freezeDummies', 'solidWorld', 'freeCleave'];
 const DEFAULT_TOGGLES: Record<TrainingToggle, boolean> = {
   noCooldowns: true,
   infiniteFocus: true,
@@ -23,6 +23,7 @@ const DEFAULT_TOGGLES: Record<TrainingToggle, boolean> = {
   hitboxes: false,
   freezeDummies: false,
   solidWorld: false,
+  freeCleave: false,
 };
 
 /** What the Training Grounds need from the game. */

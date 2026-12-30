@@ -7,13 +7,15 @@
  *  - sanctum: the dome (ink grade, trapped Hollow slowed); 20 Starbolts at a
  *    moving Runner all hit (training stats); expiry shatters it (golden grade)
  *  - requiem: 40–80 blades stick, then all detonate
+ *  - cleave (#257): real mouse; the 2 s window closes and keeps the gauge; the line hangs 0.5 s and hurts nobody, then
+ *    flies and hits each once; an upright one misses whoever stands beside it, and fells a tree; the free line of the Grounds
  *  - chains: binds ≤ 5 dummies (rooted), the recast yanks them together
  *  - gravity: a tap Repels (bodies + dummies pushed); a hold gathers ≥ 30
  *    bodies with the physics step ≤ 4 ms; the release launches them
  *  - clash: a Warden's eclipse beam meets the Solar Cannon; mashing wins (clip)
  *  - balance: damage per focus of Chains / Gravity vs the median of the old arts
  *
- *   npm run ultimate:check   (ULT_ONLY=cast,sanctum,requiem,grand,chains,gravity,clash,balance; ULT_SHOTS=0)
+ *   npm run ultimate:check   (ULT_ONLY=cast,cleave,sanctum,requiem,grand,chains,gravity,clash,balance; ULT_SHOTS=0)
  */
 import { KEY } from './lib/keys';
 import { mkdirSync } from 'node:fs';
@@ -124,6 +126,130 @@ async function main(): Promise<void> {
     await openGame(page, url, 'play=1&training=1&seed=26&debug=1&mute=1');
     await waitForPlaying(page, { timeout: 180_000 });
     await debug(page, '__a.builds.plain(true)');
+
+    /* ---- 0. Cleave: a line in 2 s, a warning, a slash that flies (#257) ---- */
+    if (want('cleave')) {
+      type Slash = { armed: boolean; left: number; hanging: boolean; flying: boolean; head: number; last: { roll: number; length: number; flown: number; struck: number; severed: number; cuts: number } | null };
+      const slash = (): Promise<Slash> => debug<Slash>(page, '__a.aim.slash()');
+      const P = await enter();
+      await debug(page, '__a.training.panel(false)');
+      await step(240, false);
+      await wield(page, 'cleave');
+      const ready = async (): Promise<void> => {
+        await debug(page, `(() => { __a.training.clear(); __a.teleport(0, 30); __a.arts.face(Math.PI); __a.ultimate.set('cleave'); __a.ultimate.fill(); })()`);
+        await step(30);
+        await resetStats();
+      };
+      const over = async (x: number, z: number, up: number): Promise<{ x: number; y: number }> => {
+        const s = (await debug<{ clientX: number; clientY: number } | null>(page, `__a.aim.project(${x}, ${P.y + up}, ${z})`))!;
+        return { x: s.clientX, y: s.clientY };
+      };
+      const draw = async (points: { x: number; y: number }[], release = true): Promise<void> => {
+        await page.keyboard.press('KeyT');
+        await page.mouse.move(points[0].x, points[0].y);
+        await page.mouse.down();
+        for (const q of points.slice(1)) await page.mouse.move(q.x, q.y, { steps: 6 });
+        if (release) await page.mouse.up();
+      };
+
+      /** Is there paint on the overlay near this point? */
+      const painted = (x: number, y: number): Promise<boolean> =>
+        page.evaluate(([px, py]) => {
+          const c = document.getElementById('cleave-overlay') as HTMLCanvasElement;
+          const k = c.width / window.innerWidth;
+          return c.getContext('2d')!.getImageData(Math.round(px * k) - 3, Math.round(py * k) - 3, 7, 7).data.some((v, i) => i % 4 === 3 && v > 100);
+        }, [x, y] as const);
+
+      // The window: nothing drawn, nothing lost.
+      await ready();
+      await page.keyboard.press('KeyT');
+      const armed = await slash();
+      await step(110, false);
+      const open = await slash();
+      await step(15, false);
+      const shut = await slash();
+      if (armed.armed && open.armed && !shut.armed && (await ult()).full) ok('cleave window: open at 1.8 s, shut at 2.1 s, the gauge is kept');
+      else fail(`cleave window: ${JSON.stringify({ armed, open, shut })}, full ${(await ult()).full}`);
+
+      // A level line through two who stand side by side.
+      await ready();
+      await debug(page, `(() => { __a.training.spawn('sentinel', -1.6, 18); __a.training.spawn('sentinel', 1.6, 18); })()`);
+      await step(20);
+      const mid = await over(0, 18, 1);
+      await draw([{ x: mid.x - 330, y: mid.y }, { x: mid.x + 330, y: mid.y }], false);
+      await step(30);
+      await shot('cleave-line');
+      if (await painted(mid.x + 200, mid.y)) ok('cleave line: seen while it is drawn');
+      else fail('cleave line: nothing on the screen while it is drawn');
+      await page.mouse.up();
+      await step(27);
+      const hanging = await slash();
+      const early = hitsOf(await stats(), 'cleave');
+      await shot('cleave-hangs');
+      await step(10);
+      await shot('cleave-flies');
+      const flying = await slash();
+      await step(6);
+      await shot('cleave-lands');
+      await step(60);
+      const done = await slash();
+      const hits = hitsOf(await stats(), 'cleave');
+      if (hanging.hanging && early === 0 && flying.flying && hits === 2 && !done.flying) ok(`cleave level: hangs 0.45 s without hurting anybody, then hits both once (${done.last!.length.toFixed(1)} m long, flew ${done.last!.flown.toFixed(0)} m)`);
+      else fail(`cleave level: ${JSON.stringify({ hanging, early, flying, hits, done })}`);
+
+      // An upright one: the one in its way, not the one a step beside; time runs out with the button down.
+      await ready();
+      await debug(page, `(() => { __a.training.spawn('sentinel', 0, 18); __a.training.spawn('sentinel', 2.4, 18); })()`);
+      await step(20);
+      const foot = await over(0, 18, 0);
+      await draw([{ x: foot.x, y: foot.y - 120 }, { x: foot.x, y: foot.y + 200 }], false);
+      await step(125);
+      await page.mouse.up();
+      await step(24);
+      await shot('cleave-upright');
+      await step(70);
+      const upright = hitsOf(await stats(), 'cleave');
+      if (upright === 1) ok('cleave upright: goes off by itself when the time is up; a step to the side is enough');
+      else fail(`cleave upright: ${upright} hit (one stood in its way), ${JSON.stringify(await slash())}`);
+
+      // It fells what it passes.
+      await ready();
+      await debug(page, `__a.training.prefab('trees')`);
+      await step(30);
+      const wood = await over(0, 17, 1.6);
+      await draw([{ x: wood.x - 330, y: wood.y + 25 }, { x: wood.x + 330, y: wood.y - 25 }]);
+      await step(46);
+      await shot('cleave-trees');
+      await step(60);
+      const cut = (await slash()).last!;
+      if (cut.cuts >= 2) ok(`cleave trees: ${cut.cuts} cut in one pass`);
+      else fail(`cleave trees: ${JSON.stringify(cut)}`);
+
+      // The free line of the Training Grounds: no clock, any shape, at once.
+      await debug(page, '__a.training.reset()');
+      await ready();
+      await debug(page, `(() => { __a.training.toggle('freeCleave', true); __a.training.spawn('sentinel', 0, 18); })()`);
+      await step(20);
+      const c = await over(0, 18, 1);
+      await page.keyboard.press('KeyT');
+      await step(150, false);
+      const patient = (await slash()).armed;
+      await page.keyboard.press('KeyT');
+      await ready();
+      await debug(page, `__a.training.spawn('sentinel', 0, 18)`);
+      await step(20);
+      await draw([{ x: c.x - 250, y: c.y - 60 }, { x: c.x - 90, y: c.y + 50 }, { x: c.x + 60, y: c.y - 40 }, { x: c.x + 250, y: c.y + 60 }], false);
+      await shot('cleave-free');
+      if (!(await painted(c.x + 249, c.y + 59))) fail('cleave freehand: nothing on the screen while it is drawn');
+      await page.mouse.up();
+      await step(40);
+      const free = hitsOf(await stats(), 'cleave');
+      const stroke = await debug<{ samples: unknown[] } | null>(page, '__a.aim.cleave()');
+      await debug(page, `__a.training.toggle('freeCleave', false)`);
+      if (patient && free === 1 && (stroke?.samples.length ?? 0) > 20) ok('cleave freehand: no clock, a bent line cuts at once');
+      else fail(`cleave freehand: open ${patient}, hits ${free}, samples ${stroke?.samples.length}`);
+      await debug(page, '__a.training.reset()');
+    }
 
     /* ---- 1. Resonance + cut-in -------------------------------------------- */
     if (want('cast')) {

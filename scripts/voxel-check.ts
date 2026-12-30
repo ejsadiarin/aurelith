@@ -106,7 +106,7 @@ async function main(): Promise<void> {
       const drawStroke = async (from: number[], to: number[]): Promise<Stroke | null> => {
         await wield(page, 'cleave');
         // (Cleave is an Ultimate since #106: T, with a full gauge.)
-        await debug(page, "(() => { __a.ultimate.set('cleave'); __a.ultimate.fill(); })()");
+        await debug(page, "(() => { __a.aim.free(true); __a.ultimate.set('cleave'); __a.ultimate.fill(); })()");
         await page.keyboard.press('KeyT');
         await page.waitForTimeout(150);
         const a = await debug<{ clientX: number; clientY: number } | null>(page, `__a.aim.project(${from[0]}, ${from[1]}, ${from[2]})`);

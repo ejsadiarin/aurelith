@@ -330,10 +330,11 @@ export class SliceField {
    * stroke's camera rays first met something (`hit` 2 = an object, 1 = ground,
    * 0 = nothing). A target is cut only where the stroke actually touched it
    * (so whatever stands behind it is spared), by the plane through the eye and
-   * the stroke across it: the cut lies exactly under the drawn line.
+   * the stroke across it: the cut lies exactly under the drawn line. `passed`:
+   * a stroke that comes in several calls (#257), and what it has cut so far.
    */
-  cutStroke(samples: ReadonlyArray<StrokeSample>, eye: { x: number; y: number; z: number }): number {
-    const seen = new Set<string>();
+  cutStroke(samples: ReadonlyArray<StrokeSample>, eye: { x: number; y: number; z: number }, passed?: Set<string>): number {
+    const seen = passed ?? new Set<string>();
     const found: SliceTarget[] = [];
     let queued = 0;
     for (let i = 0; i + 1 < samples.length; i++) {
@@ -345,7 +346,9 @@ export class SliceField {
       for (const target of found) {
         const key = `${target.kind}:${target.index}`;
         if (seen.has(key)) continue;
-        seen.add(key);
+        // A slash that flies on would cut again what it has just cut off, and it may only have come near this one yet.
+        if (passed && target.kind === 'piece') continue;
+        if (!passed) seen.add(key);
         const span = touchedSpan(samples, target.x, target.z, target.radius + 0.5, target.baseY - 0.5, target.baseY + target.height + 0.5);
         if (!span) continue;
         const plane = strokePlane(samples[span[0]], samples[span[1]], eye);
@@ -359,6 +362,7 @@ export class SliceField {
         dz /= dl;
         if (target.kind === 'source') this.sources[target.index].reserve?.(true);
         this.queue.push({ target, nx, ny, nz, d, dx, dz, generation: 0, piece: target.kind === 'piece' ? this.pieces[target.index] : undefined });
+        seen.add(key);
         queued++;
       }
     }

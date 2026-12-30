@@ -1356,9 +1356,9 @@ export class Destruction {
 
   /** Cleave and other slicing arts (#21): queue plane cuts along a drawn path. */
   /** #55: a screen-drawn Cleave: cut what the stroke touched, along its camera plane. */
-  sliceStroke(samples: ReadonlyArray<StrokeSample>, eye: THREE.Vector3): number {
-    const formations = this.voxels?.sliceStroke(samples, eye) ?? 0;
-    return this.slices.cutStroke(samples, eye) + formations;
+  sliceStroke(samples: ReadonlyArray<StrokeSample>, eye: THREE.Vector3, seen?: Set<string>): number {
+    const formations = this.voxels?.sliceStroke(samples, eye, seen) ?? 0;
+    return this.slices.cutStroke(samples, eye, seen) + formations;
   }
 
   slicePath(points: ReadonlyArray<{ x: number; z: number }>, width: number, from: { x: number; z: number }, eye: THREE.Vector3 | null = null, blade: CutBlade | null = null): number {
