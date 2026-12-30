@@ -70,6 +70,15 @@ the machine you are on. Don't assume the machine from an earlier session or from
 - **Not every agent sees another one's private memory.** Rules, decisions and state go into `aurelith-notes` (`WORKFLOW.md`, `NEXT.md`, `STATE.md`; `HELPERS.md` for helpers), and into this
   file or `docs/` when they are about the code.
 
+## Two agents (owner, 2026-12-30)
+
+- **Claude** leads engineering, integration and releases and may hand out art tasks. **Astra** (OpenAI Codex, in the cloud) leads the look: identity, characters, creatures,
+  motion, effects, presentation. Who is on what, messages and the onboarding are in the private `aurelith-notes`: `coordination/`, `codex-onboarding/START_HERE.md`.
+- **Read `coordination/ACTIVE_WORK.md` and new `coordination/messages/` at the start of a session, before a merge and at its end**, and keep your own section true.
+- Astra works on `codex/<subject>` branches from a fresh `main` and pushes those; the machines, the worktrees and the release below are Claude's. A cloud machine has neither the
+  tailnet nor a graphics card: `AURELITH_GPU=software` for pictures; Claude runs the full checks on the card, merges and releases.
+- **Skills are shared**: `.agents/skills/<name>/SKILL.md`, linked from `.claude/skills/<name>`. Only `name` and `description` in the front matter, plain commands, no tool of one product.
+
 ## Where things are
 
 **The map of all modules is `docs/MODULE_MAP.md`: search it before touching a file** (`grep -n 'src/core/Wading' docs/MODULE_MAP.md`, or a word such as
@@ -89,7 +98,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 | Sound | `src/audio/`, `scripts/assets/forge/` |
 | HUD, panels, map | `src/ui/` (styles in order: `anime.css`, `panels.css`, `relic.css`) |
 
-### Skills (load the one that fits before you start)
+### Skills (`.agents/skills/`; load the one that fits before you start)
 
 - **`anime-character`**: any work on a character's body, face, hair, clothes, colours or shading. Holds the owner's best practices.
 - **`blender-prop`**: any new or changed static model, from a headless Blender script into the game.
@@ -131,17 +140,6 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
 6. **Assets and licensing.** Only use **CC0 / public-domain / MIT** assets, unless the ticket explicitly allows CC-BY with attribution. Record every external file in `ASSETS.md` (source URL, author, license, date fetched). Never commit login-walled assets (Mixamo, Sketchfab downloads, Unity/Unreal store assets). Keep `public/assets/` lean: compress with gltf-transform (#4). No single asset file over 8 MB unless the ticket says otherwise.
 7. **Don't break the game.** Keep save compatibility (`localStorage`), or migrate the save with a version bump. Keep every existing art, key binding and quest playable unless the ticket says to change it. If you must drop something, say so in the close-out.
 8. **When blocked** by a missing decision, choose the option that best matches the art direction ("sunlit painterly low-poly fantasy, golden hour forever" in `docs/ART_BIBLE.md`), document the choice in the issue and keep going. Don't stop and wait.
-
-## Working on the look (owner, 2026-12-29)
-
-The private repository `aurelith-notes` (beside this one, `~/personal/aurelith-notes`) is the source of truth for plans and references: **read `STATE.md`, `NEXT.md` and
-`WORKFLOW.md` there before any work on the world or the characters**, and update them when something changes. After sending the owner pictures: `python3 tools/keep-progress.py` and
-`./notes.sh sync` there. Nothing from it (the owner's words, other people's footage, story secrets) goes into this public repository.
-
-1. **Pair** the reference and the game at the same place (`scripts/reference-sheet.ts`), **measure** colours, **zoom** to 200 % and name the cause, change one cause at a time.
-2. **Blind test instead of a score.** A fresh Sonnet agent sees the reference and two versions, letters shuffled per scene, and says which is closer and *what got worse*.
-   Scores out of 100 swing by ten points between reviewers: use only their list of flaws. The owner's word stands above every reviewer.
-3. **Speed against the live build**: two builds on two ports, nothing else running, alternating rounds of the same session; within 5 %.
 
 ## Working on the look (owner, 2026-12-29)
 
