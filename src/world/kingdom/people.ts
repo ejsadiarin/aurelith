@@ -103,7 +103,7 @@ export function momentOf(p: Person, t: number, out: Moment): Moment {
 export const outNow = (p: Person, hour: number): boolean => !p.hours || (hour >= p.hours[0] && hour < p.hours[1]);
 
 /** What one walks round: lamps, trees, stalls, statues. Metres from its middle. */
-const roomOf = (name: string): number => (/lamp/.test(name) ? 0.7 : /tree|standard/.test(name) ? 0.9 : /stall/.test(name) ? 2.3 : /column|knight|fountain/.test(name) ? 2.4 : 0);
+const roomOf = (name: string): number => (/lamp/.test(name) ? 0.7 : /tree|standard/.test(name) ? 0.9 : /stall/.test(name) ? 2.3 : /fountain/.test(name) ? 7.2 : /column|knight/.test(name) ? 2.4 : 0);
 
 const TOWN: readonly Who[] = ['man', 'woman', 'man2', 'woman2'];
 const RICH: readonly Who[] = ['noble', 'noblef'];
@@ -113,7 +113,7 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], mar
   const rnd = mulberry32(266);
   const people: Person[] = [];
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
-  const things = city.map((s) => ({ x: s.x, z: s.z, r: roomOf(s.name) })).filter((s) => s.r > 0);
+  const things = city.map((s) => ({ x: s.x, z: s.z, r: roomOf(s.name) * (/fountain/.test(s.name) ? s.size : 1) })).filter((s) => s.r > 0);
   const cells = new Map<string, typeof things>();
   for (const s of things) {
     const key = `${Math.floor(s.x / 12)},${Math.floor(s.z / 12)}`;
@@ -190,7 +190,7 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], mar
   }
 
   // Little rounds of people who have stopped to talk, on the market.
-  for (let n = 0, tries = 0; n < 12 && tries < 200; tries++) {
+  for (let n = 0, tries = 0; n < 30 && tries < 600; tries++) {
     const [a, r] = [rnd() * Math.PI * 2, 6 + rnd() * (market.r - 8)];
     const [x, z] = [market.x + Math.cos(a) * r, market.z + Math.sin(a) * r];
     const many = 2 + Math.floor(rnd() * 2.6);

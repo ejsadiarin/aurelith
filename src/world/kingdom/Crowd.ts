@@ -5,6 +5,7 @@ import type { MToonMaterial } from '@pixiv/three-vrm';
 import { hash01 } from '../../visuals/characters/ProceduralKit';
 import { ownMaterial, type AnimeKitData, type AnimeTemplate } from '../../visuals/hollow/AnimeKit';
 import { AnimeHollow } from '../../visuals/hollow/AnimeHollow';
+import { dye, toneOf, type Dye } from '../../visuals/hollow/dye';
 import { faceUniforms } from '../../visuals/vrm/drawnFace';
 import { momentOf, outNow, type Moment, type Person, type Who } from './people';
 
@@ -58,7 +59,7 @@ interface Cast {
   walk: Reel;
   /** Metres one stride of the walk covers at size 1. */
   stride: number;
-  drawings: Array<{ mesh: THREE.InstancedMesh; frame: THREE.InstancedBufferAttribute; used: number }>;
+  drawings: Array<{ mesh: THREE.InstancedMesh; frame: THREE.InstancedBufferAttribute; tone: THREE.InstancedBufferAttribute; used: number }>;
   bones: THREE.DataTexture;
 }
 
@@ -71,7 +72,11 @@ interface Soul {
   far: number;
   out: boolean;
   body: AnimeHollow | null;
+  tone: Dye;
 }
+
+/** What everybody of a rank wears alike. */
+const PLAIN: ReadonlySet<Who> = new Set(['guard', 'knight', 'pupil', 'pupilf']);
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -106,6 +111,7 @@ export class Crowd {
       far: Infinity,
       out: true,
       body: null,
+      tone: toneOf(person.seed, PLAIN.has(person.who), new THREE.Vector4()),
     }));
     this.ground = ground;
   }
@@ -157,7 +163,8 @@ export class Crowd {
     const face = faceUniforms();
     face.uFaceBend.value = 0;
     Object.assign(surface.uniforms, face, { uBones: { value: texture } });
-    surface.vertexShader = skinned(surface.vertexShader);
+    surface.vertexShader = skinned(surface.vertexShader).replace('void main() {', 'attribute vec4 aDye;\nvarying vec4 vDye;\nvoid main() {\n  vDye = aDye;');
+    dye(surface, 'vDye', 'varying vec4 vDye;');
     surface.needsUpdate = true;
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
     depth.onBeforeCompile = (shader) => {
@@ -178,6 +185,8 @@ export class Crowd {
       g.setIndex(new THREE.BufferAttribute(lighter(source, whole, aim), 1));
       const frame = new THREE.InstancedBufferAttribute(new Float32Array(many), 1).setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('aFrame', frame);
+      const tone = new THREE.InstancedBufferAttribute(new Float32Array(many * 4), 4).setUsage(THREE.DynamicDrawUsage);
+      g.setAttribute('aDye', tone);
       const mesh = new THREE.InstancedMesh(g, surface, many);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.name = `crowd-${who}-${i}`;
@@ -188,7 +197,7 @@ export class Crowd {
       mesh.count = 0;
       mesh.visible = false;
       this.group.add(mesh);
-      return { mesh, frame, used: 0 };
+      return { mesh, frame, tone, used: 0 };
     });
     return { template, idle, walk, stride: (template.gait.get(moves.walk) ?? 1) * walk.seconds, drawings, bones: texture };
   }
@@ -265,10 +274,11 @@ export class Crowd {
       drawing.frame.array[drawing.used] = reel.row + (Math.floor(phase * reel.frames) % reel.frames);
       _m.compose(_p.set(now.x, soul.y, now.z), _q.setFromAxisAngle(UP, now.yaw), _s.setScalar(soul.size));
       _m.toArray(drawing.mesh.instanceMatrix.array, drawing.used * 16);
+      soul.tone.toArray(drawing.tone.array, drawing.used * 4);
       drawing.used++;
     }
     if (wish) this.embody(wish);
-    for (const { drawings } of this.cast.values()) for (const { mesh, frame, used } of drawings) {
+    for (const { drawings } of this.cast.values()) for (const { mesh, frame, tone, used } of drawings) {
       mesh.count = used;
       mesh.visible = used > 0;
       if (used === 0) continue;
@@ -278,6 +288,9 @@ export class Crowd {
       frame.clearUpdateRanges();
       frame.addUpdateRange(0, used);
       frame.needsUpdate = true;
+      tone.clearUpdateRanges();
+      tone.addUpdateRange(0, used * 4);
+      tone.needsUpdate = true;
     }
   }
 
@@ -303,9 +316,10 @@ export class Crowd {
         spare.dispose();
         this.made--;
       }
-      body = new AnimeHollow(this.group, cast.template, soul.person.seed);
+      body = new AnimeHollow(this.group, cast.template, soul.person.seed, new THREE.Vector4());
       this.made++;
     }
+    body.tone?.copy(soul.tone);
     body.root.visible = true;
     body.root.scale.setScalar((soul.size * cast.template.spec.height) / body.height);
     body.takeUp(soul.now.moving, soul.person.walk?.speed ?? 0, this.phaseOf(soul, cast));
@@ -343,7 +357,7 @@ export class Crowd {
       bones.dispose();
       for (const { mesh } of drawings) {
         // Its points belong to the body it was made from.
-        for (const name of Object.keys(mesh.geometry.attributes)) if (name !== 'aFrame') mesh.geometry.deleteAttribute(name);
+        for (const name of Object.keys(mesh.geometry.attributes)) if (name !== 'aFrame' && name !== 'aDye') mesh.geometry.deleteAttribute(name);
         mesh.geometry.dispose();
         mesh.dispose();
       }

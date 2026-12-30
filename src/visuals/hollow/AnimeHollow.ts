@@ -12,6 +12,7 @@ import type { MToonMaterial } from '@pixiv/three-vrm';
 import { damp, hash01 } from '../characters/ProceduralKit';
 import type { EnemyMotion } from '../EnemyModels';
 import { DrawnFace, shareFace } from '../vrm/drawnFace';
+import { dyeBody, type Dye } from './dye';
 import { ownMaterial, type AnimeTemplate, type AnimeVariant, type HollowUniforms } from './AnimeKit';
 
 /** Beyond this the outline is thinner than a pixel. */
@@ -61,6 +62,8 @@ export class AnimeHollow {
     scene: THREE.Object3D,
     private readonly template: AnimeTemplate,
     seed: number,
+    /** #266: people of a crowd: the tone of their cloth and hair. */
+    readonly tone?: Dye,
   ) {
     this.variant = template.variant;
     this.falls = this.variant !== 'flyer';
@@ -77,7 +80,8 @@ export class AnimeHollow {
 
     this.surface = ownMaterial(template.surface, this.uniforms);
     this.outline = ownMaterial(template.outline, this.uniforms);
-    if (!big) this.surface.color.offsetHSL(0, 0, (hash01(seed * 2.9) - 0.5) * 0.12);
+    if (!big && !tone) this.surface.color.offsetHSL(0, 0, (hash01(seed * 2.9) - 0.5) * 0.12);
+    if (tone) dyeBody(this.surface, { value: tone });
     const body = this.model.getObjectByName('hollow-body') as THREE.SkinnedMesh;
     body.material = [this.surface, this.outline];
     const drawn = DrawnFace.of(body);
