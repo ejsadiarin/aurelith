@@ -107,7 +107,7 @@ export function momentOf(p: Person, t: number, out: Moment): Moment {
 export const outNow = (p: Person, hour: number): boolean => !p.hours || (hour >= p.hours[0] && hour < p.hours[1]);
 
 /** What one walks round: lamps, trees, stalls, statues. Metres from its middle. */
-const roomOf = (name: string): number => (/lamp/.test(name) ? 0.7 : /tree|standard/.test(name) ? 0.9 : /stall/.test(name) ? 2.3 : /fountain/.test(name) ? 7.2 : /column|knight/.test(name) ? 2.4 : 0);
+const roomOf = (name: string): number => (/lamp/.test(name) ? 0.7 : /tree|standard/.test(name) ? 0.9 : /stall/.test(name) ? 2.3 : /fountain-great/.test(name) ? 8.7 : /fountain/.test(name) ? 7.2 : /column|knight/.test(name) ? 2.4 : 0);
 
 const TOWN: readonly Who[] = ['man', 'woman', 'man2', 'woman2'];
 const RICH: readonly Who[] = ['noble', 'noblef'];

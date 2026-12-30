@@ -6,6 +6,7 @@ import type { Piece } from '../anime/Places';
 import { mood } from '../anime/moods';
 import { mulberry32, noise2 } from '../noise';
 import { CityField } from './CityField';
+import { fallingWater } from './fallingWater';
 import { RoyalHall } from './RoyalHall';
 import { AXIS, CARRIAGE, FINISHED, HILL_FOOT, KINGDOM, lineDistance, onAxis, STAIR, type Stand } from './plan';
 
@@ -24,6 +25,8 @@ const CASTLE = new Set(['cd-hall', 'cd-gate', 'cd-ribs', 'cd-tower', 'cd-ranges'
 /** One walks into these, up their rows and through their arches: solid as they look. */
 const WHOLE = /academy|campus|stadium/;
 
+const HALF = Math.PI / 2;
+
 const STEM = new THREE.CylinderGeometry(0.2, 0.26, 3, 6).translate(0, 1.4, 0);
 
 /** Caldrath's real houses and streets, from assets-src/blender/world/caldrath.py. Every kind is one instanced draw. Solid. */
@@ -36,6 +39,7 @@ export class CapitalScene {
   private readonly glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, emissive: 0xffa94f });
   /** What burns by day too: the hall's fires, the Oath Wall's flame. */
   private readonly ember = new THREE.MeshBasicMaterial({ vertexColors: true });
+  private readonly water = fallingWater();
   private readonly stands = new Map<string, THREE.Matrix4[]>();
   /** Houses, trees, stalls, lamps and what grows on the hill; `World.cullScatter` fills it before each frame. */
   readonly field: CityField;
@@ -44,7 +48,7 @@ export class CapitalScene {
 
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
-    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain/.test(part) ? this.castleStone : this.stone));
+    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-water') ? this.water : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain/.test(part) ? this.castleStone : this.stone));
     const along = Math.atan2(AXIS.x, AXIS.z);
     for (let f = FINISHED.from + 3; f < FINISHED.to; f += 6) {
       const [x, z] = onAxis(f);
@@ -156,6 +160,7 @@ export class CapitalScene {
   /** Every lamp a warm island on the stones by night; taverns, shops and gates have theirs. No light of three's: `GlowMap`. */
   private lights(city: readonly Stand[]): void {
     const warm = new THREE.Color(1, 0.6, 0.26);
+    const cool = new THREE.Color(0.1, 0.72, 0.78);
     const glow = (x: number, y: number, z: number, reach: number, power: number): void => void glowMap.glows.push({ x, y, z, reach, color: warm, power });
     const p = new THREE.Vector3();
     for (const m of this.stands.get('cd-lamp') ?? []) {
@@ -168,7 +173,11 @@ export class CapitalScene {
       else if (/^cd-stall/.test(name)) glow(x + fx * 0.9, y + 1.3, z + fz * 0.9, 7.5, 1.7);
       else if (/armoury|feast|regalia/.test(name)) glow(x + fx * 3, y + 1.6, z + fz * 3, 9.5, 2.2);
       else if (/gate$/.test(name)) for (const s of [-1, 1]) glow(x + fx * 9 - fz * 6 * s, y + 2, z + fz * 9 + fx * 6 * s, 13, 2.4);
-      else if (name === 'cd-fountain') glow(x, y + 1.5, z, 15, 0.8);
+      else if (name === 'cd-fountain-great') {
+        // The water's own light on the stones, wide and cool; round it the lanterns on the kerb, warm and close.
+        glowMap.glows.push({ x, y: y + 0.6, z, reach: 19, color: cool, power: 1.7 });
+        for (let i = 0; i < 4; i++) for (const a of [0.36, 0.89, 1.24]) glow(x + Math.cos(a + yaw + i * HALF) * 7.8, y + 0.8, z - Math.sin(a + yaw + i * HALF) * 7.8, 3.4, 1.1);
+      } else if (name === 'cd-fountain') glow(x, y + 1.5, z, 15, 0.8);
       else if (name === 'cd-oath') glow(x + fx * 3, y + 1.5, z + fz * 3, 11, 2.4);
     }
   }

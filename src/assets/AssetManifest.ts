@@ -139,6 +139,7 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'world-caldrath', url: 'assets/world/caldrath.glb', kind: 'gltf', group: 'boot', bytes: 1349792 },
   { id: 'world-caldrath-castle', url: 'assets/world/caldrath-castle.glb', kind: 'gltf', group: 'boot', bytes: 4786464 },
   { id: 'world-caldrath-dragon', url: 'assets/world/caldrath-dragon.glb', kind: 'gltf', group: 'boot', bytes: 439564 },
+  { id: 'world-caldrath-way', url: 'assets/world/caldrath-way.glb', kind: 'gltf', group: 'boot', bytes: 191528 },
   // Emberwick's houses: assets-src/blender/world/houses.py.
   { id: 'world-village', url: 'assets/world/village.glb', kind: 'gltf', group: 'boot', bytes: 1_962_000 },
   // Props modelled in Blender: assets-src/blender/props, `npm run assets:blender`;

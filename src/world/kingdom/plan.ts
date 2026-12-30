@@ -628,7 +628,11 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
     }
   });
   stadium(lists.x, lists.z, g, city, paving, figure, statue);
-  for (const s of [-1, 1]) fountain(...onAxis(330, s * 14), 6);
+  // The market's two are tall, in tiers, with water of their own (caldrath_way.py).
+  for (const s of [-1, 1]) {
+    const [x, z] = onAxis(330, s * 14);
+    city.push({ name: 'cd-fountain-great', x, y: g(x, z) + 0.1, z, yaw: Math.atan2(AXIS.x, AXIS.z), size: 1 });
+  }
   fountain(nobles.x, nobles.z, 9);
   fountain(crafts.x, crafts.z, 8);
   // Beside the castle's front, clear of the people's door and the carriages' turning place.
