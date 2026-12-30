@@ -1,7 +1,7 @@
 """The knights' academy of Caldrath (#272), a proud old school: called by caldrath_castle.py.
 
-A great hall with a clock tower, two wings with arcades round a green yard, a gatehouse, ivy, and in the middle, where
-everybody passes, the Oath Wall. x = y = 0 is the yard's middle, z = 0 the ground; the front with its gate looks to -y.
+A great hall with a clock tower, two wings with arcades round a park, a gatehouse, ivy, and at the park's head, where
+everybody passes, the Oath Wall. What stands round it: caldrath_campus.py. x = y = 0 is the yard's middle, z = 0 the ground; the front with its gate looks to -y.
 """
 import math
 
@@ -227,46 +227,46 @@ def clock_tower(s, w):
 
 
 def wings(s, w):
+    """Lecture rooms on one side, the masters' on the other; a way out to the yards in the middle of each."""
+    inner, outer, eave = 40.0, 52.0, 9.6
+    deep = outer - inner
     for sg in (-1, 1):
-        inner, outer, eave = 33.0, 45.0, 9.6
-        long = 58.0
-        # Local x runs along the wing, its yard side is y = 0.
-        M = turned(90 * -sg, sg * inner, 1.0)
-        arcade(s, w, M, -long / 2, long / 2, 13, 3.6, eave, 7 + sg)
-        deep = outer - inner
-        q, g = Soup(), Soup()
-        brick(q, I, -long / 2, long / 2, 3.6, deep, -5, eave, BRICKS)
-        brick(q, I, -long / 2, long / 2, 0.8, deep, 5.0, eave, BRICKS)
-        both(s, w, q, g, M)
-        B = turned(90 * sg, sg * outer, 1.0)
-        q, g = Soup(), Soup()
-        for i in range(11):
-            u = -long / 2 + (i + 0.5) * long / 11
-            lancet(q, g, u, -0.02, 1.7, 0.75, 3.2, lights=1)
-            lancet(q, g, u, -0.02, 6.1, 0.62, 2.7, lights=1)
-        brick(q, I, -long / 2, long / 2, -0.22, 0.1, 5.0, 5.4, PALE)
-        both(s, w, q, g, B)
-        R = turned(90 * -sg, sg * (inner + deep / 2), 1.0)
-        roof(s, R, -long / 2, long / 2, deep / 2, eave, 7.2)
-        for u in (-20, -7, 7, 20):
-            dormer(s, w, R, u, deep / 2, eave, 7.2)
-        turret(s, w, sg * 41.0, -30.0, 4.4, 15.5, 11.0)
-        turret(s, w, sg * 38.0, 33.0, 4.6, 24.0, 13.0)
+        for part, (y0, y1) in enumerate(((-31.0, 2.0), (12.0, 49.0))):
+            long, mid = y1 - y0, (y0 + y1) / 2
+            n = round(long / 4.5)
+            # Local x runs along the wing, its yard side is y = 0.
+            M = turned(90 * -sg, sg * inner, mid)
+            arcade(s, w, M, -long / 2, long / 2, n, 3.6, eave, 7 + sg + part * 3)
+            brick(s, M, -long / 2, long / 2, 3.6, deep, -5, eave, BRICKS)
+            brick(s, M, -long / 2, long / 2, 0.8, deep, 5.0, eave, BRICKS)
+            q, g = Soup(), Soup()
+            for i in range(n - 1):
+                u = -long / 2 + (i + 0.5) * long / (n - 1)
+                lancet(q, g, u, -0.02, 1.7, 0.75, 3.2, lights=1)
+                lancet(q, g, u, -0.02, 6.1, 0.62, 2.7, lights=1)
+            brick(q, I, -long / 2, long / 2, -0.22, 0.1, 5.0, 5.4, PALE)
+            both(s, w, q, g, turned(90 * sg, sg * outer, mid))
+            R = turned(90 * -sg, sg * (inner + deep / 2), mid)
+            roof(s, R, -long / 2, long / 2, deep / 2, eave, 7.2)
+            for u in (-long * 0.3, 0, long * 0.3):
+                dormer(s, w, R, u, deep / 2, eave, 7.2)
+        turret(s, w, sg * 48.0, -35.0, 4.6, 15.5, 11.0)
+        turret(s, w, sg * 42.0, 53.0, 4.8, 25.0, 13.0)
 
 
 def gatehouse(s, w):
-    y = -31.0
+    y = -36.0
     for sg in (-1, 1):
-        a, b = sorted((sg * 7.0, sg * 37.0))
+        a, b = sorted((sg * 7.0, sg * 45.0))
         M = turned(180, 0, y + 4.0)
-        arcade(s, w, M, *sorted((-a, -b)), 6, 3.0, 8.0, 30 + sg)
+        arcade(s, w, M, *sorted((-a, -b)), 8, 3.0, 8.0, 30 + sg)
         q, g = Soup(), Soup()
         brick(q, I, a, b, -4.0, 1.0, -5, 8.0, BRICKS)
         brick(q, I, a, b, -4.0, 3.2, 5.0, 8.0, BRICKS)
         brick(q, I, a, b, -4.35, -3.9, -5, 1.0, STONE_S)
         brick(q, I, a, b, -4.22, -3.9, 4.8, 5.2, PALE)
-        for i in range(6):
-            u = a + (i + 0.5) * (b - a) / 6
+        for i in range(8):
+            u = a + (i + 0.5) * (b - a) / 8
             lancet(q, g, u, -4.02, 1.6, 0.7, 2.9, lights=1)
             lancet(q, g, u, -4.02, 5.7, 0.5, 1.8, lights=1)
         both(s, w, q, g, turned(0, 0, y))
@@ -350,46 +350,38 @@ def flame():
     put("cd-oath-glass", w)
 
 
-def yard(s):
-    """What one trains with: posts to strike, racks of wooden swords, benches under the trees. Kerbs round both lawns."""
-    for sg in (-1, 1):
-        x0, x1 = sorted((sg * 5.2, sg * 26.6))
-        for a, b, c, d in ((x0, x1, -17.2, -16.9), (x0, x1, 1.9, 2.2), (x0, x0 + 0.3, -17, 2), (x1 - 0.3, x1, -17, 2)):
-            brick(s, I, a, b, c, d, -0.5, 0.22, PALE)
-        for i in range(4):
-            x, y = sg * 24.6, -14 + i * 4.4
-            spin(s, [(0.22, -0.4), (0.2, 2.1)], 8, WOOD, (x, y, 0))
-            spin(s, [(0.34, 0.9), (0.37, 1.3), (0.34, 1.75)], 9, (*srgb(0xC9AE7C), 0.0), (x, y, 0))
-            brick(s, turned(0, x, y), -0.85, 0.85, -0.08, 0.08, 1.42, 1.58, WOOD)
-            brick(s, turned(0, x - sg * 0.02, y), -0.16, 0.16, -0.16, 0.16, 2.0, 2.4, (*srgb(0xD9C08E), 0.0))
-        T = turned(0, sg * 14, 3.6)
-        for z in (0.45, 1.35):
-            brick(s, T, -2.6, 2.6, -0.08, 0.08, z, z + 0.12, WOOD)
-        for x in (-2.6, 0, 2.6):
-            brick(s, T, x - 0.08, x + 0.08, -0.35, 0.35, 0, 1.6, WOOD)
-        for i in range(11):
-            x = -2.3 + i * 0.46
-            brick(s, T, x - 0.04, x + 0.04, -0.17, -0.1, 0.15, 1.55, (*srgb(0xCFA66B), 0.0))
-            brick(s, T, x - 0.15, x + 0.15, -0.19, -0.08, 1.2, 1.27, (*srgb(0x8F6238), 0.0))
-        for y in (-18.4, -22.5):
-            brick(s, turned(0, sg * 20, y), -1.3, 1.3, -0.25, 0.25, 0.4, 0.52, WOOD)
-            for x in (-1, 1):
-                brick(s, turned(0, sg * 20 + x, y), -0.09, 0.09, -0.2, 0.2, -0.2, 0.4, PALE)
+class level:
+    """With the light version's windows and without its small things (tag "-lite")."""
+
+    def __init__(self, tag):
+        self.tag = tag
+
+    def __enter__(self):
+        global LITE, lancet
+        self.kept = lancet
+        LITE = bool(self.tag)
+        if LITE:
+            lancet = far_lancet
+
+    def __exit__(self, *_):
+        global LITE, lancet
+        LITE, lancet = False, self.kept
 
 
 def make():
-    global LITE, lancet
     # Pine green is the school's own colour (the pupils wear it): its banners are not the realm's blue.
-    blue, fine, cc.SLATE_P = cc.SLATE_P, lancet, PINE
+    blue, cc.SLATE_P = cc.SLATE_P, PINE
     for tag in ("", "-lite"):
-        LITE = bool(tag)
-        lancet = far_lancet if LITE else fine
-        s, w = Soup(), Soup()
-        for part in (hall, clock_tower, wings, gatehouse, oath_wall):
-            part(s, w)
-        if not LITE:
-            yard(s)
-        put(f"cd-academy{tag}", s)
-        put(f"cd-academy{tag}-glass", w)
-    LITE, lancet, cc.SLATE_P = False, fine, blue
+        with level(tag):
+            s, w = Soup(), Soup()
+            for part, back in ((hall, 22), (clock_tower, 22), (wings, 0), (gatehouse, 0), (oath_wall, 22)):
+                q, g = Soup(), Soup()
+                part(q, g)
+                both(s, w, q, g, turned(0, 0, back))
+            put(f"cd-academy{tag}", s)
+            put(f"cd-academy{tag}-glass", w)
+    cc.SLATE_P = blue
     flame()
+    import caldrath_campus
+
+    caldrath_campus.make()

@@ -22,6 +22,9 @@ const ALONE = /^cd-(street|hall|gate|ribs|tower|ranges|landing|rampart|parapet)$
 
 const CASTLE = new Set(['cd-hall', 'cd-gate', 'cd-ribs', 'cd-tower', 'cd-ranges', 'cd-landing', 'cd-rampart', 'cd-parapet']);
 
+/** One walks into these, up their rows and through their arches: solid as they look. */
+const WHOLE = /academy|campus|stadium/;
+
 const STEM = new THREE.CylinderGeometry(0.2, 0.26, 3, 6).translate(0, 1.4, 0);
 
 /** Caldrath's real houses and streets, from assets-src/blender/world/caldrath.py. Every kind is one instanced draw. Solid. */
@@ -39,7 +42,7 @@ export class CapitalScene {
 
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
-    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|oath|column|standard|fountain/.test(part) ? this.castleStone : this.stone));
+    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|tent|oath|column|standard|fountain/.test(part) ? this.castleStone : this.stone));
     const along = Math.atan2(AXIS.x, AXIS.z);
     for (let f = FINISHED.from + 3; f < FINISHED.to; f += 6) {
       const [x, z] = onAxis(f);
@@ -178,7 +181,7 @@ export class CapitalScene {
   /** Houses are walked against in their light version, trees by their stem, bushes not at all. */
   private solid(name: string, at: readonly THREE.Matrix4[]): void {
     if (name.startsWith('cd-bush')) return;
-    const g = name.startsWith('cd-tree') ? STEM : (this.pieces.get(`${name}-lite`) ?? this.pieces.get(name))?.geometry;
+    const g = name.startsWith('cd-tree') ? STEM : (WHOLE.test(name) ? this.pieces.get(name) : (this.pieces.get(`${name}-lite`) ?? this.pieces.get(name)))?.geometry;
     if (g) for (const m of at) this.collide(g, m);
   }
 

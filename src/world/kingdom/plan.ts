@@ -241,7 +241,7 @@ type Ground = (x: number, z: number) => number;
 export const SQUARES = [
   { id: 'market', name: 'Great market', at: onAxis(330), r: 44 },
   { id: 'ranks', name: 'Five ranks', at: onAxis(172), r: 26 },
-  { id: 'lists', name: 'The lists', at: onAxis(215, -255), r: 48 },
+  { id: 'lists', name: 'Stadium', at: onAxis(215, -255), r: 71 },
   { id: 'school', name: "Knights' academy", at: onAxis(-172, -286), r: 60 },
   { id: 'nobles', name: 'Noble houses', at: onAxis(-60, 150), r: 26 },
   { id: 'crafts', name: "Guilds' square", at: onAxis(40, 325), r: 30 },
@@ -250,38 +250,54 @@ export const SQUARES = [
 
 /** The academy's walks, metres toward the castle (f) and beside that line (q); what lies between them is lawn. */
 const SCHOOL_PATHS: ReadonlyArray<{ f: P2; q: P2; half: number }> = [
-  { f: [62, -12], q: [0, 0], half: 4.6 },
-  { f: [-7, -7], q: [-33, 33], half: 4.6 },
-  { f: [22, 22], q: [-33, 33], half: 3 },
-  { f: [-28, 27], q: [-30.6, -30.6], half: 2.9 },
-  { f: [-28, 27], q: [30.6, 30.6], half: 2.9 },
-  { f: [-20, -20], q: [-33, 33], half: 4 },
+  { f: [62, 10], q: [0, 0], half: 4.6 },
+  { f: [-13, -30], q: [0, 0], half: 4.6 },
+  { f: [30.5, 30.5], q: [-39, 39], half: 2.8 },
+  { f: [-46, -46], q: [-39, 39], half: 4.4 },
+  { f: [32, -49], q: [-37, -37], half: 2.9 },
+  { f: [32, -49], q: [37, 37], half: 2.9 },
+  // Through the wings to the yards, and along those.
+  { f: [-7, -7], q: [-62, -14], half: 2.6 },
+  { f: [-7, -7], q: [14, 62], half: 2.6 },
+  { f: [40, -73], q: [-56.5, -56.5], half: 3 },
+  { f: [40, -73], q: [56.5, 56.5], half: 3 },
+  { f: [-9.2, -9.2], q: [56, 93], half: 2.7 },
+  { f: [-42, -73], q: [-76, -76], half: 3.9 },
 ];
+/** Round places in its grounds: the walk round the pond, the plaza of the Oath Wall, the library's. */
+const SCHOOL_ROUNDS = [{ f: -2, q: 0, r: 13.6 }, { f: -34.4, q: 0, r: 10.5 }, { f: -24, q: -76, r: 18 }];
 
-/** On one of the academy's lawns. */
-export function schoolGreen(x: number, z: number): boolean {
+/** Metres from the middle of the academy's park: toward the castle, and to the side. */
+function atSchool(x: number, z: number): [number, number] {
   const [cx, cz] = SQUARES[3].at;
-  const [dx, dz] = [x - cx, z - cz];
-  if (Math.hypot(dx, dz) > 34) return false;
   const long = Math.hypot(CAP.x - cx, CAP.z - cz);
   const [c, s] = [(CAP.x - cx) / long, (CAP.z - cz) / long];
-  const [f, q] = [dx * c + dz * s, Math.abs(-dx * s + dz * c)];
-  return f > -1.8 && f < 16.8 && q > 5.6 && q < 26.2;
+  return [(x - cx) * c + (z - cz) * s, -(x - cx) * s + (z - cz) * c];
+}
+
+/** Within the academy's wall (m to spare)? */
+function inSchool(x: number, z: number, spare = 0): boolean {
+  const [f, q] = atSchool(x, z);
+  return f > -78 - spare && f < 46 + spare && Math.abs(q) < 97 + spare;
+}
+
+/** On the lawns of the academy's park. */
+export function schoolGreen(x: number, z: number): boolean {
+  const [f, q] = atSchool(x, z);
+  if (f > 27 || f < -41 || Math.abs(q) > 33.5) return false;
+  if (SCHOOL_ROUNDS.some((c) => Math.hypot(f - c.f, q - c.q) < c.r + 0.5)) return false;
+  return SCHOOL_PATHS.every((p) => lineDistance([[p.f[0], p.q[0]], [p.f[1], p.q[1]]], f, q) > p.half + 0.5);
 }
 
 /** A street in pieces, without what would cross the academy's grounds. */
 function pastSchool(pts: readonly P2[]): P2[][] {
-  const [cx, cz] = SQUARES[3].at;
-  const long = Math.hypot(CAP.x - cx, CAP.z - cz);
-  const [c, s] = [(CAP.x - cx) / long, (CAP.z - cz) / long];
   const out: P2[][] = [[]];
   for (let k = 1; k < pts.length; k++) {
     const [[ax, az], [bx, bz]] = [pts[k - 1], pts[k]];
     const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 4));
     for (let i = k === 1 ? 0 : 1; i <= n; i++) {
       const [x, z] = [ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n];
-      const [f, q] = [(x - cx) * c + (z - cz) * s, Math.abs(-(x - cx) * s + (z - cz) * c)];
-      if (f > -56 && f < 42 && q < 51) {
+      if (inSchool(x, z, 3)) {
         if (out[out.length - 1].length) out.push([]);
       } else out[out.length - 1].push([x, z]);
     }
@@ -515,7 +531,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
         const lane = ((at - base) / (Math.PI * 2)) * LANES;
         const near = Math.abs(lane - Math.round(lane)) * ((Math.PI * 2) / LANES) * rowR;
         if ((!noble || Math.round(lane) % 3 === 0) && near < 2.9 + wide) continue;
-        if (SQUARES.some((q) => Math.hypot(x - q.at[0], z - q.at[1]) < q.r + (noble ? 9 : 6.5))) continue;
+        if (inSchool(x, z, 7 + wide * 0.4) || SQUARES.some((q) => Math.hypot(x - q.at[0], z - q.at[1]) < q.r + (noble ? 9 : 6.5))) continue;
         // The finished stretch of the King's Way has its houses set by hand (`CapitalScene`).
         if (f > 355 && Math.abs(side) < 25) continue;
         const [ox, oz] = [Math.cos(at) * -s, Math.sin(at) * -s];
@@ -567,26 +583,18 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
       city.push({ name: `cd-column-${i + 1}`, x, y: g(x, z), z, yaw, size: 1 }, { name: `cd-knight-${i + 1}`, x, y: g(x, z) + 7 + i * 3, z, yaw, size: 0.42 });
     }
   });
-  for (let i = 0; i < 44; i++) {
-    const a = (i / 44) * Math.PI * 2;
-    if (Math.abs(Math.cos(a - base)) < 0.16) continue;
-    for (const k of [0, 1, 2, 3]) {
-      const rr = 36 + k * 2.6;
-      add('box', lists.x + Math.cos(a) * rr, g(lists.x, lists.z) - 1, lists.z + Math.sin(a) * rr, 2.6, 2 + k * 1.3, 6, -a, TONE.stone2);
-    }
-  }
-  for (let i = 0; i < 20; i++) figure(lists.x - 14 + (i % 5) * 7, lists.z - 10 + Math.floor(i / 5) * 7, TONE.knightsRoof);
+  stadium(lists.x, lists.z, g, city, figure, statue);
   for (const s of [-1, 1]) fountain(...onAxis(330, s * 14), 6);
   fountain(nobles.x, nobles.z, 9);
   fountain(crafts.x, crafts.z, 8);
   for (const s of [-1, 1]) fountain(...onAxis(44, s * 34), 7);
-  academy(school.x, school.z, g, city, paving, figure, statue, fountain);
+  academy(school.x, school.z, g, city, paving, pools, figure, statue);
   statue(fair.x, fair.z, 24, base, 'cd-knight-5');
   // Trees: an avenue along each great street, a ring by the moat, gardens among the nobles, one here and there in the lanes.
   const tree = ([x, z]: [number, number], k: number, tone: number): void => {
     city.push({ name: tone === TONE.blossom ? 'cd-tree-c' : tone === TONE.leaf ? 'cd-tree-a' : 'cd-tree-b', x, y: g(x, z), z, yaw: rnd() * 6, size: k * 0.95 });
   };
-  const clear = ([x, z]: [number, number], gap: number): boolean => SQUARES.every((q) => Math.hypot(x - q.at[0], z - q.at[1]) > q.r + gap);
+  const clear = ([x, z]: [number, number], gap: number): boolean => !inSchool(x, z, gap) && SQUARES.every((q) => Math.hypot(x - q.at[0], z - q.at[1]) > q.r + gap);
   const leaf = (): number => (rnd() > 0.5 ? TONE.leaf : TONE.leaf2);
   for (let k = 0; k < 4; k++) {
     const a = base + (k * Math.PI) / 2;
@@ -639,32 +647,57 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
 const raised = ([x, z]: [number, number], y: number): [number, number, number] => [x, y, z];
 
 /**
- * The knights' academy: a great hall with a clock tower, two wings and a gatehouse round a drill yard, and a statue
- * for every founder. Its front looks to the castle.
+ * The knights' academy (#272): a great hall with a clock tower, wings and a gatehouse round a park, yards and halls on
+ * both sides of it. `to` counts from the park's middle.
  */
-function academy(cx: number, cz: number, g: Ground, city: Stand[], paving: Paving[], figure: Figure, statue: Statue, fountain: (x: number, z: number, r: number) => void): void {
+function academy(cx: number, cz: number, g: Ground, city: Stand[], paving: Paving[], pools: Pool[], figure: Figure, statue: Statue): void {
   const y = g(cx, cz);
   const a = Math.atan2(CAP.z - cz, CAP.x - cx);
   const [c, s] = [Math.cos(a), Math.sin(a)];
   /** f toward the castle, q to the side. */
   const to = (f: number, q: number): [number, number] => [cx + c * f - s * q, cz + s * f + c * q];
-  // Hall, clock tower, wings, gatehouse, Oath Wall and yard are one piece (caldrath_academy.py), its gate to the castle.
-  city.push({ name: 'cd-academy', x: cx, y: y + 0.1, z: cz, yaw: Math.atan2(c, s), size: 1 });
-  const [fx, fz] = to(-12.4, 0);
-  city.push({ name: 'cd-oath', x: fx, y: y + 0.1, z: fz, yaw: 0, size: 1 });
-  paving.push({ x: fx, z: fz, r: 10 });
+  // The quadrangle, and round it training hall, drill ground, library, dormitory and stables (caldrath_academy.py, caldrath_campus.py). Its gate looks to the castle.
+  const yaw = Math.atan2(c, s);
+  for (const name of ['cd-academy', 'cd-campus']) city.push({ name, x: cx, y: y + 0.1, z: cz, yaw, size: 1 });
+  const put = (name: string, f: number, q: number, turn = 0, size = 1): void => {
+    const [x, z] = to(f, q);
+    city.push({ name, x, y: g(x, z) + 0.1, z, yaw: yaw + turn, size });
+  };
+  put('cd-oath', -34.4, 0);
   for (const { f, q, half } of SCHOOL_PATHS) paving.push({ pts: [to(f[0], q[0]), to(f[1], q[1])], half });
-  paving.push({ x: to(21, 0)[0], z: to(21, 0)[1], r: 7.6 });
-  fountain(...to(21, 0), 4);
-  for (const q of [-1, 1]) {
-    for (const f of [0, 14]) statue(...to(f, q * 28.4), 5, -a + (q * Math.PI) / 2, 'cd-knight-1');
-    for (const f of [-7.5, 24]) {
-      const [x, z] = to(f, q * 22);
-      city.push({ name: 'cd-tree-b', x, y: g(x, z), z, yaw: q + f, size: 1.35 });
-    }
-    // Pupils at drill on both lawns, in the ivory and pine green of their uniform.
-    for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) figure(...to(1 + i * 3.8, q * (9 + k * 3.6)), (i + k) % 3 ? TONE.pupil : TONE.folk);
+  for (const { f, q, r } of SCHOOL_ROUNDS) paving.push({ x: to(f, q)[0], z: to(f, q)[1], r });
+  const [px, pz] = to(-2, 0);
+  pools.push({ x: px, y: y + 0.42, z: pz, r: 8.95, inner: 0 });
+  put('cd-tree-c', -2, 0, 0, 0.8);
+  for (const side of [-1, 1]) {
+    for (const f of [18, -20]) statue(...to(f, side * 7.6), 5, yaw - (side * Math.PI) / 2, 'cd-knight-1');
+    for (const f of [27, 12, -13, -27]) put('cd-lamp', f, side * (f === -27 ? 10.5 : f === 12 ? 8.1 : 5.4), 0, 0.9);
+    // Old trees, planted by classes long gone; the last a row of blossom before the hall.
+    [[22, 13], [23, 27], [11, 21], [1, 28], [-15, 21], [-14, 31], [-24, 26], [-28, 15.5]].forEach(([f, q], i) => put(`cd-tree-${'ab'[i % 2]}`, f, side * q, i * 1.7 + side, 1.15 + ((i * 7) % 4) * 0.12));
+    for (const q of [14, 21, 28]) put('cd-tree-c', -38.6, side * q, q, 1.05);
+    for (const f of [30, 12, -25, -62]) put('cd-tree-a', f, side * 60.5, f, 1.1);
   }
+  // Pupils: at drill on the sand, and here and there in the park, in the ivory and pine green of their uniform.
+  for (let i = 0; i < 5; i++) for (let k = 0; k < 4; k++) figure(...to(28 - i * 4.4, 66 + k * 5), (i + k) % 3 ? TONE.pupil : TONE.folk);
+  for (const [f, q] of [[14, 3], [13, 5], [-2, 14.8], [6, -14], [-8, -13.5], [-29, 4], [-27, -3], [-46, 12], [30, -20], [-7, 40]]) figure(...to(f, q), f % 2 ? TONE.pupil : TONE.folk);
+}
+
+/** The stadium (#275): the year's tournaments and the Knights' Festival. The tents of the noble houses stand round it. */
+function stadium(cx: number, cz: number, g: Ground, city: Stand[], figure: Figure, statue: Statue): void {
+  const a = Math.atan2(CAP.z - cz, CAP.x - cx);
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  const to = (f: number, q: number): [number, number] => [cx + c * f - s * q, cz + s * f + c * q];
+  const yaw = Math.atan2(c, s);
+  city.push({ name: 'cd-stadium', x: cx, y: g(cx, cz) + 0.1, z: cz, yaw, size: 1 });
+  for (let i = 0; i < 18; i++) {
+    const t = ((i + 0.5) / 18) * Math.PI * 2;
+    // The gates stay free, and the royal box's back.
+    if (Math.abs(Math.sin(t)) < 0.3 || Math.sin(t) > 0.93) continue;
+    const [x, z] = to(Math.sin(t) * 50, Math.cos(t) * 65);
+    city.push({ name: `cd-tent-${'abc'[i % 3]}`, x, y: g(x, z) + 0.1, z, yaw: yaw + t, size: 0.95 + (i % 4) * 0.08 });
+  }
+  for (const q of [-1, 1]) for (const f of [-1, 1]) statue(...to(f * 11, q * 64), 8, yaw - (q * Math.PI) / 2 + Math.PI, 'cd-knight-4');
+  for (let i = 0; i < 16; i++) figure(...to(-14 + (i % 4) * 3.2, -14 + Math.floor(i / 4) * 9), TONE.knightsRoof);
 }
 const tuple = ([x, z]: [number, number], g: Ground): [number, number, number] => [x, g(x, z), z];
 

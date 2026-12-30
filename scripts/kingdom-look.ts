@@ -22,6 +22,12 @@ const school = (f: number, q: number, y: number): P => {
   const [ux, uz] = [(c.x - cx) / long, (c.z - cz) / long];
   return [cx + ux * f - uz * q, y, cz + uz * f + ux * q];
 };
+const arena = (f: number, q: number, y: number): P => {
+  const [cx, , cz] = on(215, -255, 0);
+  const long = Math.hypot(c.x - cx, c.z - cz);
+  const [ux, uz] = [(c.x - cx) / long, (c.z - cz) / long];
+  return [cx + ux * f - uz * q, y, cz + uz * f + ux * q];
+};
 const POSES: Array<[string, P, P]> = [
   ['01-bridge', [-496, 11, 564], [-760, 22, 558]],
   ['02-hall', [-773, 10, 562], [-868, 20, 559]],
@@ -47,11 +53,17 @@ const POSES: Array<[string, P, P]> = [
   ['55-rank-3', on(778, 4.5, 43), on(769, 15, 46.2)],
   ['55-rank-4', on(716, 4.5, 53), on(707, 15, 56.2)],
   ['55-rank-5', on(536, 4.5, 30), on(527, 15, 33.2)],
-  ['60-school-front', school(57, 7, 24), school(-20, 0, 33)],
-  ['61-school-yard', school(25, 11, 19.6), school(-22, -2, 28)],
-  ['62-oath-wall', school(-5, 6, 18.4), school(-16, -0.5, 20.2)],
-  ['63-arcade', school(9, 30.5, 18.4), school(-24, 33, 20)],
-  ['64-school-air', school(88, 62, 74), school(-8, 0, 26)],
+  ['60-school-front', school(62, 7, 24), school(-20, 0, 33)],
+  ['61-school-park', school(26, -3, 20.6), school(-34, 1, 27)],
+  ['62-oath-wall', school(-25, 6, 18.4), school(-38, -0.5, 20.2)],
+  ['63-training-hall', school(-15, 72, 18.4), school(-60, 78, 20.5)],
+  ['64-school-air', school(112, 70, 104), school(-14, 0, 18)],
+  ['65-drill-ground', school(32, 90, 21.5), school(-20, 70, 21)],
+  ['66-library', school(4, -54, 20), school(-26, -76, 27)],
+  ['70-stadium-air', arena(70, 75, 62), arena(-4, 0, 16)],
+  ['71-stadium-sand', arena(-14, 27, 18.4), arena(20, -14, 25)],
+  ['72-stadium-gate', arena(6, 80, 19.4), arena(-1, 40, 25)],
+  ['73-stadium-rows', arena(-30, 5, 24.5), arena(14, -4, 22)],
   ['20-street', on(409, 3.4, 18.1), on(372, -5, 21.5)],
   ['21-tavern', on(388, 7.5, 18.6), on(381, -12, 20.6)],
   ['22-common', on(398, -6, 18), on(389, 12, 20)],
