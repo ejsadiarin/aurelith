@@ -20,7 +20,7 @@ function unit(shape: Shape): THREE.BufferGeometry {
 /** The kingdom in grey blocks (#264): one solid mesh for every 90 m of it. Only a plan to walk through. */
 export class KingdomBlocks {
   readonly group = new THREE.Group();
-  private readonly paving = masonry('castle');
+  private readonly paving = masonry('town');
   private readonly water = new THREE.MeshStandardMaterial({ color: 0x3f9fc4, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 });
   private readonly material = masonry('castle');
 
@@ -118,7 +118,7 @@ export class KingdomBlocks {
         }
       }
     }
-    const tone = new THREE.Color(TONE.stone2);
+    const tone = new THREE.Color(0xb3a58c);
     for (const position of cells.values()) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));

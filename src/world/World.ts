@@ -82,6 +82,7 @@ import { Steed } from './creatures/Steed';
 import { Verge } from './anime/Verge';
 import { HighbellScene } from './anime/HighbellScene';
 import { BELL, bellGrass, bellPaved } from './highbell';
+import { CapitalScene } from './kingdom/CapitalScene';
 import { KingdomBlocks } from './kingdom/KingdomBlocks';
 import type { Royal } from './kingdom/plan';
 import { EMBERWICK, emberwickPlacements, Villagers, type DrySpot, type Threat } from './village/Emberwick';
@@ -677,6 +678,11 @@ export class World {
     this.home = new HomeScene(pieces, { ground: (x, z) => this.terrainField.heightAt(x, z), physics: this.valleyPhysics, made: places.made, glow: places.glow });
     this.group.add(this.home.group);
     this.valleyGroups.push(this.home.group);
+  }
+
+  /** #265: the capital's finished streets. */
+  raiseCapital(gltf: GLTF | null): void {
+    if (gltf) this.group.add(new CapitalScene(unpack(gltf), this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z)).group);
   }
 
   /** #152: what stands round the Hollow Court. */

@@ -28,6 +28,10 @@ const POSES: Array<[string, P, P]> = [
   ['10-the-lists', on(262, -330, 46), on(215, -245, 16)],
   ['15-moat', on(272, 44, 40), on(196, -40, 22)],
   ['16-academy', on(-60, -215, 58), on(-180, -290, 24)],
+  ['20-street', on(409, 3.4, 18.1), on(372, -5, 21.5)],
+  ['21-tavern', on(388, 7.5, 18.6), on(381, -12, 20.6)],
+  ['22-common', on(398, -6, 18), on(389, 12, 20)],
+  ['23-stones', on(397, 1.5, 17.6), on(389, 9, 16.2)],
   ['11-from-the-air', on(760, 380, 330), on(0, 0, 40)],
   ['12-harbour', [-1590, 34, 1075], [-1880, 70, 560]],
   ['13-quarry', [-2110, 74, -220], [-2000, 60, 300]],
@@ -48,7 +52,7 @@ try {
   const cam = (e: P, l: P): Promise<unknown> => debug(page, `__a.camera({x:${e[0]},y:${e[1]},z:${e[2]}},{x:${l[0]},y:${l[1]},z:${l[2]}})`);
   const only = process.env.ONLY?.split(',');
   for (const [name, eye, look] of POSES) {
-    const [x, z] = [eye[0] + (look[0] - eye[0]) * 0.02, eye[2] + (look[2] - eye[2]) * 0.02];
+    const [x, z] = name.startsWith('2') ? on(name.startsWith('20') ? 396 : 380, name.startsWith('20') ? 1 : name.startsWith('21') ? -8.3 : 9, 0).filter((_, i) => i !== 1) : [eye[0] + (look[0] - eye[0]) * 0.02, eye[2] + (look[2] - eye[2]) * 0.02];
     if (only && !only.some((o) => name.includes(o))) continue;
     await debug(page, `__a.teleport(${x}, ${z})`);
     await cam(eye, look);

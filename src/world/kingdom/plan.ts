@@ -295,6 +295,13 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
   capital(g, add, tower, figure, statue, house, paving, pools, () => blocks, rnd, royal);
   const inCity = blocks.filter((b) => b.shape === 'roof' && b.w > 6).length;
   for (const v of VILLAGES) village(v, g, add, tower, figure, house, paving, rnd);
+  // Where real houses stand (CapitalScene) no block does.
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i];
+    const f = (b.x - CAP.x) * AXIS.x + (b.z - CAP.z) * AXIS.z;
+    const s = Math.abs(-(b.x - CAP.x) * AXIS.z + (b.z - CAP.z) * AXIS.x);
+    if (f > 361 && f < 409 && s < 26) blocks.splice(i, 1);
+  }
   const houses = blocks.filter((b) => b.shape === 'roof' && b.w > 6).length;
   for (const pts of ROADS_K) paving.push({ pts, half: 2.8 });
   countryside(g, add, rnd);

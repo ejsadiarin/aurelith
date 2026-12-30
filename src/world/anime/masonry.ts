@@ -14,6 +14,7 @@ varying float vMaA;
 float maRough;
 uniform vec2 maBlock;
 uniform float maCalm;
+uniform vec3 maSlab;
 vec3 maTilt;
 float maHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float maNoise(vec2 p) {
@@ -104,7 +105,7 @@ const COLOR = /* glsl */ `
       vec2 q = vMaP.xz;
       float px = max(length(fwidth(q)), 0.0004);
       float chip = maNoise(q * 3.4 + 31.0);
-      const vec2 SLAB = vec2(1.26, 0.75);
+      vec2 SLAB = maSlab.xy;
       q += (chip - 0.5) * 0.03;
       float open = 0.007 + 0.011 * chip;
       vec2 row = maPairs(q.y / SLAB.y, 5.3);
@@ -116,8 +117,17 @@ const COLOR = /* glsl */ `
       float a = maHash(id + 2.3), b = maHash(id + 6.1);
       // Far off the single slabs sink into one floor before they could flicker.
       float near = 1.0 - smoothstep(0.25, 0.9, px);
-      maC *= 0.98 + 0.17 * (a - 0.5) * near;
+      maC *= 0.98 + maSlab.z * (a - 0.5) * near;
       maC = mix(maC, maC * vec3(0.92, 0.96, 1.04), step(0.72, b) * 0.5 * near);
+      // A town's road: some stones ochre, all of them domed by wheels and feet, sand and moss in the joints.
+      if (maSlab.z > 0.2) {
+        maC = mix(maC, maC * vec3(1.06, 0.93, 0.76), step(b, 0.24) * near);
+        vec2 dome = abs(e) / (SLAB * 0.5);
+        maC *= 1.0 - 0.2 * smoothstep(0.5, 0.0, min(dome.x, dome.y)) * near;
+        maC = mix(maC, vec3(0.2, 0.24, 0.1), seam * near * smoothstep(0.5, 0.72, maNoise(q * 0.45 + 3.0)) * 0.75);
+        maTilt = vec3(sign(e.x) * smoothstep(0.35, 0.0, dome.x), 0.0, sign(e.y) * smoothstep(0.35, 0.0, dome.y)) * -0.16 * near + vec3(a - 0.5, 0.0, b - 0.5) * 0.07 * near;
+        maC *= 1.0 + (maNoise(q * 38.0) - 0.5) * 0.16 * exp(-maFar * 0.08);
+      }
       maC *= 0.86 + 0.28 * (maNoise(q * 0.6 + 9.0) * 0.65 + maNoise(q * 1.7 + 14.0) * 0.35);
       maC *= 1.0 - 0.46 * seam;
       maRough = 0.72;
@@ -196,8 +206,10 @@ const COLOR = /* glsl */ `
  * `castle`: large pale planes with few, faint joints; bands and shadow edges do the drawing.
  */
 const KINDS = {
-  coast: { block: new THREE.Vector2(1.55, 0.66), calm: 0 },
-  castle: { block: new THREE.Vector2(3.1, 1.3), calm: 1 },
+  coast: { block: new THREE.Vector2(1.55, 0.66), calm: 0, slab: new THREE.Vector3(1.26, 0.75, 0.17) },
+  castle: { block: new THREE.Vector2(3.1, 1.3), calm: 1, slab: new THREE.Vector3(1.26, 0.75, 0.17) },
+  /** Caldrath's houses (#265): blocks a man can lift, worn but kept. */
+  town: { block: new THREE.Vector2(0.98, 0.44), calm: 0.72, slab: new THREE.Vector3(0.6, 0.42, 0.34) },
 } as const;
 
 /** Both kinds share one program: they differ in two uniforms. */
@@ -207,6 +219,7 @@ export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.maBlock = { value: KINDS[kind].block };
     shader.uniforms.maCalm = { value: KINDS[kind].calm };
+    shader.uniforms.maSlab = { value: KINDS[kind].slab };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;\n#ifdef USE_INSTANCING\n  // Laid slabs run on from one bay of a bridge to the next.\n  if (abs(vMaA - 0.75) < 0.1) vMaP.xz += instanceMatrix[3].xz;\n#endif');
@@ -216,6 +229,6 @@ export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = maRough;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + maTilt);');
   };
-  material.customProgramCacheKey = () => 'aurelith-masonry-4';
+  material.customProgramCacheKey = () => 'aurelith-masonry-5';
   return material;
 }

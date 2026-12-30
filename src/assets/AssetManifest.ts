@@ -128,6 +128,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'world-home', url: 'assets/world/home.glb', kind: 'gltf', group: 'boot', bytes: 306_000 },
   // Highbell (#239): assets-src/blender/world/highbell.py.
   { id: 'world-highbell', url: 'assets/world/highbell.glb', kind: 'gltf', group: 'boot', bytes: 1663600 },
+  // Caldrath (#265): assets-src/blender/world/caldrath.py.
+  { id: 'world-caldrath', url: 'assets/world/caldrath.glb', kind: 'gltf', group: 'boot', bytes: 436668 },
   // Emberwick's houses: assets-src/blender/world/houses.py.
   { id: 'world-village', url: 'assets/world/village.glb', kind: 'gltf', group: 'boot', bytes: 1_962_000 },
   // Props modelled in Blender: assets-src/blender/props, `npm run assets:blender`;
