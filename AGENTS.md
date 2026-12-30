@@ -60,6 +60,8 @@ the machine you are on. Don't assume the machine from an earlier session or from
   spam. Five art slots + dodge + guard + Ultimate; perfect guard; katana, longsword, staff, runehands first; swap builds only out of combat.
 - **Browser and desktop, both** (owner, 2026-12-27): one code base; the desktop app is this very build in Electron (#67), the browser stays first-class. Both draw on the graphics card through WebGL 2; no WebGPU port for now. No CDN or absolute asset URLs; browser-only calls stay in
   `src/core/KeyboardCapture.ts`.
+- **Bring ideas of your own** (owner, 2026-12-30): with every plan for places, lore, characters, outfits or skills add two or three short recommendations, with a favourite
+  and why. They choose; nothing of it is built before their yes.
 - **Multiplayer is a future goal.** There is no server or networking today. Keep new combat rules pure and seeded, with an owner on
   whatever they spawn.
 
