@@ -571,8 +571,8 @@ export class SpellVfx {
   readonly eye = new THREE.Vector3();
   /** The screen-drawn Cleave's slash along the player's stroke. */
   readonly strokeSlash: StrokeSlash;
-  /** #257: Cleave's flying blade. */
-  readonly cleaveBlade: CleaveBlade;
+  /** #257: Cleave's flying blade: the player's, and a rival's. */
+  readonly cleaveBlades: readonly CleaveBlade[];
   private slashCount = 0;
 
   constructor(scene: THREE.Scene) {
@@ -590,7 +590,7 @@ export class SpellVfx {
     this.runes = new RuneMarks(scene);
     this.goldSword = new GoldSword(scene, this.motes);
     this.strokeSlash = new StrokeSlash(scene);
-    this.cleaveBlade = new CleaveBlade(scene);
+    this.cleaveBlades = [new CleaveBlade(scene), new CleaveBlade(scene)];
     scene.add(this.matter.lights, this.arrows.mesh);
     scene.add(this.hex.mesh, this.sign.mesh, this.aura.mesh, this.veil.mesh, this.wheel.mesh, this.marks.mesh);
 
@@ -689,7 +689,7 @@ export class SpellVfx {
     this.updateStorms(step, elapsed);
     this.updateOrbs(step);
     this.strokeSlash.update(step);
-    this.cleaveBlade.update(step);
+    for (const blade of this.cleaveBlades) blade.update(step);
     this.updateChargeOrb(step, elapsed);
     this.updateTidalAura(step, elapsed);
     this.updateFlightStreaks(step, elapsed);
@@ -3175,7 +3175,7 @@ export class SpellVfx {
     this.wheel.dispose();
     this.marks.dispose();
     this.strokeSlash.dispose();
-    this.cleaveBlade.dispose();
+    for (const blade of this.cleaveBlades) blade.dispose();
     this.kit.dispose();
     this.circle.dispose();
     this.grandCircle.dispose();

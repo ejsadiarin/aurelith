@@ -304,6 +304,11 @@ export class RivalMind {
   }
 
   private defend(view: RivalView, ux: number, uz: number, far: number): boolean {
+    // #257: nothing one holds up stops a Cleave: out of its way, or not at all.
+    if (this.seen.id === 'cleave') {
+      if (view.evadeReady) this.evade(ux, uz, 0);
+      return view.evadeReady;
+    }
     const wall = far > FAR && this.random() < WALLS ? this.pick(view, 0, 'ward') : null;
     if (wall) {
       this.press(wall);

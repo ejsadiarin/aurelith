@@ -11,6 +11,23 @@ const _p = new THREE.Vector3();
 const along = (f: SlashFrame, s: number, out: THREE.Vector3): THREE.Vector3 =>
   out.set(f.x - Math.cos(f.yaw) * Math.cos(f.roll) * s, f.y + Math.sin(f.roll) * s, f.z + Math.sin(f.yaw) * Math.cos(f.roll) * s);
 
+/** While it is drawn: dust and slivers of light run in along the ground to the caster's feet and up. `u` 0–1: how far the time has run. */
+export function slashGather(m: Matter, x: number, y: number, z: number, u: number): void {
+  m.light(x, y + 1.1, z, 0xffd28a, 2 + 4 * u, 6 + 4 * u, 0.12);
+  for (let i = 0; i < 3; i++) {
+    const a = rnd(0, Math.PI * 2);
+    const r = rnd(2.2, 3.6);
+    const v = 2.6 + 2 * u;
+    // Not straight in: round and in.
+    const vx = -Math.sin(a) * v + Math.cos(a) * v * 0.8;
+    const vz = -Math.cos(a) * v - Math.sin(a) * v * 0.8;
+    m.volumes.spawn({
+      sheet: 'puff', x: x + Math.sin(a) * r, y: y + 0.15, z: z + Math.cos(a) * r, vx, vz, vy: 0.5 + u, drag: 0.8, size: rnd(0.35, 0.6), grow: 0.25, life: rnd(0.6, 0.9), from: 0.12, snap: 1.4, fadeOut: 0.6, opacity: 0.4 + 0.2 * u,
+      smoke: 0xb8a078, heat: 0,
+    });
+  }
+}
+
 /** The drawn line stands in the world; dust is drawn towards it. */
 export function slashHang(m: Matter, f: SlashFrame, seconds: number): void {
   m.light(f.x, f.y, f.z, 0xffe2ae, 5, 12, seconds);

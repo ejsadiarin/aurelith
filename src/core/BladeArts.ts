@@ -76,6 +76,9 @@ const SKILLS: ReadonlySet<string> = new Set<BladeSkillId>([
 ]);
 const isBladeSkill = (id: string): id is BladeSkillId => SKILLS.has(id);
 
+/** Stances a Cleave breaks (#257). */
+const HOLDS_OFF: ReadonlySet<string> = new Set(['stillwater', 'oath', 'breakwater', 'unbowed']);
+
 export class BladeArts extends ArcaneArts {
   protected blade: Running | null = null;
   private readonly still = new HeldGuard(BLADES.stillwater.window);
@@ -1132,6 +1135,14 @@ export class BladeArts extends ArcaneArts {
       }
     }
     return killed;
+  }
+
+  /** #257: the stances that take or turn blows. */
+  protected override loseGuard(): boolean {
+    const b = this.blade;
+    const had = b !== null && (HOLDS_OFF.has(b.id) || (b.id === 'shieldrush' && b.phase === 'move'));
+    if (had) this.endBlade();
+    return super.loseGuard() || had;
   }
 
   // ---- what reaches the hero --------------------------------------------------------------------------

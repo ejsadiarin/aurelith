@@ -239,6 +239,7 @@ async function main(): Promise<void> {
       await debug(page, `__a.training.spawn('sentinel', 0, 18)`);
       await step(20);
       await draw([{ x: c.x - 250, y: c.y - 60 }, { x: c.x - 90, y: c.y + 50 }, { x: c.x + 60, y: c.y - 40 }, { x: c.x + 250, y: c.y + 60 }], false);
+      await step(2);
       await shot('cleave-free');
       if (!(await painted(c.x + 249, c.y + 59))) fail('cleave freehand: nothing on the screen while it is drawn');
       await page.mouse.up();

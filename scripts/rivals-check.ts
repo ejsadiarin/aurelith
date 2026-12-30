@@ -2,10 +2,11 @@
  * Rivals (#82): duels in the Training Grounds against a computer opponent with the
  * player's own skills. Production preview, fixed steps.
  *
- * Usage: npm run rivals:check   (RIVALS_ONLY=both,guards,summary,clean,styles,play  RIVALS_SEEDS=6  RIVALS_LEVEL=middle  RIVALS_SHOTS=0)
+ * Usage: npm run rivals:check   (RIVALS_ONLY=both,guards,cleave,summary,clean,styles,play  RIVALS_SEEDS=6  RIVALS_LEVEL=middle  RIVALS_SHOTS=0)
  *  - panel:   the Duel tab with the real mouse: rival, level, start, end, and nothing goes on without a duel
  *  - both:    a cast costs the rival its own Focus and cooldown and not the player's; blows hurt both ways
  *  - guards:  the player's parry turns the rival's blow, the rival's turns the player's
+ *  - cleave:  no guard, dome or raised wall holds a Cleave; a side-step does; a rival with a full gauge uses it (#257)
  *  - summary: the numbers add up to the health that was lost; the main save is untouched
  *  - clean:   several duels leave GPU resources and physics bodies as they were
  *  - styles:  every playstyle and pair takes the field and uses its bar
@@ -17,7 +18,7 @@ import { RIVALS } from './lib/rivalPilots';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 import { PAIRS, PLAYSTYLES } from '../src/training/presets';
 
-const DEFAULT = ['panel', 'both', 'guards', 'summary', 'clean', 'styles'];
+const DEFAULT = ['panel', 'both', 'guards', 'cleave', 'summary', 'clean', 'styles'];
 const only = (process.env.RIVALS_ONLY ?? '').split(',').filter(Boolean);
 const runs = (part: string): boolean => (only.length ? only.includes(part) : DEFAULT.includes(part));
 const seeds = Number(process.env.RIVALS_SEEDS ?? 6);
@@ -145,6 +146,80 @@ try {
       if (turned) check(true, `the rival's Parry ${wait} frames after the player's Sunder turns it (perfect ${after.defence!.rival.perfect})`);
     }
     if (!turned) check(false, "the rival's Parry turned none of the player's Sunders");
+    check(w.errors.length === 0, `no page errors ${w.errors[0]?.slice(0, 200) ?? ''}`);
+    await w.page.close();
+  }
+
+  if (runs('cleave')) {
+    console.log('cleave (#257)');
+    const w = await enter(9);
+    /** Damage a level slash (or one of that tilt) does to a rival who was told to do `prepare` first. */
+    const cut = async (theirs: string, prepare: string, wait: number, roll = 0, far = 10): Promise<{ lost: number; after: State }> => {
+      await begin(w, 'thunder', theirs);
+      await setRival(w, far);
+      await w.step(2);
+      if (prepare) await w.d(prepare);
+      await w.step(wait);
+      const before = await w.state();
+      await w.d(`(() => { const p = __a.rival.state().rival.pos; __a.aim.hang(${roll}, p.x, p.z); })()`);
+      await w.step(70);
+      const after = await w.state();
+      return { lost: before.rival!.hp - after.rival!.hp, after };
+    };
+    const open = await cut('oath', '', 2);
+    check(open.lost > 100, `nothing held up: ${Math.round(open.lost)} of ${Math.round(open.after.rival!.maxHp)} health`);
+    const held: [string, string, string, number][] = [
+      ['Parry', 'oath', `__a.rival.force({ press: 'parry', hold: 3 })`, 24],
+      ['Parry, met in time', 'oath', '', 0],
+      ['Rune Mirror', 'plain', `__a.rival.force({ press: 'mirror', hold: 3 })`, 24],
+      ['Cloister', 'plain', `__a.rival.force({ press: 'cloister' })`, 50],
+    ];
+    for (const [name, style, prepare, wait] of held) {
+      if (!prepare) {
+        // Raised a moment before the slash is there: 0.5 s of hanging and 0.18 s of flight.
+        await begin(w, 'thunder', style);
+        await setRival(w, 10);
+        await w.step(2);
+        const before = await w.state();
+        await w.d(`(() => { const p = __a.rival.state().rival.pos; __a.aim.hang(0, p.x, p.z); })()`);
+        await w.step(30);
+        await w.d(`__a.rival.force({ press: 'parry', hold: 3 })`);
+        await w.step(50);
+        const lost = before.rival!.hp - (await w.state()).rival!.hp;
+        check(lost > 100, `${name}: broken, ${Math.round(lost)} health`);
+        continue;
+      }
+      const { lost } = await cut(style, prepare, wait);
+      check(lost > 100, `${name}: broken, ${Math.round(lost)} health`);
+    }
+    const close = await cut('oath', '', 2, 0, 1.3);
+    check(close.lost > 100, `at arm's length: ${Math.round(close.lost)} health`);
+    for (const wall of ['glacier', 'upheaval']) {
+      const { lost } = await cut('oath', `(() => { const s = __a.rival.state(); __a.cast('${wall}', { target: { x: s.player.x, z: s.player.z - 5 } }); })()`, 80);
+      const covers = await w.d<number>(`__a.elements.state().covers`);
+      check(covers === 0 && lost > 100, `${wall} between them: cut down (${covers} left), ${Math.round(lost)} health behind it`);
+    }
+    // Upright, and one step to the side as it hangs.
+    await begin(w, 'thunder', 'oath');
+    await setRival(w, 10);
+    await w.step(2);
+    const before = await w.state();
+    await w.d(`(() => { const s = __a.rival.state(); __a.aim.hang(Math.PI / 2, s.rival.pos.x, s.rival.pos.z); __a.rival.force({ at: { x: s.rival.pos.x + 1.5, z: s.rival.pos.z } }); })()`);
+    await w.step(70);
+    check((await w.state()).rival!.hp === before.rival!.hp, 'upright: a step and a half to the side, and it goes by');
+    // The rival's own, against a player who stands there.
+    await begin(w, 'oath', 'thunder', 'middle', false);
+    await setRival(w, 9);
+    await w.d(`__a.rival.pilot(() => null)`);
+    await w.d(`__a.rival.force({ cleave: true })`);
+    let casts = 0;
+    for (let i = 0; i < 12 && !casts; i++) {
+      await w.step(30);
+      casts = (await w.state()).ledgers!.rival.find((r) => r.art === 'cleave')?.casts ?? 0;
+    }
+    await w.step(40);
+    const row = (await w.state()).ledgers!.rival.find((r) => r.art === 'cleave');
+    check(casts > 0 && (row?.damage ?? 0) > 100, `a rival with a full gauge draws its own: ${row?.casts ?? 0} cast, ${Math.round(row?.damage ?? 0)} damage to a player who stands there`);
     check(w.errors.length === 0, `no page errors ${w.errors[0]?.slice(0, 200) ?? ''}`);
     await w.page.close();
   }

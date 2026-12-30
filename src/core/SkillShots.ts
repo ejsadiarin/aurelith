@@ -586,6 +586,8 @@ export class SkillShots extends SecondHand {
     /** #257: the drawing and the flying slash; `free` turns the free line on anywhere. */
     slash: () => ReturnType<SkillShots['slashState']>;
     free: (on: boolean) => void;
+    /** A slash of that tilt towards a point, without drawing or gauge. */
+    hang: (roll: number, x: number, z: number) => void;
     /** #62: the preview strip's centreline, the last Zoltraak hit path. */
     path: () => {
       preview: { path: boolean; points: Array<[number, number, number]> } | null;
@@ -611,6 +613,7 @@ export class SkillShots extends SecondHand {
       free: (on) => {
         this.freeForced = on;
       },
+      hang: (roll, x, z) => this.hangSlash({ roll, half: 4.5 }, { x, y: this.world.heightAt(x, z) + 1, z, hit: 1 }),
       runes: () => this.runeState(),
       stone: () => this.stoneState(),
       count: (spell) => {

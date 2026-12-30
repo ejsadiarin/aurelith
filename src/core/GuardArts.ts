@@ -293,6 +293,12 @@ export class GuardArts extends ShieldArts {
     }
   }
 
+  protected override loseGuard(): boolean {
+    const had = this.guard !== null;
+    this.lowerGuard(true);
+    return super.loseGuard() || had;
+  }
+
   // ---- what reaches the hero ----------------------------------------------------------
 
   protected override onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {

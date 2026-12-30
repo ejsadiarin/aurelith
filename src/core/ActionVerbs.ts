@@ -75,7 +75,7 @@ export class ActionVerbs extends AttackMove {
 
   private bladeEvades = 0;
   private lastEvade: string | null = null;
-  private dodgeIframes = 0;
+  protected dodgeIframes = 0;
   private dodgeAge = Number.POSITIVE_INFINITY;
   private readonly dodgeOrigin = new THREE.Vector3();
   private dodgeCount = 0;

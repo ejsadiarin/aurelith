@@ -151,7 +151,7 @@ export const GATES: readonly Gate[] = [
     // #82: duels: damage both ways, guards, the summary, nothing left behind, every style on the field.
     id: 'rivals',
     script: 'rivals:check',
-    triggers: ['src/core/DuelBody.ts', 'src/core/DuelMode.ts', 'src/core/RivalFighter.ts', 'src/core/facade.ts', 'src/game/fighter.ts', 'src/game/duel.ts', 'src/game/ai/rival.ts', 'src/ui/DuelHud.ts', 'src/ui/duel.css', 'src/training/presets.ts', 'src/combat/elements/ElementSystem.ts', 'scripts/lib/rivalPilots.ts'],
+    triggers: ['src/core/DuelBody.ts', 'src/core/CleaveArts.ts', 'src/combat/cleave.ts', 'src/core/DuelMode.ts', 'src/core/RivalFighter.ts', 'src/core/facade.ts', 'src/game/fighter.ts', 'src/game/duel.ts', 'src/game/ai/rival.ts', 'src/ui/DuelHud.ts', 'src/ui/duel.css', 'src/training/presets.ts', 'src/combat/elements/ElementSystem.ts', 'scripts/lib/rivalPilots.ts'],
     browser: true,
   },
   {
@@ -212,7 +212,7 @@ export const GATES: readonly Gate[] = [
   {
     id: 'ultimate',
     script: 'ultimate:check',
-    triggers: ['src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/core/CleaveArts.ts', 'src/core/CleaveDrawer.ts', 'src/combat/cleave.ts', 'src/combat/resonance.ts', 'src/combat/beamClash.ts', 'src/game/loadout.ts', 'src/game/content.ts', 'src/core/AnimeArts.ts'],
+    triggers: ['src/core/ControlArts.ts', 'src/core/UltimateArts.ts', 'src/core/CleaveArts.ts', 'src/core/CleaveDrawer.ts', 'src/combat/cleave.ts', 'src/ui/CleaveInk.ts', 'src/combat/resonance.ts', 'src/combat/beamClash.ts', 'src/game/loadout.ts', 'src/game/content.ts', 'src/core/AnimeArts.ts'],
     browser: true,
   },
   {

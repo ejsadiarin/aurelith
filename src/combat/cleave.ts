@@ -18,6 +18,8 @@ export const CLEAVE = {
   perScreen: 14,
   /** Height of a level slash over the ground (m): low enough to be jumped. */
   low: 0.75,
+  /** A slanted one crosses the one it is aimed at about here (m). */
+  chest: 1.2,
   /** Half the thickness of what it hits (m). */
   thick: 0.15,
   /** Where the line hangs, in front of the hero (m). */
@@ -44,8 +46,16 @@ export function slashOf(a: { x: number; y: number }, b: { x: number; y: number }
   return { roll, half: length / 2 };
 }
 
-/** Height of its middle over the ground: a tilted one stands on its lower end. */
-export const slashHeight = (s: Slash): number => CLEAVE.low + Math.abs(Math.sin(s.roll)) * s.half * 0.9;
+/**
+ * Height of its middle over the ground: a tilted one stands on its lower end,
+ * but never so high that it passes over the head of whoever it was aimed at;
+ * then its lower end runs through the ground.
+ */
+export function slashHeight(s: Slash): number {
+  const sin = Math.abs(Math.sin(s.roll));
+  const cos = Math.max(1e-3, Math.cos(s.roll));
+  return Math.min(CLEAVE.low + sin * s.half * 0.9, CLEAVE.chest + (0.4 * sin) / cos);
+}
 
 /**
  * Does the slash go through somebody it passes? `side` is how far to the right

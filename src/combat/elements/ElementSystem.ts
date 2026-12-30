@@ -10,6 +10,7 @@
  *  - `mark` / `markLine`: only the ground
  * `onHit` runs inside the one place every blow passes (`applyHit`).
  */
+import { slashMeets, type Slash } from '../cleave';
 import * as THREE from 'three';
 import type { Enemy, EnemyManager, HitWeight } from '../../game/Enemies';
 import type { SliceField } from '../../destruction/SliceField';
@@ -67,6 +68,8 @@ export interface WardRules {
   shot(shot: Shot, to: { x: number; y: number; z: number }): boolean;
   /** An art of real strength runs from a to b, `radius` wide (a = b: a blast). */
   art(element: ElementId, ax: number, az: number, bx: number, bz: number, radius: number): void;
+  /** #257: a Cleave goes from a to b: what stands in its way is cut down. */
+  sever(ax: number, az: number, bx: number, bz: number, radius: number): void;
   /** The way round a barrier that holds this walker, or null. */
   detour(from: { x: number; y: number; z: number }, tx: number, tz: number, radius: number): { x: number; z: number } | null;
 }
@@ -365,6 +368,26 @@ export class ElementSystem {
       return false;
     }
     return this.clash.moveTo(shot, to.x, to.y, to.z);
+  }
+
+  /** #257: a Cleave moved on by `step`: raised rock and ice in its way, whoever's, and the other side's barriers are cut down. */
+  sever(at: { x: number; y: number; z: number; yaw: number; half: number }, slash: Slash, step: number): void {
+    const fx = Math.sin(at.yaw);
+    const fz = Math.cos(at.yaw);
+    for (const cover of this.cover.covers) {
+      if (!cover.active) continue;
+      for (let i = 0; i < cover.used; i++) {
+        const s = cover.segments[i];
+        if (!s.standing) continue;
+        const dx = s.x - at.x;
+        const dz = s.z - at.z;
+        const along = dx * fx + dz * fz;
+        if (along > s.halfWidth || along < -step - s.halfWidth) continue;
+        if (slashMeets(slash, dz * fx - dx * fz, s.halfWidth, s.y - at.y, s.y + s.height - at.y)) this.cover.strike(cover, s, 999, 'aether', at.x - fx * 3, at.z - fz * 3);
+      }
+    }
+    const wide = Math.max(0.3, Math.abs(Math.cos(slash.roll)) * slash.half);
+    this.foe?.wards?.sever(at.x - fx * step, at.z - fz * step, at.x, at.z, wide);
   }
 
   /** #222: hostile shots flying by themselves within `r` of (x, z). */

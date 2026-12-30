@@ -116,10 +116,14 @@ export class DuelBody extends InputController {
     // A shot has a shooter, not somebody within reach.
     this.enemies.shooter = near ? null : foe;
     this.strikingArt = blow.source;
+    // #257: nothing held up stops a Cleave; only being gone does.
+    this.unguarded = blow.source === 'cleave' && this.dodgeIframes <= 0 && pilgrim.invuln <= 0;
+    if (this.unguarded && this.loseGuard()) this.showPlayerStatus('GUARD BROKEN');
     this.onPlayerHit(blow.amount * DUEL.damage * (DUEL.share[blow.source] ?? 1), blow.weight === 'heavy' || blow.weight === 'cataclysm', _from, near ? foe : undefined);
     this.enemies.shooter = null;
     this.elements.struckBy = null;
     this.strikingArt = null;
+    this.unguarded = false;
     this.taking = null;
     const dealt = Math.max(0, before - pilgrim.hp - pilgrim.shield);
     const mine = duel.ledgers[this.duelSide];
@@ -233,7 +237,7 @@ export class DuelBody extends InputController {
 
   protected override readMoveIntent(): ReturnType<InputController['readMoveIntent']> {
     const intent = super.readMoveIntent();
-    if (this.rootedNow) intent.magnitude = 0;
+    if (this.rootedNow || this.slashHangs) intent.magnitude = 0;
     return intent;
   }
 
@@ -325,6 +329,7 @@ export class DuelBody extends InputController {
     const out = this.doingNow;
     const { id, phase, windup, time } = this.mage.action;
     let key: string | null = id;
+    const coming = this.foe ? this.slashDue(Math.hypot(this.foe.pos.x - this.playerPos.x, this.foe.pos.z - this.playerPos.z)) : null;
     out.left = 0;
     out.id = id;
     if (this.mage.stunned > 0 || (this.mage.rootLocked && id === null)) out.phase = 'reel';
@@ -333,6 +338,12 @@ export class DuelBody extends InputController {
       out.id = this.chargeState.spell;
       key = `charge:${out.id}`;
       out.left = 0.3;
+    } else if (coming !== null) {
+      // #257: the line hangs in the air, then flies: a wind-up until it is there.
+      out.phase = 'windup';
+      out.id = 'cleave';
+      key = 'cleaving';
+      out.left = coming;
     } else if (this.guard) {
       out.phase = 'guard';
       out.id = this.guard.id;
@@ -344,7 +355,7 @@ export class DuelBody extends InputController {
       if (this.blade?.phase === 'hold') out.phase = 'guard';
     }
     // The same action begun again starts from the front.
-    if (key !== this.lastDoing || (key !== null && time < this.lastDoingAt - 1e-4)) this.serial++;
+    if (key !== this.lastDoing || (key !== null && key !== 'cleaving' && time < this.lastDoingAt - 1e-4)) this.serial++;
     this.lastDoing = key;
     this.lastDoingAt = time;
     out.serial = this.serial;
@@ -370,7 +381,7 @@ export class DuelBody extends InputController {
 
   /** The body is given to something that does not let go yet. */
   protected get occupied(): boolean {
-    return this.hands.art !== null || this.blade !== null || this.mage.rootLocked || this.reeling() || !this.mage.action.cancelable || (this.dash !== null && !this.riding);
+    return this.slashHangs || this.hands.art !== null || this.blade !== null || this.mage.rootLocked || this.reeling() || !this.mage.action.cancelable || (this.dash !== null && !this.riding);
   }
 
   /** One frame of a mind's wishes, through the same doors as the keys and the mouse. */

@@ -463,7 +463,7 @@ export class PathArts extends StormArts {
   }
 
   protected override onPlayerHit(amount: number, heavy: boolean, source: THREE.Vector3, attacker?: Enemy): void {
-    const held = this.hallowed();
+    const held = this.hallowed() && !this.unguarded;
     super.onPlayerHit(held ? amount * FAMILIES.hallow.through : amount, held ? false : heavy, source, attacker);
   }
 

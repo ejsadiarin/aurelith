@@ -283,6 +283,26 @@ export class WardArts extends GuardArts implements WardRules {
     return left;
   }
 
+  /** #257: a Cleave comes through: barriers and the veil in its way fall as a whole. */
+  sever(ax: number, az: number, bx: number, bz: number, radius: number): void {
+    for (const b of [...this.barriers]) {
+      const wall = b.id === 'lattice';
+      if (!this.inWay(b.pos, b.yaw, wall ? WARDS.lattice.width / 2 : WARDS.cloister.radius, wall ? WARDS.lattice.bend : 0, ax, az, bx, bz, radius)) continue;
+      this.dropBarrier(b, _hit.set(bx, b.pos.y + 1.1, bz).clone());
+      this.showPlayerStatus('BROKEN');
+    }
+    const v = this.veil;
+    if (v && this.inWay(v.pos, v.yaw, WARDS.veil.width / 2, WARDS.veil.bend, ax, az, bx, bz, radius)) this.dropVeil();
+  }
+
+  protected override loseGuard(): boolean {
+    const had = this.barriers.length > 0 || this.rime !== null || this.wheel !== null;
+    for (const b of [...this.barriers]) this.dropBarrier(b);
+    if (this.rime) this.endRime(false);
+    this.wheel = null;
+    return super.loseGuard() || had;
+  }
+
   /** #220: a barrier of this hero's across the way from a to b. */
   protected barrierAcross(ax: number, az: number, bx: number, bz: number, radius: number): boolean {
     return this.barriers.some((b) => this.inWay(b.pos, b.yaw, b.id === 'lattice' ? WARDS.lattice.width / 2 : WARDS.cloister.radius, b.id === 'lattice' ? WARDS.lattice.bend : 0, ax, az, bx, bz, radius));

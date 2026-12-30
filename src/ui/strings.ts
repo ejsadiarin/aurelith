@@ -55,7 +55,7 @@ export const STRINGS = {
     decided: 'THE DUEL IS DECIDED',
     score: (you: number, them: number) => `You ${you} : ${them} them`,
     without: (name: string, arts: readonly string[]) => `${name} fights without ${arts.join(', ')}.`,
-    noUltimate: 'No Ultimates in a duel yet.',
+    noUltimate: 'Of the Ultimates only Cleave goes off in a duel yet.',
     noFlight: 'Nobody flies in a duel.',
     noRide: 'No horses in a duel.',
     you: 'You',

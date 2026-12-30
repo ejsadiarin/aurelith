@@ -42,9 +42,13 @@ describe('Cleave as a flying slash (#257)', () => {
     expect(hit(upright, 0, top)).toBe(true);
   });
 
+  it('whoever it is aimed at is in its way at every tilt and length', () => {
+    for (let roll = -Math.PI / 2; roll <= Math.PI / 2 + 1e-9; roll += Math.PI / 24) for (const half of [2, 4.5, 6]) expect(hit({ roll, half }, 0), `${roll.toFixed(2)} ${half}`).toBe(true);
+  });
+
   it('a tilted one is low on one side and passes over a head on the other', () => {
     const tilted = slashOf(at(300, 650), at(700, 250), 900, 36)!;
-    expect(hit(tilted, -tilted.half * 0.6)).toBe(true);
+    expect(hit(tilted, -1)).toBe(true);
     expect(hit(tilted, tilted.half * 0.6)).toBe(false);
   });
 });

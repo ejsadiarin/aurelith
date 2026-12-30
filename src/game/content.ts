@@ -622,7 +622,7 @@ export const SPELLS: Record<
     cooldown: 0,
     glyph: 'i-cleave',
     school: 'Ultimate',
-    description: 'Ultimate (full Resonance). You have 2 s to draw a straight line. It hangs in the air for half a second, then flies 40 m as one great slash and cuts rock, houses and Hollow alike. Level, it can be jumped; upright, it can be side-stepped.',
+    description: 'Ultimate (full Resonance). You have 2 s to draw a straight line. It hangs in the air for half a second, then flies 40 m as one great slash and cuts rock, houses and Hollow alike. No guard, shield, dome or raised wall stops it. Level, it can be jumped; upright, it can be side-stepped.',
     requiresSkill: 'cleave',
   },
   thunder: {

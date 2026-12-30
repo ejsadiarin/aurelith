@@ -264,6 +264,7 @@ export const CUE_TRIM: Readonly<Record<string, readonly [release: number, impact
   requiem: [1.3, 4.2],
   requiem_detonate: [3.2, 6],
   clash: [-3.7, 1.9],
+  cleave_gather: [6, 0],
   cleave_line: [1.7, 0],
   cleave: [0.8, 3.5],
   moonfang: [-1.7, 2.2],

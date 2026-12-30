@@ -28,7 +28,11 @@ import { AudioBridge } from './AudioBridge';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
 import { DuelBody, carriesOff } from './DuelBody';
 import { facade, silent } from './facade';
+import type { CleaveBlade } from '../visuals/vfx/CleaveBlade';
 import type { SettingsStore } from './settings';
+
+/** Level, slanted either way, upright. */
+const SLASHES: readonly number[] = [0, 0.6, -0.6, Math.PI / 2];
 
 /** Whose surfaces, walls and shots are the rival's. */
 export const RIVAL_OWNER = 9001;
@@ -38,7 +42,6 @@ export const RIVAL_OWNER = 9001;
  * these is left off its bar, and the panel says so.
  */
 export const NOT_FOR_RIVALS: Readonly<Partial<Record<string, string>>> = {
-  cleave: 'drawn on the screen with the mouse; a rival has no screen',
   sanctum: 'recolours the whole picture and aims for its caster; one side would fight in the other one’s dome',
   purple: 'no Ultimates in duels yet: the gauge and its answer belong to the pace rules (#81)',
   requiem: 'no Ultimates in duels yet (#81)',
@@ -280,6 +283,7 @@ export class RivalFighter extends DuelBody {
     else pilgrim.wield(style.family);
     this.left = [...style.skills, style.guard, ...style.buffs, style.ultimate].filter((art) => NOT_FOR_RIVALS[art] !== undefined).map((art) => SPELLS[art].name);
     pilgrim.setBar(barOf(style).map((art) => (art && !NOT_FOR_RIVALS[art] ? art : null)));
+    pilgrim.setUltimate(style.ultimate);
     this.pilgrim = pilgrim;
     this.styleName = style.name;
     this.mage.setHero(hero);
@@ -368,7 +372,9 @@ export class RivalFighter extends DuelBody {
   }
 
   beginRound(x: number, z: number, facing: number): void {
+    const earned = this.resonance.value;
     this.freshFor(x, z, facing);
+    if ((this.duel?.round ?? 1) > 1) this.resonance.add(earned);
     if (this.foe) this.setLock(this.foe);
     this.mind?.reset();
   }
@@ -408,6 +414,30 @@ export class RivalFighter extends DuelBody {
     return out;
   }
 
+  protected override get cleaveBlade(): CleaveBlade {
+    return this.vfx.cleaveBlades[1];
+  }
+
+  /** It has made up its mind to cut and only finishes what it is at. */
+  private cutsNext = false;
+
+  /** #257: with a full gauge and the other one in its way it cuts, at a tilt they have to read. True: nothing else now. */
+  private thinkCleave(dt: number): boolean {
+    const { pilgrim, duel } = this;
+    const { player } = this.host;
+    const far = Math.hypot(player.pos.x - this.playerPos.x, player.pos.z - this.playerPos.z);
+    if (!pilgrim || pilgrim.dead || !player.alive || duel?.phase !== 'fight' || this.standsBy || !this.resonance.full || pilgrim.ultimate !== 'cleave' || !pilgrim.abilityUnlocked('cleave')) {
+      this.cutsNext = false;
+      return false;
+    }
+    if (!this.cutsNext && far > 3 && far < 20 && this.host.random() < dt * 1.4) this.cutsNext = true;
+    if (!this.cutsNext || this.occupied || this.airborne) return this.cutsNext;
+    this.cutsNext = false;
+    const roll = SLASHES[Math.floor(this.host.random() * SLASHES.length)];
+    this.launchUltimate('cleave', () => this.hangSlash({ roll, half: 4.5 }, { x: player.pos.x, y: player.pos.y + 1, z: player.pos.z, hit: 1 }));
+    return true;
+  }
+
   /** The rival's playing frame: `Game.update` without what belongs to a player. */
   frame(dt: number): void {
     const { pilgrim, duel } = this;
@@ -424,6 +454,7 @@ export class RivalFighter extends DuelBody {
       }
       if (this.standsBy) want = this.drillWish(want, dt);
     }
+    if (this.thinkCleave(dt)) want = { ...want, press: null, basic: false, evade: false };
     this.drive(want, dt);
     this.updateTidalMode(dt);
     this.playerSpeed = this.updateMovement(dt);
@@ -456,6 +487,15 @@ export class RivalFighter extends DuelBody {
   dispose(): void {
     for (const dispose of this.disposers) dispose();
     this.disposers = [];
+  }
+
+  /** Harness: a full gauge; it cuts when it sees fit. */
+  debugFillGauge(): void {
+    this.resonance.fill();
+  }
+
+  debugSlash(): unknown {
+    return this.slashState();
   }
 
   debugRival() {

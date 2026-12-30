@@ -113,11 +113,13 @@ export class DuelMode extends DuelBody {
   private beginRound(): void {
     const { duel, rival } = this;
     if (!duel || !rival) return;
+    // What was earned in one round is there in the next.
+    const earned = this.resonance.value;
     this.freshFor(CORNERS.player.x, CORNERS.player.z, CORNERS.player.facing);
+    if (duel.round > 1) this.resonance.add(earned);
     rival.beginRound(CORNERS.rival.x, CORNERS.rival.z, CORNERS.rival.facing);
     this.vfx.matter.clear();
     this.world.resetDestruction();
-    this.resonance.reset();
     this.cameraYaw = 0;
     // #219: nobody has to look for the other one first.
     if (this.cameraFollowsMark && this.foe) this.setLock(this.foe);
@@ -224,7 +226,8 @@ export class DuelMode extends DuelBody {
   // ---- what a duel leaves out ---------------------------------------------------------------
 
   protected override castUltimate(): void {
-    if (!this.duel) {
+    // #257: Cleave can be seen coming and got out of the way of; the others wait for #81.
+    if (!this.duel || (this.duel.phase === 'fight' && this.pilgrim?.ultimate === 'cleave')) {
       super.castUltimate();
       return;
     }
@@ -273,12 +276,15 @@ export class DuelMode extends DuelBody {
         duel.phase = 'fight';
         duel.clock = 0;
       },
+      /** The rival's own Cleave (#257). */
+      slash: () => this.rival?.debugSlash() ?? null,
       /** Tell the rival: stand still (`idle`), or press one skill now. */
-      force: (what: { idle?: boolean; drill?: 'stand' | 'sidestep' | 'dodge'; press?: LoadoutArt; hold?: number; at?: { x: number; z: number } }): boolean => {
+      force: (what: { idle?: boolean; drill?: 'stand' | 'sidestep' | 'dodge'; press?: LoadoutArt; hold?: number; cleave?: boolean; at?: { x: number; z: number } }): boolean => {
         const { rival } = this;
         if (!rival || !this.duel) return false;
         if (what.idle !== undefined) rival.standsBy = what.idle;
         if (what.drill) rival.drill = what.drill;
+        if (what.cleave) rival.debugFillGauge();
         if (what.press) rival.forced = { art: what.press, hold: what.hold ?? 0.05 };
         if (what.at) rival.asFighter.moved(what.at.x - rival.asFighter.pos.x, what.at.z - rival.asFighter.pos.z);
         return true;

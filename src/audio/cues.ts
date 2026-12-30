@@ -927,6 +927,7 @@ export const CUES: Record<string, AudioCue> = {
 
   // ---- steel -----------------------------------------------------------------------------
   /** #257: Cleave's line stands in the air: the one warning there is. */
+  cleave_gather: { release: mix(GALE.stay(1.5, 0.7, 0.4), at(0.35, STEEL.draw(0.7))), priority: 5, tier: 'skill' },
   cleave_line: { release: mix(STEEL.draw(1), GALE.breath(0.6)), priority: 5, tier: 'skill' },
   cleave: {
     release: mix(STEEL.heave(1), at(0.5, GALE.rush(1.3)), at(0.4, STEEL.draw(1))),

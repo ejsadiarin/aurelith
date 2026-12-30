@@ -116,6 +116,24 @@ describe('the rival’s mind (#82)', () => {
     expect(panes(3, 3)).toBe(0);
   });
 
+  it('#257: holds nothing up against a Cleave, it gets out of its way', () => {
+    let gone = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const { view, foe, doing } = stage({ basicReady: false });
+      foe.z = 10;
+      const mind = new RivalMind(RIVAL_SKILL.hard, [ARTS[1], { art: 'cloister', use: 'ward', reach: 0, near: 0, flight: 0, hold: 0.05 }], 3, seeded(seed));
+      for (let i = 0; i < 30; i++) mind.think(view, DT);
+      Object.assign(doing, { phase: 'windup', id: 'cleave', serial: 2 });
+      for (let left = 0.7; left > 0; left -= DT) {
+        doing.left = left;
+        const w = mind.think(view, DT);
+        expect(w.press).toBeNull();
+        if (w.evade) gone++;
+      }
+    }
+    expect(gone).toBeGreaterThan(25);
+  });
+
   it('sees the other one only after its reaction time', () => {
     const { reaction } = RIVAL_SKILL.middle;
     const { view, foe } = stage();
