@@ -353,7 +353,9 @@ describe('the heroes’ own gaits (#143)', () => {
   it('step with the gaits they are blended with', () => {
     const walk = step('Walk_Loop');
     for (const { takes } of Object.values(MANNERS)) {
-      for (const { from } of Object.values(takes)) {
+      for (const [name, { from }] of Object.entries(takes)) {
+        // Who stands takes no steps.
+        if (name === 'Idle_Loop') continue;
         const off = step(from) - walk;
         expect(Math.abs(off - Math.round(off)), from).toBeLessThan(0.05);
       }
