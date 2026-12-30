@@ -20,8 +20,8 @@ const FAR = 6;
 /** How high the two places stand, whatever the sun does: a low sun would throw shade sideways instead of below a hem. */
 const HIGH = (55 * Math.PI) / 180;
 const LOW = (28 * Math.PI) / 180;
-/** Garments lie 3 to 4 mm off the skin: only what stands off by about a centimetre casts. */
-const BIAS = 0.01;
+/** Only what stands off by about three centimetres casts: hair, arms, bust, panels. Less, and tight cloth blotches itself in every crease. */
+const BIAS = 0.03;
 /** From the eye, m: full until the first, gone at the second. */
 const FADE = [12, 18] as const;
 
@@ -30,15 +30,17 @@ export const CLOTH_SHADE_GLSL = /* glsl */ `
 uniform highp sampler2DShadow uCsMap;
 uniform mat4 uCsHigh;
 uniform mat4 uCsLow;
-uniform vec4 uCs; // amount, second step, sheen
+uniform vec3 uCsTo[ 2 ]; // toward the two places
+uniform vec4 uCs; // amount, second step
 float clothCut( mat4 m, vec3 at, float half_ ) {
   vec3 c = ( m * vec4( at, 1.0 ) ).xyz * 0.5 + 0.5;
   if ( any( lessThan( c, vec3( 0.002 ) ) ) || any( greaterThan( c, vec3( 0.998 ) ) ) ) return 0.0;
   c.x = ( c.x + half_ ) * 0.5;
-  vec2 t = vec2( 0.5, 1.0 ) * ${(0.9 / SIZE).toFixed(6)};
-  float lit = texture( uCsMap, c + vec3( t.x, t.y, 0.0 ) ) + texture( uCsMap, c + vec3( -t.x, t.y, 0.0 ) )
-    + texture( uCsMap, c + vec3( t.x, -t.y, 0.0 ) ) + texture( uCsMap, c + vec3( -t.x, -t.y, 0.0 ) );
-  return 1.0 - lit * 0.25;
+  // Nine soft reads over about a centimetre: the edge comes out as one clean line, not as the cloth's triangles.
+  float lit = 0.0;
+  for ( int i = -1; i <= 1; i ++ ) for ( int j = -1; j <= 1; j ++ )
+    lit += texture( uCsMap, c + vec3( vec2( 0.5, 1.0 ) * vec2( i, j ) * ${(1.5 / SIZE).toFixed(6)}, 0.0 ) );
+  return 1.0 - lit / 9.0;
 }
 #endif
 `;
@@ -72,6 +74,7 @@ export class ClothShade {
       uCsMap: { value: depth },
       uCsHigh: { value: new THREE.Matrix4() },
       uCsLow: { value: new THREE.Matrix4() },
+      uCsTo: { value: [new THREE.Vector3(), new THREE.Vector3()] },
       uCs: { value: new THREE.Vector4(1, 1, 1, 0) },
     };
     this.scene.matrixWorldAutoUpdate = false;
@@ -116,6 +119,7 @@ export class ClothShade {
       const high = i === 0 ? HIGH : LOW;
       const bearing = this.bearing ?? 0;
       _sun.set(Math.sin(bearing) * Math.cos(high), Math.sin(high), Math.cos(bearing) * Math.cos(high));
+      (this.uniforms.uCsTo.value as THREE.Vector3[])[i].copy(_sun);
       camera.position.copy(_at).addScaledVector(_sun, 3);
       camera.lookAt(_at);
       camera.updateMatrixWorld(true);
@@ -163,8 +167,8 @@ export class ClothShade {
   }
 }
 
-/** Patch a cloth (or, softer, a skin) material: shade from what lies over it, and a wide band of sheen on leather. */
-export function takeClothShade(material: MToonMaterial, shade: ClothShade, much: number, cloth: boolean): void {
+/** Patch a cloth (or, softer, a skin) material: shade from what lies over it. */
+export function takeClothShade(material: MToonMaterial, shade: ClothShade, much: number): void {
   Object.assign(material.uniforms, shade.uniforms);
   material.fragmentShader = material.fragmentShader
     .replace('uniform float opacity;', `uniform float opacity;\n${CLOTH_SHADE_GLSL}`)
@@ -172,25 +176,12 @@ export function takeClothShade(material: MToonMaterial, shade: ClothShade, much:
   {
     vec3 csN = normalize( normal * mat3( viewMatrix ) );
     vec3 csAt = cameraPosition - vViewPosition * mat3( viewMatrix );
-    ${cloth ? `
-    // Leather: the paint's darkest plum. A band wide and barely lighter than itself, where the surface looks between sun and eye; before the shade, so shade dims it.
-    float csMax = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) );
-    float csDark = smoothstep( 0.075, 0.04, csMax ) * uCs.z;
-    if ( csDark > 0.01 ) {
-      vec3 csV = normalize( vViewPosition ) * mat3( viewMatrix );
-      vec2 csH = normalize( normalize( M_SUN_DIR.xz + 1e-4 ) + normalize( csV.xz + 1e-4 ) + 1e-4 );
-      float csBand = smoothstep( 0.8988, 0.9792, dot( normalize( csN.xz + 1e-4 ), csH ) ) * ( 1.0 - smoothstep( 0.55, 0.85, abs( csN.y ) ) );
-      float csTop = smoothstep( 0.3, 0.6, csN.y ) * 0.8;
-      vec3 csAdd = ( diffuseColor.rgb * 1.2 + 0.01 ) * max( csBand, csTop ) * csDark;
-      material.diffuseColor += csAdd;
-      material.shadeColor += csAdd * 0.35;
-    }` : ''}
     if ( uCs.x > 0.01 ) {
-      csAt += csN * 0.004 + vec3( M_SUN_DIR.x, 0.6, M_SUN_DIR.z ) * ${BIAS.toFixed(4)};
-      float csOne = smoothstep( 0.35, 0.65, clothCut( uCsHigh, csAt, 0.0 ) ) * uCs.x;
-      float csTwo = csOne > 0.0 ? csOne * uCs.y * smoothstep( 0.35, 0.65, clothCut( uCsLow, csAt, 1.0 ) ) : 0.0;
+      csAt += csN * 0.008 + vec3( M_SUN_DIR.x, 0.6, M_SUN_DIR.z ) * ${BIAS.toFixed(4)};
+      // What turns away from the light by itself has its shade from MToon: only what lies in another's way counts here.
+      float csOne = smoothstep( 0.35, 0.65, clothCut( uCsHigh, csAt, 0.0 ) ) * uCs.x * smoothstep( 0.1, 0.35, dot( csN, uCsTo[ 0 ] ) );
+      float csTwo = csOne > 0.0 ? csOne * uCs.y * smoothstep( 0.35, 0.65, clothCut( uCsLow, csAt, 1.0 ) ) * smoothstep( 0.25, 0.55, dot( csN, uCsTo[ 1 ] ) ) : 0.0;
       material.shadeColor *= mix( vec3( 1.0 ), vec3( 0.75, 0.66, 0.70 ), csTwo * ${much.toFixed(2)} );
-      if ( uCs.w > 0.5 ) { material.diffuseColor = material.shadeColor = mix( vec3( 0.1 ), vec3( 1.0, csTwo, 0.0 ), csOne ); if ( uCs.w > 1.5 ) material.diffuseColor = material.shadeColor = vec3( ( uCsHigh * vec4( csAt, 1.0 ) ).xyz * 0.5 + 0.5 ); }
       material.shadingShift -= 2.0 * csOne * ${much.toFixed(2)};
     }
   }

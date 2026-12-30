@@ -199,7 +199,7 @@ export class VrmHeroRig implements HeroBody {
       shade.cast(mesh);
       if (kind === 'hair') return;
       shade.take(mesh);
-      for (const material of new Set(materials)) if (material instanceof MToonMaterial) takeClothShade(material, shade, kind === 'skin' ? 0.6 : 1, kind === 'cloth');
+      for (const material of new Set(materials)) if (material instanceof MToonMaterial) takeClothShade(material, shade, kind === 'skin' ? 0.6 : 1);
     });
   }
 
