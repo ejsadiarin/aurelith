@@ -59,10 +59,23 @@ export function lineDistance(pts: ReadonlyArray<P2>, x: number, z: number): numb
   return d;
 }
 
+/** Where the castle hill meets the nobles' ring, metres from the castle. */
+export const HILL_FOOT = 104;
+
+/** The hill's slopes, its carriage road and its long ramp left out: grass grows there though the capital is paved. */
+export function hillGreen(x: number, z: number): boolean {
+  const r = Math.hypot(x - CAP.x, z - CAP.z);
+  if (r < CAP.hill + 1.5 || r > HILL_FOOT + 3) return false;
+  const [along, beside, front] = crossAt(x, z);
+  return !(front && along > 0 && beside < KINGDOM.roadHalf + 1) && lineDistance(CARRIAGE.map((c) => c.at), x, z) > 5.2;
+}
+
 /** Level of the capital `r` metres from its castle. */
 function ringLevel(r: number): number {
   const { hill, hillLevel, inner, innerLevel, level } = CAP;
-  if (r < inner) return lerp(hillLevel, innerLevel, smoothstep(hill, hill + 24, r));
+  // The castle hill falls evenly, so that it can wear grass: about 40 degrees.
+  const down = clamp((r - hill) / (HILL_FOOT - hill), 0, 1);
+  if (r < inner) return lerp(hillLevel, innerLevel, down * 0.6 + smoothstep(0, 1, down) * 0.4);
   // The moat, a promenade at the bridges' height beyond it, then the lower city.
   const { from, to, bed } = CAP.moat;
   if (r < (from + to) / 2) return lerp(innerLevel, bed, smoothstep(from, from + 1.5, r));

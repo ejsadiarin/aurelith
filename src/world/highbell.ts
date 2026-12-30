@@ -1,4 +1,4 @@
-import { kingdomPaved } from './kingdom/plan';
+import { hillGreen, kingdomPaved } from './kingdom/plan';
 import { clamp, fbm2, lerp, noise2, smoothstep } from './noise';
 
 /**
@@ -136,7 +136,7 @@ export function bellView(x: number, z: number): boolean {
 
 /** How freely grass grows (0 on the paving). */
 export function bellGrass(x: number, z: number): number {
-  if (kingdomPaved(x, z)) return 0;
+  if (kingdomPaved(x, z)) return hillGreen(x, z) ? 1 : 0;
   if (x < -800 || x > -490 || z < 480 || z > 640) return 1;
   const { court } = BELL;
   if (bellPaved(x, z)) return 0;

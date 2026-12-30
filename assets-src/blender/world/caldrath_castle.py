@@ -499,6 +499,63 @@ def cypress():
         put(name, s)
 
 
+def shrubs():
+    """What clothes the castle's hill: two low bushes, one with white blossom, laid leaf by leaf over a dark heart."""
+    for name, wide, tall, count, seed, flower in (("cd-bush-a", 1.7, 1.35, 130, 5, None), ("cd-bush-b", 1.25, 0.95, 110, 6, srgb(0xF4EFE2))):
+        rnd = np.random.default_rng(seed)
+        s = Soup()
+        lumps = [(0, 0, 1.0)] + [(math.cos(a) * 0.62, math.sin(a) * 0.62, rnd.uniform(0.55, 0.8)) for a in np.arange(5) * 1.257 + rnd.random()]
+        for lx, ly, k in lumps:
+            spin(s, [(0.02, -0.5), (0.5 * wide * k, -0.3), (0.52 * wide * k, 0.3 * tall * k), (0.34 * wide * k, 0.72 * tall * k), (0.001, 0.86 * tall * k)], 7, (*srgb(0x35602C), 0.0), (lx * wide, ly * wide, 0))
+        for i in range(count):
+            lx, ly, k = lumps[i % len(lumps)]
+            a, up = rnd.uniform(0, math.tau), rnd.uniform(-0.05, 1.0)
+            o = np.array([math.cos(a) * math.sqrt(1 - up * up), math.sin(a) * math.sqrt(1 - up * up), up])
+            p = np.array([lx * wide, ly * wide, 0.12]) + o * np.array([0.56 * wide * k, 0.56 * wide * k, 0.86 * tall * k])
+            side = np.cross(o, [0, 0, 1.0]) + rnd.normal(size=3) * 0.25
+            side /= np.linalg.norm(side)
+            tip = np.cross(side, o) + o * 0.45
+            tip /= np.linalg.norm(tip)
+            q = rnd.uniform(0.22, 0.38) * wide * 0.8
+            white = flower is not None and up > 0.25 and rnd.random() < 0.3
+            col = flower if white else srgb([0x3F6F2F, 0x56893A, 0x73A046][min(2, int(rnd.random() * 1.6 + up * 1.3))])
+            if white:
+                q *= 0.6
+            tri = np.array([p - tip * q * 0.6, p + side * q * 0.55, p + tip * q, p - side * q * 0.55])
+            c = np.array([shade(col, m) for m in (0.78, 0.95, 1.2, 0.95)])
+            n = o + np.array([0, 0, 0.5])
+            s.add(tri, [[0, 1, 2], [0, 2, 3]], np.concatenate([c, np.zeros((4, 1))], 1), n=np.tile(n / np.linalg.norm(n), (4, 1)))
+        put(name, s)
+
+
+def crags():
+    """Pale rock breaking out of the slope: tall split blocks leaning on each other, faces flat, edges light."""
+    for name, count, seed in (("cd-crag-a", 7, 11), ("cd-crag-b", 4, 12)):
+        rnd = np.random.default_rng(seed)
+        s = Soup()
+        for i in range(count):
+            x = (i - (count - 1) / 2) * 1.5 + rnd.normal() * 0.3
+            tall = rnd.uniform(2.2, 4.6) * (1 - 0.3 * abs(x) / count)
+            r = rnd.uniform(1.0, 1.6)
+            m = 6
+            at = np.sort(rnd.uniform(-0.3, 0.3, m) + np.arange(m) * math.tau / m)
+            ring = lambda k, z, lean: np.stack([x + np.cos(at) * r * k + lean, -0.3 + np.sin(at) * r * k * 0.85 + rnd.normal() * 0.1, z + np.cos(at * 2 + i) * 0.22 * (z > 0)], 1)
+            lean = rnd.normal() * 0.25
+            rows = [ring(1.15, -4.0, 0), ring(1.05, tall * 0.45, lean * 0.4), ring(0.82, tall * 0.86, lean), ring(0.5, tall, lean * 1.2)]
+            col = shade(srgb([0xCFC6B4, 0xBDB5A6, 0xDCD2BC][rnd.integers(3)]), 1.0)
+            for lo, hi in zip(rows, rows[1:]):
+                for j in range(m):
+                    k = (j + 1) % m
+                    o = np.array([math.cos(at[j] + 0.5), math.sin(at[j] + 0.5), 0.15])
+                    quad(s, lo[j], lo[k], hi[k], hi[j], (*shade(col, rnd.uniform(0.86, 1.06)), 0.0), o)
+            top = rows[-1]
+            mid = top.mean(0) + np.array([0, 0, 0.12])
+            for j in range(m):
+                v = np.array([top[j], top[(j + 1) % m], mid])
+                s.add(v, [[0, 1, 2]], (*shade(col, 1.12), 0.0), n=np.tile([0, 0, 1.0], (3, 1)))
+        put(name, s)
+
+
 def preview(path):
     import caldrath
 
@@ -507,7 +564,7 @@ def preview(path):
 
 def main():
     kit.fresh(kit.Mood())
-    for make in (hall, front, ribs, tower, ranges, landing, rampart, cypress):
+    for make in (hall, front, ribs, tower, ranges, landing, rampart, cypress, shrubs, crags):
         make()
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=ARGS[0], export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=False, export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_extras=True, export_lights=False)

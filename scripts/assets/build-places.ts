@@ -32,6 +32,10 @@ execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts',
 const CALDRATH = resolve('.cache/assets-src/blender/caldrath.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/caldrath.py', '--', CALDRATH], { stdio: ['ignore', 'ignore', 'inherit'] });
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', CALDRATH, 'public/assets/world/caldrath.glb'], { stdio: 'inherit' });
+// Its royal castle and what grows on the hill.
+const CASTLE = resolve('.cache/assets-src/blender/caldrath-castle.glb');
+execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/caldrath_castle.py', '--', CASTLE], { stdio: ['ignore', 'ignore', 'inherit'] });
+execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', CASTLE, 'public/assets/world/caldrath-castle.glb'], { stdio: 'inherit' });
 // The house one can walk into (#236).
 const HOME = resolve('.cache/assets-src/blender/home.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/home.py', '--', HOME], { stdio: ['ignore', 'ignore', 'inherit'] });

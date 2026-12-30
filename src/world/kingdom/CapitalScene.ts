@@ -3,15 +3,18 @@ import type { MeshShape, Physics } from '../../physics/Physics';
 import { masonry } from '../anime/masonry';
 import type { Piece } from '../anime/Places';
 import { mood } from '../anime/moods';
-import { mulberry32 } from '../noise';
-import { AXIS, CARRIAGE, KINGDOM, lineDistance, onAxis } from './plan';
+import { mulberry32, noise2 } from '../noise';
+import { AXIS, CARRIAGE, HILL_FOOT, KINGDOM, lineDistance, onAxis } from './plan';
 
 /** The first finished stretch of the King's Way (#265), metres from the castle: between the two outermost ring streets. */
 export const FINISHED = { from: 367, to: 403, half: 11.2 } as const;
 
 /** Houses by the street, in order from the castle outward: piece, its width, how deep it is. */
-const NORTH = [['cd-common-a', 7, 7.6], ['cd-tavern', 15.7, 9], ['cd-common-a', 7, 7.6]] as const;
+const NORTH = [['cd-common-a', 7, 7.6], ['cd-tavern', 15.7, 9], ['cd-craft', 9.4, 8.5]] as const;
 const SOUTH = [['cd-common-b', 9, 8], ['cd-common-a', 7, 7.6], ['cd-common-b', 9, 8]] as const;
+
+/** Bushes: walked through, and too small to throw a shadow of their own. */
+const SOFT = new Set(['cd-bush-a', 'cd-bush-b']);
 
 const CASTLE = new Set(['cd-hall', 'cd-gate', 'cd-ribs', 'cd-tower', 'cd-ranges', 'cd-landing', 'cd-rampart', 'cd-parapet']);
 
@@ -56,7 +59,7 @@ export class CapitalScene {
     for (const [name, at] of this.stands) this.draw(name, at);
   }
 
-  /** The castle's hill: a bastion round its top, a wall along the carriage road, cypresses on the slopes. */
+  /** The castle's hill: a bastion round its top, a wall along the carriage road. */
   private hill(ground: (x: number, z: number) => number): void {
     const { hill, hillLevel } = KINGDOM.capital;
     const facing = (x: number, z: number): number => Math.atan2(x, z);
@@ -85,16 +88,33 @@ export class CapitalScene {
         this.stand('cd-parapet', px, a.y + (b.y - a.y) * t, pz, facing(-dz / long, dx / long));
       }
     }
+    this.plant(road, ground);
+  }
+
+  /** Rock, bushes and cypresses on the slopes, in drifts with open grass between them. */
+  private plant(road: ReadonlyArray<readonly [number, number]>, ground: (x: number, z: number) => number): void {
+    const { hill } = KINGDOM.capital;
     const rnd = mulberry32(58);
-    for (let i = 0, set = 0; i < 1500 && set < 150; i++) {
-      const [f, s] = [(rnd() - 0.5) * 210, (rnd() - 0.5) * 210];
-      const r = Math.hypot(f, s);
-      if (r < hill + 5 || r > 104 || (f > 0 && Math.abs(s) < 12)) continue;
-      const [x, z] = onAxis(f, s);
-      if (lineDistance(road, x, z) < 6.5 || (Math.abs(f) < 11 && r > 86) || (Math.abs(s) < 11 && r > 86)) continue;
-      this.stand(rnd() > 0.45 ? 'cd-cypress-a' : 'cd-cypress-b', x, ground(x, z) - 0.2, z, rnd() * 6);
-      set++;
-    }
+    /** What already stands: x, z, the room it takes. */
+    const taken: Array<[number, number, number]> = [];
+    const sow = (many: number, room: number, gap: number, drift: number, names: readonly string[], sink: number, size: [number, number], outward = false): void => {
+      for (let i = 0, set = 0; i < many * 14 && set < many; i++) {
+        const [a, r] = [rnd() * Math.PI * 2, hill + 3.5 + rnd() * (HILL_FOOT + 1 - hill - 3.5)];
+        const [f, s] = [Math.cos(a) * r, Math.sin(a) * r];
+        const [x, z] = onAxis(f, s);
+        if (noise2(x * 0.07 + room * 9, z * 0.07) < drift || (f > 0 && Math.abs(s) < 11.5 + room) || lineDistance(road, x, z) < gap) continue;
+        if (r > HILL_FOOT - 8 && Math.min(Math.abs(f), Math.abs(s)) < 11) continue;
+        if (taken.some(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) < tr + room)) continue;
+        taken.push([x, z, room]);
+        const [ox, oz] = onAxis(f * 2, s * 2);
+        const k = size[0] + rnd() * (size[1] - size[0]);
+        this.stand(names[Math.floor(rnd() * names.length)], x, ground(x, z) - sink * k, z, outward ? Math.atan2(ox - x, oz - z) : rnd() * 6, k);
+        set++;
+      }
+    };
+    sow(34, 3.2, 9.5, 0.42, ['cd-crag-a', 'cd-crag-b'], 0.9, [0.75, 1.25], true);
+    sow(170, 1.1, 6.6, 0.3, ['cd-cypress-a', 'cd-cypress-b'], 0.2, [0.85, 1.25]);
+    sow(520, 0.75, 6.4, 0.36, ['cd-bush-a', 'cd-bush-a', 'cd-bush-b'], 0.25, [0.7, 1.5]);
   }
 
   private readonly dusk = (): void => {
@@ -103,8 +123,8 @@ export class CapitalScene {
     this.glass.color.setRGB(0.24 + lit * 0.76, 0.46 + lit * 0.54, 1.25 - lit * 0.25);
   };
 
-  private stand(name: string, x: number, y: number, z: number, yaw: number): void {
-    const m = new THREE.Matrix4().makeRotationY(yaw).setPosition(x, y, z);
+  private stand(name: string, x: number, y: number, z: number, yaw: number, size = 1): void {
+    const m = new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(size, size, size)).setPosition(x, y, z);
     const list = this.stands.get(name);
     if (list) list.push(m);
     else this.stands.set(name, [m]);
@@ -119,10 +139,10 @@ export class CapitalScene {
       if (mesh.material === this.glass) mesh.onBeforeRender = this.dusk;
       at.forEach((m, i) => {
         mesh.setMatrixAt(i, m);
-        if (own) this.collide(piece.geometry, m);
+        if (own && !SOFT.has(name)) this.collide(piece.geometry, m);
       });
       mesh.name = part;
-      mesh.castShadow = own;
+      mesh.castShadow = own && !SOFT.has(name);
       mesh.receiveShadow = own;
       mesh.computeBoundingSphere();
       this.group.add(mesh);
