@@ -88,6 +88,8 @@ export interface RigInput extends GraphInput {
   wet?: { height: number; amount: number };
   /** #95: whether the weapon is in hand or put away (absent: in hand). */
   stance?: Stance;
+  /** #261: false for bodies whose clothes throw no shade on each other (rivals). */
+  selfShade?: boolean;
   /** What the hero is doing, for a face that can show it (#75). */
   mood?: Mood;
 }

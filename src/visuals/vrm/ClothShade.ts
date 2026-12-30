@@ -93,6 +93,8 @@ export class ClothShade {
   private readonly ink = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
   /** 0 switches it off (close-ups before and after). */
   amount = 1;
+  /** Whether this body has the shade at all. */
+  on = true;
   private bearing: number | null = null;
   private stale = true;
 
@@ -145,7 +147,7 @@ export class ClothShade {
   private draw(renderer: THREE.WebGLRenderer, eye: THREE.Camera): void {
     this.stale = false;
     this.hips.getWorldPosition(_at);
-    const near = (1 - THREE.MathUtils.smoothstep(_at.distanceTo(_right.setFromMatrixPosition(eye.matrixWorld)), FADE[0], FADE[1])) * this.amount;
+    const near = (1 - THREE.MathUtils.smoothstep(_at.distanceTo(_right.setFromMatrixPosition(eye.matrixWorld)), FADE[0], FADE[1])) * (this.on ? this.amount : 0);
     (this.uniforms.uCs.value as THREE.Vector4).x = near;
     if (near <= 0) return;
     const texel = BOX / SIZE;

@@ -324,6 +324,7 @@ export class VrmHeroRig implements HeroBody {
     for (const material of this.materials) (material as { update?: (delta: number) => void }).update?.(dt);
     this.soak.value.set(this.root.getWorldPosition(_watch).y + (input.wet?.height ?? 0), input.wet?.amount ?? 0);
     this.look.update(dt);
+    if (this.clothShade) this.clothShade.on = input.selfShade !== false;
     this.clothShade?.update(dt);
     this.posed = true;
   }

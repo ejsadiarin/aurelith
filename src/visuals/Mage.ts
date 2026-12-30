@@ -225,6 +225,10 @@ export class Mage {
   readonly rest: Rest = { kind: 'sit', weight: 0, at: new THREE.Vector3() };
   /** #239: set by whoever moves the hero while they ride. */
   readonly saddle: Saddle = { mounted: false, weight: 0, pace: 0, bend: 0, swing: 0, hands: [new THREE.Vector3(), new THREE.Vector3()] };
+  /** #261: whether the clothes shade each other; the played hero's do. */
+  set selfShade(on: boolean) {
+    this.rigInput.selfShade = on;
+  }
   readonly stroke: Stroke = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), tall: false };
   private readonly rigInput: RigInput = {
     speed: 0,

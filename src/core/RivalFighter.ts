@@ -172,6 +172,7 @@ export class RivalFighter extends DuelBody {
     });
     this.mage = new Mage(scene);
     this.mage.root.name = 'Rival';
+    this.mage.selfShade = false;
     this.mage.root.rotation.order = 'YXZ';
     this.mage.root.visible = false;
     this.mage.staffOrb.userData.noLod = true;
