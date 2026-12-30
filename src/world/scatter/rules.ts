@@ -231,6 +231,9 @@ export const BIOMES: Biome[] = [
       // #240: set, as in the picture from the hill: wind-laid trees along the dunes, a full green clump before the garden.
       { name: 'bell-bent', kind: 'tree', families: ['bent'], spacing: 1, density: 0, scale: [1, 1], clearance: 1, radius: 2.4, destructible: true, fixed: [[-318, 726, 1.25], [-329, 735, 1.05], [-338, 725, 1.35], [-350, 737, 1.1], [-306, 737, 1.15], [-364, 731, 1.3], [-376, 740, 1], [-296, 728, 1.2], [-284, 741, 1.05], [-392, 736, 1.1], [-268, 731, 1.2], [-331, 684, 1.1], [-318, 672, 1.2]] },
       { name: 'bell-clump', kind: 'tree', families: ['cloud', 'oak', 'round', 'cloud'], spacing: 1, density: 0, scale: [1, 1], clearance: 1, radius: 2.4, destructible: true, fixed: [[-352, 668, 1.15], [-363, 676, 0.5], [-346, 677, 1], [-372, 667, 1.25], [-354, 679, 0.95], [-371, 656, 0.45], [-366, 656, 1.05], [-340, 663, 1]] },
+      // The lookout (Astra's review): who stands on the crest over the road stands in the shade of a tree, a dark thicket at their side, and looks out into the sun.
+      { name: 'bell-lookout', kind: 'tree', families: ['oak'], spacing: 1, density: 0, scale: [1, 1], clearance: 1, radius: 2.4, destructible: true, fixed: [[-312.4, 631.6, 1.17]] },
+      { name: 'bell-lookout-thicket', kind: 'bush', families: ['bush'], spacing: 1, density: 0, scale: [1, 1], clearance: 0.6, radius: 1, fixed: [[-311, 635.5, 2.6], [-313.5, 637, 3], [-316, 634, 2.7], [-309.5, 638.5, 1.8]] },
     ],
   },
 ];

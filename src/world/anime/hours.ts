@@ -210,4 +210,9 @@ export const HOURS: Record<MoodId, Partial<Record<Phase, Shift>>> = {
   /** The Bell Coast wakes with the valley and goes to bed with the beach (below). */
   coast: {},
 };
-HOURS.coast = { dawn: HOURS.skyfall.dawn, gold: HOURS.beach.gold, night: HOURS.beach.night };
+/** Its evening is peach on the clouds and the crests only (#240): shade turns to cool violet, grass stays green. */
+const COAST_GOLD: Shift = {
+  sun: 0xffcf9c, sunPower: 1.12, shade: 0x7680c4, bounce: 0xc8b0c8, bouncePower: 0.26, zenith: 0x43549f, sky: 0xc09cc4, horizon: 0xffc994, haze: 0xb8a4d2, hazeSun: 0xffcc9c,
+  hazeFar: 640, hazeStart: 40, cloud: [0x6c62b0, 0xc692b8, 0xffd4a8], cirrus: 0.7, glow: 0.9, waterBody: 0x4c80ac, waterClear: 5, caustic: 0.4, lamps: 0.75,
+};
+HOURS.coast = { dawn: HOURS.skyfall.dawn, gold: COAST_GOLD, night: HOURS.beach.night };

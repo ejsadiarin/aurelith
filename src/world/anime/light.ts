@@ -151,6 +151,10 @@ const ANIME_LIGHTS = /* glsl */ `
   vec3 aLight = mix(aShade * (aUp * 0.16 + 0.84) * aOpen + M_BOUNCE * (0.5 - aUp * 0.5), M_SUN, aSun);
   // Where light turns to shade colour runs warm, as painters do it.
   aLight += vec3(0.16, 0.03, 0.0) * aSun * (1.0 - aSun) * 2.2 * M_SUN;
+  #ifdef ANIME_TIPS
+    // Blades in the shade: their tips stand in the glow of the sunlit land round them. Not by night.
+    aLight += vec3(0.68, 0.54, 0.04) * (ANIME_TIPS) * (1.0 - aSun) * smoothstep(0.35, 0.9, M_SUN.g) * (1.0 - 0.7 * M_RAIN);
+  #endif
   vec3 aAt = cameraPosition - aVw * length(vViewPosition);
   aLight += moodLamps(aAt, aNw);
   if (M_ELDER.w > 0.01) {

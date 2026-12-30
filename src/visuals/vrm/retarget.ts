@@ -354,7 +354,7 @@ export function retargetClips(source: RetargetSource, target: RetargetTarget): T
   const byName = new Map(source.clips.map((clip) => [clip.name, clip]));
   const jobs = source.clips.filter((c) => !OWN_CLIP.test(c.name)).map((shared) => {
     const clip = byName.get(manner?.takes[shared.name]?.from ?? '') ?? shared;
-    return { clip, name: shared.name, duration: clip.duration };
+    return { clip, name: shared.name, duration: manner?.takes[shared.name]?.seconds ?? clip.duration };
   });
   for (const [name, { from: base, seconds }] of Object.entries(manner?.extra ?? {})) {
     const clip = source.clips.find((c) => c.name === base);

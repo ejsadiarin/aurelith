@@ -284,7 +284,7 @@ export interface Manner {
    * Clips of their own played in place of the shared ones: ours → theirs, how much of `pose`'s shaping goes on top,
    * and how much longer they step than the clip does (a clip made for a slower pace would patter at ours).
    */
-  takes: Record<string, { from: string; much: number; stride?: number }>;
+  takes: Record<string, { from: string; much: number; stride?: number; seconds?: number }>;
   /** The idle once the weapon is put away, and what they do when left standing. */
   rest: string;
   fidgets: readonly string[];
@@ -309,6 +309,13 @@ const smooth = (a: number, b: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 const wave = (u: number, turns = 1, phase = 0): number => Math.sin((u * turns + phase) * Math.PI * 2);
+/** A breath at rest, -1 let out to 1 drawn in: in over two fifths of it, out unhurried over the rest. `late`: how far a part follows the chest. */
+const air = (u: number, late = 0): number => {
+  const t = (((u - late) % 1) + 1) % 1;
+  return t < 0.4 ? -Math.cos((Math.PI * t) / 0.4) : Math.cos((Math.PI * (t - 0.4)) / 0.6);
+};
+/** Seconds of Seraphine's breath. */
+const HER_BREATH = 4;
 /** How much of the walk clip's hips is taken back: their turning and rolling, and the way from side to side. */
 const CALM = { turn: 0.62, side: 0.6 } as const;
 /**
@@ -368,8 +375,8 @@ const AIR = /^(Jump_Loop|NinjaJump_Idle_Loop)$/;
 /** Seraphine: long lines, the weight on one hip, one foot before the other. */
 const GRACE: Manner = {
   // The clips bring the sway of the hips along; the run is upright and light, the elbows close.
-  takes: { Walk_Loop: { from: 'Walk_Loop', much: 1, stride: STROLL.her.stride }, Jog_Fwd_Loop: { from: 'Run_Her', much: 0.35, stride: 1.3 } },
-  extra: { Idle_Rest: { from: 'Idle_Loop' }, Sword_Ready: { from: 'Sword_Idle' }, Idle_Hair: { from: 'Idle_Loop', seconds: 3.4 } },
+  takes: { Idle_Loop: { from: 'Idle_Loop', much: 1, seconds: HER_BREATH }, Walk_Loop: { from: 'Walk_Loop', much: 1, stride: STROLL.her.stride }, Jog_Fwd_Loop: { from: 'Run_Her', much: 0.35, stride: 1.3 } },
+  extra: { Idle_Rest: { from: 'Idle_Loop', seconds: HER_BREATH }, Sword_Ready: { from: 'Sword_Idle' }, Idle_Hair: { from: 'Idle_Loop', seconds: 3.4 } },
   rest: 'Idle_Rest',
   fidgets: ['Idle_Hair', 'Idle_Talking_Loop', 'Yes'],
   feel: { sway: 1.45, push: 0.7, pace: 0.86, weight: 0.6 },
@@ -413,11 +420,19 @@ const GRACE: Manner = {
     }
     if (STANDING.test(f.clip)) {
       // Straight and at ease, as she is drawn: the weight on both feet, the shoulders level (owner, 2026-12-25). Her grace is in the breath and the narrow stand.
-      const breath = wave(f.u);
+      // Chest first, then shoulders and throat, the gaze held level (Astra's study; the owner: a bit stronger, still subtle).
+      const calm = f.clip === 'Idle_Rest' || f.clip === 'Idle_Loop';
+      const breath = calm ? air(f.u) : wave(f.u);
       f.straight(f.clip === 'Yes' || f.clip === 'Idle_Talking_Loop' ? 0.7 : 0.94, 0.066);
       f.feet.l.out = f.feet.r.out = 0.09;
       f.turn('chest', 'x', -0.012 - 0.01 * breath);
       f.turn('neck', 'x', 0.012 + 0.008 * breath);
+      if (calm) {
+        f.turn('chest', 'x', -0.032 * breath);
+        f.turn('neck', 'x', 0.029 * air(f.u, 0.025));
+        f.turn('shoulder_l', 'z', 0.013 * air(f.u, 0.035));
+        f.turn('shoulder_r', 'z', -0.013 * air(f.u, 0.035));
+      }
       if (f.clip === 'Yes' || f.clip === 'Idle_Talking_Loop') return;
       f.hangArm('l', 0.235, 0.01 + 0.006 * breath);
       // The right one only when it holds nothing.

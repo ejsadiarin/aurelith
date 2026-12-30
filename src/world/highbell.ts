@@ -30,6 +30,8 @@ export const BELL = {
 /** Rocks as big as houses beside the road, on the inlet's banks and in the hill's flank: x, z, size, which of the three. */
 export const OUTCROPS: ReadonlyArray<readonly [number, number, number, 'a' | 'b' | 'c' | 'd']> = [
   [-418, 668, 3, 'a'], [-433, 669, 8, 'd'], [-415, 675, 1.7, 'b'], [-437, 653, 2.4, 'a'],
+  // The big rock goes on along the road, lower and lower, till it is a few stones in the grass (#240).
+  [-419, 680, 7, 'd'], [-409, 675.5, 2.6, 'a'], [-404, 678, 1.9, 'c'], [-401, 674.5, 1.1, 'b'],
   [-479, 604, 2.2, 'a'], [-489, 598, 3, 'a'], [-471, 609, 1.6, 'b'],
   [-318, 655, 1.7, 'a'], [-311, 660, 1.5, 'c'], [-352, 676, 1.6, 'b'],
   [-531, 521, 2.2, 'a'], [-522, 511, 3.1, 'a'], [-540, 510, 2.1, 'b'], [-529, 592, 2, 'a'], [-538, 601, 2.8, 'a'], [-524, 604, 1.8, 'b'],

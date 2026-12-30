@@ -234,7 +234,7 @@ export class BladeGrass {
 
     this.material = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: THREE.DoubleSide, dithering: true });
     // Lit as the ground it covers, deeper at the root, the sun showing through its tips.
-    this.material.defines = { ...this.material.defines, ANIME_GROWN: '', ANIME_THROUGH: 'vGrassUp * 0.55', ANIME_OPEN: 'mix(0.7, 1.0, vGrassUp)' };
+    this.material.defines = { ...this.material.defines, ANIME_GROWN: '', ANIME_THROUGH: 'vGrassUp * 0.55', ANIME_OPEN: 'mix(0.7, 1.0, vGrassUp)', ANIME_TIPS: 'vGrassTip' };
     const u = this.uniforms;
     this.material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, u, scarUniforms, gustUniforms, wakeUniforms, { uTime: wind.uTime, uWindStrength: wind.uWindStrength });
@@ -252,6 +252,7 @@ export class BladeGrass {
         attribute vec4 aBlade;
         varying vec3 vGrass;
         varying float vGrassUp;
+        varying float vGrassTip;
         ${GROUND_PAINT_GLSL}
         ${AIR_GLSL}
         ${WAKE_GLSL}
@@ -288,9 +289,12 @@ export class BladeGrass {
         float lush = smoothstep(0.0, 0.8, cell.g);
         float width = (0.016 + fract(lean * 13.7) * 0.013) * mix(0.75, 1.0, lush);
         width *= 1.0 + tuft * 0.3;
+        // #240: on the Bell Coast a road's rim is worn: no single stem stands on the earth, the last tufts are low and lie outward.
+        float coast = step(abs(floor(cell4.a * 0.5) - ${REGIONS.indexOf('flower-hills').toFixed(1)}), 0.4);
+        float brink = coast * smoothstep(0.62, 0.12, cell.g);
         // Nobody treads the rim of a road: tufts there stand tallest.
         float rim = smoothstep(0.98, 0.6, cell.g);
-        float bh = aBlade.w * mix(mix(1.0, 1.35, damp), (1.2 + 0.5 * tuftR.x) * (1.0 + 0.3 * rim), tuft);
+        float bh = aBlade.w * mix(mix(1.0, 1.35, damp), (1.2 + 0.5 * tuftR.x) * (1.0 + 0.3 * rim * (1.0 - coast)), tuft) * (1.0 - 0.62 * brink);
         lush = mix(lush, max(lush, 0.75), tuft);
         vec4 scar = scarAt(root);
         cell.r -= scar.x;
@@ -304,7 +308,7 @@ export class BladeGrass {
         float stays = rank < ${FAR_FRACTION} ? 1.0 : 1.0 - smoothstep(last - 6.0, last, dist);
         width *= mix(1.0, 1.45, smoothstep(6.0, ${(NEAR - 1).toFixed(1)}, dist));
         float clump = 0.72 + 0.4 * gNoise(root * 0.9) + 0.22 * gNoise(root * 0.21 + 3.0);
-        float keep = step(fract(lean * 7.31 + aBlade.x * 0.37), cell.g) * (1.0 - smoothstep(0.2, 0.55, soil));
+        float keep = step(fract(lean * 7.31 + aBlade.x * 0.37), cell.g * mix(1.0, smoothstep(0.06, 0.4, cell.g), coast)) * (1.0 - smoothstep(0.2, 0.55, soil));
         float fade = 1.0 - smoothstep(${(RADIUS * 0.72).toFixed(1)}, ${RADIUS.toFixed(1)}, dist);
         // Low by the ground, no blade stands before the lens nor between it and the hero (#238).
         vec3 eyeOff = cameraPosition - vec3(root.x, cell.r + 0.25, root.y);
@@ -385,18 +389,20 @@ export class BladeGrass {
         // Where the wind lays it over, its pale side shows.
         vGrass = mix(rootC * mix(mix(0.58, 0.42, tuft), 1.0, far), tipC * (0.96 + air.z * air.z * 0.26), upAt * mix(1.0, 0.55, far));
         vGrassUp = upAt;
+        // In the shade of the Bell Coast the upper part of a blade keeps some of the light around it (#240).
+        vGrassTip = coast * upAt * upAt * (0.55 + 0.45 * tuft) * (1.0 - 0.5 * far);
         vec3 transformed = p - vec3(tileO.x, 0.0, tileO.y);
         `,
       )
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
-      shader.fragmentShader = `varying vec3 vGrass;\nvarying float vGrassUp;\n${shader.fragmentShader}`.replace(
+      shader.fragmentShader = `varying vec3 vGrass;\nvarying float vGrassUp;\nvarying float vGrassTip;\n${shader.fragmentShader}`.replace(
         '#include <color_fragment>',
         '#include <color_fragment>\n  diffuseColor.rgb *= vGrass;',
       )
         // Both faces stand in the same light.
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n  vec3 nonPerturbedNormal = normal;');
     };
-    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-13';
+    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-14';
 
     this.nearGeo = makePatch(BLADES, true);
     this.farGeo = makePatch(Math.ceil(BLADES * FAR_FRACTION), false, BLADES);
