@@ -1,6 +1,8 @@
+import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ZONE_BOUNDS } from '../src/world/bounds';
 import { AXIS, CARRIAGE, KINGDOM, kingdomPaved, onAxis, VILLAGES } from '../src/world/kingdom/plan';
+import { gaze } from '../src/world/kingdom/WhiteDragon';
 import { regionAt } from '../src/world/regions';
 import { scatter } from '../src/world/scatter/rules';
 import { islandness, LAKE, Terrain, VALLEY_LAYOUT } from '../src/world/Terrain';
@@ -55,5 +57,23 @@ describe('the kingdom of knights (#264)', () => {
       expect(p.z + p.r).toBeLessThan(valley.zMax - valley.soft);
     }
     expect(training.xMin).toBe(-training.x);
+  });
+});
+
+describe('the white dragon watches (#265)', () => {
+  const head = new Vector3(0, 8, 6);
+  const at = (deg: number, r = 14): { side: number; down: number } => gaze(head, new Vector3(Math.sin((deg * Math.PI) / 180) * r, 2, 6 + Math.cos((deg * Math.PI) / 180) * r));
+
+  it('turns to whoever stands before it, down to them, and no farther than its neck allows', () => {
+    expect(at(0).side).toBeCloseTo(0);
+    expect(at(40).side).toBeCloseTo((40 * Math.PI) / 180);
+    expect(at(-40).side).toBeCloseTo(-at(40).side);
+    expect(at(0).down).toBeGreaterThan(0.3);
+    expect(at(100).side).toBeCloseTo(at(80).side);
+  });
+
+  it('never jumps while one walks once round it, also right behind it', () => {
+    for (let deg = -180; deg < 180; deg++) expect(Math.abs(at(deg + 1).side - at(deg).side)).toBeLessThan(0.06);
+    expect(Math.abs(at(179).side)).toBeLessThan(0.001);
   });
 });

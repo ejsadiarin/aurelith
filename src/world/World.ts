@@ -1728,7 +1728,10 @@ export class World {
   }
 
   update(dt: number, elapsed: number, focus: THREE.Vector3): void {
-    if (this.capital) this.capital.royal.passed += dt;
+    if (this.capital) {
+      this.capital.royal.passed += dt;
+      this.capital.royal.hero.copy(focus);
+    }
     // #139: no weather in the Training Grounds, in the Hollow Court or while a boss is up.
     weather.step(dt, this.zoneId === 'valley' && this.dread < 0.01 && mood.courtTo === 0);
     const falls = this.zoneId === 'valley' ? fallsAt(weather.kind, mood.weights) : 0;

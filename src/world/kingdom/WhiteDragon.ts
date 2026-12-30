@@ -26,6 +26,28 @@ const TO_BED = 7;
 const DAY = { from: 7, to: 18.2, sleep: 20, wake: 6 } as const;
 /** So near one has met it. */
 const MET = 25;
+/** It watches whoever is this near: fully, and no longer (metres from its bed). */
+const WATCH = { full: 27, gone: 33 } as const;
+/** How far its head turns to a side, up and down from where it rests (radians), and how quickly it follows. */
+const GAZE = { side: 1.2, up: 0.5, down: 0.8, rate: 2.1 } as const;
+/** How much of that each joint takes, from the neck's root to the head: to the side, and up or down. */
+const SHARE: Readonly<Record<string, readonly [number, number]>> = { neck1: [0.06, 0], neck2: [0.16, 0.04], neck3: [0.3, 0.1], neck4: [0.48, 0.2], neck5: [0.7, 0.45], head: [1, 1] };
+/** The first time somebody stands before it, it lowers its head: seconds, and radians down each joint. */
+const BOW = { down: [0.8, 3], up: [5, 7.6] } as const;
+const BOW_BY: Readonly<Record<string, number>> = { neck1: 0.2, neck2: 0.42, neck3: 0.62, neck4: 0.66, neck5: 0.5, head: 0.3 };
+
+/** Where to turn the head from `from` (looking along +z) to see `to`: radians to its left and down. Somebody behind it, or right under its chin, is let go. */
+export function gaze(from: THREE.Vector3, to: THREE.Vector3): { side: number; down: number } {
+  const x = to.x - from.x;
+  const z = to.z - from.z;
+  const flat = Math.hypot(x, z);
+  const side = Math.atan2(x, z);
+  const seen = 1 - THREE.MathUtils.smootherstep(Math.abs(side), 1.9, 2.7);
+  return {
+    side: THREE.MathUtils.clamp(side, -GAZE.side, GAZE.side) * seen * THREE.MathUtils.smootherstep(flat, 0.5, 3),
+    down: Math.atan2(from.y - to.y, flat) * seen,
+  };
+}
 
 type Dir = readonly [number, number, number];
 type Pose = Readonly<Record<string, Dir>>;
@@ -72,6 +94,7 @@ const _up = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _r = new THREE.Quaternion();
+const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const smooth = THREE.MathUtils.smootherstep;
 
@@ -153,7 +176,7 @@ type Doing = 'rest' | 'crouch' | 'climb' | 'round' | 'down' | 'fold';
 
 /**
  * The white dragon of Caldrath (#265; model and bones: assets-src/blender/world/caldrath_dragon.py). It lies in the castle's
- * open court, sleeps by night, and by day, once the player has met it, climbs out between the great arches and flies a round
+ * open court, sleeps by night, and by day, once the player has met it, follows them with its head, climbs out between the great arches and flies a round
  * over the city. A pose is a list of directions its bones point in; the joints follow. Bones keep their length.
  */
 export class WhiteDragon {
@@ -179,6 +202,12 @@ export class WhiteDragon {
   private along = 0;
   private bank = 0;
   private time = 0;
+  /** How far the head is turned now, and how fast it turns: it has weight, it neither starts nor stops at once. */
+  private readonly look = { side: 0, down: 0, sideBy: 0, downBy: 0 };
+  /** Seconds into its greeting; below 0 it waits to be awake, `null` when there is none. */
+  private greeting: number | null = null;
+  private readonly headAt = new THREE.Vector3();
+  private headDown = 0;
   private readonly length = ROUND.getLength();
   private readonly at = LAIR.clone();
   private readonly turn = new THREE.Quaternion();
@@ -232,13 +261,18 @@ export class WhiteDragon {
     this.carry(SPINE_ON, (j) => j.dir, (j, u) => void j.up.copy(u));
     this.carry(SPINE_UP, (j) => j.dir, (j, u) => void j.up.copy(u));
     for (const j of this.joints) if (j.wing) j.up.set(j.wing, 0, 0).addScaledVector(j.dir, -j.dir.x * j.wing).normalize();
+    const head = this.joints[this.by.get('head') ?? -1];
+    if (head) {
+      head.bone.getWorldPosition(this.headAt);
+      this.headDown = -Math.asin(head.dir.y);
+    }
     this.group.add(model);
     this.pose(0);
   }
 
   /** Seconds since it began what it does; for pictures and checks. */
-  state(): { doing: Doing; asleep: number; clock: number; at: [number, number, number] } {
-    return { doing: this.doing, asleep: this.asleep, clock: this.clock, at: this.at.toArray() };
+  state(): { doing: Doing; asleep: number; clock: number; at: [number, number, number]; look: [number, number]; greeting: number | null } {
+    return { doing: this.doing, asleep: this.asleep, clock: this.clock, at: this.at.toArray(), look: [this.look.side, this.look.down], greeting: this.greeting };
   }
 
   /** For pictures and checks: begin something now, `into` seconds in it. */
@@ -252,15 +286,21 @@ export class WhiteDragon {
     return this.doing === 'rest' || this.doing === 'crouch' || this.doing === 'fold';
   }
 
-  /** `eye` in the castle's space. */
-  update(dt: number, eye: THREE.Vector3): void {
+  /** `hero`: where the player stands, in the castle's space. */
+  update(dt: number, hero: THREE.Vector3): void {
     const { hour } = mood;
     this.time += dt;
     this.clock += dt;
     const night = hour >= DAY.sleep || hour < DAY.wake;
     this.asleep = THREE.MathUtils.clamp(this.asleep + ((night && this.doing === 'rest' ? 1 : -1) * dt) / TO_BED, 0, 1);
-    this.near = this.home && eye.distanceTo(LAIR) < MET && eye.y < 30;
+    this.near = this.home && hero.distanceTo(LAIR) < MET && hero.y < 30;
+    if (this.near && !this.met && this.greeting === null) {
+      this.greeting = -1;
+      // It has rested long enough before: it does not fly off the moment somebody comes.
+      if (this.doing === 'rest') this.clock = 0;
+    }
     this.act(dt, hour);
+    this.watch(dt, hero);
     const sleep = smooth(this.asleep, 0, 1);
     this.breath.value = Math.sin(this.time * (0.9 - 0.25 * sleep) + 0.5 * Math.sin(this.time * 0.9)) * (this.home ? 1 + 0.5 * sleep : 0.3);
     if (this.lids) this.lids.visible = sleep > 0.45 || (this.home && this.time % 6.3 < 0.16);
@@ -277,6 +317,30 @@ export class WhiteDragon {
       this.settled = now;
       this.onSettle?.(now === 'out' ? null : this.shape);
     }
+  }
+
+  /** Awake on its bed, it follows whoever it has met with its head. */
+  private watch(dt: number, hero: THREE.Vector3): void {
+    const { look } = this;
+    const awake = this.doing === 'rest' && this.asleep === 0;
+    if (this.greeting !== null) {
+      if (this.greeting >= 0 || awake) this.greeting = Math.max(0, this.greeting) + dt;
+      if (this.greeting > BOW.up[1] || !this.home) this.greeting = null;
+    }
+    let side = 0;
+    let down = 0;
+    if (awake && this.met && hero.y < 30) {
+      const held = 1 - smooth(hero.distanceTo(LAIR), WATCH.full, WATCH.gone);
+      const to = gaze(this.headAt, _to.copy(hero).sub(LAIR).setY(hero.y - LAIR.y + 1.3));
+      side = to.side * held;
+      down = THREE.MathUtils.clamp(to.down - this.headDown, -GAZE.up, GAZE.down) * held;
+    }
+    // A spring without overshoot.
+    const k = GAZE.rate;
+    look.sideBy += (k * k * (side - look.side) - 2 * k * look.sideBy) * dt;
+    look.downBy += (k * k * (down - look.down) - 2 * k * look.downBy) * dt;
+    look.side += look.sideBy * dt;
+    look.down += look.downBy * dt;
   }
 
   /** Its skin as it lies now, in the world. */
@@ -407,6 +471,15 @@ export class WhiteDragon {
     const set = (j: Joint, up: THREE.Vector3): void => void turnTo(j.turn, j.dir, j.up, way(j), up);
     this.carry(SPINE_ON, way, set);
     this.carry(SPINE_UP, way, set);
+    // The gaze turns each joint of the neck whole, its back with it: so the head stays upright.
+    const { look, greeting } = this;
+    const bow = greeting === null ? 0 : smooth(greeting, BOW.down[0], BOW.down[1]) * (1 - smooth(greeting, BOW.up[0], BOW.up[1]));
+    for (const j of joints) {
+      const share = SHARE[j.bone.name];
+      if (!share) continue;
+      _q.setFromAxisAngle(Y, look.side * share[0]).multiply(_r.setFromAxisAngle(X, look.down * share[1] + bow * BOW_BY[j.bone.name]));
+      j.turn.premultiply(_q);
+    }
     const lift = 0.16 + 0.52 * Math.sin(this.beat - 0.5);
     for (const j of joints) {
       if (j.wing) {

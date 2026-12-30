@@ -25,11 +25,14 @@ export class RoyalHall {
   dragon: WhiteDragon | null = null;
   /** World time since the last frame: it stands still when the game does. */
   passed = 0;
+  /** Where the player stands, in the world: the dragon watches them, not the camera. */
+  readonly hero = new THREE.Vector3(0, -1e4, 0);
   private readonly pane = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly shaft = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   private readonly veil = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false });
   private readonly inverse = new THREE.Matrix4();
   private readonly eye = new THREE.Vector3();
+  private readonly heroIn = new THREE.Vector3();
   private veilMesh: THREE.Mesh | null = null;
 
   constructor(pieces: ReadonlyMap<string, Piece>, castle: THREE.Matrix4, stone: THREE.Material, private readonly ember: THREE.Material, solid: (g: THREE.BufferGeometry, m: THREE.Matrix4) => void) {
@@ -84,7 +87,7 @@ export class RoyalHall {
     const dt = Math.min(0.1, this.passed);
     this.passed = 0;
     this.outside.visible = far < (this.dragon?.home ? SEEN : SEEN_FLYING);
-    this.dragon?.update(dt, this.eye);
+    this.dragon?.update(dt, this.heroIn.copy(this.hero).applyMatrix4(this.inverse));
     this.group.visible = far < SEEN && y > -30;
     if (!this.group.visible) return;
     const day = 1 - Math.min(1, mood.shares[2] * 0.45 + mood.shares[3]);
