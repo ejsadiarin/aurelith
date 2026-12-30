@@ -12,6 +12,8 @@ varying vec3 vMaP;
 varying vec3 vMaN;
 varying float vMaA;
 float maRough;
+uniform vec2 maBlock;
+uniform float maCalm;
 vec3 maTilt;
 float maHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float maNoise(vec2 p) {
@@ -55,27 +57,32 @@ const COLOR = /* glsl */ `
       // Edges are knocked about: the joint wanders and opens at chipped corners.
       vec2 worn = (vec2(maNoise(q * 5.0), maNoise(q * 5.0 + 17.0)) - 0.5) * 0.05;
       float chip = smoothstep(0.62, 0.8, maNoise(q * 1.9 + 31.0));
-      float seam = maCourses(q + worn, vec2(1.55, 0.66), 0.013 + 0.03 * chip, px, id);
+      float seam = maCourses(q + worn, maBlock, 0.013 + 0.03 * chip, px, id);
       vec2 id2;
-      float bevel = maCourses(q + worn, vec2(1.55, 0.66), 0.075, px, id2) * (1.0 - seam);
+      float bevel = maCourses(q + worn, maBlock, 0.075, px, id2) * (1.0 - seam);
       float a = maHash(id + 1.3), b = maHash(id + 8.1);
-      maC *= mix(1.0, 0.76 + 0.38 * a, 1.0 / (1.0 + px * 1.6));
-      maC = mix(maC, maC * vec3(1.05, 0.95, 0.82), step(0.72, b) * 0.55);
+      maC *= mix(1.0, mix(0.76 + 0.38 * a, 0.9 + 0.17 * a, maCalm), 1.0 / (1.0 + px * 1.6));
+      maC = mix(maC, maC * vec3(1.05, 0.95, 0.82), step(0.72, b) * mix(0.55, 0.3, maCalm));
       float weather = maFbm(q * 0.16 + 3.0);
-      maC *= 0.78 + 0.4 * weather;
-      maC *= 1.0 + (maFbm(q * 2.6) - 0.5) * 0.24;
+      maC *= mix(0.78 + 0.4 * weather, 0.93 + 0.18 * weather, maCalm);
+      maC *= 1.0 + (maFbm(q * 2.6) - 0.5) * mix(0.24, 0.12, maCalm);
       float grain = maNoise(q * 26.0) * 0.6 + maNoise(q * 61.0) * 0.4;
       maC *= 1.0 + (grain - 0.5) * 0.2 * exp(-maFar * 0.05);
       // Single blocks have gone grey or ochre.
-      maC = mix(maC, maC * vec3(0.78, 0.82, 0.9), step(maHash(id + 21.0), 0.16) * 0.8);
-      maC *= 1.0 - 0.13 * bevel;
+      maC = mix(maC, maC * vec3(0.78, 0.82, 0.9), step(maHash(id + 21.0), 0.16) * mix(0.8, 0.22, maCalm));
+      maC *= mix(vec3(1.0), vec3(1.05, 1.0, 0.93), maCalm);
+      // Lighter towards the crown: where one building stands before another, the edge shows.
+      maC *= mix(1.0, 0.92 + 0.15 * smoothstep(-1.0, 22.0, vMaP.y), maCalm);
+      maC *= 1.0 - mix(0.13, 0.05, maCalm) * bevel;
       // Rain runs down from every ledge.
-      if (!lying) maC = mix(maC, maC * vec3(0.72, 0.76, 0.82), smoothstep(0.52, 0.78, maNoise(vec2(q.x * 1.1, q.y * 0.07))) * 0.62);
+      if (!lying) maC = mix(maC, maC * vec3(0.72, 0.76, 0.82), smoothstep(0.52, 0.78, maNoise(vec2(q.x * 1.1, q.y * 0.07))) * mix(0.62, 0.2, maCalm));
       // Moss creeps out of the joints where it is damp, more on what lies flat.
       float damp = maFbm(q * 0.3 + 40.0) + (lying ? 0.12 : 0.0);
-      maC = mix(maC, mix(vec3(0.1, 0.16, 0.05), vec3(0.24, 0.3, 0.1), grain), smoothstep(0.58, 0.76, damp + 0.16 * (seam + bevel) + 0.1 * (grain - 0.5)) * 0.62);
-      maC *= 1.0 - 0.42 * seam;
-      maTilt = vec3(a - 0.5, 0.0, b - 0.5) * 0.11 + vec3(grain - 0.5) * 0.1 * exp(-maFar * 0.08);
+      // The castle is kept clean: moss only at the foot of a wall (its own y = 0 is the ground) and on ledges.
+      damp += maCalm * (0.33 * (1.0 - smoothstep(-0.5, 2.4, vMaP.y)) - 0.24);
+      maC = mix(maC, mix(vec3(0.1, 0.16, 0.05), vec3(0.24, 0.3, 0.1), grain), smoothstep(0.58, 0.76, damp + 0.16 * (seam + bevel) + 0.1 * (grain - 0.5)) * mix(0.62, 0.42, maCalm));
+      maC *= 1.0 - mix(0.42, 0.24, maCalm) * seam;
+      maTilt = vec3(a - 0.5, 0.0, b - 0.5) * mix(0.11, 0.045, maCalm) + vec3(grain - 0.5) * 0.1 * exp(-maFar * 0.08);
     } else if (vMaA > 0.62) {
       vec2 q = vMaP.xz;
       float px = max(length(fwidth(q)), 0.0004);
@@ -152,10 +159,22 @@ const COLOR = /* glsl */ `
     diffuseColor.rgb = maC;
   }`;
 
-export function masonry(): THREE.MeshStandardMaterial {
+/**
+ * `coast`: the weathered stone of the ruin, the arch and the causeway, small blocks and moss.
+ * `castle`: large pale planes with few, faint joints; bands and shadow edges do the drawing.
+ */
+const KINDS = {
+  coast: { block: new THREE.Vector2(1.55, 0.66), calm: 0 },
+  castle: { block: new THREE.Vector2(3.1, 1.3), calm: 1 },
+} as const;
+
+/** Both kinds share one program: they differ in two uniforms. */
+export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
-  material.name = 'masonry';
+  material.name = `masonry-${kind}`;
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.maBlock = { value: KINDS[kind].block };
+    shader.uniforms.maCalm = { value: KINDS[kind].calm };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;');
@@ -165,6 +184,6 @@ export function masonry(): THREE.MeshStandardMaterial {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = maRough;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + maTilt);');
   };
-  material.customProgramCacheKey = () => 'aurelith-masonry-2';
+  material.customProgramCacheKey = () => 'aurelith-masonry-3';
   return material;
 }
