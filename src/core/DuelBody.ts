@@ -504,7 +504,6 @@ export class DuelBody extends InputController {
     this.rootedUntil = -1;
     this.landedAt = -9;
     this.mage.stunned = 0;
-    this.stunGuard.reset();
     pilgrim.respawn();
     pilgrim.invuln = 0;
     this.playerPos.set(x, this.world.heightAt(x, z), z);

@@ -67,7 +67,7 @@ export class GuardArts extends ShieldArts {
 
   // ---- stunned ---------------------------------------------------------------
 
-  protected readonly stunGuard = new StunGuard();
+  private readonly stunGuard = new StunGuard();
 
   /** Somebody stuns the hero: whatever they were about to do is gone, and for a moment they only reel. Again and again takes less and less. */
   protected stunHero(seconds: number): boolean {

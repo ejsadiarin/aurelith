@@ -182,7 +182,8 @@ try {
     check(none(dash), `Flashcut, stopped on its way: ${say(dash)}`);
     const quake = await cut('thunder', 'skyclap', 'windup', `__a.guards.stunHero(0.5)`);
     check(third(quake), `Skyclap, stunned in the wind-up: ${say(quake)}`);
-    // Holds in a row grow shorter; a new round starts afresh (`StunGuard`).
+    // A third hold within 8 s takes no hold at all (`StunGuard`): let the first two be forgotten.
+    await w.step(520);
     // A stack (Zoltraak itself leaves at once: there is nothing to break).
     await begin(w, 'plain', 'oath');
     const full = await now('zoltrain');
