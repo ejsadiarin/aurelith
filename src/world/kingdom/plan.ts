@@ -81,6 +81,26 @@ function crossAt(x: number, z: number): [number, number, boolean] {
 const RISES = [onAxis(335, -150), onAxis(335, 150)];
 const riseAt = (x: number, z: number): number => RISES.reduce((sum, [rx, rz]) => sum + 18 * (1 - smoothstep(24, 80, Math.hypot(x - rx, z - rz))), 0);
 
+/** The carriage road: from behind the castle hill once round its side and up to the front, about 1 in 7. */
+export const CARRIAGE = Array.from({ length: 33 }, (_, i): { at: [number, number]; y: number } => {
+  const t = i / 32;
+  const a = lerp(Math.PI * 0.97, 0.42, t);
+  const r = lerp(98, 67, t);
+  return { at: onAxis(Math.cos(a) * r, Math.sin(a) * r), y: lerp(CAP.innerLevel, CAP.hillLevel, t) };
+});
+function onCarriage(x: number, z: number, g: number): number {
+  let best = Infinity;
+  let y = g;
+  for (let i = 1; i < CARRIAGE.length; i++) {
+    const [a, b] = [CARRIAGE[i - 1], CARRIAGE[i]];
+    const [dx, dz] = [b.at[0] - a.at[0], b.at[1] - a.at[1]];
+    const t = clamp(((x - a.at[0]) * dx + (z - a.at[1]) * dz) / (dx * dx + dz * dz), 0, 1);
+    const d = Math.hypot(x - a.at[0] - dx * t, z - a.at[1] - dz * t);
+    if (d < best) [best, y] = [d, lerp(a.y, b.y, t)];
+  }
+  return lerp(y, g, smoothstep(4.2, 7.5, best));
+}
+
 /** The land as the kingdom wants it. `brook`: metres from the brook, which stays as the first bridge's river. */
 export function kingdomGround(x: number, z: number, h: number, brook: number): number {
   const { hall, view, land, roadHalf } = KINGDOM;
@@ -100,6 +120,7 @@ export function kingdomGround(x: number, z: number, h: number, brook: number): n
     }
     if (r < CAP.r + 130) {
       let g = ringLevel(r) + riseAt(x, z);
+      if (r > CAP.hill && r < 112) g = onCarriage(x, z, g);
       const [along, beside, front] = crossAt(x, z);
       const edge = smoothstep(roadHalf, roadHalf + 2.5, beside);
       // One long ramp up to the castle.
@@ -355,6 +376,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
     add('round', x, y + r * 0.6, z, r * 0.14, r * 0.5, r * 0.14, 0, TONE.royal);
   };
   paving.push({ x: CAP.x, z: CAP.z, r: CAP.hill - 1 });
+  paving.push({ pts: CARRIAGE.map((c) => c.at), half: 3.8 });
   // Lanes from ring to ring, between them.
   const LANES = 24;
   for (let i = 0; i < LANES; i++) {
