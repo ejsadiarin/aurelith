@@ -361,8 +361,11 @@ export class CleaveArts extends UltimateArts {
   }
 
   /** Harness (`__aurelith.aim.slash()`): the drawing and the slash in the world. */
-  protected slashState(): { armed: boolean; left: number; hanging: boolean; flying: boolean; head: number; last: { roll: number; length: number; flown: number; struck: number; severed: number; cuts: number } | null } {
+  protected slashState(): { armed: boolean; left: number; hanging: boolean; flying: boolean; head: number; ends: { x: number; y: number; z: number }[] | null; last: { roll: number; length: number; flown: number; struck: number; severed: number; cuts: number } | null } {
     const f = this.cleaving;
-    return { armed: this.cleave.armed, left: this.drawLeft, hanging: Boolean(f && !f.sent), flying: Boolean(f?.sent), head: f?.head ?? 0, last: this.lastSlash };
+    const across = f ? Math.cos(f.slash.roll) * f.half : 0;
+    // Left end, right end, as the caster sees them.
+    const ends = f ? [-1, 1].map((s) => ({ x: f.x - Math.cos(f.yaw) * across * s, y: f.y + Math.sin(f.slash.roll) * f.half * s, z: f.z + Math.sin(f.yaw) * across * s })) : null;
+    return { armed: this.cleave.armed, left: this.drawLeft, hanging: Boolean(f && !f.sent), flying: Boolean(f?.sent), head: f?.head ?? 0, ends, last: this.lastSlash };
   }
 }

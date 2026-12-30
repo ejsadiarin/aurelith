@@ -2,10 +2,12 @@
  * Rivals (#82): duels in the Training Grounds against a computer opponent with the
  * player's own skills. Production preview, fixed steps.
  *
- * Usage: npm run rivals:check   (RIVALS_ONLY=both,guards,cleave,summary,clean,styles,play  RIVALS_SEEDS=6  RIVALS_LEVEL=middle  RIVALS_SHOTS=0)
+ * Usage: npm run rivals:check   (RIVALS_ONLY=both,guards,interrupt,dodge,cleave,summary,clean,styles,play  RIVALS_SEEDS=6  RIVALS_LEVEL=middle  RIVALS_SHOTS=0)
  *  - panel:   the Duel tab with the real mouse: rival, level, start, end, and nothing goes on without a duel
  *  - both:    a cast costs the rival its own Focus and cooldown and not the player's; blows hurt both ways
  *  - guards:  the player's parry turns the rival's blow, the rival's turns the player's
+ *  - interrupt: struck in the wind-up a third of the cooldown is left and the Focus is back; on its way or gone off it costs all of it; an aim costs nothing (#258)
+ *  - dodge:   a perfect dodge, by either side, slows only the attacker's body for a moment, never the duel (#259)
  *  - cleave:  no guard, dome or raised wall holds a Cleave; a side-step does; a rival with a full gauge uses it (#257)
  *  - summary: the numbers add up to the health that was lost; the main save is untouched
  *  - clean:   several duels leave GPU resources and physics bodies as they were
@@ -18,7 +20,7 @@ import { RIVALS } from './lib/rivalPilots';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 import { PAIRS, PLAYSTYLES } from '../src/training/presets';
 
-const DEFAULT = ['panel', 'both', 'guards', 'cleave', 'summary', 'clean', 'styles'];
+const DEFAULT = ['panel', 'both', 'guards', 'interrupt', 'dodge', 'cleave', 'summary', 'clean', 'styles'];
 const only = (process.env.RIVALS_ONLY ?? '').split(',').filter(Boolean);
 const runs = (part: string): boolean => (only.length ? only.includes(part) : DEFAULT.includes(part));
 const seeds = Number(process.env.RIVALS_SEEDS ?? 6);
@@ -146,6 +148,152 @@ try {
       if (turned) check(true, `the rival's Parry ${wait} frames after the player's Sunder turns it (perfect ${after.defence!.rival.perfect})`);
     }
     if (!turned) check(false, "the rival's Parry turned none of the player's Sunders");
+    check(w.errors.length === 0, `no page errors ${w.errors[0]?.slice(0, 200) ?? ''}`);
+    await w.page.close();
+  }
+
+  if (runs('interrupt')) {
+    console.log('interruptions (#258)');
+    const w = await enter(7);
+    interface Now { cooldown: number; focus: number; phase: string; id: string | null }
+    const now = (art: string): Promise<Now> => w.d(`(() => { const s = __a.state(), p = __a.rival.state().player; return { cooldown: s.cooldowns['${art}'] ?? 0, focus: p.focus, phase: p.doing.phase, id: p.doing.id }; })()`);
+    /** Press it, wait for that phase, be struck; what is left of it right after. */
+    const cut = async (style: string, art: string, wait: 'windup' | 'gone', blow: string): Promise<{ whole: number; spent: number; left: number; back: number }> => {
+      await begin(w, style, 'oath');
+      const before = await now(art);
+      await w.d(press(art));
+      let at = await now(art);
+      for (let i = 0; i < 60 && !(at.id === art && (wait === 'windup' ? at.phase === 'windup' : at.phase !== 'windup' && at.phase !== 'idle')); i++) {
+        await w.step(1);
+        at = await now(art);
+      }
+      await w.step(wait === 'windup' ? 3 : 1);
+      at = await now(art);
+      await w.d(blow);
+      const after = await now(art);
+      return { whole: at.cooldown, spent: before.focus - at.focus, left: after.cooldown, back: after.focus - at.focus };
+    };
+    const say = (c: { whole: number; spent: number; left: number; back: number }): string => `${c.whole.toFixed(1)} s → ${c.left.toFixed(1)} s, ${c.spent.toFixed(0)} Focus spent, ${c.back.toFixed(0)} back`;
+    const third = (c: { whole: number; spent: number; left: number; back: number }): boolean => c.whole > 1.6 && Math.abs(c.left - c.whole / 3) < 0.12 && c.spent > 1 && Math.abs(c.back - c.spent) < 1.5;
+    const none = (c: { whole: number; spent: number; left: number; back: number }): boolean => c.whole > 1.6 && c.left > c.whole - 0.1 && c.spent > 1 && c.back < 0.5;
+    const tell = await cut('thunder', 'flashcut', 'windup', `__a.blades.strikeHero(12, 0, 26)`);
+    check(third(tell), `Flashcut, struck as the hand goes to the hilt: ${say(tell)}`);
+    const dash = await cut('thunder', 'flashcut', 'gone', `__a.guards.stunHero(0.5)`);
+    check(none(dash), `Flashcut, stopped on its way: ${say(dash)}`);
+    const quake = await cut('thunder', 'skyclap', 'windup', `__a.guards.stunHero(0.5)`);
+    check(third(quake), `Skyclap, stunned in the wind-up: ${say(quake)}`);
+    // Holds in a row grow shorter; a new round starts afresh (`StunGuard`).
+    // A stack (Zoltraak itself leaves at once: there is nothing to break).
+    await begin(w, 'plain', 'oath');
+    const full = await now('zoltrain');
+    await w.d(press('zoltrain'));
+    let cast = await now('zoltrain');
+    for (let i = 0; i < 30 && !(cast.id === 'zoltrain' && cast.phase === 'windup'); i++) {
+      await w.step(1);
+      cast = await now('zoltrain');
+    }
+    await w.d(`__a.guards.stunHero(0.5)`);
+    const freed = await now('zoltrain');
+    check(cast.phase === 'windup' && cast.focus < full.focus - 1 && Math.abs(freed.focus - full.focus) < 1.5 && freed.cooldown <= 0.51, `Barrage, stunned in the wind-up: Focus ${full.focus.toFixed(0)} → ${cast.focus.toFixed(0)} → ${freed.focus.toFixed(0)}, the next stack in ${freed.cooldown.toFixed(2)} s`);
+    // Only aimed: nothing is spent, and it goes off once they are free.
+    await begin(w, 'plain', 'oath');
+    await w.d(`(() => { __a.rival.pilot(null); __a.settings.set('controls.castMode', 'click'); })()`);
+    await w.page.mouse.move(640, 250);
+    const calm = await now('zoltraak');
+    await w.page.keyboard.press('KeyQ');
+    await w.step(6);
+    await w.d(`__a.guards.stunHero(0.5)`);
+    const held = await now('zoltraak');
+    await w.step(45);
+    await w.page.mouse.click(640, 250);
+    await w.step(3);
+    const shot = await now('zoltraak');
+    check(held.cooldown === 0 && held.focus >= calm.focus - 0.5 && shot.focus < calm.focus - 1, `an aim that is only shown costs nothing (${held.cooldown.toFixed(1)} s, ${(calm.focus - held.focus).toFixed(0)} Focus) and goes off afterwards (${(calm.focus - shot.focus).toFixed(0)} Focus)`);
+    check(w.errors.length === 0, `no page errors ${w.errors[0]?.slice(0, 200) ?? ''}`);
+    await w.page.close();
+  }
+
+  if (runs('dodge')) {
+    console.log('a perfect dodge (#259)');
+    const w = await enter(13);
+    interface Side { x: number; z: number; lag: number; perfects: number; hp: number }
+    const both = (): Promise<{ player: Side; rival: Side }> => w.d(`(() => { const s = __a.rival.state(); return { player: { ...s.player }, rival: { ...s.rival.pos, lag: s.rival.lag, perfects: s.rival.perfects, hp: s.rival.hp } }; })()`);
+    const run = `__a.rival.pilot((v) => ({ moveX: 1, moveZ: 0 }))`;
+    /** How far the player runs in a third of a second, once at full speed. */
+    const pace = async (): Promise<number> => {
+      const a = await both();
+      await w.step(20);
+      const b = await both();
+      return Math.hypot(b.player.x - a.player.x, b.player.z - a.player.z);
+    };
+    await begin(w, 'plain', 'thunder');
+    await w.d(run);
+    await w.step(40);
+    const free = await pace();
+    for (const [mine, theirs, art, far] of [['plain', 'thunder', 'zoltraak', 11], ['thunder', 'plain', 'flashcut', 7]] as const) {
+      // The rival steps out of the player's skill, as late as it can.
+      let done = false;
+      for (let wait = 4; wait <= 44 && !done; wait += 2) {
+        await begin(w, mine, theirs);
+        await setRival(w, far);
+        await w.step(2);
+        const was = await both();
+        await w.d(press(art));
+        await w.step(wait);
+        await w.d(`__a.rival.force({ evade: true })`);
+        for (let i = 0; i < 12 && !done; i++) {
+          await w.step(1);
+          done = (await both()).rival.perfects > was.rival.perfects;
+        }
+        if (!done) continue;
+        const at = await both();
+        check(at.player.lag > 0.5 && at.rival.lag === 0 && at.rival.hp === was.rival.hp, `the rival steps out of ${art} at the last moment (${wait} frames in): the player lags ${at.player.lag.toFixed(2)} s, the rival not`);
+        if (shots) await w.d(`__a.step(6)`).then(() => w.page.screenshot({ path: `.shots/rivals/dodge-${art}.png` }));
+        await w.step(40);
+        check((await both()).player.lag === 0, 'and is free again before a second is over');
+      }
+      if (!done) check(false, `the rival never dodged ${art} perfectly, whenever it stepped aside`);
+      // And the other way round.
+      done = false;
+      for (let wait = 4; wait <= 44 && !done; wait += 2) {
+        await begin(w, theirs, mine);
+        await setRival(w, far);
+        await w.step(2);
+        const was = await both();
+        await w.d(`__a.rival.force({ press: '${art}' })`);
+        await w.step(wait);
+        await w.d(`(() => { let gone = false; __a.rival.pilot(() => { if (gone) return null; gone = true; return { evade: true, evadeX: 1, evadeZ: 0 }; }); })()`);
+        for (let i = 0; i < 12 && !done; i++) {
+          await w.step(1);
+          done = (await both()).player.perfects > was.player.perfects;
+        }
+        if (!done) continue;
+        const at = await both();
+        const crit = await w.d<{ critArmed: boolean; witch: number }>(`__a.verbs.state()`);
+        await w.d(run);
+        await w.step(10);
+        const ran = await pace();
+        check(at.rival.lag > 0.5 && at.player.lag === 0 && crit.critArmed && crit.witch > 1, `the player out of the rival's ${art}: the rival lags ${at.rival.lag.toFixed(2)} s, the player keeps the look and the sharpened blow`);
+        check(ran > free * 0.8, `and runs at full speed (${ran.toFixed(2)} m in 20 frames, ${free.toFixed(2)} before)`);
+      }
+      if (!done) check(false, `the player never dodged the rival's ${art} perfectly`);
+    }
+    // What the lag does to somebody who runs.
+    await begin(w, 'plain', 'thunder');
+    await w.d(run);
+    await w.step(40);
+    await w.d(`__a.rival.force({ lag: true })`);
+    const slow = await pace();
+    check(slow < free * 0.45 && slow > free * 0.15, `a body that lags runs ${slow.toFixed(2)} m instead of ${free.toFixed(2)}`);
+    // Too early is no perfect dodge.
+    await begin(w, 'plain', 'thunder');
+    await setRival(w, 11);
+    const early = await both();
+    await w.d(`__a.rival.force({ evade: true })`);
+    await w.step(20);
+    await w.d(press('zoltraak', String(early.rival.x), String(early.rival.z)));
+    await w.step(60);
+    check((await both()).rival.perfects === early.rival.perfects, 'whoever has long been gone from there gets nothing for it');
     check(w.errors.length === 0, `no page errors ${w.errors[0]?.slice(0, 200) ?? ''}`);
     await w.page.close();
   }

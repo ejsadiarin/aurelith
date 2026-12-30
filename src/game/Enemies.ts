@@ -17,6 +17,7 @@ import type { ShrineId } from './types';
 import { rand } from '../core/rng';
 import { pickBody } from './pickBody';
 import { hitProbe } from '../combat/HitProbe';
+import { distToSegment } from '../combat/HitResolver';
 import { LAYER, RAPIER, groups, type Physics, type Rapier } from '../physics/Physics';
 import { hollowKit } from '../visuals/hollow/HollowKit';
 import { SkinnedHollow } from '../visuals/hollow/SkinnedHollow';
@@ -2229,23 +2230,22 @@ this.deathFx.struck(enemy.pos, enemy.model.height, voidTint);
     return this.enemies.filter((enemy) => enemy.alive && distanceXZ(pos, enemy.pos) <= radius + enemy.radius);
   }
 
-  enemiesAlongLine(from: THREE.Vector3, to: THREE.Vector3, width: number): Enemy[] {
-    const dx = to.x - from.x;
-    const dz = to.z - from.z;
-    const lengthSq = dx * dx + dz * dz;
-    if (lengthSq < 0.001) return [];
+  /** `look`: only a look at who is there, no blow. */
+  enemiesAlongLine(from: THREE.Vector3, to: THREE.Vector3, width: number, look = false): Enemy[] {
+    if ((to.x - from.x) ** 2 + (to.z - from.z) ** 2 < 0.001) return [];
     if (hitProbe.enabled) hitProbe.path([from, to], width);
     return this.enemies.filter((enemy) => {
       if (!enemy.alive) return false;
-      const t = Math.max(
-        0,
-        Math.min(1, ((enemy.pos.x - from.x) * dx + (enemy.pos.z - from.z) * dz) / lengthSq),
-      );
-      const px = from.x + dx * t;
-      const pz = from.z + dz * t;
-      const dist = Math.hypot(enemy.pos.x - px, enemy.pos.z - pz);
-      return dist <= width + enemy.radius;
+      const covers = (x: number, z: number): boolean => distToSegment(x, z, from.x, from.z, to.x, to.z) <= width + enemy.radius;
+      if (covers(enemy.pos.x, enemy.pos.z)) return true;
+      if (!look) enemy.fighter?.passes((x, _y, z) => covers(x, z));
+      return false;
     });
+  }
+
+  /** #259: a burst goes off there: a fighter who has only just leapt out of it hears of it. */
+  passBy(center: THREE.Vector3, radius: number): void {
+    for (const enemy of this.enemies) if (enemy.alive) enemy.fighter?.passes((x, _y, z) => Math.hypot(x - center.x, z - center.z) <= radius + enemy.radius);
   }
 
   /** The living enemy under the cursor, the nearest one first. */

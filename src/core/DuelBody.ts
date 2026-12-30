@@ -91,6 +91,10 @@ export class DuelBody extends InputController {
       slowed: (factor, onIce) => {
         this.duelSlow = factor * (onIce ? 0.92 : 1);
       },
+      passes: (covers) => this.passedBy(covers),
+      outpaced: () => {
+        if (this.duel?.phase === 'fight') this.lagLeft = DUEL.outpaced.seconds;
+      },
     };
   }
 
@@ -142,6 +146,32 @@ export class DuelBody extends InputController {
     return dealt;
   }
 
+  // ---- a perfect dodge between two heroes (#259) ------------------------------------
+
+  /** Two players share one clock: the world never slows in a duel. */
+  protected override worldTimeScale(): number {
+    return this.duel ? 1 : super.worldTimeScale();
+  }
+
+  private passedBy(covers: (x: number, y: number, z: number) => boolean): void {
+    const { duel, foe, pilgrim } = this;
+    if (duel?.phase !== 'fight' || !foe || !pilgrim || pilgrim.dead || !this.leapt(covers)) return;
+    const mine = duel.ledgers[this.duelSide];
+    this.perfectDodge(foe.pos);
+    this.landedAt = this.elapsed;
+    mine.defended++;
+    mine.perfect++;
+  }
+
+  /** The dodger keeps the look and the sharpened next blow; whoever struck lags for a moment. */
+  protected override perfectDodge(source: THREE.Vector3): void {
+    const before = this.perfectCount;
+    super.perfectDodge(source);
+    if (!this.duel || this.perfectCount === before) return;
+    this.foe?.fighter?.outpaced();
+    this.spawnGhost(0xe6f2ff);
+  }
+
   /** What last struck: whatever holds this fighter now came with it. */
   private struckWith = '';
 
@@ -184,7 +214,8 @@ export class DuelBody extends InputController {
       const left = statusShare(state, id);
       if (left > 0) out.push({ id, bad: true, left });
     }
-    if (this.duelSlow < 0.95 && !out.some(CHILLY)) out.push({ id: 'slowed', bad: true, left: 1 });
+    if (this.lagLeft > 0) out.push({ id: 'slowed', bad: true, left: this.lagLeft / DUEL.outpaced.seconds });
+    else if (this.duelSlow < 0.95 && !out.some(CHILLY)) out.push({ id: 'slowed', bad: true, left: 1 });
     this.helping.length = 0;
     this.effects(this.helping);
     for (const e of this.helping) if (e.pips === undefined) out.push({ id: e.id, bad: false, left: e.ring });
@@ -192,6 +223,7 @@ export class DuelBody extends InputController {
 
   protected override updateVerbs(dt: number): void {
     super.updateVerbs(dt);
+    this.lagLeft = Math.max(0, this.lagLeft - dt);
     const { mage } = this;
     this.stunFull = mage.stunned > 0 ? Math.max(this.stunFull, mage.stunned) : 0;
     const state = this.elements.hero;
@@ -203,7 +235,7 @@ export class DuelBody extends InputController {
       : statusShare(state, 'charged') > 0 ? LOOK.charged
       : statusShare(state, 'chilled') > 0 ? LOOK.chilled
       : statusShare(state, 'soaked') > 0 ? LOOK.soaked
-      : this.duelSlow < 0.95 ? LOOK.slowed
+      : this.lagLeft > 0 || this.duelSlow < 0.95 ? LOOK.slowed
       : NO_LOOK;
     mage.wearState(color, amount);
     this.smoulders -= dt;
@@ -467,11 +499,12 @@ export class DuelBody extends InputController {
     this.jumpOffset = 0;
     this.jumpVelocity = 0;
     this.airborne = false;
-    this.hurtTimer = this.castTimer = this.heroFreeze = 0;
+    this.hurtTimer = this.castTimer = this.heroFreeze = this.lagLeft = 0;
     this.duelSlow = 1;
     this.rootedUntil = -1;
     this.landedAt = -9;
     this.mage.stunned = 0;
+    this.stunGuard.reset();
     pilgrim.respawn();
     pilgrim.invuln = 0;
     this.playerPos.set(x, this.world.heightAt(x, z), z);

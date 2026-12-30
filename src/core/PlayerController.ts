@@ -3,6 +3,7 @@ import { meteorShare } from '../combat/families';
 import * as THREE from 'three';
 import { HERO_CLASSES } from '../game/classes';
 import { BASE_MOVE_SPEED } from '../game/Pilgrim';
+import { DUEL } from '../game/fighter';
 import { LOCOMOTION, LocomotionModel, arrivalSpeed, canGlide, canMantle, glideFall, mantleDuration, mantlePose, timeToLand } from '../game/Locomotion';
 import { Afterimages } from '../visuals/Afterimages';
 import { PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, distanceXZ, dampAngle, smoothstep } from './GameSupport';
@@ -342,6 +343,14 @@ export class PlayerController extends CameraDirector {
     const ahead = this.world.heightAt(this.playerPos.x + ax, this.playerPos.z + az);
     const behind = this.world.heightAt(this.playerPos.x - ax, this.playerPos.z - az);
     return (ahead - behind) / 1.8;
+  }
+
+  /** #259: seconds this hero's body still lags; the skills they have let go of do not. */
+  protected lagLeft = 0;
+
+  /** The time that passes for the body in `dt`: its steps, dashes, swings and wind-ups. */
+  protected bodyTime(dt: number): number {
+    return this.lagLeft > 0 ? dt * DUEL.outpaced.pace : dt;
   }
 
   protected updateMovement(dt: number): number {

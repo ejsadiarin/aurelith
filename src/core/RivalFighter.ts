@@ -114,6 +114,8 @@ export class RivalFighter extends DuelBody {
   drill: 'stand' | 'sidestep' | 'dodge' = 'stand';
   private readonly drilled = { t: 0, seen: -1, at: -1 };
   forced: { art: LoadoutArt; hold: number } | null = null;
+  /** Harness: step aside now. */
+  forcedEvade = false;
 
   constructor(private readonly host: RivalHost) {
     super();
@@ -154,7 +156,7 @@ export class RivalFighter extends DuelBody {
         setWard: whenFree(host.domed, vfx.setWard.bind(vfx)),
       }),
       // Its casts and blows are heard where they are; what belongs to the player's own ear is not touched.
-      audio: facade(audio, { ui: none, setMood: none, glide: none, hurt: none, witchTime: none, chargeStart: none, chargeLevel: none, chargeStop: none, muffleMusic: none, duck: none, pickup: none, levelUp: none, bossAwaken: none }),
+      audio: facade(audio, { ui: none, setMood: none, glide: none, hurt: none, witchTime: () => void audio.cue('witchtime', { at: this.playerPos }), chargeStart: none, chargeLevel: none, chargeStop: none, muffleMusic: none, duck: none, pickup: none, levelUp: none, bossAwaken: none }),
       ui: silent<UI>({ hasOpenPanel: () => false, emotes: { isOpen: false, close: none, press: none, release: none }, effects: { show: none }, ownHero: null }),
       mode: 'playing',
       started: true,
@@ -453,12 +455,16 @@ export class RivalFighter extends DuelBody {
         this.forced = null;
       }
       if (this.standsBy) want = this.drillWish(want, dt);
+      if (this.forcedEvade) {
+        this.forcedEvade = false;
+        want = { ...want, evade: true, evadeX: Math.cos(this.playerFacing), evadeZ: -Math.sin(this.playerFacing) };
+      }
     }
     if (this.thinkCleave(dt)) want = { ...want, press: null, basic: false, evade: false };
     this.drive(want, dt);
     this.updateTidalMode(dt);
-    this.playerSpeed = this.updateMovement(dt);
-    this.updateFacing(dt);
+    this.playerSpeed = this.updateMovement(this.bodyTime(dt));
+    this.updateFacing(this.bodyTime(dt));
     this.updateCombatState(dt);
     this.updateVerbs(dt);
     this.updateStrikes(dt);
@@ -474,14 +480,9 @@ export class RivalFighter extends DuelBody {
     this.updateChase(dt);
     this.updateSkillShot(dt);
     this.updateSecondHand(dt);
-    this.updateMage(dt);
+    this.updateMage(this.bodyTime(dt));
     this.updateChargeVisual(dt);
     this.circle.update(dt, this.elapsed);
-  }
-
-  /** The player's perfect dodge slows the rival; the rival's own only sharpens its next blow. */
-  protected override worldTimeScale(): number {
-    return 1;
   }
 
   dispose(): void {
@@ -514,6 +515,8 @@ export class RivalFighter extends DuelBody {
       doing: { ...this.asFighter.doing },
       kit: this.kit.map((a) => ({ ...a })),
       mind: this.mind?.state() ?? null,
+      lag: this.lagLeft,
+      perfects: this.perfectCount,
       dead: p?.dead ?? false,
     };
   }

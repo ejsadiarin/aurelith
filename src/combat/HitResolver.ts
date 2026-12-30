@@ -21,28 +21,30 @@ export function enemiesInCone(
   facing: number,
   radius: number,
   halfAngle: number,
+  /** Only a look at who is there, no blow. */
+  look = false,
 ): Enemy[] {
   hitProbe.cone(origin.x, origin.z, facing, radius, halfAngle);
   const out: Enemy[] = [];
   for (const enemy of enemies) {
     if (!enemy.alive) continue;
-    const dx = enemy.pos.x - origin.x;
-    const dz = enemy.pos.z - origin.z;
-    const distance = Math.hypot(dx, dz);
-    if (distance > radius + enemy.radius) continue;
-    if (distance < 0.001) {
-      out.push(enemy);
-      continue;
-    }
-    const angle = Math.atan2(dx, dz);
-    const delta = Math.atan2(Math.sin(angle - facing), Math.cos(angle - facing));
-    if (Math.abs(delta) <= halfAngle) out.push(enemy);
+    const covers = (x: number, z: number): boolean => {
+      const dx = x - origin.x;
+      const dz = z - origin.z;
+      const distance = Math.hypot(dx, dz);
+      if (distance > radius + enemy.radius) return false;
+      if (distance < 0.001) return true;
+      const angle = Math.atan2(dx, dz);
+      return Math.abs(Math.atan2(Math.sin(angle - facing), Math.cos(angle - facing))) <= halfAngle;
+    };
+    if (covers(enemy.pos.x, enemy.pos.z)) out.push(enemy);
+    else if (!look) enemy.fighter?.passes((x, _y, z) => covers(x, z));
   }
   return out;
 }
 
 /** Distance from a point to a 2D polyline segment. */
-function distToSegment(
+export function distToSegment(
   px: number,
   pz: number,
   ax: number,

@@ -68,8 +68,8 @@ import { AIM_SHAPES } from '../game/aimShapes';
 /** #60: Hollow a single stroke cuts in two (the rest take the usual death). */
 /** #107: an Ultimate's blow, in spell power. */
 const CLEAVE_DAMAGE = 9;
-/** #258: a skill that was interrupted before it went off is ready again after this (s). */
-const INTERRUPTED_REST = 0.5;
+/** #258: a skill struck out of its wind-up rests this share of its cooldown, at least so long (s). */
+const INTERRUPTED = { share: 1 / 3, least: 0.5 } as const;
 /** #114: how many places along the stroke burst open at most. */
 const CLEAVE_BURSTS = 12;
 const CLEAVE_SEVER_MAX = 6;
@@ -682,6 +682,7 @@ export class CombatAbilities extends ElementalCombat {
       const trim = Math.min(enemy.radius, enemy.model.height / 2);
       const along = pathHit(path, enemy.pos.x, enemy.pos.y + trim, enemy.pos.y + enemy.model.height - trim, enemy.pos.z, halfWidth + enemy.radius);
       if (along >= 0) out.push({ enemy, along });
+      else enemy.fighter?.passes((x, y, z) => pathHit(path, x, y + trim, y + enemy.model.height - trim, z, halfWidth + enemy.radius) >= 0);
     }
     return out;
   }
@@ -776,6 +777,7 @@ export class CombatAbilities extends ElementalCombat {
       this.shake(0.15, 0.3);
       this.combatKick(2);
       const targets = this.enemies.enemiesInRadius(center, nova.radius);
+      this.enemies.passBy(center, nova.radius);
       if (targets.length === 0) this.events.emit('land', { source: 'nova', point: center.clone() });
       for (const enemy of targets) {
         const { damage, crit } = this.rollDamage(nova.damage);
@@ -858,6 +860,7 @@ export class CombatAbilities extends ElementalCombat {
           ? this.enemies.enemiesAlongLine(strike.line.from, strike.line.to, strike.line.width)
           : this.enemies.enemiesInRadius(strike.center, strike.radius);
         // #96: a burst in the air doesn't reach the ground far below it.
+        if (!strike.line) this.enemies.passBy(strike.center, strike.radius);
         if (strike.sphere) targets = targets.filter((e) => Math.hypot(e.pos.x - strike.center.x, Math.max(0, e.pos.y - strike.center.y, strike.center.y - e.pos.y - e.model.height), e.pos.z - strike.center.z) <= strike.radius + e.radius);
         if (strike.source) this.elements.blast(strike.source, strike.center, strike.radius, strike.charge);
         let killedAny = false;
@@ -1097,13 +1100,13 @@ export class CombatAbilities extends ElementalCombat {
     if (this.underway && this.elapsed > this.underway.at && !this.stillBegins(this.underway.spell)) this.underway = null;
   }
 
-  /** Whoever is struck out of a cast before it goes off has it again after a moment, with its Focus: an interruption costs time, not the skill. */
+  /** Whoever is struck out of a cast before it goes off gets its Focus back and most of its cooldown: an interruption costs time, not the skill. */
   protected override loseCast(drop: () => void): void {
     const lost = this.underway && this.stillBegins(this.underway.spell) ? this.underway : null;
     this.underway = null;
     drop();
     const { pilgrim } = this;
-    if (!lost || !pilgrim || !pilgrim.giveBack(lost.spell, INTERRUPTED_REST)) return;
+    if (!lost || !pilgrim || !pilgrim.giveBack(lost.spell, INTERRUPTED.share, INTERRUPTED.least)) return;
     pilgrim.mana = Math.min(pilgrim.stats.maxMana, pilgrim.mana + lost.focus);
   }
 

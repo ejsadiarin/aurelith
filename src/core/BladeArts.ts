@@ -180,7 +180,7 @@ export class BladeArts extends ArcaneArts {
     if (goes === undefined) return reach;
     const p = this.playerPos;
     _b.set(p.x + Math.sin(yaw) * goes, 0, p.z + Math.cos(yaw) * goes);
-    for (const enemy of this.enemies.enemiesAlongLine(p, _b, AIR.beside)) reach = Math.min(reach, Math.max(AIR.least, distanceXZ(enemy.pos, p) + AIR.past));
+    for (const enemy of this.enemies.enemiesAlongLine(p, _b, AIR.beside, true)) reach = Math.min(reach, Math.max(AIR.least, distanceXZ(enemy.pos, p) + AIR.past));
     return reach;
   }
 
@@ -496,6 +496,7 @@ export class BladeArts extends ArcaneArts {
       return;
     }
     if (this.heroFreeze > 0 && b.phase === 'move') return;
+    dt = this.bodyTime(dt);
     b.t += dt;
     switch (b.id) {
       case 'flashcut': this.updateFlashcut(b); break;
@@ -536,11 +537,11 @@ export class BladeArts extends ArcaneArts {
     this.endBlade();
   }
 
-  /** A dash that is stopped on its way before it has cut anybody counts as not gone off, too. */
+  /** #258: a dash that is on its way has gone off, whether it has cut anybody or not: it costs its whole cooldown. */
   protected override stillBegins(spell: SpellId): boolean {
     const b = this.blade;
     if (!b || b.id !== spell) return super.stillBegins(spell);
-    return b.phase === 'tell' || (b.phase === 'move' && this.lastBlade?.hits === 0);
+    return b.phase === 'tell';
   }
 
   /** A blow got through: it breaks the start of a skill, unless the hero is rallied. */
@@ -797,7 +798,7 @@ export class BladeArts extends ArcaneArts {
       reedLast(this.vfx.matter, p.x, p.y, p.z, b.yaw, reed.range);
       this.audio.cue('reed_last', { at: p });
       _dir.set(Math.sin(b.yaw), 0, Math.cos(b.yaw));
-      for (const enemy of enemiesInCone(this.enemies.all, p, b.yaw, reed.range + 0.4, reed.halfAngle)) {
+      for (const enemy of enemiesInCone(this.enemies.all, p, b.yaw, reed.range + 0.4, reed.halfAngle, true)) {
         this.cutDown(enemy, reed.lastDamage, 'heavy', 'reed');
         if (enemy.alive) this.enemies.react(enemy, _dir, reed.push, 0, 0.3);
       }

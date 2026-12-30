@@ -67,7 +67,7 @@ export class GuardArts extends ShieldArts {
 
   // ---- stunned ---------------------------------------------------------------
 
-  private readonly stunGuard = new StunGuard();
+  protected readonly stunGuard = new StunGuard();
 
   /** Somebody stuns the hero: whatever they were about to do is gone, and for a moment they only reel. Again and again takes less and less. */
   protected stunHero(seconds: number): boolean {
@@ -75,6 +75,8 @@ export class GuardArts extends ShieldArts {
     const held = this.stunGuard.take(seconds, this.elapsed);
     if (held <= 0) return false;
     const lost = this.blade?.id ?? this.chargeState.spell ?? this.mage.action.id;
+    // One trouble at a time: a hold is not stretched by a body that lags.
+    this.lagLeft = 0;
     this.loseAim();
     this.cancelCharge();
     this.stopChase('cast');

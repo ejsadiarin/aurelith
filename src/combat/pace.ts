@@ -128,6 +128,11 @@ export class StunGuard {
     }
     return seconds * factor;
   }
+
+  reset(): void {
+    this.count = 0;
+    this.last = -Infinity;
+  }
 }
 
 /** Was the guard raised at `raisedAt` in time to be perfect against a blow landing now? */
