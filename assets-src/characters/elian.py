@@ -2089,15 +2089,15 @@ if __name__ == "__main__":
     if SEA and not BASE and DYE != "lagoon":  # another colour of the same clothes: only the picture differs
         Image.fromarray(model.recolour()).save(f"{OUT}.{DYE}.png")
         sys.exit()
-    if BASE:  # his hair takes any colour
+    if BASE and not OWN:  # his hair takes any colour
         model.keys = (("hair", "under"), [(0, STRAND), (0.5, HAIR_LOW), (0.7, HAIR), (0.85, HAIR_LIT), (1, GLOSS)], [(0.5, UNDER * 0.8), (0.7, UNDER)])
-    key_ = "Keyed_" if BASE else ""
+    key_ = "Keyed_" if BASE and not OWN else ""
     sheet = model.write(OUT, "Elian",
         {k: m for k, m in dict(**(outfits.materials("Eli") if WEAR else {}), face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named(key_ + "Lash_FACE", blend="blend"), cloth=named("CLOTH", shade=SHADE["cloth"], outline=True), steel=named("Steel_CLOTH", shade=(0.74, 0.74, 0.84), outline=True), metal=named("Gold_CLOTH", shade=(0.76, 0.77, 0.84), outline=True), skin=named("Skin_SKIN", shade=SHADE["skin"], outline=True), plain=named("Plain_SKIN", shade=SHADE["skin"]), hair=named(key_ + "HAIR", shade=SHADE["hair"], outline=True), under=named(key_ + "Under_HAIR", shade=(0.80, 0.80, 0.84)), liner=named("Liner_CLOTH", shade=(0.80, 0.80, 0.84)), nail=named("Nail_Liner_CLOTH", shade=(0.80, 0.80, 0.84))).items() if any(q["material"] == k for q in model.parts)},
         # stiffness, gravity, drag, radius, what it lies on
         dict(**(dict(LongHair=(1.1, 0.05, 0.4, 0.015, [0])) if CUT in ("tied", "samurai") else {}), **(dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])) if OWN else outfits.springs(rig, Coat=(1.2, 0.2, 0.38, 0.012, [2, 3, 4, 5])) if WEAR else {})) if BASE else dict(CoatShirt=(1.1, 0.12, 0.38, 0.03, [0, 1])) if SEA else dict(**({} if "BARE" in os.environ else dict(Coat_=(1.5, 0.05, 0.36, 0.012, [1, 2, 3, 4, 5]), **({} if os.environ.get("CAPE") == "0" else dict(CoatCape=(1.2, 0.05, 0.36, 0.045, [0, 1, 2, 3, 4, 5, *range(6, len(colliders))])))))), colliders)
     # The other colours of the same clothes: only the picture differs, <out>.<dye>.png. Hue, how strong, how light; the borders' own colour.
-    if "DYES" in os.environ and not SEA:
+    if "DYES" in os.environ and (OWN or not SEA):
         import colorsys
         NAVY = {k: globals()[k] for k in "JACKET JACKET_LIT JACKET_LOW SLEEVE SLEEVE_LOW COLLAR COAT COAT_LOW COAT_LIT COAT_DEEP LINING LINING_LOW STEEL STEEL_LIT STEEL_LOW".split()}
         for dye, hue, strong, light, trim, low in (("warrior", 352, 1.12, 1.18, 0xEBD6A6, 0xC9A768), ("ranger", 156, 0.78, 1.0, 0xE9DDB8, 0xBFAE7C)):

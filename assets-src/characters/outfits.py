@@ -4,6 +4,7 @@ New designs, nobody's costume. Each garment is a part of its own (blouse, vest, 
 the skin under them is left out. `h` is the module of the builder: its tables, scale and pens. Everything counts in px of its sheet.
 """
 import math
+import os
 
 import numpy as np
 
@@ -198,7 +199,8 @@ def heroine(w):
     end = np.minimum(np.where(w.t < -0.5, w.r - 157, (1.89 - w.t) * 109), 890 - w.r)
     w.shell("suit", np.where((w.t > -0.5) & (w.t < 0.3), 12, end), 1.6, (1800, 1800), h.suit, "cloth")
     h.girdle(w.v, w.w, w.arm)
-    h.coat(w.v, w.w, w.arm)
+    if "BARE" not in os.environ:  # BARE=1: suit, belt and boots alone, as her sheet 02 has them
+        h.coat(w.v, w.w, w.arm)
     h.boots()
     w.skin("heroine")
 

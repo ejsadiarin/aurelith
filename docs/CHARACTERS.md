@@ -188,7 +188,7 @@ BARE=1 python3 assets-src/characters/seraphine.py $D .cache/bare.vrm            
 ./node_modules/.bin/tsx scripts/assets/pack-painted.ts .cache/seraphine-sheet.vrm seraphine
 ```
 
-Try it in the game before packing: `?play=1&training=1&vrm=/.cache/seraphine-sheet.vrm` on the dev server.
+The hero lab shows a file that is not packed (`hero-lab.html?hero=seraphine&vrm=/.cache/seraphine-sheet.vrm`). The game does not: pack it first, then look and check there.
 
 ## How it is built
 

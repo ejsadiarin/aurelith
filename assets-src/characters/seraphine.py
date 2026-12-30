@@ -1875,11 +1875,11 @@ if __name__ == "__main__":
         sys.exit()
     if WEAR:
         colliders += outfits.colliders(sys.modules[__name__], colliders, False)
-    if BASE:  # her hair takes any colour
+    if BASE and not HEELS:  # her hair takes any colour
         dyed = lambda c: np.asarray(c, float) * UNDER / IVORY
         model.keys = (("hair", "under"), [(0, LINE), (0.25, STRAND), (0.5, IVORY_LOW), (0.7, IVORY), (0.85, IVORY_LIT), (1, np.array([255.0, 254, 251]))],
             [(0, dyed(LINE)), (0.25, dyed(STRAND)), (0.5, UNDER_LOW), (0.7, UNDER), (0.85, dyed(IVORY_LIT))])
-    key_ = "Keyed_" if BASE else ""
+    key_ = "Keyed_" if BASE and not HEELS else ""
     sheet = model.write(OUT, "Seraphine",
         dict(face=dict(name="Ser_Painted_Face_SKIN", shade=SHADE["skin"], outline=True), eye=dict(name="Ser_Painted_Eye_FACE"), lash=dict(name=f"Ser_Painted_{key_}Lash_FACE", blend="blend"), cloth=dict(name="Ser_Painted_CLOTH", shade=SHADE["cloth"], outline=True), **(dict(pale=dict(name="Ser_Painted_Pale_CLOTH", shade=(0.88, 0.82, 0.86), outline=True)) if SEA else {}), gold=dict(name="Ser_Painted_Gold_CLOTH", shade=(0.86, 0.76, 0.68), outline=True), skin=dict(name="Ser_Painted_Skin_SKIN", shade=SHADE["skin"], outline=True), **(dict(plain=dict(name="Ser_Painted_Plain_SKIN", shade=SHADE["skin"])) if DOLL else {}), hair=dict(name=f"Ser_Painted_{key_}HAIR", shade=SHADE["hair"], outline=True), under=dict(name=f"Ser_Painted_{key_}Under_HAIR", shade=(0.86, 0.84, 0.92)), liner=dict(name="Ser_Painted_Liner_CLOTH", shade=(0.86, 0.84, 0.92)), **(dict(nail=dict(name="Ser_Painted_Nail_Liner_CLOTH", shade=(0.86, 0.84, 0.92))) if BASE else {}), **(outfits.materials("Ser") if WEAR else {})),
         # stiffness, gravity, drag, radius, what it lies on
