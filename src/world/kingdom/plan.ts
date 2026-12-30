@@ -383,7 +383,7 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     if (rnd() > 0.55) add('box', x + Math.cos(yaw) * w * 0.3, y + h, z - Math.sin(yaw) * w * 0.3, 1, d * 0.6, 1, yaw, TONE.stone3);
   };
 
-  gateway(add, tower, figure, paving);
+  gateway(city, figure, paving);
 
   // The King's Road: statues in pairs, the first the least rank, the last the highest.
   const road: P2[] = [onAxis(LEN - 18), onAxis(LEN - 50), onAxis(CAP.r + 60), onAxis(CAP.r - 4)];
@@ -397,14 +397,12 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     if (Math.abs(Math.sin(a)) * lr < KINGDOM.roadHalf + 1.5) continue;
     const [x, z] = onAxis(la + Math.cos(a) * (lr - 0.6), Math.sin(a) * (lr - 0.6));
     const [dx, dz] = [x - ox, z - oz];
-    add('box', x, g(x, z) - 2, z, 0.7, 3.05, 3.4, -Math.atan2(dz, dx), TONE.royal);
+    city.push({ name: 'cd-parapet', x, y: g(x, z), z, yaw: Math.atan2(dx, dz), size: 1.04 });
   }
   const [bx, bz] = onAxis(LEN - 70);
-  const yawAxis = -Math.atan2(AXIS.z, AXIS.x);
-  add('box', bx, 4.7, bz, 30, 1.2, 20, yawAxis, TONE.royal);
+  // The river's bridge is the moat's, a quarter larger.
+  city.push({ name: 'cd-bridge', x: bx, y: 5.86, z: bz, yaw: Math.atan2(AXIS.x, AXIS.z), size: 1.25 });
   for (const s of [-1, 1]) {
-    const [x, z] = onAxis(LEN - 70, s * 9.6);
-    add('box', x, 5.9, z, 30, 1.2, 0.8, yawAxis, TONE.royal);
     for (let i = 0; i < 10; i++) {
       // Two pairs for each rank, close together; a long break where the villages' road crosses.
       const f = [915, 894, 852, 831, 790, 769, 728, 707, 548, 527][i];
@@ -433,46 +431,22 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
   return { blocks, city, paving, pools, people, houses: [inCity, houses - inCity] };
 }
 
-/** The larger bridge, the hall through Highbell's rock, the terrace. */
-function gateway(add: Add, tower: Tower, figure: Figure, paving: Paving[]): void {
-  const [from, to, z, y] = [-660, -500, 560, 7];
-  add('box', (from + to) / 2, y - 1.6, z, to - from, 1.6, 22);
-  for (const s of [-1, 1]) {
-    add('box', (from + to) / 2, y, z + s * 10.6, to - from, 1.2, 0.8);
-    for (const x of [-508, -580]) {
-      tower(x, y - 4, z + s * 13.5, 4.2, x === -508 ? 22 : 30, TONE.wall, TONE.nobleRoof);
-      figure(x + 6, z + s * 8, 'guard', y, Math.PI / 2);
-    }
-    for (let i = 0; i < 12; i++) add('box', from + 10 + i * 13, y, z + s * 9.6, 0.5, 7, 0.5, 0, TONE.dark);
-  }
-  add('box', -508, y + 13, z, 5, 4, 24, 0, TONE.wall);
-  // The toll: one desk under a canopy, on the right as one arrives.
-  add('box', -499, y, z - 8.2, 3, 1, 1.4, 0, TONE.stone2);
-  add('roof', -499, y + 2.8, z - 8.2, 4.4, 1.1, 3, 0, TONE.cloth);
-  for (let i = 1; i < 8; i++) add('box', from + i * 20, -14, z, 5, 19.4, 20);
-
+/** Who keeps the gateway, and the first view's paving, knights in the hall's niches. The bridge, the hall and their walls stand in `HighbellScene`. */
+function gateway(city: Stand[], figure: Figure, paving: Paving[]): void {
+  const [z, y] = [560, 7];
   const { hall, view } = KINGDOM;
-  const long = hall.from - hall.to;
-  const mid = (hall.from + hall.to) / 2;
-  paving.push({ pts: [[hall.from, hall.z], [hall.to, hall.z]], half: hall.half - 0.4 }, { x: view.x, z: view.z, r: view.r - 0.4 });
+  paving.push({ x: view.x, z: view.z, r: view.r - 0.4 });
   for (const s of [-1, 1]) {
-    add('box', mid, 2, hall.z + s * (hall.half + 1.6), long, hall.roof - 2, 3.2);
-    for (let i = 0; i < 9; i++) {
-      const x = hall.from - 9 - i * 10;
-      add('box', x, 2, hall.z + s * (hall.half - 0.7), 1.8, hall.roof - 2, 1.6, 0, TONE.royal);
-      if (i % 2) add('box', x + 5, hall.roof - 12, hall.z + s * (hall.half - 0.5), 2.6, 10, 0.2, 0, TONE.cloth);
-    }
-    for (const dx of [-2, 4]) figure(hall.to + dx, hall.z + s * 5.4, 'guard', undefined, Math.PI / 2);
+    for (const x of [-508, -580]) figure(x + 6, z + s * 8, 'guard', y, Math.PI / 2);
+    for (const dx of [-2, 4]) figure(hall.to + dx, hall.z + s * 5.4, 'guard', hall.high + 0.07, Math.PI / 2);
     figure(hall.from + 10, hall.z + s * 6, 'guard', hall.low, Math.PI / 2);
-    tower(hall.to, 14, hall.z + s * 14, 5, 34);
-  }
-  add('box', mid, hall.roof, hall.z, long, 2.5, hall.half * 2 + 6.4);
-  add('box', hall.to, 29, hall.z, 4, 14, 34, 0, TONE.wall);
-  for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * Math.PI * 2;
-    const [x, rz] = [view.x + Math.cos(a) * (view.r - 0.6), view.z + Math.sin(a) * (view.r - 0.6)];
-    if (x > hall.to - 2 || (x < view.x && Math.abs(rz - 558.5) < KINGDOM.roadHalf + 1)) continue;
-    add('box', x, view.level - 2, rz, 0.6, 3.1, 3.4, -a);
+    // One knight of each rank on the way in, the highest under the open sky (niches: highbell_gateway.py).
+    for (let i = 0; i < 4; i++) {
+      const x = hall.from + 1 - (i * 2 + 1.5) * 9.9;
+      const t = clamp((hall.from - 14 - x) / 78, 0, 1);
+      city.push({ name: `cd-knight-${i + 1}`, x, y: lerp(hall.low, hall.high, t * t * (3 - 2 * t)) + 0.95, z: hall.z + s * 7.35, yaw: s > 0 ? Math.PI : 0, size: 0.44 });
+    }
+    city.push({ name: 'cd-knight-5', x: view.x + 4.6, y: view.level, z: view.z + s * 13.4, yaw: -Math.PI / 2, size: 0.62 });
   }
 }
 

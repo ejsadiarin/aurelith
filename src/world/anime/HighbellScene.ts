@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LAYER, type MeshShape, type Physics } from '../../physics/Physics';
 import { BELL, OUTCROPS } from '../highbell';
+import { KINGDOM } from '../kingdom/plan';
 import { weathered } from './weathered';
 import { mulberry32 } from '../noise';
 import { masonry } from './masonry';
@@ -41,6 +42,7 @@ export class HighbellScene {
   readonly group = new THREE.Group();
   private readonly castleStone = masonry('castle');
   private readonly coastStone = masonry('coast');
+  private readonly hallStone = masonry('hall');
   /** What the pieces placed right now are built of. */
   private stone = this.castleStone;
   private readonly cliff = weathered('coast');
@@ -59,7 +61,7 @@ export class HighbellScene {
     this.seaward();
   }
 
-  private many(name: string, at: At[], solid: boolean | 'round' = true, shadow = true): void {
+  private many(name: string, at: At[], solid: boolean | 'round' = true, shadow = true, into: THREE.Object3D = this.group): void {
     if (at.length === 0) return;
     for (const part of [name, `${name}-rock`, `${name}-glow`, `${name}-glass`]) {
       const piece = this.pieces.get(part);
@@ -76,7 +78,8 @@ export class HighbellScene {
       mesh.castShadow = own && shadow;
       mesh.receiveShadow = own;
       mesh.computeBoundingSphere();
-      this.group.add(mesh);
+      if (mesh.material === this.hallStone) mesh.onBeforeRender = this.dusk;
+      into.add(mesh);
     }
   }
 
@@ -95,21 +98,26 @@ export class HighbellScene {
     mood.lamps.push({ x, y, z, reach, color: new THREE.Color(0xffc274), power: 1.2 });
   }
 
-  /** The bridge over the arm of the sea, lamps on its piers, an aqueduct behind it. */
-  private crossing(): void {
-    const { from, to, z } = BELL.bridge;
-    const y = BELL.court.level;
-    const bays = Math.round((to - from) / 10.7);
-    const step = (to - from) / bays;
-    const lamps: At[] = [];
-    for (let i = 0; i <= bays; i += 2) {
-      for (const s of [-1, 1]) {
-        const x = from + i * step + (i === bays ? -0.6 : 0);
-        lamps.push([x, y + 1.36, z + s * 6.5, s > 0 ? 0 : Math.PI, 0.92]);
-        this.lamp(x, y + 5, z + s * 6.5);
-      }
+  /** Pieces with a light version (`-lite`): that one is drawn beyond `reach` metres, and it is what one walks against. */
+  private near(name: string, at: At[], reach: number): void {
+    const lod = new THREE.LOD();
+    lod.name = name;
+    const mid = at.reduce((sum, [x, y, z]) => sum.add(_p.set(x, y, z)), new THREE.Vector3()).divideScalar(at.length);
+    lod.position.copy(mid);
+    const here = at.map(([x, y, z, yaw, k]): At => [x - mid.x, y - mid.y, z - mid.z, yaw, k]);
+    for (const [tag, from] of [['', 0], ['-lite', reach]] as const) {
+      const level = new THREE.Group();
+      this.many(name + tag, here, false, true, level);
+      lod.addLevel(level, from, 0.04);
     }
-    void lamps;
+    this.group.add(lod);
+    const solid = this.pieces.get(`${name}-lite`);
+    if (solid) for (const [x, y, z, yaw, k = 1] of at) this.collide(solid.geometry, new THREE.Matrix4().compose(_p.set(x, y, z), _q.setFromAxisAngle(_up, yaw), _s.set(k, k, k)));
+  }
+
+  /** The bridge over the arm of the sea, an aqueduct behind it. */
+  private crossing(): void {
+    this.gateway();
     const high: At[] = [];
     for (let i = 0; i < 20; i++) high.push([-515 - i * 13, 24, 452, 0]);
     // The castle's long wall, north and south of the gate.
@@ -125,6 +133,59 @@ export class HighbellScene {
     this.many('hb-tower', [[-506, 24 - 18.6, 452, 0], [-771, 24 - 12, 452, 0.4, 1.1], [-771, 24 - 12, 704, 1, 1.1]]);
   }
 
+  /**
+   * #264: Highbell is the way into Caldrath. A great bridge with the country's colours, a gatehouse at its near end, over its
+   * middle an arch with a bell; behind Highbell's front the hall through the rock, whose west gate opens on the first view.
+   */
+  private gateway(): void {
+    const { from, to, z } = BELL.bridge;
+    const y = BELL.court.level;
+    const bays = Math.round((to - from) / 20);
+    const step = (to - from) / bays;
+    const spans = Array.from({ length: bays }, (_, i): At => [from + (i + 0.5) * step, y, z, 0]);
+    this.near('hb-span', spans.slice(0, bays / 2), 230);
+    this.near('hb-span', spans.slice(bays / 2), 230);
+    const masts: At[] = [];
+    for (let i = 1; i < bays; i++) {
+      if (i === bays / 2) continue;
+      const x = from + i * step;
+      for (const s of [-1, 1]) {
+        masts.push([x, y, z + s * 10.4, s > 0 ? 0 : Math.PI]);
+        this.lamp(x, y + 6, z + s * 8.6);
+      }
+    }
+    this.near('hb-mast', masts.filter(([x]) => x < from + 80), 170);
+    this.near('hb-mast', masts.filter(([x]) => x > from + 80), 170);
+    const east = Math.PI / 2;
+    this.near('hb-end', [-1, 1].flatMap((s): At[] => [[to + 0.6, y, z + s * 12, east], [from - 0.4, y, z + s * 12.1, east]]), 200);
+    this.near('hb-barbican', [[to - 9, y, z, east]], 230);
+    this.lamp(to - 9, y + 7, z, 16);
+    this.near('hb-bellarch', [[from + 80, y, z, east]], 260);
+    this.many('hb-bell', [[from + 80, y + 24.1, z, east, 1.65]], false);
+    this.many('hb-toll', [[to + 1.2, y - 0.1, z - 8.4, 0]]);
+    this.lamp(to + 1.2, y + 2, z - 7.4, 7);
+
+    const { hall, view } = KINGDOM;
+    const start = hall.from + 1;
+    const stone = this.stone;
+    this.stone = this.hallStone;
+    this.near('hb-hall', [[start, y, hall.z, east]], 330);
+    this.stone = stone;
+    for (let i = 1; i < 10; i += 2) for (const s of [-1, 1]) this.lamp(start - i * 9.9, this.host.ground(start - i * 9.9, hall.z) + 4.7, hall.z + s * 5.4, 9);
+    this.near('hb-westgate', [[start, y, hall.z, east]], 300);
+    // The towers' crowns: over the gatehouse and over the west gate (`drum` in highbell_gateway.py: side, height, size).
+    this.near('hb-cupola', [[to - 9, y + 25, z + 13.5, 0], [to - 9, y + 28, z - 13.5, 0.4]], 230);
+    const west = start - 98.4;
+    this.near('hb-cupola', [[west, y + 45, hall.z + 15.6, 0, 1.17], [west, y + 41, hall.z - 15.6, 0.4, 1.17]], 300);
+    this.near('hb-terrace', [[view.x, view.level, view.z, 0]], 150);
+  }
+
+  /** The hall's light lies in its colours; as the day goes it goes with it, and the lanterns are left. */
+  private readonly dusk = (): void => {
+    const night = Math.min(1, mood.shares[2] * 0.4 + mood.shares[3]);
+    this.hallStone.emissive.setRGB(0.7 - night * 0.46, 0.68 - night * 0.5, 0.64 - night * 0.46);
+  };
+
   private court(): void {
     const { x, z, r, level } = BELL.court;
     this.many('hb-court', [[x, level, z, 0]]);
@@ -132,7 +193,8 @@ export class HighbellScene {
     for (let i = 0; i < 60; i++) {
       const a = (i / 60) * Math.PI * 2;
       const off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
-      if (off < 0.19 || off > Math.PI - 0.62) continue;
+      // Open as wide as the bridge is.
+      if (off < 0.27 || off > Math.PI - 0.62) continue;
       rail.push([x, level, z, a]);
     }
     this.many('hb-rail', rail);
@@ -174,7 +236,17 @@ export class HighbellScene {
       by['abc'[Math.floor(rnd() * 3)]].push([x, y - 0.4, z, Math.PI / 2 + (rnd() - 0.5) * 0.5, 0.85 + rnd() * 0.35]);
     }
     for (const [kind, at] of Object.entries(by)) this.many(`hb-house-${kind}`, at);
-    this.many('hb-keep', [[-806, 38, 560, Math.PI / 2, 1.55], [-836, g(-836, 590) + 2, 590, Math.PI / 2, 1.1]]);
+    // The great one stands on the roof of the hall through the rock: without the foot it would need on a slope.
+    const keep = this.pieces.get('hb-keep');
+    if (keep) {
+      const geometry = keep.geometry.clone();
+      const at = geometry.getAttribute('position');
+      for (let i = 0; i < at.count; i++) at.setY(i, Math.max(at.getY(i), -1.2));
+      geometry.computeBoundingSphere();
+      (this.pieces as Map<string, Piece>).set('hb-keep-high', { geometry, extras: keep.extras });
+      this.many('hb-keep-high', [[-806, 38, 560, Math.PI / 2, 1.55]]);
+    }
+    this.many('hb-keep', [[-836, g(-836, 590) + 2, 590, Math.PI / 2, 1.1]]);
     this.many('hb-tower', [[-800, g(-800, 505) + 1, 505, 0, 1.25], [-812, g(-812, 622) + 1, 622, 0, 1.3], [-790, g(-790, 668), 668, 0], [-792, g(-792, 452), 452, 0, 0.9]]);
   }
 

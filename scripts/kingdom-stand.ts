@@ -21,14 +21,36 @@ try {
   const low: Array<[string, number, number]> = [['school gate', ...near('school', 36, 0)], ['pond walk', ...near('school', 14, 8)], ['hall door', ...near('school', -40, 0)], ['Oath Wall', ...near('school', -21.7, -30.3)], ['arcade', ...near('school', 20, 52)], ['training hall', ...near('school', -40.5, 96)], ['riding hall', ...near('school', -46, -89)], ['drill ground', ...near('school', 10, 95)], ['library', ...near('school', 5, -95)], ['stadium field', ...near('lists', 8, 0)], ['stadium gate', ...near('lists', 0, 66)], ['stadium walk', ...near('lists', 68, 0)]];
   const inside = new Set(low.map(([name]) => name));
   if (process.env.ONLY) spots.length = 0;
-  if (process.env.ONLY !== 'royal') spots.push(...low);
+  if (process.env.ONLY !== 'royal' && process.env.ONLY !== 'gateway') spots.push(...low);
+  // On foot from the road over Highbell's bridge, through its front and the hall in the rock to the first view (#264).
+  if (process.env.ONLY === 'gateway') {
+    const legs: Array<[string, number, number, number]> = [['through the gatehouse', -487, 562, -525], ['under the bell', -566, 556, -604], ['onto the court', -640, 567, -678], ['up through the hall', -738, 560, -872]];
+    for (const [name, x, z, to] of legs) {
+      await debug(page, `__a.teleport(${x}, ${z}, 9)`);
+      await page.waitForTimeout(900);
+      await debug(page, `__a.view({ yaw: ${Math.PI / 2}, pitch: 0.1 })`);
+      await page.keyboard.down('KeyW');
+      let p = await at();
+      const path: string[] = [];
+      for (let i = 0; i < 60 && p.x > to; i++) {
+        await page.waitForTimeout(500);
+        p = await at();
+        if (i % 4 === 0) path.push(`${p.x.toFixed(0)}/${p.y.toFixed(1)}`);
+      }
+      await page.keyboard.up('KeyW');
+      const ok = p.x <= to && p.y > 6.5 && p.y < 18.5;
+      if (!ok) bad++;
+      console.log(`${ok ? '✓' : '✗'} ${name}: x ${x} → ${p.x.toFixed(0)}, z ${p.z.toFixed(1)}, y ${p.y.toFixed(1)}   ${path.join(' ')}`);
+    }
+    spots.push(['bridge', -580, 560], ['beside a mast', -600, 569], ['toll desk', -498.8, 554.2], ['gate', -752, 560], ['hall 1', -790, 556], ['hall 2', -815, 564], ['window', -850, 555.5], ['terrace', -880, 560], ['terrace wall', -884, 577]);
+  }
   for (const [name, x, z] of spots) {
-    await debug(page, `__a.teleport(${x}, ${z}, ${name === 'way 432' ? 18 : inside.has(name) ? 19.5 : 70})`);
+    await debug(page, `__a.teleport(${x}, ${z}, ${name === 'way 432' ? 18 : process.env.ONLY === 'gateway' ? (x < -780 ? 18.6 : 9) : inside.has(name) ? 19.5 : 70})`);
     await page.waitForTimeout(300);
     const a = await at();
     await page.waitForTimeout(1200);
     const b = await at();
-    const ok = Math.abs(a.y - b.y) < 1.5 && Math.hypot(x - b.x, z - b.z) < 3;
+    const ok = b.y > 0 && Math.abs(a.y - b.y) < 1.5 && Math.hypot(x - b.x, z - b.z) < 3;
     if (!ok) bad++;
     console.log(`${ok ? '✓' : '✗'} ${name}: y ${a.y?.toFixed(1)} → ${b.y?.toFixed(1)}, ground ${(await debug<number>(page, `__a.terrain.heightAt(${b.x}, ${b.z})`)).toFixed(1)}, now at ${b.x.toFixed(0)}, ${b.z.toFixed(0)} (put at ${x.toFixed(0)}, ${z.toFixed(0)})`);
   }

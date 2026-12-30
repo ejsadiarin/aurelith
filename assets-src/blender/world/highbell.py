@@ -1,6 +1,6 @@
 """Highbell and the Bell Coast (#239): blender -b -P highbell.py -- <raw.glb> [preview.png]
 
-White stone, blue bands, gold trims: aqueduct, bridge, court, the gate with its
+White stone, blue bands, gold trims: aqueduct, court, the gate with its
 fan of glass, domes, towers, the houses on the rock, lamps, bells, a tent.
 z up, fronts face -y. Vertex colour alpha tells the shader (src/world/anime/masonry.ts)
 what a surface is: 1 cut stone, 0.75 laid slabs, 0.5 the round floor, 0.25 roof tiles, 0 plain.
@@ -328,32 +328,6 @@ def tall_arches():
     ivy(s, -14, -2.05, 9, 2.4, 8, 3)
     ivy(s, 3.0, -2.05, 12, 2.0, 5, 8)
     put("hb-ruin", s)
-
-
-def bridge():
-    """One bay of the great bridge, 10.7 m along x, deck at z = 0."""
-    s = Soup()
-    L, W = 10.7 / 2, 6.2
-    arch_wall(s, -L, L, -11, -0.35, -W, W, [(0, 3.9, -6.0)], STONE_D, 14, False)
-    quad(s, (-L, -W, 0), (L, -W, 0), (L, W, 0), (-L, W, 0), SLAB, (0, 0, 1))
-    for g in (-1, 1):
-        y = g * W
-        lo, hi = lambda a, b: min(y + g * a, y + g * b), lambda a, b: max(y + g * a, y + g * b)
-        arc(s, 0, -6.0, 3.9, 4.5, lo(0, 0.16), hi(0, 0.16), PALE, n=14)
-        box(s, -L, L, lo(-0.1, 0.35), hi(-0.1, 0.35), -0.55, -0.1, PALE, 0.03)
-        box(s, -L, L, lo(0, 0.2), hi(0, 0.2), -1.05, -0.55, BLUE, 0.02)
-        # Parapet: a low blue-footed wall, stepped coping, a pier each bay.
-        box(s, -L, L, lo(-0.62, -0.02), hi(-0.62, -0.02), 0, 0.2, BLUE, 0.02)
-        box(s, -L, L, lo(-0.56, -0.08), hi(-0.56, -0.08), 0.2, 0.82, STONE, 0.03)
-        for k in range(4):
-            x = -L + (k + 0.5) * 2 * L / 4
-            box(s, x - 1.2, x + 1.2, lo(-0.72, 0.08), hi(-0.72, 0.08), 0.82, 1.08, PALE, 0.05)
-        box(s, -L - 0.75, -L + 0.75, lo(-0.95, 0.35), hi(-0.95, 0.35), -0.1, 1.15, STONE, 0.05)
-        box(s, -L - 0.78, -L + 0.78, lo(-0.98, 0.38), hi(-0.98, 0.38), 0.62, 0.86, BLUE, 0.02)
-        box(s, -L - 0.9, -L + 0.9, lo(-1.1, 0.5), hi(-1.1, 0.5), 1.15, 1.4, PALE, 0.06)
-        for r0, r1, c in ((1.1, 1.18, GOLD), (1.18, 1.62, BLUE), (1.62, 1.7, GOLD)):
-            quad(s, (-L, y - g * r0, 0.012), (L, y - g * r0, 0.012), (L, y - g * r1, 0.012), (-L, y - g * r1, 0.012), c, (0, 0, 1))
-    put("hb-bridge", s)
 
 
 def lamp():
@@ -700,11 +674,16 @@ def preview(path):
 
 def main():
     kit.fresh(kit.Mood())
-    for make in (aqueduct, tall_arches, bridge, lamp, gate, free_arch, towers, town_houses, court, pavilion, small_things):
+    for make in (aqueduct, tall_arches, lamp, gate, free_arch, towers, town_houses, court, pavilion, small_things):
         make()
     import seaward
 
     seaward.make(sys.modules[__name__], put)
+    # The larger bridge and the hall behind the gate (#264); it builds on this very module.
+    sys.modules["highbell"] = sys.modules[__name__]
+    import highbell_gateway
+
+    highbell_gateway.make()
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=ARGS[0], export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=False, export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_extras=True, export_lights=False)
     print("highbell", total, "triangles")
