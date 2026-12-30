@@ -15,6 +15,13 @@ const far = Math.hypot(KINGDOM.view.x - c.x, KINGDOM.view.z - c.z);
 const [AX, AZ] = [(KINGDOM.view.x - c.x) / far, (KINGDOM.view.z - c.z) / far];
 /** `f` metres from the castle toward the gate, `s` beside that line, at height y. */
 const on = (f: number, s: number, y: number): P => [c.x + AX * f - AZ * s, y, c.z + AZ * f + AX * s];
+/** In the academy: `f` metres from its yard's middle toward the castle, `q` beside that line. */
+const school = (f: number, q: number, y: number): P => {
+  const [cx, , cz] = on(-172, -286, 0);
+  const long = Math.hypot(c.x - cx, c.z - cz);
+  const [ux, uz] = [(c.x - cx) / long, (c.z - cz) / long];
+  return [cx + ux * f - uz * q, y, cz + uz * f + ux * q];
+};
 const POSES: Array<[string, P, P]> = [
   ['01-bridge', [-496, 11, 564], [-760, 22, 558]],
   ['02-hall', [-773, 10, 562], [-868, 20, 559]],
@@ -40,7 +47,11 @@ const POSES: Array<[string, P, P]> = [
   ['55-rank-3', on(778, 4.5, 43), on(769, 15, 46.2)],
   ['55-rank-4', on(716, 4.5, 53), on(707, 15, 56.2)],
   ['55-rank-5', on(536, 4.5, 30), on(527, 15, 33.2)],
-  ['16-academy', on(-60, -215, 58), on(-180, -290, 24)],
+  ['60-school-front', school(57, 7, 24), school(-20, 0, 33)],
+  ['61-school-yard', school(25, 11, 19.6), school(-22, -2, 28)],
+  ['62-oath-wall', school(-5, 6, 18.4), school(-16, -0.5, 20.2)],
+  ['63-arcade', school(9, 30.5, 18.4), school(-24, 33, 20)],
+  ['64-school-air', school(88, 62, 74), school(-8, 0, 26)],
   ['20-street', on(409, 3.4, 18.1), on(372, -5, 21.5)],
   ['21-tavern', on(388, 7.5, 18.6), on(381, -12, 20.6)],
   ['22-common', on(398, -6, 18), on(389, 12, 20)],
@@ -71,6 +82,9 @@ try {
   await page.addStyleTag({ content: 'body > *:not(#game-root), #game-root > *:not(canvas) { visibility: hidden !important; }' });
   await debug(page, "(() => { __a.settings.preset('high'); __a.settings.set('graphics.fpsCap', 0); })()");
   const cam = (e: P, l: P): Promise<unknown> => debug(page, `__a.camera({x:${e[0]},y:${e[1]},z:${e[2]}},{x:${l[0]},y:${l[1]},z:${l[2]}})`);
+  // HOUR=20 for an evening
+  const hour = process.env.HOUR;
+  if (hour) await debug(page, `__a.mood.hour(${Number(hour)})`);
   const only = process.env.ONLY?.split(',');
   for (const [name, eye, look] of POSES) {
     const [x, z] = name.startsWith('2') ? on(name.startsWith('20') ? 396 : 380, name.startsWith('20') ? 1 : name.startsWith('21') ? -8.3 : 9, 0).filter((_, i) => i !== 1) : [eye[0] + (look[0] - eye[0]) * 0.02, eye[2] + (look[2] - eye[2]) * 0.02];
@@ -80,7 +94,7 @@ try {
     await page.waitForTimeout(2600);
     const s = await debug<{ fps: number; drawCalls: number }>(page, '__a.state()');
     console.log(`${name} ${s.fps.toFixed(0)} fps · ${s.drawCalls} draws`);
-    await sharp(await page.screenshot({ type: 'png' })).jpeg({ quality: 88 }).toFile(`.shots/kingdom/${royal}-${name}.jpg`);
+    await sharp(await page.screenshot({ type: 'png' })).jpeg({ quality: 88 }).toFile(`.shots/kingdom/${royal}-${name}${hour ? `-h${hour}` : ''}.jpg`);
   }
   if (process.env.FILM) {
     const ff = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', '24', '-i', '-', '-c:v', 'libx264', '-crf', '24', '-pix_fmt', 'yuv420p', `.shots/kingdom/walk-${royal}-${process.env.PART ?? 'all'}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });

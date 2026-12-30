@@ -39,7 +39,7 @@ export class CapitalScene {
 
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
-    this.field = new CityField(this.pieces, (part) => (part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|column|standard|fountain/.test(part) ? this.castleStone : this.stone));
+    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|oath|column|standard|fountain/.test(part) ? this.castleStone : this.stone));
     const along = Math.atan2(AXIS.x, AXIS.z);
     for (let f = FINISHED.from + 3; f < FINISHED.to; f += 6) {
       const [x, z] = onAxis(f);
@@ -73,6 +73,8 @@ export class CapitalScene {
         this.solid(name, at);
       }
     }
+    // Whichever pane is drawn first tells all of them the time of day.
+    for (const o of this.field.group.children) if (o instanceof THREE.Mesh && o.material === this.glass) o.onBeforeRender = this.dusk;
     this.group.add(this.field.group);
   }
 

@@ -15,11 +15,12 @@ const SMALL: Reach = { tags: [''], to: [260] };
 const LAMP: Reach = { tags: [''], to: [210] };
 const WALL: Reach = { tags: ['', '-lite'], to: [190, Infinity] };
 const GATE: Reach = { tags: [''], to: [Infinity] };
+const SCHOOL: Reach = { tags: ['', '-lite'], to: [170, Infinity] };
 const KNIGHT: Reach = { tags: ['', '-lite'], to: [90, 1100] };
 const TALL: Reach = { tags: [''], to: [1100] };
 
 export const reachOf = (name: string): Reach =>
-  name.startsWith('cd-tree') ? TREE : name.startsWith('cd-stall') ? STALL : name.startsWith('cd-bush') ? SMALL : name.startsWith('cd-wall') ? WALL : name.startsWith('cd-knight') ? KNIGHT : /gate$|bridge$|giant/.test(name) ? GATE : name === 'cd-lamp' ? LAMP : /cypress|crag|turret|column|standard|fountain/.test(name) ? TALL : HOUSE;
+  name.startsWith('cd-tree') ? TREE : name.startsWith('cd-stall') ? STALL : name.startsWith('cd-bush') ? SMALL : name.startsWith('cd-wall') ? WALL : name === 'cd-academy' ? SCHOOL : name.startsWith('cd-knight') ? KNIGHT : /gate$|bridge$|giant|oath/.test(name) ? GATE : name === 'cd-lamp' ? LAMP : /cypress|crag|turret|column|standard|fountain/.test(name) ? TALL : HOUSE;
 
 interface Bucket {
   mesh: THREE.InstancedMesh;

@@ -248,6 +248,47 @@ export const SQUARES = [
   { id: 'fair', name: 'Festival square', at: onAxis(-310, 60), r: 40 },
 ] as const;
 
+/** The academy's walks, metres toward the castle (f) and beside that line (q); what lies between them is lawn. */
+const SCHOOL_PATHS: ReadonlyArray<{ f: P2; q: P2; half: number }> = [
+  { f: [62, -12], q: [0, 0], half: 4.6 },
+  { f: [-7, -7], q: [-33, 33], half: 4.6 },
+  { f: [22, 22], q: [-33, 33], half: 3 },
+  { f: [-28, 27], q: [-30.6, -30.6], half: 2.9 },
+  { f: [-28, 27], q: [30.6, 30.6], half: 2.9 },
+  { f: [-20, -20], q: [-33, 33], half: 4 },
+];
+
+/** On one of the academy's lawns. */
+export function schoolGreen(x: number, z: number): boolean {
+  const [cx, cz] = SQUARES[3].at;
+  const [dx, dz] = [x - cx, z - cz];
+  if (Math.hypot(dx, dz) > 34) return false;
+  const long = Math.hypot(CAP.x - cx, CAP.z - cz);
+  const [c, s] = [(CAP.x - cx) / long, (CAP.z - cz) / long];
+  const [f, q] = [dx * c + dz * s, Math.abs(-dx * s + dz * c)];
+  return f > -1.8 && f < 16.8 && q > 5.6 && q < 26.2;
+}
+
+/** A street in pieces, without what would cross the academy's grounds. */
+function pastSchool(pts: readonly P2[]): P2[][] {
+  const [cx, cz] = SQUARES[3].at;
+  const long = Math.hypot(CAP.x - cx, CAP.z - cz);
+  const [c, s] = [(CAP.x - cx) / long, (CAP.z - cz) / long];
+  const out: P2[][] = [[]];
+  for (let k = 1; k < pts.length; k++) {
+    const [[ax, az], [bx, bz]] = [pts[k - 1], pts[k]];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 4));
+    for (let i = k === 1 ? 0 : 1; i <= n; i++) {
+      const [x, z] = [ax + ((bx - ax) * i) / n, az + ((bz - az) * i) / n];
+      const [f, q] = [(x - cx) * c + (z - cz) * s, Math.abs(-(x - cx) * s + (z - cz) * c)];
+      if (f > -56 && f < 42 && q < 51) {
+        if (out[out.length - 1].length) out.push([]);
+      } else out[out.length - 1].push([x, z]);
+    }
+  }
+  return out.filter((run) => run.length > 1);
+}
+
 const RINGS = [128, 168, 246, 285, 325, 365, 403];
 
 /** A real thing on its place (`CityField`): a piece of caldrath.glb, turned so that its front looks along `yaw`. */
@@ -408,7 +449,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   const polar = (r: number, a: number): [number, number] => [CAP.x + Math.cos(a) * r, CAP.z + Math.sin(a) * r];
   /** Ring streets are not drawn with a compass: they wander by a few metres. */
   const wander = (r: number, a: number): number => r + (r > CAP.inner ? (noise2(Math.cos(a) * 2.2 + r, Math.sin(a) * 2.2) - 0.5) * 12 : 0);
-  for (const s of SQUARES) paving.push({ x: s.at[0], z: s.at[1], r: s.r });
+  for (const s of SQUARES) if (s.id !== 'school') paving.push({ x: s.at[0], z: s.at[1], r: s.r });
   // Four great streets.
   for (let k = 0; k < 4; k++) {
     const a = base + (k * Math.PI) / 2;
@@ -444,12 +485,12 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   for (let i = 0; i < LANES; i++) {
     if (i % 6 === 0) continue;
     const a = base + (i / LANES) * Math.PI * 2;
-    paving.push({ pts: [polar(226, a), polar(330, a), polar(412, a)], half: 2.6 });
+    for (const pts of pastSchool([polar(226, a), polar(330, a), polar(412, a)])) paving.push({ pts, half: 2.6 });
     if (i % 3 === 0) paving.push({ pts: [polar(100, a), polar(203, a)], half: 2.8 });
   }
   for (const r of RINGS) {
     const n = Math.round(r / 5);
-    paving.push({ pts: Array.from({ length: n + 1 }, (_, i): P2 => polar(wander(r, (i / n) * Math.PI * 2), (i / n) * Math.PI * 2)), half: r < CAP.inner ? 3.8 : 5.4 });
+    for (const pts of pastSchool(Array.from({ length: n + 1 }, (_, i): P2 => polar(wander(r, (i / n) * Math.PI * 2), (i / n) * Math.PI * 2)))) paving.push({ pts, half: r < CAP.inner ? 3.8 : 5.4 });
     // Houses on both sides, their fronts on the pavement.
     const noble = r < CAP.inner;
     for (const s of [-1, 1]) {
@@ -539,7 +580,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   fountain(nobles.x, nobles.z, 9);
   fountain(crafts.x, crafts.z, 8);
   for (const s of [-1, 1]) fountain(...onAxis(44, s * 34), 7);
-  academy(school.x, school.z, g, add, tower, figure, statue, fountain);
+  academy(school.x, school.z, g, city, paving, figure, statue, fountain);
   statue(fair.x, fair.z, 24, base, 'cd-knight-5');
   // Trees: an avenue along each great street, a ring by the moat, gardens among the nobles, one here and there in the lanes.
   const tree = ([x, z]: [number, number], k: number, tone: number): void => {
@@ -601,36 +642,29 @@ const raised = ([x, z]: [number, number], y: number): [number, number, number] =
  * The knights' academy: a great hall with a clock tower, two wings and a gatehouse round a drill yard, and a statue
  * for every founder. Its front looks to the castle.
  */
-function academy(cx: number, cz: number, g: Ground, add: Add, tower: Tower, figure: Figure, statue: Statue, fountain: (x: number, z: number, r: number) => void): void {
+function academy(cx: number, cz: number, g: Ground, city: Stand[], paving: Paving[], figure: Figure, statue: Statue, fountain: (x: number, z: number, r: number) => void): void {
   const y = g(cx, cz);
   const a = Math.atan2(CAP.z - cz, CAP.x - cx);
   const [c, s] = [Math.cos(a), Math.sin(a)];
   /** f toward the castle, q to the side. */
   const to = (f: number, q: number): [number, number] => [cx + c * f - s * q, cz + s * f + c * q];
-  const wing = (f: number, q: number, long: number, deep: number, tall: number, across: boolean): void => {
-    const yaw = across ? -a - Math.PI / 2 : -a;
-    const [x, z] = to(f, q);
-    add('box', x, y - 5, z, long, tall + 5, deep, yaw, TONE.noble);
-    add('roof', x, y + tall, z, long + 1.4, deep * 0.62, deep + 1.4, yaw, TONE.nobleRoof);
-  };
-  wing(-42, 0, 74, 20, 24, true);
+  // Hall, clock tower, wings, gatehouse, Oath Wall and yard are one piece (caldrath_academy.py), its gate to the castle.
+  city.push({ name: 'cd-academy', x: cx, y: y + 0.1, z: cz, yaw: Math.atan2(c, s), size: 1 });
+  const [fx, fz] = to(-12.4, 0);
+  city.push({ name: 'cd-oath', x: fx, y: y + 0.1, z: fz, yaw: 0, size: 1 });
+  paving.push({ x: fx, z: fz, r: 10 });
+  for (const { f, q, half } of SCHOOL_PATHS) paving.push({ pts: [to(f[0], q[0]), to(f[1], q[1])], half });
+  paving.push({ x: to(21, 0)[0], z: to(21, 0)[1], r: 7.6 });
+  fountain(...to(21, 0), 4);
   for (const q of [-1, 1]) {
-    wing(-4, q * 40, 60, 13, 14, false);
-    tower(...raised(to(-42, q * 38), y), 6, 34, TONE.noble, TONE.nobleRoof);
-    tower(...raised(to(30, q * 40), y), 4.6, 24, TONE.noble, TONE.nobleRoof);
-    wing(32, q * 24, 26, 9, 9, true);
-    tower(...raised(to(32, q * 9.5), y), 3.6, 19, TONE.royal, TONE.nobleRoof);
-    for (const f of [-22, -4, 14]) statue(...to(f, q * 28), 7, a, 'cd-knight-1');
+    for (const f of [0, 14]) statue(...to(f, q * 28.4), 5, -a + (q * Math.PI) / 2, 'cd-knight-1');
+    for (const f of [-7.5, 24]) {
+      const [x, z] = to(f, q * 22);
+      city.push({ name: 'cd-tree-b', x, y: g(x, z), z, yaw: q + f, size: 1.35 });
+    }
+    // Pupils at drill on both lawns, in the ivory and pine green of their uniform.
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) figure(...to(1 + i * 3.8, q * (9 + k * 3.6)), (i + k) % 3 ? TONE.pupil : TONE.folk);
   }
-  add('box', ...raised(to(-32, 0), y - 4), 13, 62, 13, -a, TONE.royal);
-  add('cone', ...raised(to(-32, 0), y + 58), 18, 24, 18, 0, TONE.royalRoof);
-  add('box', ...raised(to(32, 0), y + 10), 6, 7, 17, -a, TONE.royal);
-  fountain(...to(18, 0), 5);
-  // The Oath Wall: every graduate's name (the owner's yes, 2026-12-30).
-  for (const q of [-1, 0, 1]) add('box', ...raised(to(-25 + Math.abs(q) * 1.6, q * 11), y - 1), 1.4, 6.5, 10.4, -a - q * 0.28, TONE.royal);
-  for (const q of [-1, 1]) for (const f of [-14, 5, 22]) add('round', ...raised(to(f, q * 21), y), 0.7, 3.4, 0.7, 0, TONE.trunk), add('round', ...raised(to(f, q * 21), y + 2.8), 5, 4.4, 5, 0, TONE.leaf);
-  // Pupils at drill, in rows, in the ivory and pine green of their uniform.
-  for (let i = 0; i < 6; i++) for (let k = 0; k < 7; k++) figure(...to(-16 + i * 4.5, -13.5 + k * 4.5), i % 3 ? TONE.pupil : TONE.folk);
 }
 const tuple = ([x, z]: [number, number], g: Ground): [number, number, number] => [x, g(x, z), z];
 
