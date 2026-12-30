@@ -147,12 +147,11 @@ async function main(): Promise<void> {
         await debug(page, `__a.hollow.drive(${id}, ${S.x + 14}, ${S.z}, ${speed})`);
         await debug(page, '__a.pause()');
         const frames: Array<{ feet: V[]; speed: number; x: number; z: number }> = [];
-        // A slow walker takes few steps: 15 s of them, or two stances decide.
+        // A slow walker takes few steps, and one of them may be the long one round a corner (`STRIDE` in Enemies.ts).
         const n = Math.min(speed < 1 ? 900 : 480, Math.round((22 / speed) * 60));
         for (let i = 0; i < n; i++) {
-          await step(1);
-          const feet = await debug<V[]>(page, `__a.hollow.feet(${id})`);
-          const h = await one(id);
+          // Each foot over the ground right under it: on a slope, or among the dents the roster leaves, one low spot would hide every other step.
+          const { feet, h } = await debug<{ feet: V[]; h?: Hollow }>(page, `(async () => { await __a.step(1); return { feet: __a.hollow.feet(${id}).map((f) => ({ x: f.x, y: f.y - __a.terrain.heightAt(f.x, f.z), z: f.z })), h: __a.hollow.list().find((e) => e.id === ${id}) }; })()`);
           frames.push({ feet, speed: h?.speed ?? 0, x: h?.x ?? 0, z: h?.z ?? 0 });
         }
         await debug(page, '__a.resume()');
@@ -164,7 +163,9 @@ async function main(): Promise<void> {
         const from = free < 0 ? frames.length : Math.max(20, free);
         const drifts: number[] = [];
         for (let f = 0; f < 2; f++) {
-          const low = Math.min(...frames.slice(from).map((fr) => fr.feet[f].y));
+          // Not the very lowest: in the one long step round a corner the body dips for some frames, and no ordinary step would count beside that.
+          const heights = frames.slice(from).map((fr) => fr.feet[f].y).sort((p, q) => p - q);
+          const low = heights[Math.floor(heights.length / 20)] ?? 0;
           let start = -1;
           for (let i = from; i <= frames.length; i++) {
             const down = i < frames.length && frames[i].feet[f].y < low + 0.025 && frames[i].speed > 0.1;
@@ -183,7 +184,7 @@ async function main(): Promise<void> {
         const m = median(drifts);
         const label = `${kind} at ${speed} m/s`;
         if (drifts.length >= 3 && m <= 0.05) ok(`no foot sliding: ${label}: median planted drift ${(m * 100).toFixed(1)} cm over ${drifts.length} stances`);
-        else fail(`foot sliding: ${label}: median ${(m * 100).toFixed(1)} cm over ${drifts.length} stances`);
+        else fail(`foot sliding: ${label}: median ${(m * 100).toFixed(1)} cm over ${drifts.length} stances (${drifts.map((v) => (v * 100).toFixed(1)).join(' ')}; came off the rim after ${free} frames)`);
         await debug(page, `__a.hollow.hit(${id}, 999999, 0)`);
         await page.waitForTimeout(1800);
       }
