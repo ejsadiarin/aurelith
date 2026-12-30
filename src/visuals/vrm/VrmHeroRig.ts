@@ -48,6 +48,7 @@ import { setHair } from './hair';
 import { setSkin } from './skin';
 import { FaceFeatures, markFace } from './features';
 import { classify, smoothFaceNormals, tuneMaterials } from './materials';
+import { ClothShade, takeClothShade } from './ClothShade';
 import { MANNERS } from './manner';
 import { retargetClips, type RetargetSource } from './retarget';
 import { VrmFace } from './VrmFace';
@@ -148,6 +149,7 @@ export class VrmHeroRig implements HeroBody {
     const blush = { value: 0.3 };
     this.materials = tuneMaterials(vrm, blush, this.soak, this.faceBend, this.look);
     this.dressMeshes();
+    this.shadeClothes();
     this.dress = weapons ? new WeaponDress(weapons, this.cel.look) : null;
     const context: KitContext = { hero, bones: this.bones, mats, model: this.model, dress: this.dress ?? undefined };
     this.kits = buildVrmKits(context);
@@ -180,6 +182,25 @@ export class VrmHeroRig implements HeroBody {
     this.springs = new VrmSprings(vrm, this.root);
     this.setClass('mage');
     this.updateMatricesOnce();
+  }
+
+  /** #261: what lies over the clothes and the body shades them. */
+  private clothShade: ClothShade | null = null;
+  private shadeClothes(): void {
+    const hips = this.bones.get('pelvis');
+    if (!hips) return;
+    const shade = (this.clothShade = new ClothShade(hips));
+    this.vrm.scene.traverse((object) => {
+      const mesh = object as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh) return;
+      const materials = [mesh.material].flat();
+      const kind = classify(materials[0].name);
+      if (kind === 'overlay' || /Face/i.test(materials[0].name)) return;
+      shade.cast(mesh);
+      if (kind === 'hair') return;
+      shade.take(mesh);
+      for (const material of new Set(materials)) if (material instanceof MToonMaterial) takeClothShade(material, shade, kind === 'skin' ? 0.6 : 1, kind === 'cloth');
+    });
   }
 
   setClass(classId: ClassId, family: WeaponFamily = KIT_WEAPON[classId], shield = family === 'longsword', second: WeaponFamily | null = null): void {
@@ -303,6 +324,7 @@ export class VrmHeroRig implements HeroBody {
     for (const material of this.materials) (material as { update?: (delta: number) => void }).update?.(dt);
     this.soak.value.set(this.root.getWorldPosition(_watch).y + (input.wet?.height ?? 0), input.wet?.amount ?? 0);
     this.look.update(dt);
+    this.clothShade?.update(dt);
     this.posed = true;
   }
 
@@ -390,6 +412,7 @@ export class VrmHeroRig implements HeroBody {
 
   dispose(): void {
     this.graph.dispose();
+    this.clothShade?.dispose();
     this.arms.bow.dispose();
     this.cape?.dispose();
     this.cel.dispose();
