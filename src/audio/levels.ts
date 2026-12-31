@@ -366,6 +366,7 @@ export const CUE_TRIM: Readonly<Record<string, readonly [release: number, impact
   'dragon:wing': [-1.3, 0],
   'dragon:claw': [0.1, 0],
   'dragon:land': [0.5, 0],
+  'dragon:growl': [6, 0],
   'dragon:call': [2.8, 0],
   'enemy:tell': [-5.2, 0],
   'enemy:death': [-2.7, 0],

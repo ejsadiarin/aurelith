@@ -691,11 +691,20 @@ export class GameBase {
     this.world.attend(advisor);
   }
 
+  /** The camera trembles (`CameraDirector`). */
+  protected addTrauma(_amount: number): void {}
+
   /** #281: how it sounds when he turns grave: the world falls quiet, air is drawn in, and the flame breaks out. */
   private kingBeat(beat: KingBeat, at: THREE.Vector3): void {
     if (beat === 'hush') this.audio.duck(-26, 2.1, 1.6);
-    else if (beat === 'inhale') this.audio.cue('glide_breath', { at, gain: 0.9 });
-    else this.audio.cue('warden:fire', { at, gain: 0.75 });
+    else if (beat === 'inhale') {
+      this.audio.cue('glide_breath', { at, gain: 0.9 });
+      const { dragon } = this.world;
+      if (dragon?.roused && dragon.home) this.audio.cue('dragon:growl', { at: dragon.headOf(new THREE.Vector3()), gain: 1 });
+    } else {
+      this.audio.cue('warden:fire', { at, gain: 0.75 });
+      this.addTrauma(0.42);
+    }
   }
 
   /** The programs of somebody who is not in the picture yet, also of what is hidden on them now. */

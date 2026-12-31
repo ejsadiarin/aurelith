@@ -4,6 +4,7 @@ import { Pass } from 'postprocessing';
 import { MOOD_GLSL } from './light';
 import { HARBOUR } from '../kingdom/harbour';
 import { KINGDOM } from '../kingdom/plan';
+import { gloom } from './gloom';
 import { LAMPS, MOOD, mood, type MoodId } from './moods';
 
 /**
@@ -315,6 +316,8 @@ export class AirPass extends Pass {
         uStrides: { value: 14 },
         uMirror: { value: this.mirrored.texture },
         uPolish: { value: 0 },
+        uGloom: { value: new THREE.Vector4() },
+        uGloomLight: { value: 0 },
         uProject: { value: new THREE.Matrix4() },
       },
       vertexShader: /* glsl */ `
@@ -334,6 +337,8 @@ export class AirPass extends Pass {
         uniform sampler2D uLit;
         uniform sampler2D uMirror;
         uniform float uPolish;
+        uniform vec4 uGloom; // where, how dark
+        uniform float uGloomLight;
         ${AIR_COMMON}
         void main() {
           vec4 base = texture2D(uBase, vUv);
@@ -414,6 +419,18 @@ export class AirPass extends Pass {
             }
             vec3 lit = sum.rgb / sum.a;
             col += lit / (1.0 + 1.25 * max(lit.r, max(lit.g, lit.b)));
+          }
+          if (uGloom.w > 0.004) {
+            float away = sky ? 60.0 : distance(at, uGloom.xyz);
+            float most = max(col.r, max(col.g, col.b));
+            // What burns cold stays: the flame, the eyes.
+            float burns = sky ? 0.0 : smoothstep(0.85, 1.25, most) * smoothstep(1.03, 1.12, col.b / max(col.r, 1e-3));
+            // It closes in from the walls, breathing slowly.
+            float shut = uGloom.w * mix(0.8, 1.0, smoothstep(1.0, 9.0, away + 1.2 * sin(t * 1.7)));
+            float grey = dot(col, vec3(0.32, 0.52, 0.16));
+            vec3 cold = mix(vec3(grey), col, 0.22) * vec3(0.1, 0.125, 0.25);
+            vec3 lit = base.rgb * vec3(0.16, 0.38, 1.0) * uGloomLight * exp(-away * 0.42) * step(away, 40.0);
+            col = mix(col, cold / (1.0 + 0.8 * cold) + lit, shut * (1.0 - burns));
           }
           // One broken pixel here, and the sun's rays draw it across the screen (#238).
           gl_FragColor = vec4(any(isnan(col)) || any(isinf(col)) ? max(base.rgb, 0.0) : col, 1.0);
@@ -572,6 +589,8 @@ export class AirPass extends Pass {
       this.fullscreenMaterial = this.material;
     }
     // By day the stone only shimmers; on Low nothing walks at all.
+    u.uGloom.value.set(gloom.at.x, gloom.at.y, gloom.at.z, gloom.dark);
+    u.uGloomLight.value = gloom.light;
     u.uPolish.value = this.strides > 0 && polished.near ? Math.max(0.26 + 0.74 * mood.shares[3], 0.72 * waxed.value) : 0;
     if (u.uPolish.value > 0) {
       const w = Math.max(2, Math.ceil(input.width / 2));

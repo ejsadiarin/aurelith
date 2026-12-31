@@ -21,6 +21,7 @@ import { onAxis } from './plan';
 import type { Voice } from './voices';
 import { LAIR, type WhiteDragon } from './WhiteDragon';
 import { WhiteFlame } from './WhiteFlame';
+import { gloom } from '../anime/gloom';
 
 /** What of his clothes says that he is the king: off in the city. */
 const REGAL = /Regal(Crown|Robe|Mantle)/;
@@ -303,6 +304,8 @@ export class KingBody {
     root.visible = this.far < SEEN;
     this.things.visible = Math.hypot(this.things.position.x - hero.x, this.things.position.z - hero.z) < SEEN;
     if (!root.visible) {
+      if (dragon) dragon.roused = false;
+      gloom.dark = gloom.light = 0;
       this.flame.mesh.visible = false;
       return;
     }
@@ -338,10 +341,23 @@ export class KingBody {
     if (this.place === 'throne') this.flame.foot.set(0, 0.93, 0.55).applyMatrix4(this.castle.matrixWorld);
     this.flame.ground = this.place === 'throne' ? 0.9 : 2.6;
     this.flame.update(dt, turn.flame, turn.draw, turn.burst);
+    this.darken(dragon, grave, elapsed);
     if (this.fire) {
       this.fire.scale.set(1 + 0.05 * Math.sin(elapsed * 2.3), 1 + 0.035 * Math.sin(elapsed * 3.1 + 1), 1);
       this.cel.look.glow.value = 0.85 + 0.1 * Math.sin(elapsed * 2.1) + 0.5 * turn.flame;
     }
+  }
+
+  /** The air round him: light and colour go as the shadow climbs him, and his dragon starts up. In the open city less of it. */
+  private darken(dragon: WhiteDragon | null, grave: boolean, elapsed: number): void {
+    const { turn } = this;
+    if (dragon) dragon.roused = grave && this.place !== 'city' && turn.breath + turn.shade > 0.05;
+    const near = 1 - THREE.MathUtils.smoothstep(this.far, 14, 30);
+    gloom.at.copy(this.rig.root.position).setY(this.rig.root.position.y + 1.1);
+    // Before the shadow has reached his face the hall is dark already.
+    const gone = 1 - Math.min(1, 0.45 * turn.breath + 0.75 * turn.shade + 0.4 * turn.flame);
+    gloom.dark = near * (1 - gone * gone) * (this.place === 'city' ? 0.72 : 1);
+    gloom.light = near * (turn.flame * (0.8 + 0.12 * Math.sin(elapsed * 9.1) * Math.sin(elapsed * 5.3)) + 2.2 * turn.burst);
   }
 
   private sit(k: number): void {
@@ -436,6 +452,7 @@ export class KingBody {
     this.physics.removeCollider(this.body);
     this.body = null;
     if (this.crown) (this.crown as THREE.Mesh).geometry.dispose();
+    gloom.dark = gloom.light = 0;
     this.flame.dispose();
     this.cel.dispose();
     this.rig.dispose();

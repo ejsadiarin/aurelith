@@ -1099,6 +1099,8 @@ export const CUES: Record<string, AudioCue> = {
   'dragon:wing': { release: L([s('dragon_wing', 1)]), priority: 0, tier: 'skill' },
   'dragon:claw': { release: L([s('dragon_claw', 1)]), priority: 0, tier: 'blow' },
   'dragon:land': { release: L([s('dragon_land', 1)]), priority: 0, tier: 'heavy' },
+  // Startled out of its rest (#281): its call held down in the chest, and the breath that carries it.
+  'dragon:growl': { release: L([s('dragon_out', 1, { rate: 0.62 }), s('dragon_call', 0.55, { rate: 0.5, at: 0.12 })]), priority: 6, tier: 'roar' },
   'dragon:call': { release: L([s('dragon_call', 1)]), priority: 0, tier: 'roar' },
   'enemy:tell': { release: mix(L([s('strain', 1)]), L([s('swish_heavy', 0.45, { rate: 0.62, at: 0.05 })], [{ k: 'whoosh', f0: 260, f1: 620, dur: 0.4, peak: 0.09, q: 1.4 }])), priority: 3, tier: 'tell' },
   // It folds and goes to ash: a breath, no rubble.

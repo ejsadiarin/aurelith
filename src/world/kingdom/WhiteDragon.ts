@@ -111,6 +111,12 @@ const SIT: Pose = {
 export const TEND: Pose = {
   breast: [0.15, 0.1, 1], neck1: [0.6, 0.15, 0.8], neck2: [0.85, 0, 0.55], neck3: [0.85, -0.1, 0.5], neck4: [0.7, -0.33, 0.62], neck5: [0.55, -0.24, 0.8], head: [0.42, 0.02, 0.9],
 };
+/** Roused (#281): it rises behind the throne, the neck high and bent over it, and looks down on whoever stands there. */
+const ROUSED: Pose = {
+  breast: [0, 0.7, 0.8], neck1: [0, 0.92, 0.5], neck2: [0, 0.8, 0.65], neck3: [0, 0.5, 0.88], neck4: [0, 0.12, 1], neck5: [0, -0.2, 0.98], head: [0, -0.42, 0.92],
+};
+/** Seconds in which it starts up, and in which it lies down again; how far it opens its wings. */
+const ROUSE = { up: 1.5, down: 4, wings: 0.62 } as const;
 /** Seconds it takes to lay its head down to him, and to raise it again. */
 const TO_HIM = 3.4;
 const SPINE_UP = ['hips', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6', 'tail7'];
@@ -135,6 +141,7 @@ interface Joint {
   fly: THREE.Vector3;
   sit: THREE.Vector3;
   tend: THREE.Vector3;
+  roused: THREE.Vector3;
   wing: 0 | 1 | -1;
   /** Which part of a wing: shoulder, elbow, or how far a finger is fanned. */
   part: 'arm' | 'fore' | number;
@@ -247,6 +254,9 @@ export class WhiteDragon {
   /** The king is with it, or on his way (#276): it stays home, and lays its head down to him. */
   attended = false;
   private tend = 0;
+  /** The king has turned grave: it wakes, starts up behind him and stares. */
+  roused = false;
+  private alarm = 0;
   /** Under its jaw, in the head bone's own space. */
   private readonly jaw = new THREE.Vector3();
   /** Somebody stands before it now. */
@@ -299,7 +309,7 @@ export class WhiteDragon {
   private readonly turn = new THREE.Quaternion();
   private readonly face = new THREE.Vector3(0, 0, 1);
 
-  constructor(gltf: GLTF, ember: THREE.Material) {
+  constructor(gltf: GLTF, private readonly ember: THREE.MeshBasicMaterial) {
     this.group.name = 'white-dragon';
     const model = gltf.scene;
     model.updateMatrixWorld(true);
@@ -341,7 +351,7 @@ export class WhiteDragon {
         const twin = name.endsWith('R') ? p[`${name.slice(0, -1)}L`] : undefined;
         return twin ? new THREE.Vector3(-twin[0], twin[1], twin[2]).normalize() : dir.clone();
       };
-      this.joints.push({ bone, parent: this.by.get(bone.parent?.name ?? '') ?? -1, rest, dir, up: new THREE.Vector3(), turn: new THREE.Quaternion(), sleep: pose(SLEEP), fly: pose(FLY), sit: pose(SIT), tend: pose(TEND), wing, part: name.startsWith('arm') ? 'arm' : name.startsWith('fore') ? 'fore' : (FINGERS[Number(name[1]) - 1] ?? 0), tail: name.startsWith('tail') ? Number(name[4]) : 0, neck: name.startsWith('neck') || name === 'head', leg: /^(leg|shin|paw|toe)/.test(name), to: new THREE.Vector3() });
+      this.joints.push({ bone, parent: this.by.get(bone.parent?.name ?? '') ?? -1, rest, dir, up: new THREE.Vector3(), turn: new THREE.Quaternion(), sleep: pose(SLEEP), fly: pose(FLY), sit: pose(SIT), tend: pose(TEND), roused: pose(ROUSED), wing, part: name.startsWith('arm') ? 'arm' : name.startsWith('fore') ? 'fore' : (FINGERS[Number(name[1]) - 1] ?? 0), tail: name.startsWith('tail') ? Number(name[4]) : 0, neck: name.startsWith('neck') || name === 'head', leg: /^(leg|shin|paw|toe)/.test(name), to: new THREE.Vector3() });
     }
     // Its back, carried along the spine both ways; a wing's back is its outer side.
     this.carry(SPINE_ON, (j) => j.dir, (j, u) => void j.up.copy(u));
@@ -424,6 +434,16 @@ export class WhiteDragon {
     return doing === 'crouch' || (doing === 'climb' && at.y < 56) || (doing === 'down' && at.y < 104 && at.y > 24);
   }
 
+  /** How far it has started up, 0 … 1. */
+  get alert(): number {
+    return this.alarm;
+  }
+
+  /** Its head, in the world. */
+  headOf(out: THREE.Vector3): THREE.Vector3 {
+    return this.joints[this.by.get('head') ?? -1]?.bone.getWorldPosition(out) ?? out.copy(this.group.position);
+  }
+
   get home(): boolean {
     return this.doing === 'rest' || this.doing === 'crouch' || this.doing === 'fold';
   }
@@ -441,10 +461,13 @@ export class WhiteDragon {
       // It has rested long enough before: it does not fly off the moment somebody comes.
       if (this.doing === 'rest') this.clock = 0;
     }
-    this.tend = THREE.MathUtils.clamp(this.tend + ((this.attended && this.doing === 'rest' && this.asleep === 0 ? 1 : -1) * dt) / TO_HIM, 0, 1);
+    this.tend = THREE.MathUtils.clamp(this.tend + ((this.attended && !this.roused && this.doing === 'rest' && this.asleep === 0 ? 1 : -1) * dt) / (this.roused ? ROUSE.up : TO_HIM), 0, 1);
+    const rouse = this.roused && this.doing === 'rest';
+    this.alarm = THREE.MathUtils.clamp(this.alarm + (rouse ? dt / ROUSE.up : -dt / ROUSE.down), 0, 1);
     this.act(dt, hour);
     this.watch(dt, hero);
-    const sleep = smooth(this.asleep, 0, 1);
+    const alarm = smooth(this.alarm, 0, 1);
+    const sleep = smooth(this.asleep, 0, 1) * (1 - alarm);
     this.calm = THREE.MathUtils.damp(this.calm, this.home || this.doing === 'perch' ? 1 : 0.3, 1.5, dt);
     const breath = this.breath.value;
     // Counted on, not worked out from the clock: falling asleep, it would pant.
@@ -454,7 +477,9 @@ export class WhiteDragon {
     // On the wing its breath is lost in the wind.
     if (drawing && drawing !== this.drawing && this.calm > 0.9) this.say(drawing > 0 ? 'in' : 'out', 1, 'head');
     if (drawing) this.drawing = drawing;
-    if (this.lids) this.lids.visible = sleep > 0.45 || this.tend > 0.75 || (this.calm > 0.6 && this.time % 6.3 < 0.16);
+    if (this.lids) this.lids.visible = this.alarm < 0.12 && (sleep > 0.45 || this.tend > 0.75 || (this.calm > 0.6 && this.time % 6.3 < 0.16));
+    // Its eyes burn cold.
+    this.ember.color.setRGB(1 - 0.1 * alarm, 1 + 1.3 * alarm, 1 + 48 * alarm);
     // Between the hall's fires warm light holds against the blue shade; under the open sky it is plain white.
     const warm = 1 - smooth(this.at.y, 14, 45);
     this.hide.color.setRGB(1 + 0.12 * warm, 1, 1 - 0.14 * warm);
@@ -478,14 +503,14 @@ export class WhiteDragon {
   /** Awake on its bed, it follows whoever it has met with its head. */
   private watch(dt: number, hero: THREE.Vector3): void {
     const { look } = this;
-    const awake = this.doing === 'rest' && this.asleep === 0;
+    const awake = this.doing === 'rest' && (this.asleep === 0 || this.alarm > 0.3);
     if (this.greeting !== null) {
       if (this.greeting >= 0 || awake) this.greeting = Math.max(0, this.greeting) + dt;
       if (this.greeting > BOW.up[1] || !this.home) this.greeting = null;
     }
     let side = 0;
     let down = 0;
-    if (awake && this.met && hero.y < 30) {
+    if (awake && (this.met || this.alarm > 0) && hero.y < 30) {
       const held = (1 - smooth(hero.distanceTo(LAIR), WATCH.full, WATCH.gone)) * (1 - this.tend);
       const to = gaze(this.headAt, _to.copy(hero).sub(LAIR).setY(hero.y - LAIR.y + 1.3));
       side = to.side * held;
@@ -498,7 +523,7 @@ export class WhiteDragon {
       down = (0.16 + 0.12 * Math.sin(this.clock * 0.17)) * calm;
     }
     // A spring without overshoot.
-    const k = GAZE.rate;
+    const k = GAZE.rate * (1 + this.alarm);
     look.sideBy += (k * k * (side - look.side) - 2 * k * look.sideBy) * dt;
     look.downBy += (k * k * (down - look.down) - 2 * k * look.downBy) * dt;
     look.side += look.sideBy * dt;
@@ -523,7 +548,7 @@ export class WhiteDragon {
     if (this.doing === 'rest') {
       this.at.copy(LAIR);
       this.face.set(0, 0, 1);
-      if (this.attended) this.clock = Math.min(t, TIME.rest - 20);
+      if (this.attended || this.alarm > 0) this.clock = Math.min(t, TIME.rest - 20);
       else if (this.met && t > TIME.rest && this.asleep === 0 && hour > DAY.from && hour < DAY.to) this.begin('crouch');
     } else if (this.doing === 'crouch') {
       const k = smooth(t / TIME.crouch, 0, 1);
@@ -719,7 +744,7 @@ export class WhiteDragon {
         _b.set(Math.cos(fan) * Math.cos(hand), Math.cos(fan) * Math.sin(hand) + 0.05 * Math.sin(beat - 1.9), -Math.sin(fan));
       }
       _b.x *= j.wing;
-      out.lerp(_b.normalize(), wings);
+      out.lerp(_b.normalize(), Math.max(wings, ROUSE.wings * smooth(this.alarm, 0.15, 1)));
       // Between watchtower and claws it folds its hands outward, not back.
       if (typeof j.part === 'number') out.x += j.wing * narrow * 1.4 * wings * (1 - wings);
       return out.normalize();
@@ -748,7 +773,7 @@ export class WhiteDragon {
       return out.normalize();
     }
     out.lerp(j.fly, j.neck ? smooth(air, 0.1, 1) : air);
-    if (j.neck || j.bone.name === 'breast') out.lerp(j.tend, smooth(this.tend, 0, 1));
+    if (j.neck || j.bone.name === 'breast') out.lerp(j.tend, smooth(this.tend, 0, 1)).lerp(j.roused, smooth(this.alarm, 0, 1));
     if (j.neck) {
       // It looks about a little, and into the bend when it flies one.
       const calm = (1 - sleep) * (1 - 0.85 * this.tend);

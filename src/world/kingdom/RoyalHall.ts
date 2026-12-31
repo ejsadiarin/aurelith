@@ -5,6 +5,7 @@ import type { Piece } from '../anime/Places';
 import { mood } from '../anime/moods';
 import { addShelter } from '../anime/shelter';
 import { daylight } from '../anime/royal';
+import { gloom } from '../anime/gloom';
 import { waxed } from '../anime/AirPass';
 import { CourtShield, vaultAt } from './CourtShield';
 import { WhiteDragon } from './WhiteDragon';
@@ -36,13 +37,16 @@ export class RoyalHall {
   private readonly pane = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly shaft = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   private readonly veil = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false });
+  /** Its own fires: they burn cold while the king is grave (#281). */
+  private readonly fires: THREE.MeshBasicMaterial;
   private readonly inverse = new THREE.Matrix4();
   private readonly eye = new THREE.Vector3();
   private readonly heroIn = new THREE.Vector3();
   private veilMesh: THREE.Mesh | null = null;
 
-  constructor(pieces: ReadonlyMap<string, Piece>, castle: THREE.Matrix4, stone: THREE.Material, private readonly ember: THREE.Material, solid: (g: THREE.BufferGeometry, m: THREE.Matrix4) => void) {
+  constructor(pieces: ReadonlyMap<string, Piece>, castle: THREE.Matrix4, stone: THREE.Material, private readonly ember: THREE.MeshBasicMaterial, solid: (g: THREE.BufferGeometry, m: THREE.Matrix4) => void) {
     this.group.name = 'royal-hall';
+    this.fires = ember.clone();
     this.inverse.copy(castle).invert();
     this.outside.name = 'royal-dragon';
     castle.decompose(this.outside.position, this.outside.quaternion, this.outside.scale);
@@ -62,7 +66,7 @@ export class RoyalHall {
       return mesh;
     };
     add('cd-royal', stone, castle, true);
-    add('cd-royal-ember', ember, castle);
+    add('cd-royal-ember', this.fires, castle);
     add('cd-royal-pane', this.pane, castle);
     const shaft = add('cd-royal-shaft', this.shaft, castle);
     if (shaft) shaft.renderOrder = 3;
@@ -81,7 +85,7 @@ export class RoyalHall {
 
   /** The dragon moves in. */
   raiseDragon(gltf: GLTF, physics: Physics): WhiteDragon {
-    const dragon = new WhiteDragon(gltf, this.ember);
+    const dragon = new WhiteDragon(gltf, this.ember.clone());
     dragon.physics = physics;
     this.outside.add(dragon.group);
     return (this.dragon = dragon);
@@ -108,7 +112,9 @@ export class RoyalHall {
     this.group.visible = far < SEEN && y > -30;
     waxed.value = (1 - THREE.MathUtils.smoothstep(z, 20, 30)) * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 15, 18)) * (z > -32 && y > -2 && y < 40 ? 1 : 0);
     if (!this.group.visible) return;
-    const day = 1 - Math.min(1, mood.shares[2] * 0.45 + mood.shares[3]);
+    const { dark } = gloom;
+    const day = (1 - Math.min(1, mood.shares[2] * 0.45 + mood.shares[3])) * (1 - 0.9 * dark);
+    this.fires.color.setRGB(1 - 0.8 * dark, 1 - 0.1 * dark, 1 + 4 * dark);
     daylight.value = day;
     // By night the coloured glass is dark and only the fires are left.
     this.pane.color.setRGB(0.1 + 1.1 * day, 0.11 + 1.05 * day, 0.2 + 0.95 * day);

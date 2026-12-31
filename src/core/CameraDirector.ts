@@ -403,7 +403,7 @@ export class CameraDirector extends GameBase {
   }
 
   /** Accumulate camera trauma (0..1); shake is trauma² (#6). */
-  addTrauma(amount: number): void {
+  override addTrauma(amount: number): void {
     this.trauma = Math.min(1, this.trauma + Math.max(0, amount));
   }
 
