@@ -28,6 +28,8 @@ const WARDROBE: Record<string, Array<[RegExp, number, number]>> = {
   king: [[/Liner/, 1500, 0.006], [/Painted_HAIR/, 9500, 0.003], [/Skin_SKIN/, 600, 0.002], [/RegalCrown/, 3000, 0.0012], [/RegalRobe/, 1500, 0.004], [/RegalMantle/, 2200, 0.003], [/Gold/, 900, 0.002], [/White/, 260, 0.003], [/Crimson/, 600, 0.004], [/Steel/, 9600, 0.0022], [/_CLOTH/, 4500, 0.003]],
   // Sebastian (sebastian.py) stands beside the throne and is never played: half of a hero.
   sebastian: [[/Liner/, 900, 0.02], [/Painted_HAIR/, 6000, 0.012], [/Skin_SKIN/, 400, 0.02], [/Wire/, 1000, 0.0012], [/Cool_CLOTH/, 9500, 0.0035], [/Cloth_CLOTH/, 2600, 0.008], [/_CLOTH/, 2000, 0.008]],
+  // Borin (smith.py) at his forge, met face to face: most of it is his beard.
+  smith: [[/Liner/, 1100, 0.02], [/Painted_HAIR/, 13500, 0.003], [/Skin_SKIN/, 2600, 0.003], [/Brass/, 2300, 0.0012], [/Hide_CLOTH/, 6500, 0.0035], [/Pale_CLOTH/, 4500, 0.004], [/_CLOTH/, 1500, 0.006]],
   ritual: [[/Liner/, 4000, 0.006], [/HAIR/, 8200, 0.002], [/Skin_SKIN/, 4200, 0.001], [/_CLOTH/, 11000, 0.002]],
 };
 const BUDGET: Array<[RegExp, number, number]> = [
@@ -188,7 +190,7 @@ const small = (image: sharp.Sharp): Promise<Buffer> => image.removeAlpha().webp(
 const painted = ['ivory', 'lagoon', 'coral', 'midnight', 'warrior', 'ranger'].filter((name) => existsSync(`${from}.${name}.png`));
 const colours: Array<[string, () => Promise<Buffer>]> = painted.map((name) => [name, () => small(sharp(`${from}.${name}.png`).resize(2048, 2048))]);
 // Elian's navy lies outside the hues the dyes turn: his builder paints his other colours (DYES=1).
-if (!painted.length && !hero.startsWith('elian') && hero !== 'king') {
+if (!painted.length && !hero.startsWith('elian') && hero !== 'king' && hero !== 'smith') {
   const { data, info } = await sharp(picture).resize(2048, 2048).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   for (const [name, to] of Object.entries(DYES)) colours.push([name, () => small(sharp(dye(data, to), { raw: { width: info.width, height: info.height, channels: 4 } }))]);
 }

@@ -695,6 +695,9 @@ export const CUES: Record<string, AudioCue> = {
   emberbrand_light: { release: mix(SOLAR.kindle(0.9), SOLAR.burn(1.4, 0.6), at(0.4, STEEL.draw(0.9))), priority: 4 },
   // Quenched: a hiss.
   emberbrand_out: { release: L([s('air', 0.9, { rate: 0.6 }), s('fire_loop', 0.4, { dur: 0.6 })]), priority: 4, tier: 'soft' },
+  // #285: a hammer on hot iron, and the anvil that sings after it; iron into the tub.
+  'smith:strike': { release: L([s('steel_hit', 0.9, { rate: 1.18 }), s('clang', 0.4, { rate: 1.45, at: 0.012 }), s('wood_push', 0.25, { rate: 0.8 })]), priority: 1, tier: 'hit' },
+  'smith:quench': { release: L([s('splash', 0.5, { rate: 1.1 }), s('air', 0.9, { rate: 0.72, at: 0.05 }), s('fire_loop', 0.35, { dur: 1.1, at: 0.08 })]), priority: 1, tier: 'soft' },
   sunfall: { release: mix(CLOTH(0.6), at(0.8, STEEL.heave(0.85)), at(0.5, SOLAR.kindle(0.8))), impact: STEEL.chop(0.8), priority: 4 },
   sunfall_leap: { release: mix(FEET(0.8), at(0.7, GALE.breath(1.4)), at(0.5, SOLAR.kindle(0.9))), priority: 3 },
   sunfall_land: { release: mix(L([s('fire_blast', 1, { rate: 0.9, dur: 1.3 })]), STONE.hit(0.75)), tier: 'roar', priority: 5, weight: 'heavy' },

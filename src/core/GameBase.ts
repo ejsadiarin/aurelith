@@ -14,6 +14,7 @@ import { keepOwn, type Look, type OutfitId, type OwnHero, sanitizeOwn } from '..
 import { picturesOf } from '../ui/HeroStage';
 import type { ShotPath } from '../game/aimPath';
 import type { WeaponFamily, Beside } from '../game/builds';
+import { removeEntry, takeMany } from '../game/inventory';
 import { CAMERA } from './cameraRig';
 import { defaultLoadout, slotActionFor, type UltimateId } from '../game/loadout';
 import type { ChargeSpell } from '../game/aimShapes';
@@ -673,10 +674,7 @@ export class GameBase {
     if (!king || !this.pilgrim) return;
     king.host = {
       memory: () => this.pilgrim?.king ?? null,
-      knows: () => {
-        const { pilgrim } = this;
-        return { name: pilgrim?.own?.name || HEROES[pilgrim?.heroId ?? 'seraphine'].name, stones: Object.values(pilgrim?.litShrines ?? {}).filter(Boolean).length, warden: pilgrim?.bossDefeated ?? false, family: pilgrim?.family ?? 'katana' };
-      },
+      knows: () => this.known(),
       parted: () => this.save(),
       beat: (beat, at) => this.kingBeat(beat, at),
     };
@@ -689,6 +687,48 @@ export class GameBase {
     if (!advisor) return;
     await this.buildAhead(advisor.group);
     this.world.attend(advisor);
+  }
+
+  /** #285: the smith at his forge, once somebody comes near the market. */
+  protected async raiseSmith(): Promise<void> {
+    if (!('vrm-smith' in ASSET_INDEX) || !vrmRigRequested()) return;
+    const [{ loadKing }, { SmithBody }, { forTheSmith, thingOf }, { dayOf }] = await Promise.all([import('../visuals/vrm'), import('../world/kingdom/SmithBody'), import('../world/kingdom/smithTalk'), import('../game/friends')]);
+    const rig = await loadKing(this.assets, 'smith').catch(() => null);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const smith = rig && this.world.makeSmith((shop, physics) => new SmithBody(rig, shop, physics));
+    if (!smith) return;
+    const offered = (): ReturnType<typeof forTheSmith> => {
+      const { pilgrim } = this;
+      // Nothing that one of the two builds or the second hand counts on.
+      return pilgrim ? forTheSmith(pilgrim.bag, (id, family) => family === pilgrim.second || pilgrim.builds.some((b) => b && Object.values(b.items).includes(id))) : [];
+    };
+    smith.host = {
+      memory: () => this.pilgrim?.friend('smith') ?? null,
+      knows: () => ({ ...this.known(), king: this.pilgrim?.king.step ?? 0 }),
+      offered,
+      give: (id) => {
+        const { pilgrim } = this;
+        const one = offered().find((o) => o.id === id);
+        if (!pilgrim || !one) return false;
+        const thing = thingOf(one.kind);
+        if (!(thing ? takeMany(pilgrim.bag, thing, 1) : removeEntry(pilgrim.bag, id))) return false;
+        pilgrim.bagChanged();
+        this.audio.pickup(1);
+        this.ui.refreshPanels();
+        return true;
+      },
+      day: () => dayOf(this.pilgrim?.playTime ?? 0),
+      parted: () => this.save(),
+      sound: (what, at) => void this.audio.cue(`smith:${what}`, { at, gain: what === 'strike' ? 0.55 + 0.2 * Math.random() : 0.7 }),
+    };
+    await this.buildAhead(smith.group);
+    this.world.employ(smith);
+  }
+
+  /** What people who know the hero know of them without being told. */
+  private known(): { name: string; stones: number; warden: boolean; family: WeaponFamily } {
+    const { pilgrim } = this;
+    return { name: pilgrim?.own?.name || HEROES[pilgrim?.heroId ?? 'seraphine'].name, stones: Object.values(pilgrim?.litShrines ?? {}).filter(Boolean).length, warden: pilgrim?.bossDefeated ?? false, family: pilgrim?.family ?? 'katana' };
   }
 
   /** The camera trembles (`CameraDirector`). */

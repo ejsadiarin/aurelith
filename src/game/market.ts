@@ -40,6 +40,10 @@ export const PRICE: Record<ConsumableId, { buy: number; sell: number }> = {
   orange: { buy: 2, sell: 0 },
   smokedfish: { buy: 4, sell: 0 },
   posy: { buy: 3, sell: 0 },
+  wine: { buy: 14, sell: 0 },
+  ale: { buy: 6, sell: 0 },
+  roast: { buy: 12, sell: 0 },
+  starore: { buy: 60, sell: 12 },
 };
 
 export const relicPrice = (item: Item): number => Math.max(4, Math.round(itemScore(item) * WORTH[item.rarity]));
@@ -176,10 +180,10 @@ export function barter(p: Pocket, id: string): { relic?: Item } | Refusal {
 
 export const nameOfGain = (get: Trade['get']): string => ('pence' in get ? `${get.pence} sunpence` : 'id' in get ? `${CONSUMABLES[get.id].name}${get.count > 1 ? ` ×${get.count}` : ''}` : 'An heirloom of his');
 
-/** What a Hollow leaves: sunpence it once carried, and splinters of glass. `roll` 0…1. */
-export function spoils(kind: string, elite: boolean, roll: number): { pence: number; glass: number } {
-  if (kind === 'warden') return { pence: 80, glass: 6 };
-  if (kind === 'golem') return { pence: 9, glass: 3 };
+/** What a Hollow leaves: sunpence it once carried, splinters of glass, and in the stone ones now and then star iron (#285). `roll` 0…1. */
+export function spoils(kind: string, elite: boolean, roll: number): { pence: number; glass: number; ore?: number } {
+  if (kind === 'warden') return { pence: 80, glass: 6, ore: 1 };
+  if (kind === 'golem') return { pence: 9, glass: 3, ...(roll < 0.35 && { ore: 1 }) };
   if (elite) return { pence: 6, glass: 2 };
   return { pence: 1 + Math.floor(roll * 3), glass: roll < 0.4 ? 1 : 0 };
 }

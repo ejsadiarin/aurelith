@@ -64,6 +64,7 @@
     "people:check": "tsx scripts/people-check.ts",
     "seats:check": "tsx scripts/seats-check.ts",
     "talk:check": "tsx scripts/talk-check.ts",
+    "smith:check": "tsx scripts/smith-check.ts",
     "dragon:check": "tsx scripts/dragon-watch.ts",
     "camera:check": "tsx scripts/camera-check.ts",
     "footing:check": "tsx scripts/footing-check.ts",

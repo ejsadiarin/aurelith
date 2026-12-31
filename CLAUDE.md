@@ -166,7 +166,7 @@ The private repository `aurelith-notes` (beside this one, `~/personal/aurelith-n
   tables over `switch` chains for abilities, items and audio cues.
 - Match the existing style; keep changes surgical. Behaviour-preserving refactors get their own
   commits and must pass the smoke test before and after.
-- Save data (v23) is `localStorage 'aurelith.save.v1'`; bump `SaveData.version` and migrate when the shape
+- Save data (v24) is `localStorage 'aurelith.save.v1'`; bump `SaveData.version` and migrate when the shape
   changes. The training run uses `aurelith.training` and never touches the main save.
 
 ## Release flow

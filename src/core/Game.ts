@@ -4,6 +4,8 @@ import type { OwnHero } from '../game/looks';
 import type { Crowd } from '../world/kingdom/Crowd';
 import type { KingBody } from '../world/kingdom/KingBody';
 import type { KingPlace } from '../world/kingdom/king';
+import type { SmithBody } from '../world/kingdom/SmithBody';
+import type { Act } from '../world/kingdom/smithWork';
 import type { WhiteDragon } from '../world/kingdom/WhiteDragon';
 import { mood } from '../world/anime/moods';
 import { MatterView } from '../visuals/vfx/matter/MatterView';
@@ -159,6 +161,7 @@ export class Game extends SettingsLayer {
     this.world.update(worldDt, this.elapsed, this.playerPos);
     if (this.world.wantsPeople(this.playerPos)) void this.peopleCaldrath();
     if (this.pilgrim && this.world.wantsKing(this.playerPos)) void this.raiseKing();
+    if (this.pilgrim && this.world.wantsSmith(this.playerPos)) void this.raiseSmith();
     if (this.pilgrim) {
       this.pilgrim.hour = mood.hour;
       const { dragon } = this.world;
@@ -703,6 +706,13 @@ export class Game extends SettingsLayer {
     if (!king) return null;
     if ('place' in what || 'grave' in what) king.put('place' in what ? (what.place ?? null) : king.held, 'grave' in what ? (what.grave ?? null) : king.forced);
     return king.state();
+  }
+
+  /** #285: the smith; `act` keeps him at one part of his work, `null` lets go. */
+  debugSmith(act?: Act | null): ReturnType<SmithBody['state']> | null {
+    const { smith } = this.world;
+    if (act !== undefined) smith?.put(act);
+    return smith?.state() ?? null;
   }
 
   /** #265: what the white dragon does; begin something else, some seconds in it. */

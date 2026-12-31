@@ -1,4 +1,5 @@
 import type { KingMemory } from '../world/kingdom/kingMemory';
+import type { Friends } from './friends';
 import type { OwnHero } from './looks';
 import type { Companion } from './companions';
 import type { ConsumableId } from './inventory';
@@ -280,6 +281,8 @@ export interface SaveData {
   /** #281 (save v23): what King Darius remembers of the player; v22 only counted the talks (`kingTalks`). */
   king?: KingMemory;
   kingTalks?: number;
+  /** #285 (save v24): what everybody else remembers of the player, by person. */
+  friends?: Friends;
   muted: boolean;
   savedAt: number;
   /** Terrain v2 (#18): replayable ground edits since the journey began. */
