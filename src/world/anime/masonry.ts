@@ -222,6 +222,17 @@ ${WAYS_COLOR}
         maC *= coat * (0.9 + 0.16 * maFbm(maWall * vec2(0.7, 1.9))) * mix(vec3(1.0), vec3(0.86, 0.84, 0.8), smoothstep(0.55, 0.8, maNoise(vec2(maWall.x * 1.7, maWall.y * 0.16 + 5.0))) * 0.6);
       }
       maC *= 0.93 + 0.14 * maFbm(maWall * 1.3 + vMaP.y);
+#ifdef MA_WAYS
+      // Kerbs, gutters and what is let into the floor: hewn stone and old brass, not paint.
+      vec2 k = vMaP.xz + vMaP.y;
+      float hue = max(maC.r, max(maC.g, maC.b)), dull = min(maC.r, min(maC.g, maC.b)) / max(hue, 0.01);
+      float grain = (maNoise(k * vec2(7.0, 19.0)) - 0.5) * 0.2 + (maNoise(k * 41.0) - 0.5) * 0.14;
+      float tread = smoothstep(0.3, 0.72, maNoise(k * 1.6 + 44.0));
+      vec3 hewn = mix(vec3(dot(maC, vec3(0.3, 0.55, 0.15))), maC, 0.6) * vec3(0.94, 0.99, 1.08) * (0.86 + 0.28 * maFbm(k * 0.9)) * (1.0 + grain * exp(-maFar * 0.08));
+      vec3 old = mix(vec3(0.27, 0.18, 0.085), vec3(0.72, 0.5, 0.2), tread) * (1.0 + 0.6 * grain);
+      maC = mix(old, hewn, smoothstep(0.34, 0.5, dull));
+      maRough = mix(0.45, 0.8, smoothstep(0.34, 0.5, dull));
+#endif
     }
     // Paint brighter than white is a light of its own (light.ts): no pale stone may get there by its grain, or single ones glow at night.
     diffuseColor.rgb = min(maC, max(vec3(0.96), diffuseColor.rgb));
@@ -266,8 +277,8 @@ export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStan
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = maRough;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb * mix(1.0, maFires(vMaP, vMaN), maFlood);')
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + maTilt);');
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n  normal = normalize(normal + ${ways ? '(viewMatrix * vec4(maTilt, 0.0)).xyz' : 'maTilt'});`);
   };
-  material.customProgramCacheKey = () => `aurelith-masonry-10${ways ? '-ways' : ''}`;
+  material.customProgramCacheKey = () => `aurelith-masonry-11${ways ? '-ways' : ''}`;
   return material;
 }

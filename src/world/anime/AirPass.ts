@@ -365,18 +365,22 @@ export class AirPass extends Pass {
           float dull = clamp(base.a, 0.0, 1.0);
           if (!sky && uPolish > 0.0 && dull < 0.985) {
             // Worn stone draws every light out toward the eye.
-            float reach = 0.05 * (1.25 - (1.0 - dull) / 0.8 * 0.7);
+            float shine = (1.0 - dull) / 0.8;
+            float reach = 0.066 * (1.25 - shine * 0.6);
+            // Blue night lies on stone as grey: measured on the night reference, a third of the blue goes and warmth comes back.
+            float dark = smoothstep(0.3, 1.0, uPolish) * smoothstep(0.0, 0.05, 1.0 - dull) * smoothstep(1.0, 2.2, col.b / max(col.r, 1e-4));
+            col = mix(col, dot(col, vec3(0.3, 0.5, 0.2)) * vec3(0.92, 1.0, 1.75), 0.62 * dark);
             vec4 sum = vec4(0.0);
             float all = 0.0;
             for (int i = -7; i <= 7; i++) {
               float o = float(i) / 7.0;
               float w = exp(-o * o * 2.2);
-              vec4 l = texture2D(uMirror, vUv + vec2((i & 1) == 0 ? 0.0012 : -0.0012, o * reach));
+              vec4 l = texture2D(uMirror, vUv + vec2((i & 1) == 0 ? 0.0022 : -0.0022, o * reach));
               sum += vec4(l.rgb * l.a, l.a) * w;
               all += w;
             }
             float facing = clamp(-dir.y, 0.0, 1.0);
-            float film = (1.0 - dull) / 0.8 * (0.1 + 0.62 * pow(1.0 - facing, 3.0)) * uPolish * exp(-dist * 0.012);
+            float film = shine * (0.08 + 0.16 * shine + 0.6 * pow(1.0 - facing, 3.0)) * uPolish * exp(-dist * 0.012);
             if (sum.a > 1e-3) col = mix(col, sum.rgb / sum.a, film * min(1.0, 1.4 * sum.a / all));
           }
           if (uStrides > 0) {

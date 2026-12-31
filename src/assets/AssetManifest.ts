@@ -136,9 +136,9 @@ export const ASSETS: readonly AssetEntry[] = [
   // Highbell (#239): assets-src/blender/world/highbell.py.
   { id: 'world-highbell', url: 'assets/world/highbell.glb', kind: 'gltf', group: 'boot', bytes: 2212908 },
   // Caldrath (#265): assets-src/blender/world/caldrath.py.
-  { id: 'world-caldrath', url: 'assets/world/caldrath.glb', kind: 'gltf', group: 'lazy', bytes: 1354680 },
+  { id: 'world-caldrath', url: 'assets/world/caldrath.glb', kind: 'gltf', group: 'lazy', bytes: 1244256 },
   { id: 'world-caldrath-castle', url: 'assets/world/caldrath-castle.glb', kind: 'gltf', group: 'lazy', bytes: 5066176 },
-  { id: 'world-caldrath-market', url: 'assets/world/caldrath-market.glb', kind: 'gltf', group: 'lazy', bytes: 899940 },
+  { id: 'world-caldrath-market', url: 'assets/world/caldrath-market.glb', kind: 'gltf', group: 'lazy', bytes: 907524 },
   { id: 'world-caldrath-dragon', url: 'assets/world/caldrath-dragon.glb', kind: 'gltf', group: 'lazy', bytes: 439564 },
   { id: 'world-caldrath-way', url: 'assets/world/caldrath-way.glb', kind: 'gltf', group: 'lazy', bytes: 757072 },
   // Emberwick's houses: assets-src/blender/world/houses.py.

@@ -33,6 +33,8 @@ LEAD = (*srgb(0x55617A), 0.0)
 DOOR = (*srgb(0x7B4A2A), 0.0)
 IRON = (*srgb(0x3C3A40), 0.0)
 WARM = (*srgb(0xFFC978), 0.0)
+# The alpha that tells a pane with a room behind it.
+ROOM = 0.3
 AWNING = (*srgb(0x9C2F3C), 0.0)
 AWNING_L = (*srgb(0xD9B98A), 0.0)
 POT = (*srgb(0xB4683F), 0.0)
@@ -97,6 +99,12 @@ def blooms(s, x0, x1, y, z, colour, seed, k=1.0):
             s.c[i] = np.concatenate([s.c[i], np.zeros((len(s.c[i]), 1), np.float32)], 1)
 
 
+def room(w, x0, x1, y, z0, z1):
+    """A pane one looks through: across and up in red and green, blue its own number. `paneRoom` (shopLight.ts) paints what is behind."""
+    n = (x0 * 0.37 + z0 * 0.61 + y * 0.13 + 7.3) % 1.0
+    w.add(np.array([(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)]), [[0, 1, 2, 3]], np.array([(0, 0, n, ROOM), (1, 0, n, ROOM), (1, 1, n, ROOM), (0, 1, n, ROOM)]), n=np.tile([0, -1.0, 0], (4, 1)))
+
+
 def pane(s, w, x, y, z, wide, tall, bars=(1, 2), flowers=None, seed=0, sill=True, stone=False):
     """A window: a deep frame, warm glass behind it, bars, a sill, perhaps a flower box. y is the wall's face."""
     hw = wide / 2
@@ -105,7 +113,7 @@ def pane(s, w, x, y, z, wide, tall, bars=(1, 2), flowers=None, seed=0, sill=True
     for sx in (-1, 1):
         bar(s, x + sx * hw, x + sx * (hw + r), y - 0.09, y + 0.05, z, z + tall, rim)
     bar(s, x - hw - r, x + hw + r, y - 0.1, y + 0.05, z + tall, z + tall + r * 1.25, rim)
-    quad(w, (x - hw, y - 0.02, z), (x + hw, y - 0.02, z), (x + hw, y - 0.02, z + tall), (x - hw, y - 0.02, z + tall), WARM, (0, -1, 0))
+    room(w, x - hw, x + hw, y - 0.02, z, z + tall)
     for i in range(1, bars[0] + 1):
         q = x - hw + wide * i / (bars[0] + 1)
         bar(s, q - 0.03, q + 0.03, y - 0.06, y, z, z + tall, TIMBER)
@@ -483,7 +491,7 @@ def tavern():
 
 
 def street():
-    """Six metres of the King's Way, 22 m from wall to wall: a crowned roadway of slabs, wheel stones and a gutter each side, a raised pavement."""
+    """Six metres of the King's Way, 22 m from wall to wall: a crowned roadway of slabs (their bond is `ways.ts`) and a gutter each side, a raised pavement."""
     s = Soup()
     rnd = np.random.default_rng(7)
     L = 3.0
@@ -491,13 +499,6 @@ def street():
     for (xa, za), (xb, zb) in zip(prof, prof[1:]):
         quad(s, (xa, -L, za), (xb, -L, zb), (xb, L, zb), (xa, L, za), (*srgb(0xB3A58C), 0.75), (0, 0, 1))
     for sg in (-1, 1):
-        # Two lines of worn wheel stones, polished paler.
-        for i in range(8):
-            a = -L + 6 * i / 8
-            g = rnd.uniform(0.92, 1.08)
-            for x in (2.1, 3.3):
-                h = 0.13 - (x - 2) * 0.01
-                box(s, sg * x - 0.27, sg * x + 0.27, a + 0.012, a + 0.738, h - 0.2, h + 0.025, (*shade(srgb(0x9A9182), g), 0.0), 0.03)
         # The gutter: a run of hollowed stones below the kerb.
         for i in range(6):
             a = -L + i
