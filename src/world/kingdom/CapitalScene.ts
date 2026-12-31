@@ -6,11 +6,13 @@ import type { Piece } from '../anime/Places';
 import { mood } from '../anime/moods';
 import { addShelter } from '../anime/shelter';
 import { mulberry32, noise2 } from '../noise';
-import { CityField } from './CityField';
+import { CityField, type Thing } from './CityField';
 import { fallingWater } from './fallingWater';
 import { bloomMaterial } from './bloom';
 import { houseGlass, SHOP_LIGHTS, shopGlass, shopLight } from './shopLight';
 import { HarbourBoats } from './HarbourBoats';
+import { Rooms } from './RoomScene';
+import { HOUSES, roomData } from './rooms';
 import { RoyalHall } from './RoyalHall';
 import { Seats } from './seats';
 import { STORE_AT, type StoreId } from '../../game/stores';
@@ -80,10 +82,15 @@ export class CapitalScene {
   readonly stores: ReadonlyArray<{ store: StoreId; x: number; y: number; z: number; reach: number }>;
   /** Inside the castle: `World.cullScatter` tells it where the eye is. */
   readonly royal: RoyalHall;
+  /** The houses one walks into (#286); `World.cullScatter` tells them where the eye is, too. */
+  readonly rooms: Rooms;
+  private readonly pieces: Map<string, Piece>;
 
-  constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
+  constructor(pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
-    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : /^cd-lighthouse.*-glass$/.test(part) ? this.beacon : part.endsWith('-water') ? this.water : part.endsWith('-bloom') ? this.bloom : part.endsWith('-warm') ? (/^cd-(stall|fishstall)/.test(part) ? this.stallWares : part.startsWith('cd-common') ? this.shopWares : this.warmStone) : part.startsWith('cd-shop') && part.endsWith('-glass') ? this.shopGlass : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain|ascent|lighthouse|pier|quay/.test(part) ? this.castleStone : this.stone));
+    this.pieces = new Map(pieces);
+    const material = (part: string): THREE.Material => (part === 'cd-oath-glass' ? this.ember : /^cd-lighthouse.*-glass$/.test(part) ? this.beacon : part.endsWith('-water') ? this.water : part.endsWith('-bloom') ? this.bloom : part.endsWith('-warm') ? (/^cd-(stall|fishstall)/.test(part) ? this.stallWares : part.startsWith('cd-common') ? this.shopWares : this.warmStone) : part.startsWith('cd-shop') && part.endsWith('-glass') ? this.shopGlass : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain|ascent|lighthouse|pier|quay/.test(part) ? this.castleStone : this.stone);
+    this.field = new CityField(this.pieces, material);
     // Over the paving, which is itself drawn a little toward the eye.
     this.ways.polygonOffset = true;
     this.ways.polygonOffsetFactor = -3;
@@ -122,23 +129,40 @@ export class CapitalScene {
     this.hill(ground);
     for (const { name, x, y, z, yaw, size } of city) if (name !== 'cd-light') this.stand(name, x, y, z, yaw, size);
     this.lights(city);
-    this.seats = new Seats(this.stands);
+    this.seats = new Seats(this.stands, new Map(Object.entries(HOUSES).map(([name, { kind }]) => [name, roomData(kind).seats])));
     const spot = new THREE.Vector3();
     this.stores = Object.entries(STORE_AT).flatMap(([piece, [store, ahead, reach]]) => (reach ? (this.stands.get(piece) ?? []) : []).map((m) => {
       const { x, y, z } = spot.set(0, 0, ahead).applyMatrix4(m);
       return { store, x, y, z, reach };
     }));
+    const things = new Map<string, Thing[]>();
     for (const [name, at] of this.stands) {
       if (ALONE.test(name)) this.draw(name, at);
       else {
-        this.field.add(name, at);
-        this.solid(name, at);
+        things.set(name, this.field.add(name, at));
       }
     }
-    // Whichever pane is drawn first tells all of them the time of day.
-    for (const o of this.field.group.children) if (o instanceof THREE.Mesh && (o.material === this.glass || o.material === this.shopGlass)) o.onBeforeRender = this.dusk;
+    this.tellPanes();
     this.boats = new HarbourBoats(this.pieces, this.stone, this.glass);
+    const turn = new THREE.Euler();
+    this.rooms = new Rooms(Object.keys(HOUSES).flatMap((name) => (this.stands.get(name) ?? []).map((m) => {
+      const { x, y, z } = spot.setFromMatrixPosition(m);
+      return { name, x, y, z, yaw: turn.setFromRotationMatrix(m, 'YXZ').y };
+    })), ground, { physics, field: this.field, pieces: this.pieces, material, things, collide: (g, m) => this.collide(g, m) });
+    for (const [name, at] of this.stands) if (!ALONE.test(name)) this.solid(name, at);
     this.group.add(this.field.group, this.boats.group);
+  }
+
+  /** Whichever pane is drawn first tells all of them the time of day. */
+  private tellPanes(): void {
+    for (const o of this.field.group.children) if (o instanceof THREE.Mesh && (o.material === this.glass || o.material === this.shopGlass)) o.onBeforeRender = this.dusk;
+  }
+
+  /** The rooms' own file has come (#286): what is to be built ahead of them. */
+  furnish(rooms: ReadonlyMap<string, Piece>): THREE.Group {
+    const group = this.rooms.furnish(rooms);
+    this.tellPanes();
+    return group;
   }
 
   /** The castle's hill: a bastion round its top, a wall along the carriage road. */
@@ -317,7 +341,8 @@ export class CapitalScene {
     const g = name.startsWith('cd-tree') ? STEM : (WHOLE.test(name) ? this.pieces.get(name) : (this.pieces.get(`${name}-lite`) ?? this.pieces.get(name)))?.geometry;
     // Chairs, stands and barrels: too small for the light version, but nobody walks through them.
     const about = this.pieces.get(`${name}-solid`)?.geometry;
-    for (const m of at) for (const shape of [g, about]) if (shape) this.collide(shape, m);
+    const opened = g && HOUSES[name] ? Rooms.opened(name, g) : g;
+    for (const m of at) for (const shape of [opened !== g && this.rooms.at(m) ? opened : g, about]) if (shape) this.collide(shape, m);
   }
 
   private collide(g: THREE.BufferGeometry, m: THREE.Matrix4): void {

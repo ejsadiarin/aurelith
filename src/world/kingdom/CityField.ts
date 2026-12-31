@@ -48,7 +48,9 @@ interface Quarter {
 }
 const QUARTER = 70;
 
-interface Thing {
+/** One of them where it stands. `off`: it is not drawn, something else stands for it (`Rooms`). */
+export interface Thing {
+  off?: boolean;
   at: THREE.Matrix4;
   ball: THREE.Sphere;
   /** One entry for each version: what is drawn, solid and panes. */
@@ -71,9 +73,10 @@ export class CityField {
   }
 
   /** Every place of one piece. */
-  add(name: string, places: readonly THREE.Matrix4[]): void {
+  add(name: string, places: readonly THREE.Matrix4[]): Thing[] {
     const whole = this.pieces.get(name);
-    if (!whole || places.length === 0) return;
+    if (!whole || places.length === 0) return [];
+    const made: Thing[] = [];
     const reach = reachOf(name);
     const versions = reach.tags.map((tag) => {
       // A block has no panes of its own: it borrows the light version's, so that the city is lit at night from afar.
@@ -86,6 +89,7 @@ export class CityField {
     const ball = whole.geometry.boundingSphere!;
     for (const at of places) {
       const thing: Thing = { at, ball: ball.clone().applyMatrix4(at), versions, to: reach.to };
+      made.push(thing);
       const { x, z } = thing.ball.center;
       const key = `${Math.floor(x / QUARTER)},${Math.floor(z / QUARTER)}`;
       const quarter = this.quarters.get(key);
@@ -94,6 +98,7 @@ export class CityField {
         quarter.ball.union(thing.ball);
       } else this.quarters.set(key, { ball: thing.ball.clone(), things: [thing] });
     }
+    return made;
   }
 
   private bucket(key: string, part: string, piece: Piece, most: number): Bucket {
@@ -124,6 +129,7 @@ export class CityField {
       const inShade = shade.intersectsSphere(quarter.ball);
       if (!inView && !inShade) continue;
       for (const thing of quarter.things) {
+        if (thing.off) continue;
         const { ball, to } = thing;
         const shades = inShade && shade.intersectsSphere(ball);
         if (!shades && !(inView && seen.intersectsSphere(ball))) continue;

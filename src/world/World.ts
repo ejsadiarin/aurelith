@@ -74,6 +74,9 @@ import type { SavedTerrainEdit, SavedWorld } from '../game/types';
 import { CharacterMover, LAYER, Physics, WALK_BLOCKERS, type Rapier } from '../physics/Physics';
 import { BatchObject, groupParts, type BatchPart } from '../destruction/Batches';
 import { LASTLIGHT, lastlightPlacements } from './village/Lastlight';
+import { masonry } from './anime/masonry';
+import { lodgers } from './kingdom/lodgers';
+import type { Rooms } from './kingdom/RoomScene';
 import { HOME, homeGrass, insideHome } from './village/home';
 import { HomeScene } from './village/HomeScene';
 import { damp } from '../visuals/characters/ProceduralKit';
@@ -752,6 +755,35 @@ export class World {
     this.group.add(this.capital.group);
   }
 
+  /** #286: the houses one walks into. */
+  get rooms(): Rooms | null {
+    return this.capital?.rooms ?? null;
+  }
+
+  /** What people hold; it comes with the rooms, before or after the people themselves. */
+  private readonly inHands = new Map<string, THREE.BufferGeometry>();
+  private readonly held = masonry('town');
+
+  private holdThings(): void {
+    const { citizens } = this;
+    if (!citizens) return;
+    for (const [name, g] of this.inHands) citizens.things.set(name, g);
+    this.held.emissive.setRGB(0.42, 0.32, 0.2);
+    citizens.stuff = this.held;
+  }
+
+  /** The rooms have come; `build` makes their programs before they are seen. */
+  async furnishCapital(gltf: GLTF | null, build: (group: THREE.Group) => Promise<void>): Promise<void> {
+    const { capital } = this;
+    if (!gltf || !capital) return;
+    const pieces = unpack(gltf);
+    for (const [name, { geometry }] of pieces) if (name.startsWith('cd-hold-')) this.inHands.set(name.slice(8), geometry);
+    this.holdThings();
+    const group = capital.furnish(pieces);
+    await build(group);
+    capital.group.add(group);
+  }
+
   /** Raised, not shown yet. */
   private raised: CapitalScene | null = null;
 
@@ -882,7 +914,10 @@ export class World {
   };
 
   peopleCaldrath(make: (people: readonly Person[], ground: (x: number, z: number) => number) => Crowd): Crowd {
-    this.citizens = make(this.people, (x, z) => kingdomFloor(x, z, this.terrainField.heightAt(x, z)));
+    this.citizens = make([...this.people, ...lodgers(this.rooms?.places ?? [])], (x, z) => kingdomFloor(x, z, this.terrainField.heightAt(x, z)));
+    const { rooms } = this;
+    if (rooms) this.citizens.roomShown = rooms.shown;
+    this.holdThings();
     this.group.add(this.citizens.group);
     this.valleyGroups.push(this.citizens.group);
     return this.citizens;
@@ -956,8 +991,13 @@ export class World {
     return level;
   }
 
+  /** In a room one can walk into: no moth's and no firefly's place. */
+  private roofed(x: number, z: number): boolean {
+    return insideHome(x, z) || (this.rooms?.over(x, z) ?? false);
+  }
+
   private suits(kind: SmallKind, x: number, z: number): number {
-    if (insideHome(x, z)) return 0;
+    if (this.roofed(x, z)) return 0;
     const region = outerness(x, z) > 0.5 ? sectorAt(x, z) : 'halo-fields';
     const dark = mood.night;
     const day = (1 - Math.min(1, dark * 2)) * (1 - mood.rain);
@@ -1076,7 +1116,7 @@ export class World {
       for (let i = 0, n = Math.min(24, 8 + r * 2); i < n; i++) {
         const a = (i / n) * Math.PI * 2 + r * 0.7;
         const [px, pz] = [x + Math.sin(a) * r, z + Math.cos(a) * r];
-        if (insideHome(px, pz)) continue;
+        if (this.roofed(px, pz)) continue;
         const y = this.terrainField.heightAt(px, pz);
         const over = physics.raycast(_vecRay.set(px, y + 0.6, pz), _up, 7, WALK_BLOCKERS);
         if (!over || over.distance < 1.5) continue;
@@ -1560,7 +1600,7 @@ export class World {
     // A floor above the terrain: a pier or a house is wood, a rock's top is rock.
     const raised = this.groundAt(x, z, y) > ground + 0.12;
     const prop = raised ? this.activeDestruction.matterAt(x, z) : null;
-    const deck = raised && (onPier(x, z) || insideHome(x, z) || (prop !== null && prop !== 'stone'));
+    const deck = raised && (onPier(x, z) || insideHome(x, z) || (this.rooms?.inside ?? null) !== null || (prop !== null && prop !== 'stone'));
     if (raised && !deck) return 'stone';
     if (!raised && this.zoneId === 'valley') {
       const sea = z > 400 && inland(x, z) < 0 ? 0 : -Infinity;
@@ -1947,10 +1987,11 @@ export class World {
     this.hemi.color.copy(mood.shade).multiplyScalar(1 + 0.9 * mood.night);
     this.hemi.groundColor.copy(mood.shade).multiplyScalar(0.55);
     // #236: under a roof with a fire the hero stands in lamplight, not in the blue of the night.
-    this.roomLight = damp(this.roomLight, this.zoneId === 'valley' && ((this.home && insideHome(focus.x, focus.z)) || this.capital?.royal.holds(focus)) ? 1 : 0, 3, dt);
+    this.roomLight = damp(this.roomLight, this.zoneId === 'valley' && ((this.home && insideHome(focus.x, focus.z)) || this.rooms?.inside || this.capital?.royal.holds(focus)) ? 1 : 0, 3, dt);
     if (this.roomLight > 0.01) {
       // #276: so it is in the royal hall, but by day that is lit through its windows.
-      const k = this.roomLight * ((this.home && insideHome(focus.x, focus.z) ? 0.3 : 0) + 0.6 * mood.night);
+      // #286: in Caldrath's rooms the lamps win from the evening on, before the night has come.
+      const k = this.roomLight * (this.rooms?.inside ? 0.38 + 0.5 * Math.max(mood.night, mood.shares[2]) : (this.home && insideHome(focus.x, focus.z) ? 0.3 : 0) + 0.6 * mood.night);
       lamplit(this.sun.color, k);
       lamplit(this.hemi.color, k);
       lamplit(this.hemi.groundColor, k);
@@ -1991,6 +2032,8 @@ export class World {
       this.grass.update(focus, this.viewCamera, dt);
       this.villagers.update(dt, elapsed, focus, mood.rain);
       this.townsfolk.update(dt, elapsed, focus, mood.rain);
+      this.rooms?.update(dt, elapsed, focus);
+      if (this.citizens) this.citizens.within = this.rooms?.inside?.id ?? null;
       this.citizens?.update(dt, elapsed, mood.hour, focus);
       this.king?.update(dt, elapsed, focus);
       this.advisor?.update(dt, elapsed, focus);
@@ -2143,6 +2186,7 @@ export class World {
     if (!this.capital?.group.parent) return;
     this.capital.field.cull(this.seenAt, this.seen, this.sun.shadow.getFrustum());
     this.capital.royal.update(this.seenAt);
+    this.capital.rooms.look(this.seenAt);
     this.capital.boats.update(this.seenAt, this.seen, mood.hour);
     this.citizens?.cull(this.seenAt, this.seen, this.sun.shadow.getFrustum());
   }

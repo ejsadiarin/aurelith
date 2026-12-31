@@ -31,6 +31,8 @@ export interface AurelithDebugApi {
   hide: (name: string, on: boolean) => number;
   /** Caldrath's people (#266): how many there are, have bodies, are drawn; null until somebody comes near. */
   citizens: (line?: Parameters<Crowd['lineUp']>) => ReturnType<Crowd['state']> | null;
+  /** #286: the houses one walks into. */
+  rooms: () => ReturnType<Game['debugRooms']>;
   /** The white dragon of Caldrath (#265): what it does; begin something else, `into` seconds in it. */
   king: (what?: Parameters<Game['debugKing']>[0]) => ReturnType<Game['debugKing']>;
   dragon: (doing?: Parameters<WhiteDragon['begin']>[0], into?: number) => ReturnType<WhiteDragon['state']> | null;
@@ -173,6 +175,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     teleport: (x, z, y) => game.debugTeleport(x, z, y),
     creatures: () => game.debugCreatures(),
     citizens: (line) => game.debugCitizens(line),
+    rooms: () => game.debugRooms(),
     king: (what) => game.debugKing(what),
     dragon: (doing, into) => game.debugDragon(doing, into),
     get companions() {

@@ -643,8 +643,17 @@ export class GameBase {
 
   private caldrath: Promise<void> | null = null;
 
+  /** #286: what lies behind the kingdom's doors, once somebody comes near it; the doors stay shut until it is there. */
+  private async furnishCaldrath(): Promise<void> {
+    const { rooms } = this.world;
+    if (!rooms || !('world-caldrath-rooms' in ASSET_INDEX)) return;
+    rooms.onDoor = (at, open) => this.audio.cue('strike:wood:force', { at, gain: open ? 0.16 : 0.24 });
+    await this.world.furnishCapital(await this.assets.load<GLTF>('world-caldrath-rooms').catch(() => null), (group) => this.buildAhead(group));
+  }
+
   /** #266: Caldrath's people come when somebody comes to the kingdom, one kind after another. */
   protected async peopleCaldrath(): Promise<void> {
+    void this.furnishCaldrath();
     if (!this.animeKit) return;
     const [{ prepareFolk, CALDRATH_FOLK }, { Crowd }] = await Promise.all([import('../visuals/hollow/AnimeKit'), import('../world/kingdom/Crowd')]);
     const kit = this.animeKit;

@@ -24,10 +24,11 @@ export class Seats {
   readonly all: WorldSeat[] = [];
   private readonly cells = new Map<string, WorldSeat[]>();
 
-  constructor(stands: ReadonlyMap<string, readonly THREE.Matrix4[]>) {
+  /** `rooms`: more of them on the same pieces, behind their doors (`rooms.json`). */
+  constructor(stands: ReadonlyMap<string, readonly THREE.Matrix4[]>, rooms: ReadonlyMap<string, readonly number[][]> = new Map()) {
     const p = new THREE.Vector3();
     const e = new THREE.Euler(0, 0, 0, 'YXZ');
-    for (const [piece, list] of Object.entries(SEATS)) {
+    for (const [piece, list] of [...Object.entries(SEATS), ...rooms]) {
       for (const m of stands.get(piece) ?? []) {
         const turn = e.setFromRotationMatrix(new THREE.Matrix4().extractRotation(m), 'YXZ').y;
         for (const [x, y, z, look] of list) {

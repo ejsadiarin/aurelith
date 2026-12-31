@@ -297,10 +297,11 @@ export class EncounterDirector extends TidalStance {
     if (!target) target = this.homeTarget();
     // #233: the folk of Lastlight have a word for whoever stops by.
     if (this.dialogue.open) target = null;
-    else if ((!target || target.kind === 'pet') && !this.inCombat && !this.flight.active) {
+    else if ((!target || target.kind === 'pet' || target.kind === 'sit') && !this.inCombat && !this.flight.active) {
       // Between an animal and a person the nearer one has the key.
       const near = this.world.talk.nearest(this.playerPos.x, this.playerPos.z, 2.8);
-      if (near && near.distance < (target?.distance ?? Infinity)) {
+      // Before a stool at the bar stands somebody one looks at: them, not the stool (#286).
+      if (near && (target?.kind === 'sit' ? this.looksAt(near.id) : near.distance < (target?.distance ?? Infinity))) {
         target = { kind: 'talk', label: `Talk to ${this.world.talk.voice(near.id).name}`, distance: near.distance, folk: near.id };
         // The animal's wish would read like the person's.
         second = null;
@@ -312,15 +313,42 @@ export class EncounterDirector extends TidalStance {
     }
   }
 
+  /** Whether the hero is turned to somebody, more than to the seat within reach. */
+  private looksAt(id: number): boolean {
+    const seat = this.world.seatNear(this.playerPos);
+    if (!seat || !this.world.talk.face(id, _vecA)) return false;
+    const off = (x: number, z: number): number => Math.abs(Math.atan2(Math.sin(Math.atan2(x - this.playerPos.x, z - this.playerPos.z) - this.playerFacing), Math.cos(Math.atan2(x - this.playerPos.x, z - this.playerPos.z) - this.playerFacing)));
+    const turned = off(_vecA.x, _vecA.z);
+    return turned < 0.5 && turned < off(seat.x, seat.z) - 0.08;
+  }
+
   /** #235: eye to eye with whoever is spoken to. */
   protected readonly dialogue = new Dialogue({
     voice: (id) => this.world.talk.voice(id),
     face: (id, out) => this.world.talk.face(id, out),
-    said: (id, line) => this.world.talk.said(id, line),
-    chose: (id, choice) => this.world.talk.chose(id, choice),
+    said: (id, line) => {
+      this.world.talk.said(id, line);
+      if (line) return;
+      const { showing } = this;
+      this.showing = null;
+      if (showing && this.loco.wanted === 0 && this.mode === 'playing' && !this.inCombat) this.openStore(showing);
+    },
+    chose: (id, choice) => {
+      this.showing = choice.store ?? null;
+      this.world.talk.chose(id, choice);
+    },
     ready: (id) => this.world.talk.ready(id),
     show: (view) => this.ui.talk.show(view, this.keyOf('interact')),
   });
+
+  /** #286: whose wares come up when this talk ends. */
+  private showing: StoreId | null = null;
+
+  private openStore(store: StoreId): void {
+    this.moveTarget = null;
+    this.shopOf = store;
+    this.ui.openShop(store);
+  }
 
   protected override answerTalk(i: number, pick: boolean): void {
     if (pick) this.dialogue.choose(i);
@@ -367,7 +395,13 @@ export class EncounterDirector extends TidalStance {
   private restTurn = 0;
 
   protected override indoors(): boolean {
+    if (this.world.rooms?.inside) return true;
     return this.world.home !== null && this.world.zone === 'valley' && this.playerPos.y < this.world.home.level + HOME.ceiling && insideHome(this.playerPos.x, this.playerPos.z);
+  }
+
+  /** #286: a hall leaves the camera more room than a kitchen. */
+  protected override roomBoom(): number {
+    return this.world.rooms?.inside?.house.boom ?? super.roomBoom();
   }
 
   /** What the house has for the hand: its door, a place to sit, a place to lie, or getting up again. */
@@ -548,9 +582,7 @@ export class EncounterDirector extends TidalStance {
       this.shopOf = null;
       this.ui.openShop(null);
     } else if ((target.kind === 'store' || target.kind === 'order') && target.store) {
-      this.moveTarget = null;
-      this.shopOf = target.store;
-      this.ui.openShop(target.store);
+      this.openStore(target.store);
     } else if (target.kind === 'talk' && target.folk !== undefined) {
       this.beginTalk(target.folk);
     } else if (target.kind === 'door') {

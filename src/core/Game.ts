@@ -705,6 +705,12 @@ export class Game extends SettingsLayer {
     return king.state();
   }
 
+  /** #286: the houses one walks into: where each is, which are open, where the hero is. */
+  debugRooms() {
+    const { rooms } = this.world;
+    return rooms && { ...rooms.state(), places: rooms.places.map(({ id, piece, x, y, z, yaw }) => ({ id, piece, x, y, z, yaw })) };
+  }
+
   /** #265: what the white dragon does; begin something else, some seconds in it. */
   debugDragon(...what: Partial<Parameters<WhiteDragon['begin']>>): ReturnType<WhiteDragon['state']> | null {
     const { dragon } = this.world;
