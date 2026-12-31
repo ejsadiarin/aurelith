@@ -1,5 +1,5 @@
 import { clamp, lerp, mulberry32, noise2, smoothstep } from '../noise';
-import { HARBOUR, HARBOUR_LOT, harbourDeck, harbourGround, harbourPaved, harbourTown } from './harbour';
+import { HARBOUR, HARBOUR_LOT, LAID, harbourDeck, harbourGround, harbourPaved, harbourTown } from './harbour';
 import { townsfolk, type Person, type Who } from './people';
 
 /**
@@ -16,9 +16,13 @@ export const KINGDOM = {
   /** The kingdom's land. */
   land: { x0: -2820, x1: -860, z0: -300, z1: 1120 },
   roadHalf: 8,
-  /** The hill the King's Road climbs before the city (owner, 2026-12-30: the first view closer): `at` metres from the castle. From the hall only the castle's towers show over it; on its top the whole city opens. */
-  lookout: { at: 660, level: 52, r: 19 },
+  /** A round place on the King's Road, `at` metres from the castle: from here to the gate the road is level, behind it it falls evenly to the river (#280). */
+  lookout: { at: 660, r: 19 },
+  /** Between the promenade by the moat and the lower city the ground falls in two green steps, metres from the castle; streets take them on stairs. */
+  terrace: { from: 259, rest: [266, 268], to: 275, mid: 20 },
 } as const;
+
+export { LAID };
 
 type P2 = readonly [number, number];
 const { capital: CAP, view: VIEW } = KINGDOM;
@@ -92,13 +96,13 @@ export const ASCENT = {
   gardens: [[1, 149.4, 140.1, 27.6], [-1, 149.4, 140.1, 27.6], [1, 140.1, 121.2, 31.35], [-1, 140.1, 121.2, 31.35], [1, 121.2, 102.3, 38.35], [-1, 121.2, 102.35, 38.35], [1, 102.3, 84.7, 45.35], [1, 84.7, 72, 51.9]],
 } as const;
 
-/** Where people stand: on the great stair its own height, on the harbour's quay and piers theirs (a hand lower, as land under paving is), else the land's. */
+/** Where people stand: on the great stair its own height, on the harbour's quay and piers theirs, on the city's stairs half a step over the land, else the land's. */
 export function kingdomFloor(x: number, z: number, h: number): number {
   const deck = harbourDeck(x, z);
-  if (deck !== null) return deck - 0.1;
+  if (deck !== null) return deck;
   const [f, s] = [(x - CAP.x) * AXIS.x + (z - CAP.z) * AXIS.z, -(x - CAP.x) * AXIS.z + (z - CAP.z) * AXIS.x];
   const { line, half } = ASCENT;
-  if (Math.abs(s) > half || f > line[0][0] || f < 62) return h;
+  if (Math.abs(s) > half || f > line[0][0] || f < 62) return onSteps(x, z) ? h + RISER / 2 : h;
   let i = 1;
   while (i < line.length - 1 && f < line[i][0]) i++;
   const [[fa, ya], [fb, yb]] = [line[i - 1], line[i]];
@@ -131,7 +135,9 @@ function ringLevel(r: number): number {
   // The moat, a promenade at the bridges' height beyond it, then the lower city.
   const { from, to, bed } = CAP.moat;
   if (r < (from + to) / 2) return lerp(innerLevel, bed, smoothstep(from, from + 1.5, r));
-  return r < 256 ? lerp(bed, innerLevel, smoothstep(to - 1.5, to, r)) : lerp(innerLevel, level, smoothstep(256, 290, r));
+  const { from: top, rest, to: foot, mid } = KINGDOM.terrace;
+  if (r < top) return lerp(bed, innerLevel, smoothstep(to - 1.5, to, r));
+  return r < rest[0] ? lerp(innerLevel, mid, (r - top) / (rest[0] - top)) : lerp(mid, level, clamp((r - rest[1]) / (foot - rest[1]), 0, 1));
 }
 
 /** The four gates' streets lie on two lines through the castle: how far along one, how far beside it. */
@@ -141,14 +147,6 @@ function crossAt(x: number, z: number): [number, number, boolean] {
   const s = -dx * AXIS.z + dz * AXIS.x;
   return Math.abs(f) > Math.abs(s) ? [Math.abs(f), Math.abs(s), f > 0] : [Math.abs(s), Math.abs(f), false];
 }
-
-/** Two rises in the lower city, so that from the terrace roofs stand over the wall on both sides of the castle (Astra's review, 2026-12-30). */
-const RISES = [onAxis(300, -150), onAxis(300, 150)];
-const riseAt = (x: number, z: number): number => {
-  const up = RISES.reduce((sum, [rx, rz]) => sum + 25 * (1 - smoothstep(24, 95, Math.hypot(x - rx, z - rz))), 0);
-  // Level round the stadium, its walk and its shops.
-  return up && up * smoothstep(1, 1.4, stadiumAt(x, z, 24));
-};
 
 /** The carriage road: from behind the castle hill once round its side and up to the front, about 1 in 7. */
 export const CARRIAGE = Array.from({ length: 33 }, (_, i): { at: [number, number]; y: number } => {
@@ -170,10 +168,12 @@ function onCarriage(x: number, z: number, g: number): number {
   return lerp(y, g, smoothstep(4.2, 7.5, best));
 }
 
-/** The lookout's hill along the road: 0 at its feet, 1 on its flat top. */
-function lookoutAt(f: number): number {
+/** The King's Road, metres from the castle: level with the city from the gate to the round place, then one even fall to the river. */
+function roadLevel(f: number): number {
   const { at, r } = KINGDOM.lookout;
-  return smoothstep(CAP.r + 34, at - r - 4, f) * (1 - smoothstep(at + r + 4, LEN - 95, f));
+  const t = clamp((f - at - r) / (LEN - 92 - at - r), 0, 1);
+  // Only its two ends are eased.
+  return lerp(CAP.level, 6, t + (smoothstep(0, 1, t) - t) * 0.25);
 }
 
 /** The land as the kingdom wants it. `brook`: metres from the brook, which stays as the first bridge's river. */
@@ -187,20 +187,20 @@ export function kingdomGround(x: number, z: number, h: number, brook: number): n
     const r = Math.hypot(x - CAP.x, z - CAP.z);
     const f = (x - CAP.x) * AXIS.x + (z - CAP.z) * AXIS.z;
     const s = Math.abs(-(x - CAP.x) * AXIS.z + (z - CAP.z) * AXIS.x);
-    // The King's Road, level across, from the river's plain up to the gate; the valley opens on both sides of it.
-    if (f > CAP.r - 20 && f < LEN + 30 && s < 150) {
-      const level = lerp(CAP.level, 6, smoothstep(CAP.r + 60, LEN - 130, f));
-      const up = lookoutAt(f);
-      h = lerp(lerp(level, Math.min(h, level + 3), smoothstep(roadHalf + 3, 40, s)), h, smoothstep(40, 150, s));
-      if (up > 0) h = lerp(h, Math.max(h, lerp(level, KINGDOM.lookout.level, up)), 1 - smoothstep(24, 125, s));
-    }
     for (const v of VILLAGES) {
       const d = Math.hypot(x - v.x, z - v.z);
       if (d < v.r + 70) h = lerp(v.level, h, smoothstep(v.r, v.r + 70, d));
     }
+    // The King's Road, level across, from the river's plain up to the gate; the valley opens on both sides of it.
+    if (f > CAP.r - 20 && f < LEN + 30 && s < 150) {
+      const level = roadLevel(f);
+      // Level to both sides as far as its statues stand, wider round the round place.
+      const wide = Math.max(18, Math.sqrt(Math.max(0, 27 ** 2 - (f - KINGDOM.lookout.at) ** 2)));
+      h = lerp(lerp(level, Math.min(h, level + 3), smoothstep(wide, wide + 30, s)), h, smoothstep(wide + 24, 150, s));
+    }
     h = harbourGround(x, z, h);
     if (r < CAP.r + 130) {
-      let g = ringLevel(r) + riseAt(x, z);
+      let g = ringLevel(r);
       if (r > CAP.hill && r < 112) g = onCarriage(x, z, g);
       const [along, beside, front] = crossAt(x, z);
       const edge = smoothstep(roadHalf, roadHalf + 2.5, beside);
@@ -213,7 +213,9 @@ export function kingdomGround(x: number, z: number, h: number, brook: number): n
     if (f < LEN - 14 && f > LEN - 54 && s < roadHalf + 4) h = lerp(lerp(view.level, 6, clamp((LEN - 18 - f) / 30, 0, 1)), h, smoothstep(roadHalf, roadHalf + 4, s));
     // The river keeps the bed and shore it came with, and the land climbs gently from them.
     // Not so the castle's hill: held down by this it once ended 4 m under its castle.
-    if (r > 130) h = lerp(wild, Math.min(h, 1.3 + Math.max(0, brook - 3.6) * 0.55), smoothstep(3.6, 6, brook));
+    // The King's Road keeps its level where the river only runs beside it.
+    const kept = f > CAP.r - 20 && f < LEN - 100 ? 40 * (1 - smoothstep(20, 44, s)) : 0;
+    if (r > 130) h = lerp(wild, Math.min(h, 1.3 + kept + Math.max(0, brook - 3.6) * 0.55), smoothstep(3.6, 6, brook));
   }
   const side = Math.abs(z - hall.z);
   if (x > hall.to - 6 && x < hall.from && side < hall.half + 3) {
@@ -359,7 +361,7 @@ function atSchool(x: number, z: number): [number, number] {
 }
 
 /** Within the academy's wall (m to spare)? */
-function inSchool(x: number, z: number, spare = 0): boolean {
+export function inSchool(x: number, z: number, spare = 0): boolean {
   const [f, q] = atSchool(x, z);
   // Behind it the city's wall runs in a curve.
   return Math.abs(q) < 118 + spare && f < 50 + spare && f > 333 - Math.sqrt(421 ** 2 - Math.min(400, Math.abs(q)) ** 2) - spare;
@@ -376,7 +378,7 @@ export function schoolGreen(x: number, z: number): boolean {
 /** Half the stadium's length and depth, metres, its outer wall (caldrath_stadium.py): its long side looks to the castle. */
 const STADIUM = { long: 82, deep: 62 } as const;
 /** How far out from the stadium's middle: 1 on the line `spare` metres outside its wall. */
-function stadiumAt(x: number, z: number, spare = 0): number {
+export function stadiumAt(x: number, z: number, spare = 0): number {
   const [cx, cz] = SQUARES[2].at;
   const far = Math.hypot(CAP.x - cx, CAP.z - cz);
   const [c, s] = [(CAP.x - cx) / far, (CAP.z - cz) / far];
@@ -399,6 +401,51 @@ function aroundPlaces(pts: readonly P2[]): P2[][] {
   return out.filter((run) => run.length > 1);
 }
 
+/** Lanes and great streets, all round the castle; every sixth is a great street. */
+const LANES = 24;
+const TERRACE = KINGDOM.terrace;
+/** Height of a step on the city's stairs, metres. */
+const RISER = 1 / 6;
+/** Half as wide as one walks: on a great street's stair (beside it runs a ramp for hooves and wheels), on a lane's. */
+const STAIR_HALF = { great: 5.2, lane: 2.6 } as const;
+
+/** One flight of steps between two heights. (x, z): the middle of its upper edge; it falls along `yaw` (0 = +z). */
+export interface Flight {
+  x: number;
+  z: number;
+  y: number;
+  yaw: number;
+  half: number;
+  long: number;
+  steps: number;
+}
+
+/** On one of the stairs between the promenade and the lower city, `spare` metres round it. */
+export function onSteps(x: number, z: number, spare = 0): boolean {
+  const [dx, dz] = [x - CAP.x, z - CAP.z];
+  const r = Math.hypot(dx, dz);
+  if (r < TERRACE.from - spare || r > TERRACE.to + spare) return false;
+  const lane = ((Math.atan2(dz, dx) - Math.atan2(AXIS.z, AXIS.x)) / (Math.PI * 2)) * LANES;
+  const i = Math.round(lane);
+  return Math.abs(lane - i) * ((Math.PI * 2) / LANES) * r < (i % 6 === 0 ? KINGDOM.roadHalf : STAIR_HALF.lane) + spare;
+}
+
+/** The stairs between the promenade by the moat and the lower city: two flights and a rest in every lane and great street. */
+function cityStairs(): Flight[] {
+  const out: Flight[] = [];
+  for (let i = 0; i < LANES; i++) {
+    const a = Math.atan2(AXIS.z, AXIS.x) + (i / LANES) * Math.PI * 2;
+    const at = (r: number): P2 => [CAP.x + Math.cos(a) * r, CAP.z + Math.sin(a) * r];
+    const [ex, ez] = at(TERRACE.to + 6);
+    if (inSchool(ex, ez, 3) || stadiumAt(ex, ez, 4) < 1) continue;
+    for (const [from, to, y, low] of [[TERRACE.from, TERRACE.rest[0], CAP.innerLevel, TERRACE.mid], [TERRACE.rest[1], TERRACE.to, TERRACE.mid, CAP.level]] as const) {
+      const [x, z] = at(from);
+      out.push({ x, z, y, yaw: Math.atan2(Math.cos(a), Math.sin(a)), half: i % 6 ? STAIR_HALF.lane : STAIR_HALF.great, long: to - from, steps: Math.round((y - low) / RISER) });
+    }
+  }
+  return out;
+}
+
 const RINGS = [128, 168, 246, 285, 325, 365, 403];
 
 /** A real thing on its place (`CityField`): a piece of caldrath.glb, turned so that its front looks along `yaw`. */
@@ -418,6 +465,8 @@ export interface KingdomPlan {
   city: Stand[];
   blocks: Block[];
   paving: Paving[];
+  /** Steps between the city's terraces. */
+  stairs: Flight[];
   pools: Pool[];
   /** Everybody who lives and serves there (#266). */
   people: Person[];
@@ -493,7 +542,7 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
   const toCity = Math.atan2(-AXIS.x, -AXIS.z);
   const rim = (name: string, f: number, q: number, size: number, turn = 0, sink = 0): void => {
     const [x, z] = onAxis(la + f, q);
-    city.push({ name, x, y: g(x, z) + 0.1 - sink, z, yaw: toCity + turn, size });
+    city.push({ name, x, y: g(x, z) + LAID - sink, z, yaw: toCity + turn, size });
   };
   for (const q of [-1, 1]) {
     rim('cd-tree-c', -7.5, q * 14.2, q < 0 ? 1.15 : 1, q, 0.1);
@@ -527,7 +576,7 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     return ([[k ? 106 : 63, k ? 204 : 140], [246, k ? 402 : 284], [378, 412]] as const).filter(([from]) => k === 0 || from !== 378).map(([from, to]): Paving => ({ pts: [on(from), on(to)], half: 9, stroll: 9 }));
   });
   people.push(...townsfolk(city, [...paving, ...great], squares, { x: CAP.x, z: CAP.z, inner: CAP.inner, moat: CAP.moat }));
-  return { blocks, city, paving, pools, people, houses: [inCity, houses - inCity] };
+  return { blocks, city, paving, stairs: cityStairs(), pools, people, houses: [inCity, houses - inCity] };
 }
 
 /** Who keeps the gateway, and the first view's paving, knights in the hall's niches. The bridge, the hall and their walls stand in `HighbellScene`. */
@@ -600,7 +649,13 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   // Four great streets.
   for (let k = 0; k < 4; k++) {
     const a = base + (k * Math.PI) / 2;
-    paving.push({ pts: [polar(k ? CAP.hill + 26 : CAP.hill - 6, a), polar(CAP.moat.from, a)], half: KINGDOM.roadHalf }, { pts: [polar(CAP.moat.to, a), polar(CAP.r + 2, a)], half: KINGDOM.roadHalf });
+    paving.push({ pts: [polar(k ? HILL_FOOT + 1 : CAP.hill - 6, a), polar(CAP.moat.from, a)], half: KINGDOM.roadHalf }, { pts: [polar(CAP.moat.to, a), polar(TERRACE.from, a)], half: KINGDOM.roadHalf }, { pts: [polar(TERRACE.to, a), polar(CAP.r + 2, a)], half: KINGDOM.roadHalf });
+    // Beside its stair a ramp to each side, for hooves and wheels; the rest between the flights.
+    for (const s of [-1, 1]) {
+      const beside = (r: number): [number, number] => polar(Math.hypot(r, 6.75), a + Math.atan2(s * 6.75, r));
+      paving.push({ pts: [beside(TERRACE.from), beside(TERRACE.rest[0]), beside(TERRACE.rest[1]), beside(TERRACE.to)], half: 1.25 });
+    }
+    paving.push({ pts: [polar(TERRACE.rest[0], a), polar(TERRACE.rest[1], a)], half: STAIR_HALF.great });
     // The moat's bridge.
     const { from, to } = CAP.moat;
     const [mx, mz] = polar((from + to) / 2, a);
@@ -633,12 +688,12 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   paving.push({ x: CAP.x, z: CAP.z, r: CAP.hill - 1 });
   paving.push({ pts: CARRIAGE.map((c) => c.at), half: 3.8 });
   // Lanes from ring to ring, between them.
-  const LANES = 24;
   for (let i = 0; i < LANES; i++) {
     if (i % 6 === 0) continue;
+    paving.push({ pts: [polar(TERRACE.rest[0], base + (i / LANES) * Math.PI * 2), polar(TERRACE.rest[1], base + (i / LANES) * Math.PI * 2)], half: STAIR_HALF.lane });
     const a = base + (i / LANES) * Math.PI * 2;
-    for (const pts of aroundPlaces([polar(226, a), polar(330, a), polar(412, a)])) paving.push({ pts, half: 2.6, stroll: 60 });
-    if (i % 3 === 0) paving.push({ pts: [polar(100, a), polar(203, a)], half: 2.8, stroll: 70 });
+    for (const pts of [[polar(CAP.moat.to + 1, a), polar(TERRACE.from, a)], ...aroundPlaces([polar(TERRACE.to, a), polar(330, a), polar(412, a)])]) paving.push({ pts, half: 2.6, stroll: 60 });
+    if (i % 3 === 0) paving.push({ pts: [polar(HILL_FOOT + 1, a), polar(203, a)], half: 2.8, stroll: 70 });
   }
   for (const r of RINGS) {
     const n = Math.round(r / 5);
@@ -676,7 +731,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
         const [ox, oz] = [Math.cos(at) * -s, Math.sin(at) * -s];
         const { front } = LOT[name];
         // The doorstep lies level with the street; behind, the house stands in the slope.
-        const y = Math.max(g(x + ox * front, z + oz * front), g(x, z) - 0.8) + 0.12;
+        const y = Math.max(g(x + ox * front, z + oz * front), g(x, z) - 0.8) + LAID;
         city.push({ name, x, y, z, yaw: Math.atan2(ox, oz), size: 1 });
       }
     }
@@ -686,7 +741,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
     const toGate = Math.atan2(AXIS.x, AXIS.z);
     const put = (name: string, f: number, s: number, size: number, turn = 0): void => {
       const [x, z] = onAxis(COURT.f + f, COURT.s + s);
-      city.push({ name, x, y: g(x, z) + 0.1, z, yaw: toGate + turn, size });
+      city.push({ name, x, y: g(x, z) + LAID, z, yaw: toGate + turn, size });
     };
     put('cd-court', 0, 0, 1);
     put('cd-tree-c', 7, -13.4, 1.05, 1);
@@ -694,7 +749,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
     paving.push({ pts: [onAxis(COURT.f + 4, COURT.s), onAxis(COURT.f + 13.5, COURT.s)], half: 15 });
     for (const s of [-2.5, 2.5]) {
       const [x, z] = onAxis(COURT.f + 4.4, COURT.s + s);
-      figure(x, z, 'guard', g(...onAxis(COURT.f, COURT.s)) + 0.1 + COURT.deck, toGate);
+      figure(x, z, 'guard', g(...onAxis(COURT.f, COURT.s)) + LAID + COURT.deck, toGate);
     }
   }
   // Two walls, a gatehouse wherever a great street goes through.
@@ -715,7 +770,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
       const floor = r === CAP.r ? CAP.level : CAP.innerLevel;
       city.push({ name: r === CAP.r ? 'cd-citygate' : 'cd-ringgate', x: gx, y: floor, z: gz, yaw: Math.atan2(Math.cos(a), Math.sin(a)), size: 1 });
       for (const s of [-1, 1]) {
-        figure(...polar(r + 9, a + (s * 6) / r), 'guard', r === CAP.r ? undefined : CAP.innerLevel + 0.12, Math.atan2(Math.cos(a), Math.sin(a)));
+        figure(...polar(r + 9, a + (s * 6) / r), 'guard', r === CAP.r ? undefined : CAP.innerLevel + LAID, Math.atan2(Math.cos(a), Math.sin(a)));
       }
     }
   }
@@ -728,7 +783,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
       if (Math.abs(-(x - CAP.x) * AXIS.z + (z - CAP.z) * AXIS.x) < 11) continue;
       // The outer ring sells inward, the inner one outward: one walks between them.
       const look = ring === 22 ? 1 : -1;
-      if (rnd() > 0.14) city.push({ name: `cd-stall-${'abc'[Math.floor(rnd() * 3)]}`, x, y: g(x, z) + 0.12, z, yaw: Math.atan2(Math.cos(a) * look, Math.sin(a) * look), size: 1 });
+      if (rnd() > 0.14) city.push({ name: `cd-stall-${'abc'[Math.floor(rnd() * 3)]}`, x, y: g(x, z) + LAID, z, yaw: Math.atan2(Math.cos(a) * look, Math.sin(a) * look), size: 1 });
     }
   }
   RANKS.forEach((_, i) => {
@@ -742,14 +797,14 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   // The market's two are tall, in tiers, with water of their own (caldrath_way.py).
   for (const s of [-1, 1]) {
     const [x, z] = onAxis(330, s * 14);
-    city.push({ name: 'cd-fountain-great', x, y: g(x, z) + 0.1, z, yaw: Math.atan2(AXIS.x, AXIS.z), size: 1 });
+    city.push({ name: 'cd-fountain-great', x, y: g(x, z) + LAID, z, yaw: Math.atan2(AXIS.x, AXIS.z), size: 1 });
     // Benches round it that look at the water; open toward the middle of the square, where the great way runs.
     for (let i = 0; i < 10; i++) {
       const a = ((i + 0.5) / 10) * Math.PI * 2;
       const [f, q] = [Math.cos(a) * 11.4, Math.sin(a) * 11.4];
       if (Math.abs(s * 14 + q) < 9.4 || Math.hypot(f, s * 14 + q) > 20.2) continue;
       const [bx, bz] = onAxis(330 + f, s * 14 + q);
-      city.push({ name: 'cd-yard-seat', x: bx, y: g(bx, bz) + 0.12, z: bz, yaw: Math.atan2(x - bx, z - bz), size: 1 });
+      city.push({ name: 'cd-yard-seat', x: bx, y: g(bx, bz) + LAID, z: bz, yaw: Math.atan2(x - bx, z - bz), size: 1 });
     }
   }
   fountain(nobles.x, nobles.z, 9);
@@ -767,7 +822,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   for (let k = 0; k < 4; k++) {
     const a = base + (k * Math.PI) / 2;
     for (let r = 100; r < CAP.r - 16; r += 11) {
-      if ((r > CAP.inner - 8 && r < CAP.moat.to + 8) || (k === 0 && r < 164)) continue;
+      if ((r > CAP.inner - 8 && r < CAP.moat.to + 8) || (r > TERRACE.from - 3 && r < TERRACE.to + 3) || (k === 0 && r < 164)) continue;
       for (const s of [-1, 1]) {
         const p = polar(r, a + (s * (KINGDOM.roadHalf - 1.6)) / r);
         const [f, side] = [(p[0] - CAP.x) * AXIS.x + (p[1] - CAP.z) * AXIS.z, k % 2];
@@ -792,7 +847,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
     const p = polar(CAP.hill + 34 + rnd() * (CAP.r - CAP.hill - 50), rnd() * Math.PI * 2);
     const r = Math.hypot(p[0] - CAP.x, p[1] - CAP.z);
     const [along, beside] = crossAt(...p);
-    if ((r > CAP.inner - 6 && r < CAP.moat.to + 6) || beside < KINGDOM.roadHalf + 3 || along < 1 || onAscent(...p, 2) || !clear(p, 3)) continue;
+    if ((r > CAP.inner - 6 && r < CAP.moat.to + 6) || beside < KINGDOM.roadHalf + 3 || along < 1 || onAscent(...p, 2) || onSteps(...p, 1.6) || !clear(p, 3)) continue;
     if (built.some((b) => Math.hypot(b.x - p[0], b.z - p[1]) < LOT[b.name].w / 2 + 2.6)) continue;
     if (paving.some((q) => 'pts' in q && lineDistance(q.pts, ...p) < q.half + 0.6)) continue;
     tree(p, 0.7 + rnd() * 0.5, r < CAP.inner && rnd() > 0.6 ? TONE.blossom : leaf());
@@ -825,7 +880,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
       const [f, side] = [(p[0] - CAP.x) * AXIS.x + (p[1] - CAP.z) * AXIS.z, -(p[0] - CAP.x) * AXIS.z + (p[1] - CAP.z) * AXIS.x];
       const lane = ((a - base) / (Math.PI * 2)) * LANES;
       if (Math.min(Math.abs(f), Math.abs(side)) < 13 || Math.abs(lane - Math.round(lane)) * ((Math.PI * 2) / LANES) * r < 4 || onAscent(...p, 1) || !clear(p, 2)) continue;
-      city.push({ name: 'cd-lamp', x: p[0], y: g(...p) + 0.1, z: p[1], yaw: -a, size: 0.9 });
+      city.push({ name: 'cd-lamp', x: p[0], y: g(...p) + LAID, z: p[1], yaw: -a, size: 0.9 });
     }
   }
   shops(city, g, paving);
@@ -886,7 +941,7 @@ function variety(city: Stand[]): void {
 function shops(city: Stand[], g: Ground, paving: Paving[]): void {
   const [mx, mz] = onAxis(330);
   // The square's stones run on round every shop to the ring streets behind: no lawn in between.
-  paving.push({ x: mx, z: mz, r: SHOP_LINE + 12, hole: 43.5 });
+  paving.push({ x: mx, z: mz, r: 330 - TERRACE.to, hole: 43.5 });
   for (const { trade, side, turn } of SHOPS) {
     const name = `cd-shop-${trade}`;
     const { w, front, back } = LOT[name];
@@ -912,11 +967,11 @@ function shops(city: Stand[], g: Ground, paving: Paving[]): void {
       return false;
     };
     for (let i = city.length - 1; i >= 0; i--) if (!city[i].name.startsWith('cd-shop') && touches(city[i])) city.splice(i, 1);
-    city.push({ name, x, y: g(x, z) + 0.12, z, yaw: Math.atan2(nx, nz), size: 1 });
+    city.push({ name, x, y: g(x, z) + LAID, z, yaw: Math.atan2(nx, nz), size: 1 });
     /** Something small beside the shop, looking the way its front does. */
     const yard = (what: string, u: number, v: number, turned = 0): void => {
       const [px, pz] = [x + nz * u + nx * v, z - nx * u + nz * v];
-      city.push({ name: `cd-yard-${what}`, x: px, y: g(px, pz) + 0.12, z: pz, yaw: Math.atan2(nx, nz) + turned, size: 1 });
+      city.push({ name: `cd-yard-${what}`, x: px, y: g(px, pz) + LAID, z: pz, yaw: Math.atan2(nx, nz) + turned, size: 1 });
     };
     // The square's stones run on to its kerb and round its sides.
     const beside = (u: number): P2 => [x + nz * u - nx * 2, z - nx * u - nz * 2];
@@ -948,18 +1003,18 @@ function academy(cx: number, cz: number, g: Ground, city: Stand[], paving: Pavin
   const to = (f: number, q: number): [number, number] => [cx + c * f - s * q, cz + s * f + c * q];
   // The quadrangle, and round it training hall, drill ground, library, dormitory and stables (caldrath_academy.py, caldrath_campus.py). Its gate looks to the castle.
   const yaw = Math.atan2(c, s);
-  for (const name of ['cd-academy', 'cd-campus']) city.push({ name, x: cx, y: y + 0.1, z: cz, yaw, size: 1 });
+  for (const name of ['cd-academy', 'cd-campus']) city.push({ name, x: cx, y: y + LAID, z: cz, yaw, size: 1 });
   const put = (name: string, f: number, q: number, turn = 0, size = 1): void => {
     const [x, z] = to(f, q);
-    city.push({ name, x, y: g(x, z) + 0.1, z, yaw: yaw + turn, size });
+    city.push({ name, x, y: g(x, z) + LAID, z, yaw: yaw + turn, size });
   };
   // The Oath Wall on its terrace beside the park: seen at once from the gatehouse, clear of the great hall's door.
   const [ox, oz] = to(-24.05, -31.77);
-  city.push({ name: 'cd-oath', x: ox, y: y + 0.6, z: oz, yaw: yaw - (38 * Math.PI) / 180, size: 1 });
+  city.push({ name: 'cd-oath', x: ox, y: y + 0.5 + LAID, z: oz, yaw: yaw - (38 * Math.PI) / 180, size: 1 });
   for (const { f, q, half } of SCHOOL_PATHS) paving.push({ pts: [to(f[0], q[0]), to(f[1], q[1])], half });
   for (const { f, q, r, hole } of SCHOOL_ROUNDS) paving.push({ x: to(f, q)[0], z: to(f, q)[1], r, hole });
   const [px, pz] = to(-1.5, 0);
-  pools.push({ x: px, y: y + 0.42, z: pz, r: 12, inner: 0 });
+  pools.push({ x: px, y: y + 0.34, z: pz, r: 12, inner: 0 });
   for (const side of [-1, 1]) {
     for (const f of [22, -28]) statue(...to(f, side * 7.5), 5, yaw - (side * Math.PI) / 2, 'cd-knight-1');
     for (const [f, q] of [[28, 6.4], [15, 7.4], [-26, 6.2], [-37, 6.2]]) put('cd-lamp', f, side * q, 0, 0.9);
@@ -987,7 +1042,7 @@ function stadium(cx: number, cz: number, g: Ground, city: Stand[], paving: Pavin
   /** f toward the castle, q to the side. */
   const to = (f: number, q: number): [number, number] => [cx + c * f - s * q, cz + s * f + c * q];
   const yaw = Math.atan2(c, s);
-  city.push({ name: 'cd-stadium', x: cx, y: g(cx, cz) + 0.1, z: cz, yaw, size: 1 });
+  city.push({ name: 'cd-stadium', x: cx, y: g(cx, cz) + LAID, z: cz, yaw, size: 1 });
   const round = (spare: number, t: number): [number, number] => to(Math.sin(t) * (STADIUM.deep + spare), Math.cos(t) * (STADIUM.long + spare));
   paving.push({ pts: Array.from({ length: 73 }, (_, i) => round(6, (i / 72) * Math.PI * 2)), half: 8 });
   // Weapons, food and keepsakes by turns, their fronts to the walk; the gates stay free. Behind (f < 0) runs the city's wall.
@@ -998,14 +1053,14 @@ function stadium(cx: number, cz: number, g: Ground, city: Stand[], paving: Pavin
       const at = side < 0 ? Math.PI - t : t;
       const [x, z] = round(14.5, at);
       const [ix, iz] = round(0, at);
-      city.push({ name: shops[k++ % 3], x, y: g(x, z) + 0.12, z, yaw: Math.atan2(ix - x, iz - z), size: 1 });
+      city.push({ name: shops[k++ % 3], x, y: g(x, z) + LAID, z, yaw: Math.atan2(ix - x, iz - z), size: 1 });
     }
     // Two at each gate, on the side away from the castle.
     for (const t of [-0.27, -0.42]) {
       const at = side < 0 ? Math.PI - t : t;
       const [x, z] = round(14.5, at);
       const [ix, iz] = round(0, at);
-      city.push({ name: shops[k++ % 3], x, y: g(x, z) + 0.12, z, yaw: Math.atan2(ix - x, iz - z), size: 1 });
+      city.push({ name: shops[k++ % 3], x, y: g(x, z) + LAID, z, yaw: Math.atan2(ix - x, iz - z), size: 1 });
     }
   }
   for (const q of [-1, 1]) for (const f of [-1, 1]) statue(...to(f * 10, q * 94), 10, yaw - (q * Math.PI) / 2 + Math.PI, 'cd-knight-5');
@@ -1098,9 +1153,9 @@ function countryside(g: Ground, add: Add, city: Stand[], rnd: () => number): voi
     const x = -930 - rnd() * 1850;
     const z = -330 + rnd() * 1380;
     const thick = noise2(x * 0.008 + 3, z * 0.008);
-    // The meadow under the city's wall lies far below the lookout: its groves hide nothing and give the view its depth.
+    // The meadow before the city's wall: groves well beside the road give the view its depth.
     const [f, s] = [(x - CAP.x) * AXIS.x + (z - CAP.z) * AXIS.z, Math.abs(-(x - CAP.x) * AXIS.z + (z - CAP.z) * AXIS.x)];
-    const meadow = f < 590 && s > 58;
+    const meadow = f < 590 && s > 130;
     if (thick < (meadow && kingdomView(x, z) ? 0.52 : 0.58) || !free(x, z, 3) || (kingdomView(x, z) && !meadow)) continue;
     const [y, k] = [g(x, z), 1.15 + rnd() * 0.85];
     if (y > 75 || Math.abs(g(x + 2, z) - g(x - 2, z)) + Math.abs(g(x, z + 2) - g(x, z - 2)) > 3.4) continue;

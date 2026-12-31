@@ -25,6 +25,8 @@ export interface Lawns {
 export function lawnsOf(paving: readonly Paving[], city: readonly Stand[], g: (x: number, z: number) => number): Lawns {
   const [mx, mz] = onAxis(330);
   const { x: cx, z: cz, r: wall, moat } = KINGDOM.capital;
+  // The slope between the city's terraces is green down to the last corner.
+  const { terrace } = KINGDOM;
   const at = (i: number): P2 => [mx - REACH + (i % SIDE), mz - REACH + Math.floor(i / SIDE)];
   const stones = new Float32Array(SIDE * SIDE).fill(FAR);
   const walls = new Float32Array(SIDE * SIDE).fill(FAR);
@@ -106,7 +108,7 @@ export function lawnsOf(paving: readonly Paving[], city: readonly Stand[], g: (x
     });
   const inside = (x: number, z: number): boolean => {
     const r = Math.hypot(x - cx, z - cz);
-    return Math.hypot(x - mx, z - mz) < REACH - 2 && r > moat.to + 9 && r < wall - 16;
+    return Math.hypot(x - mx, z - mz) < REACH - 2 && r > moat.to + 9 && r < wall - 16 && (r < terrace.from - 0.5 || r > terrace.to + 0.5);
   };
   /** A square metre wholly to be paved. */
   const bare = (a: number): boolean => [a, a + 1, a + SIDE, a + SIDE + 1].every((n) => lawn[n] <= 0 && stones[n] > -0.15 && walls[n] > -1.2);

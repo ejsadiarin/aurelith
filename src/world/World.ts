@@ -85,7 +85,8 @@ import { BELL, bellGrass, bellPaved } from './highbell';
 import { CapitalScene } from './kingdom/CapitalScene';
 import { KingdomBlocks } from './kingdom/KingdomBlocks';
 import { harbourDeck } from './kingdom/harbour';
-import { KINGDOM, kingdomFloor, kingdomSeen, type Royal, type Stand } from './kingdom/plan';
+import type { FloorMap } from './kingdom/FloorMap';
+import { KINGDOM, kingdomFloor, kingdomSeen, LAID, type Royal, type Stand } from './kingdom/plan';
 import { heightsAhead } from './terrain/heightsAhead';
 import { paws, type Paws } from './kingdom/paws';
 import type { Crowd } from './kingdom/Crowd';
@@ -705,6 +706,8 @@ export class World {
     const royal = new URLSearchParams(location.search).get('royal') as Royal | null;
     const kingdom = new KingdomBlocks(this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), royal ?? 'built');
     this.city = kingdom.city;
+    this.cityFloor = kingdom.floor;
+    this.terrainField.sinkUnder((x, z, level) => kingdom.floor.sunk(x, z, level), kingdom.floor.rect);
     this.people = kingdom.people;
     await new Promise((resolve) => setTimeout(resolve, 0));
     kingdom.pave();
@@ -718,6 +721,8 @@ export class World {
     return kingdom.group;
   }
 
+  /** #280: where the kingdom's stones lie and what is green between them. */
+  private cityFloor: FloorMap | null = null;
   /** What of it lies at Highbell and is seen from the coast. */
   private gateway: THREE.Group | null = null;
   private cityWater: readonly THREE.Mesh[] = [];
@@ -777,7 +782,7 @@ export class World {
   /** His body, not in the picture yet: its programs are built first (`enthrone`). */
   makeKing(make: (castle: THREE.Object3D, ground: (x: number, z: number) => number, dragon: () => WhiteDragon | null, physics: Physics) => KingBody): KingBody | null {
     if (!this.capital) return null;
-    return make(this.capital.royal.outside, (x, z) => kingdomFloor(x, z, this.terrainField.heightAt(x, z)) + 0.12, () => this.dragon, this.valleyPhysics);
+    return make(this.capital.royal.outside, (x, z) => kingdomFloor(x, z, this.terrainField.heightAt(x, z)) + LAID, () => this.dragon, this.valleyPhysics);
   }
 
   /** Sebastian beside the throne; as with the king, his programs are built before he is seen (`attend`). */
@@ -1154,7 +1159,7 @@ export class World {
     const t = this.terrainField;
     if (t.waterMask(x, z, 0.15) > 0.02) return 0;
     if (Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.plaza + 0.2 || homeGrass(x, z) === 0) return 0;
-    const court = courtGrass(x, z) * bellGrass(x, z);
+    const court = this.cityFloor?.lawn(x, z) ?? courtGrass(x, z) * bellGrass(x, z);
     if (court <= 0) return 0;
     const e = 0.7;
     const gx = t.heightAt(x + e, z) - t.heightAt(x - e, z);

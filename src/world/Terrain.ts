@@ -1959,6 +1959,13 @@ export class Terrain {
     field.commitRows(j0, j1, i0, i1);
   }
 
+  /** #280: where a floor lies on the land, the land's picture is drawn `by` metres lower; the land itself stays. */
+  sinkUnder(by: (x: number, z: number, level: number) => number, [x0, z0, x1, z1]: readonly [number, number, number, number]): void {
+    if (!this.render) return;
+    this.render.chunks.sunk = (x, z, level) => (x < x0 || x > x1 || z < z0 || z > z1 ? 0 : by(x, z, level));
+    this.render.chunks.invalidate(x0, z0, x1, z1);
+  }
+
   private reshaped(minX: number, minZ: number, maxX: number, maxZ: number): void {
     this.render?.chunks.invalidate(minX, minZ, maxX, maxZ);
     for (const listener of this.reshapeListeners) listener(minX, minZ, maxX, maxZ);

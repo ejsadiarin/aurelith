@@ -11,7 +11,7 @@ import { bloomMaterial } from './bloom';
 import { houseGlass, SHOP_LIGHTS, shopGlass, shopLight } from './shopLight';
 import { HarbourBoats } from './HarbourBoats';
 import { RoyalHall } from './RoyalHall';
-import { ASCENT, AXIS, CARRIAGE, FINISHED, HILL_FOOT, KINGDOM, lineDistance, onAxis, STAIR, type Stand } from './plan';
+import { ASCENT, AXIS, CARRIAGE, FINISHED, HILL_FOOT, KINGDOM, LAID, lineDistance, onAxis, STAIR, type Stand } from './plan';
 
 /** Houses by the street, in order from the castle outward: piece, its width, how deep it is. */
 const NORTH = [['cd-common-a', 7, 7.6], ['cd-tavern', 15.7, 9], ['cd-craft', 9.4, 8.5]] as const;
@@ -81,10 +81,10 @@ export class CapitalScene {
     this.ways.polygonOffsetUnits = -10;
     const along = Math.atan2(AXIS.x, AXIS.z);
     const [mx, mz] = onAxis(330);
-    this.stand('cd-inlay', mx, ground(mx, mz) + 0.135, mz, along);
+    this.stand('cd-inlay', mx, ground(mx, mz) + LAID + 0.015, mz, along);
     for (let f = FINISHED.from + 3; f < FINISHED.to; f += 6) {
       const [x, z] = onAxis(f);
-      this.stand('cd-street', x, ground(x, z) + 0.13, z, along);
+      this.stand('cd-street', x, ground(x, z) + LAID + 0.01, z, along);
     }
     for (const [side, row, from, to] of [[-1, NORTH, 367, 399.5], [1, SOUTH, 367, 399.5], [-1, LAST, 407, 419], [1, LAST, 407, 419]] as const) {
       const long = row.reduce((sum, [, w]) => sum + w + 0.75, -0.75);
@@ -95,12 +95,12 @@ export class CapitalScene {
         // The tavern's corner of arches stands beside its middle.
         const middle = name === 'cd-tavern' ? (side < 0 ? 5.75 : w - 5.75) : w / 2;
         const [x, z] = onAxis(f + middle, side * (FINISHED.half + deep / 2));
-        this.stand(name, x, ground(x, z) + 0.34, z, yaw);
+        this.stand(name, x, ground(x, z) + LAID + 0.22, z, yaw);
         f += w + 0.75;
       }
       for (let i = 0; i < (from < 400 ? 4 : 1); i++) {
         const [x, z] = onAxis(from + 4 + i * 9.4, side * 7.95);
-        this.stand('cd-lamp', x, ground(x, z) + 0.32, z, along);
+        this.stand('cd-lamp', x, ground(x, z) + LAID + 0.2, z, along);
       }
     }
     const { capital } = KINGDOM;

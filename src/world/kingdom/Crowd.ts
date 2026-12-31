@@ -8,6 +8,7 @@ import { AnimeHollow } from '../../visuals/hollow/AnimeHollow';
 import { dye, toneOf, toneOfRank, type Dye } from '../../visuals/hollow/dye';
 import { faceUniforms } from '../../visuals/vrm/drawnFace';
 import { momentOf, outNow, type Moment, type Person, type Who } from './people';
+import { LAID } from './plan';
 import { voiceOf, type Voice } from './voices';
 
 /** Metres from the eye: a body of its own up to `near`, then two lighter drawings of the crowd, then nobody. */
@@ -18,7 +19,7 @@ const BODIES = 12;
 const LIGHT = [3600, 1100] as const;
 const FPS = { idle: 12, walk: 30 } as const;
 /** People step onto the paving: it lies a hand above the land. */
-const PAVED = 0.12;
+const PAVED = LAID;
 /** As long as another body stands in for one that is still being made. */
 const INSTEAD: Readonly<Record<Who, Who>> = { man: 'man', man2: 'man2', woman: 'woman', woman2: 'woman2', guard: 'man2', knight: 'woman2', pupil: 'man', pupilf: 'woman', noble: 'man2', noblef: 'woman2', ranked: 'guard', rover: 'man', roverf: 'woman' };
 

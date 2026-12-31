@@ -2,6 +2,9 @@ import { clamp, lerp, mulberry32, smoothstep } from '../noise';
 import { walkOf, type Person, type Who } from './people';
 import type { Paving, Stand } from './plan';
 
+/** The floor lies this much over the land; the land itself is drawn lower under it (`FloorMap`). Whoever stands on the land stands on the stones. */
+export const LAID = 0.02;
+
 /**
  * Caldrath's harbour town (#279) as pure numbers: the land under it, what stands there, who works there. The models come
  * from caldrath_{harbour,boats,lighthouse}.py. Places are counted from the town's middle: `dx` east, `dz` toward the sea.
@@ -60,7 +63,7 @@ export function harbourGround(x: number, z: number, h: number): number {
   const [dx, dz] = [x - HARBOUR.x, z - HARBOUR.z];
   if (dz < 66 || dz > 260 || Math.abs(dx) > 150) return h;
   const over = Math.max(0, Math.abs(dx) - HARBOUR.half);
-  if (dz < 130) h = lerp(h, lerp(4, HARBOUR.deck - 0.12, smoothstep(70, 100, dz)), smoothstep(66, 74, dz) * (1 - smoothstep(0, 15, over)));
+  if (dz < 130) h = lerp(h, lerp(4, HARBOUR.deck - LAID, smoothstep(70, 100, dz)), smoothstep(66, 74, dz) * (1 - smoothstep(0, 15, over)));
   // Under the quay's own floor the bank falls away; beside it the more gently the farther off.
   const deep = smoothstep(115.4, HARBOUR.line + over * 1.3, dz) * (1 - smoothstep(16, 52, over)) * (1 - smoothstep(190, 260, dz));
   return deep > 0 ? Math.min(h, lerp(h, -4.6, deep)) : h;
@@ -111,7 +114,7 @@ export function harbourTown(g: Ground, lot: (name: string) => { w: number; front
   const at = (dx: number, dz: number): [number, number] => [HARBOUR.x + dx, HARBOUR.z + dz];
   const put = (name: string, dx: number, dz: number, yaw: number, y?: number, size = 1): void => {
     const [x, z] = at(dx, dz);
-    city.push({ name, x, y: y ?? g(x, z) + 0.1, z, yaw, size });
+    city.push({ name, x, y: y ?? g(x, z) + LAID, z, yaw, size });
   };
   paving.push({ x: HARBOUR.x, z: HARBOUR.z, r: 11 });
   for (const pts of LANES) paving.push({ pts: pts.map(([x, z]) => at(x, z)), half: 2.8 });
@@ -135,7 +138,7 @@ export function harbourTown(g: Ground, lot: (name: string) => { w: number; front
   const house = (name: string, dx: number, dz: number, look: number): void => {
     const { front, back, w } = lot(name);
     const [x, z] = at(dx, dz);
-    const y = Math.max(g(x + Math.sin(look) * front, z + Math.cos(look) * front), g(x, z) - 0.8) + 0.12;
+    const y = Math.max(g(x + Math.sin(look) * front, z + Math.cos(look) * front), g(x, z) - 0.8) + LAID;
     city.push({ name, x, y, z, yaw: look, size: 1 });
     lots.push([dx, dz, Math.max(w, front + back) / 2]);
   };

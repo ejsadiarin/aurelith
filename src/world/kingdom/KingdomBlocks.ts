@@ -5,7 +5,8 @@ import { waterMaterial } from '../anime/WaterPass';
 import { fountainSpray } from './spray';
 import type { Person } from './people';
 import { lawnsOf, type Lawns } from './lawns';
-import { ASCENT, AXIS, faceOf, FACE, FINISHED, KINGDOM, kingdomPlan, TONE, type Block, type Paving, type Royal, type Shape, type Stand } from './plan';
+import { FloorMap } from './FloorMap';
+import { ASCENT, AXIS, faceOf, FACE, FINISHED, KINGDOM, kingdomPlan, LAID, TONE, type Flight, type Block, type Paving, type Royal, type Shape, type Stand } from './plan';
 
 const CELL = 128;
 
@@ -53,6 +54,7 @@ export class KingdomBlocks {
   private readonly ways: readonly Paving[];
   private readonly paving = masonry('ways');
   private readonly lawns: Lawns;
+  readonly floor: FloorMap;
   /** Moat and basins: clear water like the world's own, for `waterScene`. */
   readonly water: readonly THREE.Mesh[];
   private readonly material = masonry('castle');
@@ -66,9 +68,12 @@ export class KingdomBlocks {
     const shapes = { box: unit('box'), roof: unit('roof'), round: unit('round'), cone: unit('cone') };
     const cells = new Map<string, Block[]>();
     const plan = kingdomPlan(ground, royal);
-    this.lawns = lawnsOf(plan.paving, plan.city, ground);
+    // To a lawn a stair is a street like any other.
+    this.lawns = lawnsOf([...plan.paving, ...plan.stairs.map(({ x, z, yaw, half, long }): Paving => ({ pts: [[x, z], [x + Math.sin(yaw) * long, z + Math.cos(yaw) * long]], half: half + 0.4 }))], plan.city, ground);
     plan.city.push(...this.lawns.stands);
     this.city = plan.city;
+    this.floor = new FloorMap(plan, this.lawns);
+    this.stairs(plan.stairs, physics);
     this.people = plan.people;
     for (const b of plan.blocks) {
       const key = `${Math.floor(b.x / CELL)},${Math.floor(b.z / CELL)}`;
@@ -116,7 +121,7 @@ export class KingdomBlocks {
     for (const mesh of sheets) mesh.name = 'kingdom-water';
   }
 
-  /** Slabs laid on the land, a hand above it: only to look at. A step of its own, so that the title can draw in between. */
+  /** Slabs laid on the land one walks on: only to look at. A step of its own, so that the title can draw in between. */
   pave(): void {
     const { ways: paving, ground } = this;
     const cells = new Map<string, number[]>();
@@ -151,7 +156,7 @@ export class KingdomBlocks {
       const key = `${Math.floor(a[0] / (CELL * 2))},${Math.floor(a[1] / (CELL * 2))}`;
       let out = cells.get(key);
       if (!out) cells.set(key, (out = []));
-      for (let i = 2; i < shape.length; i++) for (const [x, z] of [a, shape[i - 1], shape[i]]) out.push(x, ground(x, z) + 0.12, z);
+      for (let i = 2; i < shape.length; i++) for (const [x, z] of [a, shape[i - 1], shape[i]]) out.push(x, ground(x, z) + LAID, z);
     };
     for (const p of paving) {
       if ('r' in p) {
@@ -215,6 +220,64 @@ export class KingdomBlocks {
       mesh.receiveShadow = true;
       this.group.add(mesh);
     }
+  }
+
+  /** The stairs between the city's terraces: steps, a sloping wall to each side, a pier at each end. One mesh; one collider a flight. */
+  private stairs(flights: readonly Flight[], physics: Physics): void {
+    const position: number[] = [];
+    const color: number[] = [];
+    const [step, wall, edge, front] = [0xc6bba4, 0xd6cab2, 0xe9e0cb, 0x9c907a].map((c) => new THREE.Color(c));
+    for (const { x, z, y, yaw, half, long, steps } of flights) {
+      const start = position.length;
+      const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
+      /** `f` down the flight, `s` to its side. */
+      const at = (f: number, s: number, h: number): number[] => [x + fx * f + fz * s, h, z + fz * f - fx * s];
+      const face = (tone: THREE.Color, kind: number, a: number[], b: number[], c: number[], d: number[]): void => {
+        for (const v of [a, b, c, a, c, d]) {
+          position.push(...v);
+          color.push(tone.r, tone.g, tone.b, kind);
+        }
+      };
+      const low = y - 4;
+      const [rise, tread] = [(y - low) / steps, long / steps];
+      for (let k = 0; k < steps; k++) {
+        const [h, f0, f1] = [y - k * rise + LAID, k * tread, (k + 1) * tread];
+        // The edge of each step stands out a little and is a shade lighter where feet have polished it.
+        face(step, FACE.plain, at(f0, -half, h), at(f1 + 0.025, -half, h), at(f1 + 0.025, half, h), at(f0, half, h));
+        face(edge, FACE.plain, at(f1 + 0.025, -half, h), at(f1 + 0.025, -half, h - 0.045), at(f1 + 0.025, half, h - 0.045), at(f1 + 0.025, half, h));
+        face(front, FACE.plain, at(f1, -half, h - 0.045), at(f1, -half, h - rise), at(f1, half, h - rise), at(f1, half, h - 0.045));
+      }
+      /** A block between two places along the flight, its top following the slope. */
+      const block = (f0: number, f1: number, s0: number, s1: number, h0: number, h1: number, foot0: number, foot1: number): void => {
+        const [a, b, c, d] = [at(f0, s0, h0), at(f1, s0, h1), at(f1, s1, h1), at(f0, s1, h0)];
+        const [e, g, i, j] = [at(f0, s0, foot0), at(f1, s0, foot1), at(f1, s1, foot1), at(f0, s1, foot0)];
+        for (const [p, q, r, t] of [[a, b, c, d], [e, g, b, a], [j, d, c, i], [b, g, i, c], [a, d, j, e]]) face(wall, FACE.plain, p, q, r, t);
+      };
+      const walls = half > 4 ? [half, 8] : [half];
+      for (const s of walls) {
+        for (const side of [-1, 1]) {
+          const [s0, s1] = side < 0 ? [-s - 0.32, -s] : [s, s + 0.32];
+          block(0, long, s0, s1, y + 0.5, low + 0.5, y - 0.4, low - 0.4);
+          block(0, long, s0 - 0.05, s1 + 0.05, y + 0.6, low + 0.6, y + 0.5, low + 0.5);
+          for (const [f, h] of [[0, y], [long, low]]) {
+            block(f - 0.26, f + 0.26, s0 - 0.1, s1 + 0.1, h + 1.05, h + 1.05, h - 0.4, h - 0.4);
+            block(f - 0.32, f + 0.32, s0 - 0.16, s1 + 0.16, h + 1.17, h + 1.17, h + 1.05, h + 1.05);
+          }
+        }
+      }
+      const own = Float32Array.from(position.slice(start));
+      physics.addTrimeshLater({ x: x + fx * long * 0.5, z: z + fz * long * 0.5, r: Math.hypot(long, half) + 3 }, (): MeshShape => ({ v: own, index: Uint32Array.from({ length: own.length / 3 }, (_, i) => i) }));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(color, 4));
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, this.material);
+    mesh.name = 'city-stairs';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
   }
 
   /** A low course of pale stone along the market's lawns. */

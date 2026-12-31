@@ -355,6 +355,26 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   float under_ = (1.0 - smoothstep(30.0, 70.0, tDist)) * smoothstep(0.3, 0.8, bare4.a) * (1.0 - snow) * uRing.y * smoothstep(0.62, 0.8, ny);
   col *= mix(vec3(1.0), vec3(0.46, 0.52, 0.86), under_);
 
+  // #280: between Caldrath's stones the turf is a floor one looks at from close by: tufts with a dark foot and a pale crown,
+  // moss, clover in patches, trodden earth, fallen petals; nowhere one flat green.
+  float town_ = (1.0 - smoothstep(434.0, 446.0, length(xz - vec2(-1900.0, 470.0)))) * (1.0 - smoothstep(38.0, 78.0, tDist)) * (1.0 - snow);
+  if (town_ > 0.01) {
+    vec2 cp = xz - vec2(-1900.0, 470.0);
+    float nigh_ = 1.0 - smoothstep(9.0, 26.0, tDist);
+    float tuft_ = tNoise(cp * 5.3 + 3.0) * 0.55 + tNoise(cp * vec2(13.0, 15.0)) * 0.3 * nigh_ + tNoise(cp * 31.0) * 0.22 * nigh_;
+    float mottle_ = tFbm2(cp * 0.31 + 12.0);
+    vec3 lawn_ = turf.rgb * mix(vec3(0.5, 0.56, 0.62), vec3(1.2, 1.12, 0.66), smoothstep(0.22, 0.78, tuft_)) * (0.8 + 0.42 * mottle_);
+    lawn_ = mix(lawn_, turf.rgb * vec3(0.62, 0.86, 0.7), smoothstep(0.56, 0.7, tFbm2(cp * 0.9 + 40.0)) * 0.7);
+    float worn_ = smoothstep(0.6, 0.76, tFbm2(cp * 0.42 + 71.0) + 0.16 * (tuft_ - 0.5));
+    lawn_ = mix(lawn_, mix(vec3(0.24, 0.17, 0.1), vec3(0.42, 0.32, 0.19), tuft_), worn_ * 0.75);
+    vec2 li = floor(cp * 3.1);
+    float leaf_ = step(0.955, tHash(li + 5.0)) * smoothstep(0.24, 0.17, length((fract(cp * 3.1) - 0.5 - 0.3 * (vec2(tHash(li + 2.0), tHash(li + 7.0)) - 0.5)) * vec2(1.0, 1.7))) * (1.0 - smoothstep(12.0, 30.0, tDist));
+    lawn_ = mix(lawn_, mix(vec3(0.8, 0.5, 0.52), vec3(0.6, 0.46, 0.14), step(0.5, tHash(li + 11.0))), leaf_ * 0.85);
+    vec2 td = vec2(tNoise((cp + vec2(0.05, 0.0)) * 5.3 + 3.0), tNoise((cp + vec2(0.0, 0.05)) * 5.3 + 3.0)) - tNoise(cp * 5.3 + 3.0);
+    tPerturb += -vec3(td.x, 0.0, td.y) * 3.2 * nigh_ * town_;
+    col = mix(col, lawn_, town_);
+  }
+
   // Paths, beds and shores from the authored mask.
   vec4 tMask = texture(uMask, (xz - uMaskT.xy) * uMaskT.zw);
   vec4 tPaint = texture(uPaint, (xz - uPaintT.xy) * uPaintT.zw);

@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ZONE_BOUNDS } from '../src/world/bounds';
-import { AXIS, CARRIAGE, KINGDOM, kingdomPaved, onAxis, VILLAGES } from '../src/world/kingdom/plan';
+import { AXIS, CARRIAGE, KINGDOM, kingdomPaved, onAscent, onAxis, VILLAGES } from '../src/world/kingdom/plan';
 import { gaze } from '../src/world/kingdom/WhiteDragon';
 import { regionAt } from '../src/world/regions';
 import { scatter } from '../src/world/scatter/rules';
@@ -21,7 +21,9 @@ describe('the kingdom of knights (#264)', () => {
     for (let f = Math.floor(gate); f > capital.hill; f--) {
       if (brook(f) || brook(f - 1) || moat(f) || moat(f - 1)) continue;
       const step = Math.abs(height(...onAxis(f)) - height(...onAxis(f - 1)));
-      expect(step, `${Math.round(f)} m from the castle (x ${Math.round(capital.x + AXIS.x * f)})`).toBeLessThan(0.45);
+      // Between promenade and lower city it is a stair.
+      const stair = f >= KINGDOM.terrace.from && f <= KINGDOM.terrace.to + 1;
+      expect(step, `${Math.round(f)} m from the castle (x ${Math.round(capital.x + AXIS.x * f)})`).toBeLessThan(stair ? 0.6 : 0.2 + (f < 158 ? 0.5 : 0) + (f > gate - 50 ? 0.25 : 0));
       walked++;
     }
     expect(walked).toBeGreaterThan(850);
@@ -29,6 +31,22 @@ describe('the kingdom of knights (#264)', () => {
 
   it("the hill carries its castle, and the way arrives on the landing's level", () => {
     for (const [f, s] of [[0, 0], [50, 0], [61, 0], [52, -26], [40, 34]]) expect(height(...onAxis(f, s)), `${f}, ${s}`).toBeCloseTo(capital.hillLevel, 1);
+  });
+
+  it("streets lie level: every ring street all the way round, the King's Road from side to side (#280)", () => {
+    for (const r of [128, 168, 246, 285, 325, 365, 403]) {
+      const level = r < KINGDOM.terrace.from ? capital.innerLevel : capital.level;
+      for (let i = 0; i < 360; i++) {
+        const a = (i / 180) * Math.PI;
+        // The great way up to the castle crosses the nobles' streets on a ramp of its own.
+        if (r < 200 && onAscent(capital.x + Math.cos(a) * r, capital.z + Math.sin(a) * r, 5)) continue;
+        for (const side of [-4, 0, 4]) expect(height(capital.x + Math.cos(a) * (r + side), capital.z + Math.sin(a) * (r + side)), `ring ${r}, ${i} degrees`).toBeCloseTo(level, 0);
+      }
+    }
+    for (let f = capital.r + 4; f < 930; f += 5) {
+      for (const s of [-8, 8]) expect(Math.abs(height(...onAxis(f, s)) - height(...onAxis(f, 0))), `${f} m`).toBeLessThan(0.1);
+      expect(Math.abs(height(...onAxis(f + 5)) - height(...onAxis(f))), `${f} m`).toBeLessThan(0.32);
+    }
   });
 
   it('the carriage road is gentle enough for a carriage', () => {

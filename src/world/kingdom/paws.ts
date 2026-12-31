@@ -1,4 +1,4 @@
-import { AXIS, KINGDOM, SQUARES, type Stand } from './plan';
+import { AXIS, KINGDOM, LAID, SQUARES, type Stand } from './plan';
 
 /**
  * Where Caldrath's animals may go (#274): the open floor of its squares and of the great street before the market,
@@ -12,7 +12,7 @@ export interface Paws {
 }
 
 /** The floor lies this much over the land. */
-const PAVED = 0.12;
+const PAVED = LAID;
 
 /** How much room things take, metres from their middle; whatever is not named is a house. */
 const ROOM: ReadonlyArray<readonly [RegExp, number]> = [

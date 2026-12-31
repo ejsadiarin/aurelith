@@ -48,7 +48,26 @@ const before = (name: string, far_: number, side: number, up: number, at_: numbe
 };
 /** In the harbour town: from its middle, `z` toward the sea. */
 const port = (dx: number, dz: number, y: number): P => [HARBOUR.x + dx, y, HARBOUR.z + dz];
+/** `r` metres from the castle, `deg` round it from the great way: true streets, stairs, the straight road (#280). */
+const at = (r: number, deg: number, y: number): P => on(Math.cos((deg * Math.PI) / 180) * r, Math.sin((deg * Math.PI) / 180) * r, y);
 const POSES: Array<[string, P, P]> = [
+  ['w-road-river', on(940, 2, 9), on(0, 0, 70)],
+  ['w-road-mid', on(800, 3, 13.6), on(0, 0, 80)],
+  ['w-road-place', on(684, 2, 18.2), on(0, 0, 90)],
+  ['w-road-back', on(560, 2, 19), on(900, 0, 8)],
+  ['w-stair-great', on(302, 3, 18.4), on(240, 0, 30)],
+  ['w-stair-great-down', on(250, 3, 26.4), on(330, 0, 17)],
+  ['w-stair-lane', at(292, 15.5, 18.2), at(255, 15, 23)],
+  ['w-stair-lane-down', at(250, 45, 26), at(300, 45, 17)],
+  ['w-stair-side', at(284, 30, 19), at(262, 38, 21)],
+  ['w-ring-325', at(326, 30, 18), at(325, 42, 18)],
+  ['w-ring-365', at(366, -40, 18), at(365, -52, 18)],
+  ['w-ring-285', at(286, 60, 18), at(285, 72, 18)],
+  ['w-ring-246', at(247, -60, 26), at(246, -74, 26)],
+  ['w-nobles', at(169, 60, 26), at(168, 76, 26)],
+  ['w-lawn', at(345, 52, 18), at(350, 58, 16.4)],
+  ['w-feet', on(338, 0, 16.7), on(330, 0, 16.3)],
+  ['w-air', on(520, 300, 210), on(180, 0, 16)],
   ...(['a', 'b', 'c', 'd', 'e', 'f'] as const).map((k): [string, P, P] => [`40-stall-${k}`, ...before(`cd-stall-${k}`, 2.9, 0.5, 2.0, 1.25)]),
   ...(['a', 'c', 'd', 'e', 'f', 'g', 'h'] as const).map((k): [string, P, P] => [`41-tree-${k}`, ...before(`cd-tree-${k}`, k === 'f' ? 17 : 12, 3, 3, k === 'c' || k === 'h' || k === 'g' ? 3 : 5)]),
   ...(['e', 'f', 'g', 'h'] as const).map((k): [string, P, P] => [`42-house-${k}`, ...before(`cd-common-${k}`, 15, 5, 4, 4.5)]),
@@ -253,7 +272,8 @@ try {
   if (process.env.RAIN) await debug(page, "__a.weather.set(1, true)");
   const only = process.env.ONLY?.split(',');
   for (const [name, eye, look] of POSES) {
-    const [x, z] = name.startsWith('2') ? on(name.startsWith('20') ? 396 : 380, name.startsWith('20') ? 1 : name.startsWith('21') ? -8.3 : 9, 0).filter((_, i) => i !== 1) : [eye[0] - (look[0] - eye[0]) * 0.12, eye[2] - (look[2] - eye[2]) * 0.12];
+    const back = Math.min(0.12, 8 / Math.hypot(look[0] - eye[0], look[2] - eye[2]));
+    const [x, z] = name.startsWith('2') ? on(name.startsWith('20') ? 396 : 380, name.startsWith('20') ? 1 : name.startsWith('21') ? -8.3 : 9, 0).filter((_, i) => i !== 1) : [eye[0] - (look[0] - eye[0]) * back, eye[2] - (look[2] - eye[2]) * back];
     if (only && !only.some((o) => name.includes(o))) continue;
     await debug(page, `__a.teleport(${x}, ${z})`);
     await cam(eye, look);

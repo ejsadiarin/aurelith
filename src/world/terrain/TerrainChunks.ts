@@ -93,6 +93,9 @@ export class TerrainChunks {
   private camZ = 0;
   private camH = 0;
 
+  /** #280: how much lower than it is the land is drawn at (x, z), where a floor lies on it. */
+  sunk: ((x: number, z: number, level: number) => number) | null = null;
+
   constructor(
     private readonly store: HeightStore,
     private readonly material: THREE.Material,
@@ -301,14 +304,16 @@ export class TerrainChunks {
     const pos = node.position.array as Float32Array;
     const nor = node.normal.array as Float32Array;
     const inv = 1 / (2 * spacing);
+    const { sunk } = this;
     for (let j = j0; j <= j1; j++) {
       const row = (j + 1) * SCRATCH;
       const z = z0 + j * spacing;
       for (let i = 0; i < VERTS; i++) {
         const h = _scratch[row + i + 1];
         const o = (j * VERTS + i) * 3;
-        pos[o] = x0 + i * spacing;
-        pos[o + 1] = h;
+        const x = x0 + i * spacing;
+        pos[o] = x;
+        pos[o + 1] = sunk ? h - sunk(x, z, node.level) : h;
         pos[o + 2] = z;
         const nx = (_scratch[row + i] - _scratch[row + i + 2]) * inv;
         const nz = (_scratch[row - SCRATCH + i + 1] - _scratch[row + SCRATCH + i + 1]) * inv;
