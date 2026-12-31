@@ -5,6 +5,7 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { distanceGain, DRAGON_REACH, dragonGain, type DragonSays } from '../src/audio/spatial';
 import { mood } from '../src/world/anime/moods';
+import { CharacterMover, initPhysics, LAYER, Physics } from '../src/physics/Physics';
 import { LAIR, WhiteDragon } from '../src/world/kingdom/WhiteDragon';
 
 const DT = 1 / 60;
@@ -218,17 +219,92 @@ describe('the white dragon of Caldrath (#265)', () => {
     }
   }, 60_000);
 
-  it('takes any state from the debug call, and has a body to walk against only at home', () => {
-    const shapes: string[] = [];
-    dragon.onSettle = (shape) => void shapes.push(shape ? 'body' : 'none');
+  it('takes any state from the debug call, and has a body to walk against only at home', async () => {
+    await initPhysics();
+    const physics = (dragon.physics = new Physics());
+    const count = (): number => physics.world.colliders.len();
+    const visitor = new THREE.Vector3(6, 0, 4);
     for (const doing of ['rest', 'crouch', 'climb', 'round', 'settle', 'perch', 'leave', 'down', 'fold'] as const) for (const into of [0, 3, 40, 1000]) {
       dragon.begin(doing, into);
-      for (let i = 0; i < 40; i++) dragon.update(DT, nobody);
+      for (let i = 0; i < 40; i++) dragon.update(DT, visitor);
       const s = skin();
       expect(s.every(Number.isFinite), `${doing} ${into}`).toBe(true);
       const out = !['rest', 'crouch', 'fold'].includes(dragon.state().doing);
-      if (out) expect(shapes[shapes.length - 1], `${doing} ${into}`).toBe('none');
+      expect(count() > 0, `${doing} ${into}`).toBe(!out);
     }
+    // Nor for somebody far off.
+    dragon.begin('rest');
+    dragon.update(DT, nobody);
+    expect(count()).toBe(0);
+  }, 60_000);
+
+  it('stops whoever walks at it in every pose, and moves aside whom it lays its head upon (#282)', async () => {
+    await initPhysics();
+    const physics = (dragon.physics = new Physics());
+    const mover = new CharacterMover(physics, 0.38, 1.75, 0.36, LAYER.PLAYER, 0);
+    const feet = new THREE.Vector3();
+    const out = new THREE.Vector3();
+    /** Skin at the height of a man that is inside him; the thin fan at the end of its tail has no body. */
+    const within = (v = skin()): number => {
+      let n = 0;
+      for (let i = 0; i < v.length; i += 3) if (v[i + 1] > feet.y + 0.5 && v[i + 1] < feet.y + 1.5 && Math.hypot(v[i] - feet.x, v[i + 2] - feet.z) < 0.16) n++;
+      return n;
+    };
+    const poses: Array<[string, () => void]> = [
+      ['watching', () => void (dragon.met = true)],
+      ['greeting', () => void (dragon.met = false)],
+      ['with the king', () => void (dragon.attended = true)],
+      ['asleep', () => void ((dragon.attended = false), (mood.hour = 23))],
+    ];
+    for (const [name, set] of poses) {
+      set();
+      dragon.begin('rest');
+      feet.set(9, LAIR.y, 2);
+      for (let i = 0; i < 700; i++) dragon.update(DT, feet);
+      for (let k = 0; k < 24; k++) {
+        const a = (k / 24) * Math.PI * 2;
+        feet.set(LAIR.x + Math.sin(a) * 15, LAIR.y, LAIR.z + 1 + Math.cos(a) * 15);
+        for (let i = 0; i < 260; i++) {
+          dragon.update(DT, feet);
+          physics.step(DT);
+          const to = new THREE.Vector3(LAIR.x - feet.x, 0, LAIR.z + 1 - feet.z);
+          if (to.length() < 0.2) break;
+          to.setLength(5 * DT);
+          mover.move(feet, to.x, to.z, out);
+          feet.set(out.x, LAIR.y, out.z);
+          dragon.makeRoom(DT, feet);
+        }
+        expect(within(), `${name}, from ${Math.round((a * 180) / Math.PI)}°`).toBeLessThan(8);
+      }
+    }
+    // Asleep from the last round: where its head lies somebody stands the next evening.
+    // Where there is most of its neck and head at the height of a man.
+    const spot = new THREE.Vector3();
+    const asleep = skin();
+    for (let most = 0, x = -12; x < 12; x += 0.4) for (let z = LAIR.z + 5; z < 2; z += 0.4) {
+      feet.set(x, LAIR.y, z);
+      const n = within(asleep);
+      if (n > most) [most] = [n, spot.copy(feet)];
+    }
+    mood.hour = 11;
+    dragon.begin('rest');
+    for (let i = 0; i < 700; i++) dragon.update(DT, nobody);
+    feet.copy(spot);
+    const stood = feet.clone();
+    mood.hour = 23;
+    let step = 0;
+    const was = feet.clone();
+    for (let i = 0; i < 700; i++) {
+      dragon.update(DT, feet);
+      physics.step(DT);
+      dragon.makeRoom(DT, was.copy(feet) && feet);
+      step = Math.max(step, was.distanceTo(feet));
+    }
+    expect(stood.distanceTo(feet)).toBeGreaterThan(0.3);
+    expect(stood.distanceTo(feet)).toBeLessThan(5);
+    // Pushed, not thrown.
+    expect(step).toBeLessThan(0.08);
+    expect(within()).toBeLessThan(4);
   }, 60_000);
 });
 

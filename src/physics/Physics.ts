@@ -57,6 +57,8 @@ export const LAYER = {
   MEMBER: 1 << 9,
   /** #255: a dash feeling its way (never a collider's membership). What is slight does not answer it (`SLIGHT`). */
   DASH: 1 << 10,
+  /** The question for the ground under somebody (`surfaceBelow`; never a collider's membership). What nobody may stand on does not answer it. */
+  FEET: 1 << 11,
 } as const;
 
 const ALL = 0xffff;
@@ -561,7 +563,7 @@ export class Physics {
     _ray.dir.x = 0;
     _ray.dir.y = -1;
     _ray.dir.z = 0;
-    const hit = this.world.castRay(_ray, depth, true, undefined, groups(LAYER.QUERY, mask));
+    const hit = this.world.castRay(_ray, depth, true, undefined, groups(LAYER.FEET, mask));
     return hit ? fromY - hit.timeOfImpact : -Infinity;
   }
 

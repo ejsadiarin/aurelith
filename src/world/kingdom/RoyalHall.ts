@@ -3,9 +3,11 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Physics } from '../../physics/Physics';
 import type { Piece } from '../anime/Places';
 import { mood } from '../anime/moods';
+import { addShelter } from '../anime/shelter';
 import { daylight } from '../anime/royal';
 import { waxed } from '../anime/AirPass';
-import { LAIR, WhiteDragon } from './WhiteDragon';
+import { CourtShield, vaultAt } from './CourtShield';
+import { WhiteDragon } from './WhiteDragon';
 
 /** Metres from the gate's veil at which it begins to clear, and at which it is gone. */
 const VEIL = { from: 46, to: 17 } as const;
@@ -25,6 +27,8 @@ export class RoyalHall {
   /** Everything in the castle's space that outlives the hall's own sight: the dragon. */
   readonly outside = new THREE.Group();
   dragon: WhiteDragon | null = null;
+  /** The roof of its court. */
+  readonly shield = new CourtShield();
   /** World time since the last frame: it stands still when the game does. */
   passed = 0;
   /** Where the player stands, in the world: the dragon watches them, not the camera. */
@@ -42,6 +46,8 @@ export class RoyalHall {
     this.inverse.copy(castle).invert();
     this.outside.name = 'royal-dragon';
     castle.decompose(this.outside.position, this.outside.quaternion, this.outside.scale);
+    const { x, y, z } = this.outside.position;
+    addShelter({ x, z, yaw: new THREE.Euler().setFromQuaternion(this.outside.quaternion, 'YXZ').y, half: 16.5, from: -33, to: 25, floor: y, top: y + 48 });
     const add = (name: string, material: THREE.Material, at: THREE.Matrix4, own = false): THREE.Mesh | null => {
       const piece = pieces.get(name);
       if (!piece) return null;
@@ -62,21 +68,21 @@ export class RoyalHall {
     if (shaft) shaft.renderOrder = 3;
     this.veilMesh = add('cd-royal-veil', this.veil, castle);
     if (this.veilMesh) this.veilMesh.renderOrder = 4;
+    this.shield.mesh.matrixAutoUpdate = false;
+    this.shield.mesh.matrix.copy(castle);
+    this.group.add(this.shield.mesh);
+  }
+
+  /** Height of the shield over a point of the world: there the rain stops. */
+  vault(x: number, z: number): number {
+    const p = this.within.set(x, 0, z).applyMatrix4(this.inverse);
+    return vaultAt(p.x, p.z) + this.outside.position.y;
   }
 
   /** The dragon moves in. */
   raiseDragon(gltf: GLTF, physics: Physics): WhiteDragon {
     const dragon = new WhiteDragon(gltf, this.ember);
-    const c = this.outside.localToWorld(LAIR.clone());
-    let made: Array<Parameters<Physics['removeCollider']>[0]> = [];
-    let stop = (): void => {};
-    dragon.onSettle = (shape) => {
-      stop();
-      for (const collider of made) physics.removeCollider(collider);
-      made = [];
-      const mine = made;
-      stop = shape ? physics.addTrimeshLater({ x: c.x, z: c.z, r: 14 }, shape, undefined, (collider) => void mine.push(collider)) : () => {};
-    };
+    dragon.physics = physics;
     this.outside.add(dragon.group);
     return (this.dragon = dragon);
   }
@@ -98,6 +104,7 @@ export class RoyalHall {
     this.passed = 0;
     this.outside.visible = far < (this.dragon?.home ? SEEN : SEEN_FLYING);
     this.dragon?.update(dt, this.heroIn.copy(this.hero).applyMatrix4(this.inverse));
+    this.shield.update(dt, this.dragon?.passing ?? false);
     this.group.visible = far < SEEN && y > -30;
     waxed.value = (1 - THREE.MathUtils.smoothstep(z, 20, 30)) * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 15, 18)) * (z > -32 && y > -2 && y < 40 ? 1 : 0);
     if (!this.group.visible) return;

@@ -456,31 +456,74 @@ def turret():
     put("cd-turret-glass", w)
 
 
+# The hall's bays as its inside has them (caldrath_hall.py): between these the windows, on these the buttresses; the aisles beside it, and the one bay that opens into a room.
+BAYS = [-20.5, -13.0, -5.5, 2.0, 9.5, 17.0, 24.5]
+AISLE, ASIDE, ROOM = 27.7, -22.9, -9.25
+
+
 def hall():
+    """A nave with aisles under the flying buttresses of the great arches; on each side a chapter house in the yard."""
     s, w = Soup(), Soup()
-    # Side walls bay by bay, a buttress with a pinnacle between any two.
-    bays = 8
-    step = (Y1 - Y0 - 8) / bays
+    mids = [(a + b) / 2 for a, b in zip(BAYS, BAYS[1:])] + [28.2]
+    long, mid = Y1 - Y0, (Y0 + Y1) / 2
+    side = AISLE - HW - 1.6
     for deg, sg in ((90, 1), (-90, -1)):
         q, g = Soup(), Soup()
-        long = Y1 - Y0
-        box(q, -long / 2, long / 2, 0, 1.6, -4, EAVE, STONE, 0.05)
-        box(q, -long / 2, long / 2, -0.5, 0.2, -4, 2.2, STONE_S, 0.12)
-        for z, h, o in ((8.6, 0.5, 0.35), (EAVE - 1.7, 0.7, 0.5)):
-            # Short of the ends: they lay in the front's own face and showed through it.
-            box(q, -long / 2 + 0.5, long / 2 - 0.5, -o, 0.2, z, z + h, PALE, 0.08)
+        to = lambda y: (y - mid) * sg
+        span = lambda a, b: sorted((to(a), to(b)))
+        # The nave: whole beside the gate, above the aisles a row of high windows.
+        box(q, *span(Y0, ASIDE), 0, 1.6, -4, 19.4, STONE, 0.05)
+        box(q, -long / 2, long / 2, 0, 1.6, 19.3, EAVE, STONE, 0.05)
+        box(q, -long / 2 + 0.5, long / 2 - 0.5, -0.5, 0.2, EAVE - 1.7, EAVE - 1.0, PALE, 0.08)
         box(q, -long / 2 + 0.5, long / 2 - 0.5, -0.42, 0.2, EAVE - 1.0, EAVE - 0.62, GOLD, 0.05)
-        for i in range(bays):
-            u = -long / 2 + 8 + (i + 0.5) * step if sg > 0 else long / 2 - 8 - (i + 0.5) * step
-            lancet(q, g, u, -0.02, 12.6, 1.15, 10.5, lights=1)
-        for i in range(bays + 1):
-            u = -long / 2 + 8 + i * step if sg > 0 else long / 2 - 8 - i * step
-            box(q, u - 0.75, u + 0.75, -2.7, 0.2, -4, 9.4, STONE, 0.1)
-            box(q, u - 0.68, u + 0.68, -1.7, 0.2, 9.4, 20.5, STONE, 0.1)
-            quad(q, (u - 0.75, -2.7, 9.4), (u + 0.75, -2.7, 9.4), (u + 0.75, -1.6, 10.9), (u - 0.75, -1.6, 10.9), PALE, (0, -0.8, 0.6))
-            quad(q, (u - 0.68, -1.7, 20.5), (u + 0.68, -1.7, 20.5), (u + 0.68, 0, 22.6), (u - 0.68, 0, 22.6), PALE, (0, -0.8, 0.6))
+        for m in mids[:-1]:
+            lancet(q, g, to(m), -0.02, 20.7, 1.25, 6.2, lights=2)
+        for b in BAYS:
+            u = to(b)
+            box(q, u - 0.62, u + 0.62, -1.1, 0.2, 19.0, 25.4, STONE, 0.1)
+            quad(q, (u - 0.62, -1.1, 25.4), (u + 0.62, -1.1, 25.4), (u + 0.62, 0, 27.0), (u - 0.62, 0, 27.0), PALE, (0, -0.8, 0.6))
         battlement(q, np.eye(4), long, EAVE - 0.2, out=1.5, deep=1.6)
-        M = turned(deg, sg * (HW + 1.6), (Y0 + Y1) / 2)
+        # The aisle: windows between buttresses, over it a roof that leans on the nave.
+        e0, e1 = span(ASIDE, Y1)
+        door = to(ROOM)
+        wall(q, e0, e1, -4, 15.2, -side, -side + 1.0, [(door, 2.3, 0, 3.6, 2.6)], STONE, n=6)
+        for a, b in ((e0, door - 6.4), (door + 6.4, e1)):
+            box(q, a, b, -side - 0.4, -side + 0.2, -4, 2.2, STONE_S, 0.1)
+            box(q, a, b, -side - 0.25, -side + 0.2, 4.0, 4.4, PALE, 0.06)
+        box(q, e0, e1, -side - 0.45, -side + 0.2, 14.5, 15.2, PALE, 0.08)
+        box(q, e0, e1, -side - 0.36, -side + 0.2, 14.1, 14.4, GOLD, 0.04)
+        for m in mids[:-1]:
+            if m != ROOM:
+                lancet(q, g, to(m), -side - 0.02, 5.2, 1.0, 8.0, lights=1)
+        for b in BAYS[1:3] + BAYS[4:]:
+            u = to(b)
+            box(q, u - 0.7, u + 0.7, -side - 1.5, -side + 0.2, -4, 11.8, STONE, 0.1)
+            quad(q, (u - 0.7, -side - 1.5, 11.8), (u + 0.7, -side - 1.5, 11.8), (u + 0.7, -side, 14.0), (u - 0.7, -side, 14.0), PALE, (0, -0.8, 0.6))
+            pinnacle(q, u, -side - 0.75, 11.6, 0.42, 6.4)
+        n = 12
+        us = np.linspace(e0, e1, n + 1)
+        for a, b in zip(us, us[1:]):
+            quad(q, (a, -side - 0.8, 15.1), (b, -side - 0.8, 15.1), (b, 0.05, 19.7), (a, 0.05, 19.7), SLATE, (0, -0.45, 0.9))
+        box(q, e0, e1, -side - 1.0, -side - 0.6, 14.85, 15.2, GOLD, 0.05)
+        box(q, e0, e1, -0.35, 0.1, 19.6, 20.1, PALE, 0.06)
+        for u, k in ((e0, -1), (e1, 1)):
+            quad(q, (u, -side - 0.7, -4), (u, 0, -4), (u, 0, 19.75), (u, -side - 0.7, 15.15), STONE, (k, 0, 0))
+        # The chapter house: a low hall with a steep roof, its gable to the castle's wall.
+        a0, a1, deep, eave, ridge = door - 6.3, door + 6.3, -side - 15.7, 7.4, 12.2
+        for u, k in ((a0, -1), (a1, 1)):
+            quad(q, (u, deep, -4), (u, -side, -4), (u, -side, eave), (u, deep, eave), STONE, (k, 0, 0))
+            box(q, *sorted((u, u + k * 0.35)), deep - 0.3, -side, -4, 1.6, STONE_S, 0.08)
+            box(q, *sorted((u - k * 0.1, u + k * 0.4)), deep - 0.4, -side, eave - 0.5, eave, PALE, 0.06)
+            for i in range(4):
+                v = deep + 1.0 + i * 4.4
+                box(q, *sorted((u, u + k * 0.95)), v - 0.4, v + 0.4, -4, 5.6, STONE, 0.08)
+        quad(q, (a0, deep, -4), (a1, deep, -4), (a1, deep, eave), (a0, deep, eave), STONE, (0, -1, 0))
+        q.add([(a0, deep, eave), (a1, deep, eave), (door, deep, ridge)], [[0, 1, 2]], STONE, n=np.tile([0, -1.0, 0], (3, 1)))
+        lancet(q, g, door, deep - 0.02, 3.4, 1.2, 5.6, lights=2)
+        for k in (-1, 1):
+            quad(q, (door + k * 6.9, deep - 0.6, eave - 0.35), (door + k * 6.9, -side, eave - 0.35), (door, -side, ridge + 0.1), (door, deep - 0.6, ridge + 0.1), SLATE, (k * 0.6, 0, 0.8))
+        box(q, door - 0.22, door + 0.22, deep - 0.6, -side, ridge - 0.15, ridge + 0.25, GOLD, 0.05)
+        M = turned(deg, sg * (HW + 1.6), mid)
         s.merge(q, M)
         w.merge(g, M)
     # The roof ends over the throne: behind it lies the dragon's court, open to the sky (owner, 2026-12-31).
@@ -502,7 +545,7 @@ def hall():
 
 
 def front():
-    """The gate: five orders of a pointed arch, one inside the other, and a short passage into the hall (caldrath_hall.py)."""
+    """The gate: five orders of a pointed arch, one inside the other, and a short passage into the hall (caldrath_hall.py, a file of its own)."""
     s, w = Soup(), Soup()
     gate_hw, spring, rise = 10.8, 18.5, 19.3
     y = Y0
@@ -813,7 +856,6 @@ def main():
     # caldrath_statues.py builds on this file: it must find this very module.
     sys.modules["caldrath_castle"] = sys.modules[__name__]
     import caldrath_academy
-    import caldrath_hall
     import caldrath_stadium
     import caldrath_stair
     import caldrath_statues
@@ -821,7 +863,6 @@ def main():
     caldrath_statues.make()
     caldrath_academy.make()
     caldrath_stadium.make()
-    caldrath_hall.make()
     caldrath_stair.make()
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=ARGS[0], export_format="GLB", use_selection=True, export_yup=True, export_normals=True, export_texcoords=False, export_materials="NONE", export_vertex_color="ACTIVE", export_all_vertex_colors=False, export_animations=False, export_extras=True, export_lights=False)

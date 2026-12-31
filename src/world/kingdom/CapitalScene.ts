@@ -4,6 +4,7 @@ import { masonry } from '../anime/masonry';
 import { glowMap } from '../anime/AirPass';
 import type { Piece } from '../anime/Places';
 import { mood } from '../anime/moods';
+import { addShelter } from '../anime/shelter';
 import { mulberry32, noise2 } from '../noise';
 import { CityField } from './CityField';
 import { fallingWater } from './fallingWater';
@@ -35,6 +36,9 @@ const WHOLE = /academy|campus|stadium/;
 const HALF = Math.PI / 2;
 
 const STEM = new THREE.CylinderGeometry(0.2, 0.26, 3, 6).translate(0, 1.4, 0);
+
+/** Halls of the academy one walks into (caldrath_campus.py, caldrath_lodge.py): x from and to, y from and to, the ridge; metres in their file. */
+const SCHOOL_HALLS = [[-114, -78, 11.5, 69.5, 23.3], [77, 101, 44, 72.5, 17.6], [101, 114, 42, 69, 9], [98.5, 113, -36, -5, 9]] as const;
 
 /** The lantern beside a common house's door (caldrath.py `common`): to the side, before the middle; metres. */
 const DOOR_LAMPS: Readonly<Record<string, readonly [number, number]>> = { 'cd-common-a': [-0.46, 4.1], 'cd-common-b': [0.92, 4.3], 'cd-common-c': [0.69, 4.5], 'cd-common-d': [-1.24, 4.4], 'cd-common-e': [0.42, 4.1], 'cd-common-f': [-0.75, 4.9], 'cd-common-g': [-0.95, 3.8], 'cd-common-h': [-1.2, 4.3] };
@@ -228,6 +232,8 @@ export class CapitalScene {
     for (const { name, x, y, z, yaw, size, power } of city) {
       const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
       if (name === 'cd-light') glow(x, y, z, size, power ?? 1);
+      // Its file's x is `(fz, -fx)` here, its y runs away from the front.
+      if (name === 'cd-campus') for (const [x0, x1, y0, y1, top] of SCHOOL_HALLS) addShelter({ x: x + (fz * (x0 + x1)) / 2, z: z - (fx * (x0 + x1)) / 2, yaw, half: (x1 - x0) / 2, from: -y1, to: -y0, floor: y, top: y + top });
       if (name === 'cd-court') {
         // Under the portal's crystal light, in both arcades, before the steps.
         for (const [side, ahead, reach, power] of [[0, 1.2, 4.5, 0.8], [7.6, 1.8, 4.6, 1], [-7.6, 1.8, 4.6, 1], [0, 11, 5, 0.5]]) glow(x + fx * ahead + fz * side, y + 1.2, z + fz * ahead - fx * side, reach, power);

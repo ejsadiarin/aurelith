@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LAYER, type MeshShape, type Physics } from '../../physics/Physics';
 import { BELL, OUTCROPS } from '../highbell';
 import { KINGDOM } from '../kingdom/plan';
+import { addShelter } from './shelter';
 import { weathered } from './weathered';
 import { mulberry32 } from '../noise';
 import { masonry } from './masonry';
@@ -157,6 +158,8 @@ export class HighbellScene {
     this.near('hb-mast', masts.filter(([x]) => x < from + 80), 170);
     this.near('hb-mast', masts.filter(([x]) => x > from + 80), 170);
     const east = Math.PI / 2;
+    // The hall through the rock behind the front.
+    addShelter({ x: KINGDOM.hall.from, z, yaw: -east, half: KINGDOM.hall.half + 3, from: 0.5, to: KINGDOM.hall.from - KINGDOM.hall.to - 0.5, floor: KINGDOM.hall.low, top: KINGDOM.hall.roof });
     this.near('hb-end', [-1, 1].flatMap((s): At[] => [[to + 0.6, y, z + s * 12, east], [from - 0.4, y, z + s * 12.1, east]]), 200);
     this.near('hb-barbican', [[to - 9, y, z, east]], 230);
     this.lamp(to - 9, y + 7, z, 16);

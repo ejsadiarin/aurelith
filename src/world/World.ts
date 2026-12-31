@@ -57,6 +57,7 @@ import { seaHeight } from './anime/swash';
 import { updateAir } from './anime/AirPass';
 import { Ambience } from './anime/Ambience';
 import { Rain } from './anime/Rain';
+import { shelterOf, tellShelter } from './anime/shelter';
 import { fallsAt, weather, type WeatherHold } from './weather';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { NatureKit } from './scatter/NatureKit';
@@ -779,6 +780,11 @@ export class World {
     return this.capital?.royal.dragon ?? null;
   }
 
+  /** #282: whoever stands where the dragon lays its head is moved aside. */
+  makeRoom(dt: number, feet: THREE.Vector3): void {
+    if (this.zoneId === 'valley') this.dragon?.makeRoom(dt, feet);
+  }
+
   private capital: CapitalScene | null = null;
   private people: readonly Person[] = [];
   /** #266: Caldrath's people, once somebody has come near. */
@@ -1014,6 +1020,9 @@ export class World {
     this.group.add(this.horse.group);
   }
 
+  /** How far the hero is inside one of the halls (0–1). */
+  private indoors = 0;
+
   /** Debug surface of the animals (#140). */
   get wildlife(): Creatures | null {
     return this.creatures;
@@ -1023,7 +1032,8 @@ export class World {
   surroundings(x: number, z: number): { weights: Readonly<typeof mood.weights>; brook: number; shore: number; fall: number; homes: number; night: number; evening: boolean; rain: typeof _near.rain } {
     const near = _near;
     Object.assign(near.rain, this.rain.map.cover);
-    near.rain.amount = mood.rain;
+    // Behind the walls of a hall it is far away.
+    near.rain.amount = mood.rain * (1 - 0.72 * this.indoors);
     near.rain.wet = mood.wet;
     near.night = mood.night;
     near.evening = mood.shares[2] + mood.shares[3] > 0.5;
@@ -1046,7 +1056,8 @@ export class World {
   private readonly rain = new Rain({
     ground: (x, z) => this.terrainField.heightAt(x, z),
     water: (x, z) => this.waterTop(x, z),
-    roof: (x, z, fromY, depth) => this.valleyPhysics.surfaceBelow(x, z, fromY, depth),
+    // #282: over the dragon's court a vault of light keeps it out.
+    roof: (x, z, fromY, depth) => Math.max(this.valleyPhysics.surfaceBelow(x, z, fromY, depth), this.capital?.royal.vault(x, z) ?? -Infinity),
     crown: (x, z) => {
       for (const [tx, tz, r, up] of BIG_CROWNS) if (Math.hypot(x - tx, z - tz) < r) return this.terrainField.heightAt(tx, tz) + up;
       return this.scatterField?.crownOver(x, z) ?? -Infinity;
@@ -1925,6 +1936,8 @@ export class World {
     mood.wet = weather.wet * falls;
     mood.update(dt, elapsed, focus.x, focus.y, focus.z, this.zoneId, focus.distanceToSquared(this.moodAt) > 900);
     this.moodAt.copy(focus);
+    tellShelter(this.viewCamera?.position ?? focus);
+    this.indoors = damp(this.indoors, this.zoneId === 'valley' && shelterOf(focus) ? 1 : 0, 2, dt);
     updateAir(dt, elapsed, focus);
     // Characters and effects take the mood's light, kept bright enough to read.
     // By night they get more of the moon than the land does: a fight has to read (#138).

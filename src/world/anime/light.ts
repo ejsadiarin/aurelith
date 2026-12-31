@@ -45,6 +45,14 @@ uniform vec4 uLamp[${LAMP_MAX * 2}];
 // Rain by night (0–1): lamps light less far.
 #define M_CLOSE uMood[14].w
 #define M_ELDER uMood[15]
+/** 1 inside the nearest hall one can walk into (shelter.ts), 0 under the open sky. */
+float moodRoofed(vec3 p) {
+  if (uMood[17].x <= 0.0 || p.y > uMood[17].w) return 0.0;
+  vec2 d = p.xz - uMood[16].xy;
+  float f = dot(d, uMood[16].zw);
+  float side = abs(d.x * uMood[16].w - d.y * uMood[16].z);
+  return smoothstep(0.0, 0.6, uMood[17].x - side) * smoothstep(0.0, 1.2, min(uMood[17].z - f, f - uMood[17].y));
+}
 /** Haze between the eye and a point \`ray\` away (world space): rgb and amount. */
 vec4 moodHaze(vec3 ray, float eyeY) {
   float d = length(ray);
@@ -126,6 +134,7 @@ const ANIME_LIGHTS = /* glsl */ `
   #ifdef ANIME_REACH
     aWet *= ANIME_REACH;
   #endif
+  if (aWet > 0.004) aWet *= 1.0 - moodRoofed(cameraPosition - aVw * length(vViewPosition));
   vec3 aSmooth = normalize(nonPerturbedNormal * mat3(viewMatrix));
   if (aWet > 0.004) {
     #ifdef ANIME_THROUGH

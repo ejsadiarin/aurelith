@@ -159,7 +159,7 @@ const SPOTS: Array<[number, number]> = [[0, 0]];
 for (const r of [20, 45]) for (let i = 0; i < 8; i++) SPOTS.push([Math.cos((i * Math.PI) / 4) * r, Math.sin((i * Math.PI) / 4) * r]);
 
 /** vec4s in the block; see `MOOD_GLSL` for what each holds. */
-export const MOOD_SIZE = 16;
+export const MOOD_SIZE = 18;
 export const LAMP_MAX = 14;
 
 /** The live numbers, shared by reference by every material (uniform `uMood`). */

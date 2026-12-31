@@ -27,6 +27,8 @@ const NONE = -1e4;
 const N = RAIN_CELLS;
 /** New cells cast in a frame (a gallop brings about 15), old ones looked at again, and cells cast in the frame after a jump. */
 const PER_FRAME = 20;
+/** Metres over the eye from where a drop is followed down: over the vaults of the highest hall (#282). */
+const SKY = 90;
 const AGAIN = 3;
 const AT_ONCE = 700;
 
@@ -124,7 +126,7 @@ export class RainMap {
     const z = (wz + jz) * RAIN_CELL;
     const land = host.ground(x, z);
     const water = host.water(x, z);
-    const from = Math.max(y, land) + 26;
+    const from = Math.max(y, land) + SKY;
     const roof = host.roof(x, z, from, from - land + 0.5);
     const top = Math.max(land, water, roof);
     const crown = host.crown(x, z);
@@ -274,7 +276,7 @@ export class Rain {
           // The heavier it rains the more of them; a crown lets few through.
           float much = M_RAIN * (p.y < cell.g && (cell.a < 7.5 || cell.a > 15.5) ? 0.16 : 1.0);
           float d = distance(p, cameraPosition);
-          float shown = step(pick, much) * step(cell.r + 0.04, p.y) * smoothstep(0.8, 4.0, d) * smoothstep(box.x * 0.5, box.x * 0.36, d);
+          float shown = step(pick, much) * (1.0 - moodRoofed(p)) * step(cell.r + 0.04, p.y) * smoothstep(0.8, 4.0, d) * smoothstep(box.x * 0.5, box.x * 0.36, d);
           vec3 dir = normalize(v);
           vec3 side = normalize(cross(dir, p - cameraPosition));
           // Few heavy drops, many fine ones.
