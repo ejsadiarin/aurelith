@@ -294,8 +294,8 @@ export class Crowd {
     soul.facing = Math.atan2(x - soul.now.x, z - soul.now.z);
   }
 
-  voice(id: number): Voice {
-    return voiceOf(this.souls[id].person);
+  voice(id: number, visit?: number): Voice {
+    return voiceOf(this.souls[id].person, visit);
   }
 
   /** Right before a frame is drawn. */

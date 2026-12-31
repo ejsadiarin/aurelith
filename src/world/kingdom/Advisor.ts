@@ -1,5 +1,6 @@
 import type * as Rapier from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import type { Line } from '../../game/talk';
 import { Stance } from '../../game/stance';
 import type { Physics } from '../../physics/Physics';
 import type { RigInput } from '../../visuals/hero/HeroRig';
@@ -39,7 +40,7 @@ export class Advisor {
   private wanted: number;
   private greeted = 0;
   private talks = 0;
-  private line = -1;
+  private speaks = false;
   private far = Infinity;
 
   constructor(readonly rig: VrmHeroRig, castle: THREE.Object3D, private readonly physics: Physics) {
@@ -73,10 +74,10 @@ export class Advisor {
     root.visible = this.far < SEEN;
     if (!root.visible) return;
     this.greeted = Math.max(0, this.greeted - dt);
-    this.facing += wrap((this.greeted > 0 || this.line >= 0 ? this.wanted : this.home) - this.facing) * (1 - Math.exp(-3.5 * dt));
+    this.facing += wrap((this.greeted > 0 || this.speaks ? this.wanted : this.home) - this.facing) * (1 - Math.exp(-3.5 * dt));
     root.rotation.y = this.facing;
     this.input.elapsed = elapsed;
-    this.input.mood = this.line >= 0 ? 'tender' : 'calm';
+    this.input.mood = this.speaks ? 'tender' : 'calm';
     this.rig.update(dt, this.input);
   }
 
@@ -104,9 +105,9 @@ export class Advisor {
     return advisorVoice(place, this.talks);
   }
 
-  said(line: number): void {
-    if (this.line >= 0 && line < 0) this.talks++;
-    this.line = line;
+  said(line: Line | null): void {
+    if (this.speaks && !line) this.talks++;
+    this.speaks = line !== null;
   }
 
   dispose(): void {

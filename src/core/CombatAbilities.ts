@@ -69,7 +69,7 @@ import { AIM_SHAPES } from '../game/aimShapes';
 /** #107: an Ultimate's blow, in spell power. */
 const CLEAVE_DAMAGE = 9;
 /** #258: a skill struck out of its wind-up rests this share of its cooldown, at least so long (s). */
-const INTERRUPTED = { share: 1 / 3, least: 0.5 } as const;
+export const INTERRUPTED = { share: 1 / 3, least: 0.5 } as const;
 /** #114: how many places along the stroke burst open at most. */
 const CLEAVE_BURSTS = 12;
 const CLEAVE_SEVER_MAX = 6;

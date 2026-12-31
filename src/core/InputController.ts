@@ -96,7 +96,7 @@ export class InputController extends SkillShots {
   private clickInteracts(event: PointerEvent): boolean {
     this.errand = null;
     if (this.dialogue.open) {
-      this.interact();
+      this.dialogue.next();
       return true;
     }
     if (!this.peaceful(event)) return false;
@@ -352,6 +352,10 @@ export class InputController extends SkillShots {
         return;
       }
 
+      if (this.talkKey(event.code, event.repeat)) {
+        event.preventDefault();
+        return;
+      }
       if (
         ['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code) ||
         (action !== undefined && event.code.startsWith('F'))

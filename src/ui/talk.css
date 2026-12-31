@@ -1,0 +1,164 @@
+/* ---------- talking (#235): the words in the lower middle, under the speaker's face ---------- */
+.dialogue {
+  position: absolute;
+  left: 50%;
+  bottom: 15%;
+  transform: translateX(-50%);
+  width: min(720px, 86vw);
+  padding: 44px 64px 40px;
+  text-align: center;
+  color: #fff;
+  /* Gone well before the box ends, on every side. */
+  background: radial-gradient(closest-side, rgb(12 14 20 / 0.6), rgb(12 14 20 / 0.5) 40%, rgb(12 14 20 / 0.2) 75%, transparent);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.85), 0 0 14px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+/* Nobody says a word: the words wait for what is happening. */
+.dialogue.is-hushed {
+  opacity: 0;
+}
+.dialogue p {
+  margin: 0;
+}
+.dialogue-who {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 10px;
+}
+.dialogue-name {
+  font: 700 23px/1.2 var(--display, 'El Messiri', serif);
+  color: #f3dca4;
+}
+.dialogue-trade {
+  font: 600 13px/1 var(--sans);
+  opacity: 0.82;
+}
+.dialogue .dialogue-text {
+  margin: 10px 0 14px;
+  font: 600 19px/1.45 var(--sans);
+  text-wrap: balance;
+}
+.dialogue-next {
+  min-height: 12px;
+  font: 600 12px/1 var(--sans);
+  opacity: 0.72;
+}
+body.talking :is(.interaction-prompt, .tutorial-chip, .hotbar-wrap, .objective-card, .minimap-wrap) {
+  visibility: hidden;
+}
+
+/* ---------- the answers (#281): right of the face, never over it ---------- */
+.talk-choices {
+  position: absolute;
+  /* The face stands in the middle, about a quarter of the height wide. */
+  left: calc(50% + max(23vh, 150px));
+  top: 47%;
+  transform: translateY(-50%);
+  width: min(390px, calc(50vw - max(23vh, 150px) - 18px));
+  display: grid;
+  gap: 7px;
+  pointer-events: auto;
+}
+.talk-choices.hidden {
+  display: none;
+}
+.talk-choice {
+  --tint: var(--ice);
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  align-items: center;
+  gap: 3px 12px;
+  min-height: 46px;
+  padding: 8px 26px 8px 14px;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  color: var(--text);
+  background: linear-gradient(90deg, rgba(15, 17, 18, 0.82), rgba(15, 17, 18, 0.7) 60%, rgba(15, 17, 18, 0.12));
+  clip-path: polygon(9px 0, 100% 0, 100% 100%, 0 100%, 0 9px);
+  cursor: pointer;
+  animation: talk-in 0.3s calc(0.12s + var(--i) * 0.05s) both ease-out;
+  transition: background 0.14s, padding 0.14s;
+}
+.tone-joking { --tint: var(--sunlit); }
+.tone-kind { --tint: #f2b3a0; }
+.tone-blunt { --tint: #c9d3da; }
+/* A hairline in the colour of its tone: the row one stands on. */
+.talk-choice::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  background: var(--tint);
+  opacity: 0.55;
+  transition: width 0.14s, opacity 0.14s;
+}
+.talk-choice kbd {
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  font: 800 12px/1 var(--sans);
+}
+.talk-choice span {
+  grid-column: 2;
+  font: 600 16px/1.25 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* How it is meant, small, only where one stands. */
+.talk-choice i {
+  grid-column: 2;
+  height: 0;
+  overflow: hidden;
+  font: 600 11.5px/1.2 var(--sans);
+  color: var(--tint);
+  opacity: 0;
+  transition: height 0.14s, opacity 0.14s;
+}
+.talk-choice.is-at {
+  padding-left: 20px;
+  background: linear-gradient(90deg, rgba(44, 46, 46, 0.94), rgba(34, 36, 36, 0.84) 60%, rgba(30, 32, 32, 0.3));
+}
+.talk-choice.is-at::before {
+  width: 4px;
+  opacity: 1;
+}
+.talk-choice.is-at kbd {
+  background: #fff;
+  color: #1c1a15;
+}
+.talk-choice.is-at i {
+  height: 14px;
+  opacity: 1;
+}
+.talk-choice.is-bye span {
+  color: var(--text-dim);
+}
+.talk-choice.is-at.is-bye span {
+  color: var(--text);
+}
+@keyframes talk-in {
+  from { opacity: 0; translate: 14px 0; }
+}
+/* A narrow window: the answers stand under the words. */
+@media (max-width: 860px) {
+  .talk-choices {
+    left: auto;
+    right: 10px;
+    top: 40%;
+    width: min(46vw, 300px);
+  }
+  .talk-choice span { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .talk-choice { animation: none; }
+}

@@ -10,8 +10,13 @@ import type { VrmHeroRig } from '../../visuals/vrm/VrmHeroRig';
 import { Stance } from '../../game/stance';
 import type { Physics } from '../../physics/Physics';
 import { mood } from '../anime/moods';
-import { kingPlace, kingSays, kingVoice, kingWish, mayMove, type KingPlace } from './king';
+import type { Choice, Line } from '../../game/talk';
+import { kingPlace, kingVoice, kingWish, mayMove, type KingPlace } from './king';
+import { newMemory, type KingMemory } from './kingMemory';
 import { KingShade } from './kingShade';
+import { kingHears, kingParts } from './kingTalk';
+import type { KingKnows } from './kingTopics';
+import { Turning, type KingBeat } from './kingTurn';
 import { onAxis } from './plan';
 import type { Voice } from './voices';
 import { LAIR, type WhiteDragon } from './WhiteDragon';
@@ -76,20 +81,42 @@ const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 
+/** On his feet, in earnest: feet set apart, the shoulders wide, the hands closed at his sides, the chin down. */
+export const STERN: Seat = {
+  turns: { pelvis: [0, 0, 0], spine_02: [-0.05, 0, 0], neck_01: [0.05, 0, 0], Head: [0.1, 0, 0] },
+  limbs: {
+    thigh_l: ['calf_l', 0.17, -1, 0.05], calf_l: ['foot_l', 0.05, -1, -0.06], foot_l: ['ball_l', 0.42, -0.45, 0.85],
+    thigh_r: ['calf_r', -0.17, -1, 0.05], calf_r: ['foot_r', -0.05, -1, -0.06], foot_r: ['ball_r', -0.42, -0.45, 0.85],
+    upperarm_l: ['lowerarm_l', 0.4, -0.92, -0.05], lowerarm_l: ['hand_l', 0.12, -0.95, 0.3], hand_l: ['middle_01_l', 0.02, -0.96, 0.26],
+    upperarm_r: ['lowerarm_r', -0.4, -0.92, -0.05], lowerarm_r: ['hand_r', -0.12, -0.95, 0.3], hand_r: ['middle_01_r', -0.02, -0.96, 0.26],
+  },
+};
+
+/** What Darius needs of the game: his memory of the player, what is known of them, and somebody who hears him turn grave. */
+export interface KingHost {
+  memory(): KingMemory | null;
+  knows(): KingKnows;
+  parted(): void;
+  beat(beat: KingBeat, at: THREE.Vector3): void;
+}
+
 /** Darius in the world (#276): a hero's body on the throne, by the dragon or in the city; `king.ts` says where, and what he says. */
 export class KingBody {
   readonly group = new THREE.Group();
-  /** How often the player has talked with him (saved with the pilgrim). */
-  talks = 0;
-  /** A talk with him is over. */
-  onTalked: (() => void) | null = null;
+  host: KingHost | null = null;
+  private readonly nobody = newMemory();
   place: KingPlace = 'throne';
   /** For pictures: stays where he was put. */
   held: KingPlace | null = null;
   /** For pictures: grave or not, whatever he says. */
   forced: boolean | null = null;
-  private line = -1;
-  private grave = 0;
+  private line: Line | null = null;
+  /** The bond at the start of this talk, and what it has gained since. */
+  private before = { bond: 0, step: 0, talks: 0 };
+  private gained = 0;
+  private readonly turn = new Turning();
+  /** How high his hips are when both legs are straight (m over his feet). */
+  private hipsHigh = 1;
   /** The castle's turn about the world's up. */
   private readonly along: number;
   private facing = 0;
@@ -126,6 +153,8 @@ export class KingBody {
       if (mesh.isMesh && REGAL.test([mesh.material].flat()[0].name)) this.regal.push(mesh);
     });
     // While the body still stands as it was modelled.
+    rig.root.updateWorldMatrix(true, true);
+    this.hipsHigh = (rig.bones.get('pelvis')?.getWorldPosition(_v).y ?? 1) - rig.root.position.y - 0.03;
     this.crown = this.crownAlone();
     this.shade = new KingShade(rig.vrm);
     this.flame = new WhiteFlame(rig.bones);
@@ -227,7 +256,8 @@ export class KingBody {
     for (const part of this.regal) part.visible = !city;
     if (this.crown) this.crown.visible = city;
     this.rest.weight = this.place === 'throne' ? 1 : 0;
-    this.stroke.on = false;
+    this.rest.seat = this.place === 'throne' ? this.seat : STERN;
+    this.stroke.on = this.stands = false;
     this.facing = this.wanted = this.along + (city ? IN_CITY.yaw : 0);
     this.rig.root.position.copy(this.spots[this.place]);
     this.rig.root.rotation.y = this.facing;
@@ -242,20 +272,25 @@ export class KingBody {
     if (place && place !== this.place) {
       this.place = place;
       this.settle();
+      this.turn.jump(grave === true);
     }
   }
 
-  state(): { place: KingPlace; talks: number; grave: number; far: number; line: number; at: number[]; chin: boolean } {
-    return { place: this.place, talks: this.talks, grave: this.grave, far: this.far, line: this.line, at: this.rig.root.position.toArray(), chin: this.stroke.on };
+  private get memory(): KingMemory {
+    return this.host?.memory() ?? this.nobody;
+  }
+
+  state(): { place: KingPlace; talks: number; grave: number; far: number; line: string | null; at: number[]; chin: boolean } {
+    return { place: this.place, talks: this.memory.talks, grave: this.turn.flame, far: this.far, line: this.line?.text ?? null, at: this.rig.root.position.toArray(), chin: this.stroke.on };
   }
 
   /** `hero`: where the player stands. */
   update(dt: number, elapsed: number, hero: THREE.Vector3): void {
     const dragon = this.dragon();
-    const wish = this.held ?? kingWish(this.talks, mood.hour);
+    const wish = this.held ?? kingWish(this.memory.talks, mood.hour);
     if (dragon) dragon.attended = wish === 'dragon' || this.place === 'dragon';
-    const place = this.held ?? kingPlace(this.talks, mood.hour, dragon?.home ?? false);
-    if (this.line < 0 && place !== this.place) {
+    const place = this.held ?? kingPlace(this.memory.talks, mood.hour, dragon?.home ?? false);
+    if (!this.line && place !== this.place) {
       const [a, b] = [this.spots[this.place], this.spots[place]];
       if (mayMove([hero.x, hero.z], [a.x, a.z], [b.x, b.z])) {
         this.place = place;
@@ -271,13 +306,19 @@ export class KingBody {
       this.flame.mesh.visible = false;
       return;
     }
-    const says = kingSays(this.place, this.talks);
-    const grave = this.forced ?? Boolean(this.line >= 0 && says[this.line]?.grave);
-    this.grave = THREE.MathUtils.clamp(this.grave + ((grave ? 1 : -1) * dt) / (grave ? 1.1 : 1.5), 0, 1);
-    const k = this.grave * this.grave * (3 - 2 * this.grave);
-    this.input.mood = grave ? 'angry' : this.line >= 0 ? 'victory' : 'tender';
+    const { turn } = this;
+    const grave = this.forced ?? Boolean(this.line?.grave);
+    const beat = turn.update(dt, grave);
+    if (beat) this.host?.beat(beat, _v.copy(root.position).setY(root.position.y + 1));
+    const k = turn.pose * turn.pose * (3 - 2 * turn.pose);
+    // The smile goes first of all.
+    this.input.mood = grave ? (turn.shade > 0.05 ? 'angry' : 'calm') : this.line ? 'victory' : 'tender';
     if (this.place === 'throne') this.sit(k);
-    else if (this.place === 'dragon') this.byDragon(dragon);
+    else {
+      if (this.place === 'dragon') this.byDragon(dragon, k);
+      this.rest.weight = k;
+      this.rest.at.set(root.position.x, root.position.y + this.hipsHigh, root.position.z);
+    }
     this.greeted = Math.max(0, this.greeted - dt);
     if (this.place === 'city') {
       const at = this.greeted > 0 ? this.wanted : this.along + IN_CITY.yaw;
@@ -287,21 +328,27 @@ export class KingBody {
     this.input.elapsed = elapsed;
     this.input.rest = this.rest;
     this.input.stroke = this.stroke;
-    // The flame lifts his cape.
-    this.input.airflow.set(Math.sin(elapsed * 0.7) * 0.25, 0, Math.cos(elapsed * 0.5) * 0.2);
-    this.input.charge = 0.12 * k;
-    this.rig.update(dt, this.input);
-    this.shade.set(k);
-    this.flame.update(dt, k, root.getWorldQuaternion(_q));
+    // The air runs to him and up; when the flame breaks out it throws hair and cape high, and then only carries them.
+    this.input.airflow.set(Math.sin(elapsed * 0.7) * 0.25, turn.draw * 1.6, Math.cos(elapsed * 0.5) * 0.2);
+    this.input.charge = 0.1 * turn.draw + 0.14 * turn.flame + 0.5 * turn.burst;
+    this.rig.update(dt * (1 - 0.94 * turn.still), this.input);
+    const head = this.rig.bones.get('Head')?.getWorldPosition(_v).y ?? root.position.y + 1.8;
+    this.shade.set(turn.shade, turn.eyes, root.position.y, head);
+    this.flame.foot.copy(root.position);
+    if (this.place === 'throne') this.flame.foot.set(0, 0.93, 0.55).applyMatrix4(this.castle.matrixWorld);
+    this.flame.ground = this.place === 'throne' ? 0.9 : 2.6;
+    this.flame.update(dt, turn.flame, turn.draw, turn.burst);
     if (this.fire) {
       this.fire.scale.set(1 + 0.05 * Math.sin(elapsed * 2.3), 1 + 0.035 * Math.sin(elapsed * 3.1 + 1), 1);
-      this.cel.look.glow.value = 0.85 + 0.1 * Math.sin(elapsed * 2.1) + 0.5 * k;
+      this.cel.look.glow.value = 0.85 + 0.1 * Math.sin(elapsed * 2.1) + 0.5 * turn.flame;
     }
   }
 
   private sit(k: number): void {
     const { root } = this.rig;
     seatBetween(LOUNGE.seat, UPRIGHT.seat, k, this.seat);
+    // The breath he draws lifts his chest.
+    (this.seat.turns.spine_02 as [number, number, number])[0] -= 0.13 * this.turn.breath;
     this.rest.at.lerpVectors(LOUNGE.hips, UPRIGHT.hips, k);
     // Swinging both legs back over the armrest he rises a little.
     this.rest.at.y += 0.16 * Math.sin(Math.PI * k);
@@ -311,11 +358,16 @@ export class KingBody {
     root.rotation.y = this.along + THREE.MathUtils.lerp(LOUNGE.yaw, UPRIGHT.yaw, k);
   }
 
-  private byDragon(dragon: WhiteDragon | null): void {
+  /** Beside its chin, wherever that came to lie. */
+  private stands = false;
+
+  private byDragon(dragon: WhiteDragon | null, k: number): void {
     if (!dragon) return;
     const { root } = this.rig;
     const there = dragon.chin(_v);
-    if (there && !this.stroke.on) {
+    if (!there) this.stands = false;
+    if (there && !this.stands) {
+      this.stands = true;
       // He stands where its chin came to lie.
       const way = this.along + BY_CHIN.way;
       this.spots.dragon.set(_v.x + Math.sin(way) * BY_CHIN.far, this.castle.localToWorld(this.stroke.from.copy(LAIR)).y, _v.z + Math.cos(way) * BY_CHIN.far);
@@ -323,7 +375,8 @@ export class KingBody {
       root.rotation.y = this.facing = way + Math.PI + BY_CHIN.aside;
       this.stand();
     }
-    this.stroke.on = there;
+    // In earnest he takes his hand from it.
+    this.stroke.on = there && k < 0.15;
     if (!there) return;
     const [x, z] = [Math.sin(this.along) * BY_CHIN.along, Math.cos(this.along) * BY_CHIN.along];
     this.stroke.from.set(_v.x - x, _v.y, _v.z - z);
@@ -353,14 +406,30 @@ export class KingBody {
   }
 
   voice(): Voice {
-    return kingVoice(this.place, this.talks);
+    return kingVoice(this.place, this.memory, this.host?.knows() ?? { name: 'traveller', stones: 0, warden: false, family: 'katana' });
   }
 
-  /** Which of his lines is up; -1: they part. */
-  said(line: number): void {
-    const over = this.line >= 0 && line < 0;
+  /** Which of his lines is up; null: they part. */
+  said(line: Line | null): void {
+    const { memory } = this;
+    if (line && !this.line) {
+      this.before = { bond: memory.bond, step: memory.step, talks: memory.talks };
+      this.gained = 0;
+    }
+    const over = this.line !== null && line === null;
     this.line = line;
-    if (over) this.onTalked?.();
+    if (!over) return;
+    kingParts(memory, this.place, this.before);
+    this.host?.parted();
+  }
+
+  hears(choice: Choice): void {
+    this.gained += kingHears(this.memory, choice, this.host?.knows() ?? { name: 'traveller', stones: 0, warden: false, family: 'katana' }, this.gained);
+  }
+
+  /** A grave line waits until he has turned. */
+  get ready(): boolean {
+    return !this.line?.grave || this.turn.ready;
   }
 
   dispose(): void {

@@ -264,6 +264,14 @@ export const GATES: readonly Gate[] = [
     parallel: true,
   },
   {
+    // #281: answers in every talk, by key and mouse; the king turns before he says something grave.
+    id: 'talk',
+    script: 'talk:check',
+    triggers: ['src/world/kingdom/k', 'src/world/kingdom/K', 'src/world/kingdom/WhiteFlame.ts', 'src/world/kingdom/chatter.ts', 'src/world/kingdom/voices.ts', 'src/world/kingdom/sebastianTalk.ts', 'src/game/talk.ts', 'src/ui/TalkPanel.ts', 'src/ui/talk.css', 'src/core/Dialogue.ts', 'src/core/InputController.ts', 'src/core/EncounterDirector.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
     // #265: the white dragon greets and follows the hero.
     id: 'dragon',
     script: 'dragon:check',

@@ -1,94 +1,290 @@
 import * as THREE from 'three';
-import { hash01 } from '../../visuals/characters/ProceduralKit';
+import { mulberry32 } from '../noise';
 
-/** Where tongues leave him: bone, and how far beside it (his left, up, ahead: m). */
-const ROOTS: ReadonlyArray<readonly [bone: string, x: number, y: number, z: number]> = [
-  ['upperarm_l', 0.06, 0.1, -0.02], ['upperarm_r', -0.06, 0.1, -0.02], ['clavicle_l', 0.08, 0.09, -0.1], ['clavicle_r', -0.08, 0.09, -0.1],
-  ['spine_03', 0.16, 0.05, -0.2], ['spine_03', -0.16, 0.05, -0.2], ['spine_02', 0.24, 0, -0.18], ['spine_02', -0.24, 0, -0.18],
-  ['spine_01', 0.27, 0.02, -0.18], ['spine_01', -0.27, 0.02, -0.18], ['upperarm_l', 0, 0.06, -0.12], ['upperarm_r', 0, 0.06, -0.12],
+/** His body as the fire sees it: from one bone to the next, and how thick (m). A third number lifts the far end over its bone. */
+const LIMBS: ReadonlyArray<readonly [from: string, to: string, thick: number, up?: number]> = [
+  ['pelvis', 'spine_03', 0.2], ['spine_03', 'Head', 0.13], ['Head', 'Head', 0.13, 0.16],
+  ['spine_03', 'upperarm_l', 0.15], ['spine_03', 'upperarm_r', 0.15],
+  ['upperarm_l', 'lowerarm_l', 0.1], ['upperarm_r', 'lowerarm_r', 0.1], ['lowerarm_l', 'hand_l', 0.085], ['lowerarm_r', 'hand_r', 0.085],
+  ['thigh_l', 'calf_l', 0.13], ['thigh_r', 'calf_r', 0.13], ['calf_l', 'foot_l', 0.1], ['calf_r', 'foot_r', 0.1],
 ];
-const EACH = 2;
-/** Seconds one lives, how high it climbs (m). */
-const LIFE = 2.6;
-const RISE = 0.5;
+const N = LIMBS.length;
+/** The sheets of fire: behind him and before him, this far from his middle along the view (m), and their size. */
+const SHEETS = [-0.3, 0.42] as const;
+const WIDE = 3.4;
+const TALL = 3.9;
+const MOTES = 72;
+const SPARKS = 54;
 
-const _p = new THREE.Vector3();
-const _at = new THREE.Vector3();
-const _q = new THREE.Quaternion();
-const _s = new THREE.Vector3();
-const _m = new THREE.Matrix4();
-const _e = new THREE.Euler();
+const NOISE = /* glsl */ `
+  float hash( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
+  float noise( vec2 p ) {
+    vec2 i = floor( p ), f = fract( p );
+    f = f * f * ( 3.0 - 2.0 * f );
+    return mix( mix( hash( i ), hash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hash( i + vec2( 0.0, 1.0 ) ), hash( i + 1.0 ), f.x ), f.y );
+  }`;
 
-/** One tongue, a metre high about its foot: broad low down, drawn out to a bent point; pale blue at the foot, white above. */
-function tongue(): THREE.BufferGeometry {
-  const rows: ReadonlyArray<readonly [y: number, r: number, bend: number]> = [[0, 0.02, 0], [0.12, 0.18, 0.01], [0.27, 0.22, 0.05], [0.44, 0.16, 0.11], [0.62, 0.1, 0.1], [0.8, 0.05, 0.02], [1, 0, -0.1]];
-  const sides = 6;
-  const position: number[] = [];
-  const colour: number[] = [];
-  const index: number[] = [];
-  const [low, high] = [new THREE.Color(0.2, 0.36, 0.8), new THREE.Color(0.88, 0.93, 1)];
-  const c = new THREE.Color();
-  rows.forEach(([y, r, bend], i) => {
-    for (let k = 0; k < sides; k++) {
-      const a = (k / sides) * Math.PI * 2;
-      position.push(Math.cos(a) * r + bend, y, Math.sin(a) * r * 0.6);
-      c.copy(low).lerp(high, THREE.MathUtils.smoothstep(y, 0, 0.62)).toArray(colour, colour.length);
-      if (i === 0) continue;
-      const [p, q, n] = [(i - 1) * sides + k, (i - 1) * sides + ((k + 1) % sides), sides];
-      index.push(p, p + n, q, q, p + n, q + n);
+const VERTEX = /* glsl */ `
+  attribute vec4 aSeed;
+  /* 0 a sheet of fire, 1 a mote drawn in, 2 a spark that rises, 3 the ring on the ground */
+  attribute float aPart;
+  uniform float uTime, uFlame, uDraw, uBurst, uGround;
+  uniform vec3 uFoot, uMiddle, uEye, uRight, uAhead;
+  varying vec2 vAt;
+  varying float vPart, vFade, vOff;
+  varying vec3 vWorld;
+  void main() {
+    vPart = aPart;
+    vAt = position.xy;
+    vFade = 1.0;
+    vOff = aSeed.x;
+    vec3 p;
+    if ( aPart < 0.5 ) {
+      p = vec3( uMiddle.x, uFoot.y - 0.12, uMiddle.z ) + uAhead * aSeed.x + uRight * position.x * ${(WIDE / 2).toFixed(2)};
+      p.y += ( position.y * 0.5 + 0.5 ) * ${TALL.toFixed(2)};
+      vFade = max( uFlame, uBurst );
+    } else if ( aPart < 1.5 ) {
+      /* From far out in over the floor, faster and faster, and up along him at the end. */
+      float age = fract( uTime * ( 0.55 + 0.5 * aSeed.y ) + aSeed.x );
+      float k = age * age;
+      float turn = aSeed.z * 6.2832 + k * 0.9;
+      float far = mix( 1.6 + 2.2 * aSeed.w, 0.2, k );
+      vec3 out_ = vec3( cos( turn ), 0.0, sin( turn ) );
+      vec3 at = uFoot + out_ * far;
+      at.y += 0.06 + 0.35 * aSeed.y * ( 1.0 - k ) + 1.5 * k * k * aSeed.w;
+      vec3 way = normalize( -out_ + vec3( 0.0, 1.6 * k, 0.0 ) );
+      vec3 side = normalize( cross( way, uEye - at ) );
+      p = at + way * position.y * ( 0.07 + 0.34 * k ) + side * position.x * 0.008;
+      vFade = uDraw * smoothstep( 0.0, 0.25, age ) * ( 1.0 - smoothstep( 0.9, 1.0, age ) );
+    } else if ( aPart < 2.5 ) {
+      float life = 1.5 + 1.6 * aSeed.y;
+      float age = fract( uTime / life + aSeed.x );
+      float turn = aSeed.z * 6.2832 + sin( uTime * 0.9 + aSeed.w * 20.0 ) * 0.5 + age;
+      float far = 0.2 + 0.4 * aSeed.w + 0.25 * age + 1.5 * uBurst * aSeed.y * age;
+      vec3 at = vec3( uMiddle.x, uFoot.y, uMiddle.z ) + vec3( cos( turn ), 0.0, sin( turn ) ) * far;
+      at.y += 0.1 + ( 0.4 + 2.2 * age ) * ( 0.5 + 0.7 * aSeed.w );
+      float size = ( 0.006 + 0.012 * aSeed.y * aSeed.y ) * ( 1.0 - age * 0.7 );
+      p = at + ( uRight * position.x + vec3( 0.0, 1.0, 0.0 ) * position.y * 1.9 ) * size;
+      vFade = uFlame * smoothstep( 0.0, 0.12, age ) * ( 1.0 - smoothstep( 0.6, 1.0, age ) );
+    } else {
+      p = uFoot + vec3( position.x, 0.0, position.y ) * uGround;
+      p.y += 0.025;
+      vFade = max( max( uFlame, uDraw * 0.8 ), uBurst );
     }
-  });
+    vWorld = p;
+    gl_Position = vFade < 0.004 ? vec4( 2.0, 2.0, 2.0, 1.0 ) : projectionMatrix * viewMatrix * vec4( p, 1.0 );
+  }`;
+
+const FRAGMENT = /* glsl */ `
+  uniform float uTime, uFlame, uDraw, uBurst, uGround;
+  uniform vec3 uFoot, uMiddle, uEye, uRight, uAhead;
+  uniform vec4 uLimb[ ${N} ];
+  uniform float uThick[ ${N} ];
+  uniform vec2 uHead;
+  varying vec2 vAt;
+  varying float vPart, vFade, vOff;
+  varying vec3 vWorld;
+  ${NOISE}
+  /* How far from him, where up counts less: fire climbs. */
+  float body( vec2 p, float climb ) {
+    float d = 9.0;
+    for ( int i = 0; i < ${N}; i ++ ) {
+      vec2 a = p - uLimb[ i ].xy, b = uLimb[ i ].zw - uLimb[ i ].xy;
+      vec2 v = a - b * clamp( dot( a, b ) / max( dot( b, b ), 1e-5 ), 0.0, 1.0 );
+      v.y *= v.y > 0.0 ? climb : 1.5;
+      float e = length( v ) - uThick[ i ];
+      float h = clamp( 0.5 + 0.5 * ( d - e ) / 0.1, 0.0, 1.0 );
+      d = mix( d, e, h ) - 0.1 * h * ( 1.0 - h );
+    }
+    return d;
+  }
+  const vec3 DEEP = vec3( 0.16, 0.34, 0.95 );
+  const vec3 BLUE = vec3( 0.3, 0.56, 1.1 );
+  const vec3 PALE = vec3( 0.62, 0.84, 1.18 );
+  const vec3 WHITE = vec3( 1.5, 1.6, 1.75 );
+  void main() {
+    vec4 c = vec4( 0.0 );
+    if ( vPart < 0.5 ) {
+      /* Both sheets read the same picture of him: where the eye's ray meets the plane through his middle. */
+      vec3 ray = vWorld - uEye;
+      vec3 at = uEye + ray * ( dot( uMiddle - uEye, uAhead ) / dot( ray, uAhead ) );
+      vec2 p = vec2( dot( at - uMiddle, uRight ), at.y - uFoot.y );
+      float t = uTime;
+      /* The air sways all of it, more the higher; narrow tall cells make the tongues, small quick ones tear them. */
+      float sway = noise( vec2( p.x * 1.6 + 7.0, p.y * 1.1 - t * 1.3 ) ) - 0.5;
+      float curl = noise( vec2( p.x * 4.2 + 2.0, p.y * 2.6 - t * 2.9 ) ) - 0.5;
+      vec2 q = p + vec2( sway * 0.42 + curl * 0.17, 0.0 ) * smoothstep( 0.0, 1.3, p.y );
+      float tongue = noise( vec2( q.x * 7.5, q.y * 1.15 - t * 2.5 ) );
+      float torn = noise( vec2( q.x * 14.0 + curl, q.y * 3.2 - t * 4.6 ) );
+      float vein = noise( vec2( q.x * 21.0 - 4.0, q.y * 2.1 - t * 3.7 ) );
+      float d = body( q, 0.3 - 0.1 * uBurst );
+      /* Barbs along his sides: each swells outward as it climbs and ends in a point that leans away from him. */
+      float side = p.x > uHead.x ? 0.37 : 0.0;
+      float saw = fract( p.y * 1.25 - d * 2.1 + sway * 1.5 + tongue * 0.45 - t * 1.25 + side );
+      float barb = smoothstep( 0.05, 0.86, saw ) * ( 1.0 - smoothstep( 0.9, 0.99, saw ) );
+      float reach = ( 0.12 + 0.24 * barb + 0.24 * uBurst ) * uFlame;
+      float heat = 1.12 - d / max( reach, 0.01 ) - 0.92 * tongue - 0.34 * torn;
+      heat -= ( 1.0 - smoothstep( -0.02, 0.2, p.y ) ) * 0.45;
+      if ( vOff > 0.0 ) {
+        /* Before him only thin licks cross the armour, none the face. */
+        float lick = smoothstep( 0.62, 0.96, ( 1.0 - tongue ) * 0.72 + ( 1.0 - torn ) * 0.36 - 0.1 * p.y + 0.12 * uBurst );
+        float over = smoothstep( 0.14, -0.03, d );
+        float face = smoothstep( 0.22, 0.46, distance( p, uHead ) );
+        heat = ( lick - 0.3 ) * over * face * uFlame;
+        c = vec4( mix( PALE, WHITE, smoothstep( 0.22, 0.34, heat ) ), smoothstep( 0.0, 0.08, heat ) * 0.55 );
+      } else {
+        float outer = smoothstep( 0.0, 0.035, heat ), mid = smoothstep( 0.15, 0.2, heat ), pale = smoothstep( 0.34, 0.4, heat ), core = smoothstep( 0.56, 0.66, heat );
+        c.rgb = mix( mix( mix( DEEP, BLUE, mid ), PALE, pale ), WHITE, core );
+        /* Veins run up through the white: it moves within as well. */
+        c.rgb = mix( c.rgb, PALE, smoothstep( 0.6, 0.78, vein ) * 0.7 * ( 1.0 - smoothstep( 1.0, 1.5, heat ) ) * core );
+        /* The torn edge catches the light. */
+        c.rgb += vec3( 0.25, 0.4, 0.7 ) * outer * ( 1.0 - smoothstep( 0.03, 0.08, heat ) );
+        c.a = outer * mix( mix( mix( 0.42, 0.66, mid ), 0.9, pale ), 1.0, core );
+      }
+      /* No straight edge where a sheet meets the floor. */
+      c.a *= smoothstep( 0.02, 0.3, vWorld.y - uFoot.y + 0.16 * tongue );
+      /* It stands up from the feet. */
+      c.a *= smoothstep( 0.0, 0.1, uFlame * 3.6 - p.y );
+      c.a *= 1.0 - smoothstep( 0.8, 1.0, abs( vAt.x ) );
+      c.a *= 1.0 - smoothstep( 0.85, 1.0, vAt.y );
+    } else if ( vPart < 1.5 ) {
+      float w = 1.0 - abs( vAt.x );
+      c = vec4( mix( PALE, WHITE, vAt.y * 0.5 + 0.5 ), vFade * w * smoothstep( -1.0, 0.7, vAt.y ) * 0.85 );
+    } else if ( vPart < 2.5 ) {
+      c = vec4( mix( PALE, WHITE, vFade ), step( abs( vAt.x ) + abs( vAt.y ), 1.0 ) * vFade );
+    } else {
+      float r = length( vAt ) * uGround;
+      float a = atan( vAt.y, vAt.x );
+      vec2 way = vec2( cos( a ), sin( a ) );
+      /* Tongues that lie outward on the floor, round his feet. */
+      float n = noise( way * 5.0 + vec2( 0.0, r * 3.0 - uTime * 1.6 ) );
+      float m = noise( way * 11.0 + vec2( r * 5.0 - uTime * 2.4, 0.0 ) );
+      float ring = 0.4 + 0.12 * n;
+      float edge = ( 1.0 - smoothstep( ring, ring + 0.3 * m * n + 0.02, r ) ) * smoothstep( 0.2, 0.42, r );
+      float wave = ( 1.0 - uBurst ) * uGround;
+      float blast = uBurst * uBurst * smoothstep( 0.3, 0.0, abs( r - wave ) ) * smoothstep( 0.35, 0.62, n * 0.6 + 0.5 * m );
+      float lines = noise( way * 26.0 + 5.0 ) * noise( vec2( a * 3.0, r * 2.2 + uTime * 3.4 ) );
+      float air = uDraw * smoothstep( 0.4, 0.62, lines ) * smoothstep( uGround, uGround * 0.55, r ) * 0.55;
+      float fire = smoothstep( 0.12, 0.5, edge * ( 0.45 + m ) ) * uFlame * 0.3;
+      c = vec4( mix( BLUE, WHITE, max( smoothstep( 0.6, 1.1, edge * ( 0.3 + m ) ), blast ) ), max( max( fire, blast ), air ) );
+    }
+    if ( c.a < 0.004 ) discard;
+    gl_FragColor = c;
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }`;
+
+/** Quads: two sheets, the motes, the sparks, the ring. All in one draw, from the back to the front. */
+function quads(): THREE.BufferGeometry {
+  const rand = mulberry32(276);
+  const position: number[] = [];
+  const seed: number[] = [];
+  const part: number[] = [];
+  const index: number[] = [];
+  const add = (kind: number, s: readonly number[]): void => {
+    const at = part.length;
+    for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      position.push(x, y, 0);
+      seed.push(s[0], s[1], s[2], s[3]);
+      part.push(kind);
+    }
+    index.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  };
+  add(3, [0, 0, 0, 0]);
+  add(0, [SHEETS[0], 0, 0, 0]);
+  for (let i = 0; i < MOTES; i++) add(1, [rand(), rand(), rand(), rand()]);
+  for (let i = 0; i < SPARKS; i++) add(2, [rand(), rand(), rand(), rand()]);
+  add(0, [SHEETS[1], 0, 0, 0]);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(colour, 3));
+  g.setAttribute('aSeed', new THREE.Float32BufferAttribute(seed, 4));
+  g.setAttribute('aPart', new THREE.Float32BufferAttribute(part, 1));
   g.setIndex(index);
   return g;
 }
 
-/** #276: the white flame of the White Knight: slow solid tongues, no light and no glow. One draw, none while he jokes. */
-export class WhiteFlame {
-  readonly mesh = new THREE.InstancedMesh(tongue(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), ROOTS.length * EACH);
-  private clock = 0;
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
 
-  constructor(private readonly bones: ReadonlyMap<string, THREE.Bone>) {
+/**
+ * The white fire of the White Knight (#276, #281): it wraps his outline, whatever his pose. Each frame his limbs are laid on the
+ * plane through his middle that faces the eye, and the shader lets fire climb from them: white at him, pale, then blue at its
+ * torn edges. One draw, no light, nothing at all while he jokes.
+ */
+export class WhiteFlame {
+  readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  /** World: under his feet. How far the ring on the ground may reach (m): on the throne's step no farther than the step. */
+  readonly foot = new THREE.Vector3();
+  ground = 2.6;
+  private readonly bones: ReadonlyArray<readonly [THREE.Bone | undefined, THREE.Bone | undefined]>;
+  private readonly uniforms = {
+    uTime: { value: 0 }, uFlame: { value: 0 }, uDraw: { value: 0 }, uBurst: { value: 0 }, uGround: { value: 1 },
+    uFoot: { value: this.foot }, uMiddle: { value: new THREE.Vector3() }, uEye: { value: new THREE.Vector3() },
+    uRight: { value: new THREE.Vector3(1, 0, 0) }, uAhead: { value: new THREE.Vector3(0, 0, 1) }, uHead: { value: new THREE.Vector2() },
+    uLimb: { value: LIMBS.map(() => new THREE.Vector4()) }, uThick: { value: LIMBS.map(([, , r]) => r) },
+  };
+
+  constructor(bones: ReadonlyMap<string, THREE.Bone>) {
+    this.bones = LIMBS.map(([a, b]) => [bones.get(a), bones.get(b)] as const);
+    const material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    this.mesh = new THREE.Mesh(quads(), material);
     this.mesh.name = 'white-flame';
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
-    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.renderOrder = 4;
+    // Which way it faces hangs on who looks: only known as it is drawn.
+    this.mesh.onBeforeRender = (_r, _s, camera) => this.face(camera);
   }
 
-  /** After the pose. `turn`: the body's own, in the world; the mesh lies in the world's space. */
-  update(dt: number, much: number, turn: THREE.Quaternion): void {
-    this.mesh.visible = much > 0.01;
+  /** After the pose. */
+  update(dt: number, flame: number, draw: number, burst: number): void {
+    const u = this.uniforms;
+    this.mesh.visible = flame > 0.004 || draw > 0.004 || burst > 0.004;
     if (!this.mesh.visible) return;
-    this.clock += dt;
-    for (let i = 0; i < this.mesh.count; i++) {
-      const [name, x, y, z] = ROOTS[i % ROOTS.length];
-      const own = this.clock / LIFE + hash01(i * 7.31);
-      const age = own - Math.floor(own);
-      const seed = hash01(i * 3.7 + Math.floor(own) * 1.93);
-      const bone = this.bones.get(name);
-      // Swells slowly, thins out as it leaves.
-      const size = Math.sin(Math.PI * Math.min(1, age ** 0.7)) * much * (0.65 + 0.6 * seed);
-      if (!bone || size < 0.01) {
-        this.mesh.setMatrixAt(i, _m.makeScale(0, 0, 0));
-        continue;
-      }
-      _p.setFromMatrixPosition(bone.matrixWorld).add(_at.set(x + (seed - 0.5) * 0.12, y, z).applyQuaternion(turn));
-      _p.x += Math.sin(age * 4 + i) * 0.03;
-      // It licks from where it is rooted, and only late lets go.
-      _p.y += Math.max(0, age - 0.45) * RISE - 0.05;
-      _p.z += Math.cos(age * 3.4 + i * 2) * 0.03;
-      _q.setFromEuler(_e.set(Math.sin(this.clock * 1.6 + i) * 0.14, seed * 6.28, Math.sin(this.clock * 1.9 + i * 1.7) * 0.2));
-      const wide = 0.52 * size * (1 - 0.55 * age);
-      this.mesh.setMatrixAt(i, _m.compose(_p, _q, _s.set(wide, 0.62 * size * (0.7 + 0.5 * age), wide)));
+    u.uTime.value = (u.uTime.value + dt) % 600;
+    u.uFlame.value = flame;
+    u.uDraw.value = draw;
+    u.uBurst.value = burst;
+    u.uGround.value = this.ground;
+  }
+
+  private face(camera: THREE.Camera): void {
+    const { uEye, uMiddle, uRight, uAhead, uLimb, uHead } = this.uniforms;
+    const [pelvis, chest] = this.bones[0];
+    if (!pelvis || !chest) return;
+    const eye = uEye.value.setFromMatrixPosition(camera.matrixWorld);
+    const middle = uMiddle.value.setFromMatrixPosition(pelvis.matrixWorld).lerp(_a.setFromMatrixPosition(chest.matrixWorld), 0.5);
+    const ahead = uAhead.value.subVectors(eye, middle).setY(0).normalize();
+    const right = uRight.value.set(ahead.z, 0, -ahead.x);
+    const depth = _a.subVectors(middle, eye).dot(ahead);
+    for (let i = 0; i < N; i++) {
+      const [a, b] = this.bones[i];
+      if (!a || !b) continue;
+      const v = uLimb.value[i];
+      _b.setFromMatrixPosition(a.matrixWorld);
+      this.lay(_b, eye, middle, ahead, right, depth);
+      v.x = _b.x;
+      v.y = _b.y;
+      _b.setFromMatrixPosition(b.matrixWorld);
+      _b.y += LIMBS[i][3] ?? 0;
+      this.lay(_b, eye, middle, ahead, right, depth);
+      v.z = _b.x;
+      v.w = _b.y;
     }
-    this.mesh.instanceMatrix.needsUpdate = true;
+    uHead.value.set((uLimb.value[2].x + uLimb.value[2].z) / 2, (uLimb.value[2].y + uLimb.value[2].w) / 2);
+    this.mesh.material.uniformsNeedUpdate = true;
+  }
+
+  /** A point of his in the world → metres aside and up on the plane, as the eye sees it there. */
+  private lay(p: THREE.Vector3, eye: THREE.Vector3, middle: THREE.Vector3, ahead: THREE.Vector3, right: THREE.Vector3, depth: number): void {
+    p.sub(eye);
+    p.multiplyScalar(depth / Math.min(p.dot(ahead), -0.05)).add(eye);
+    const x = (p.x - middle.x) * right.x + (p.z - middle.z) * right.z;
+    p.set(x, p.y - this.foot.y, 0);
   }
 
   dispose(): void {
     this.mesh.geometry.dispose();
-    (this.mesh.material as THREE.Material).dispose();
-    this.mesh.dispose();
+    this.mesh.material.dispose();
   }
 }

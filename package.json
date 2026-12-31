@@ -62,6 +62,7 @@
     "climb:check": "tsx scripts/climb-check.ts",
     "hand:check": "tsx scripts/hand-check.ts",
     "people:check": "tsx scripts/people-check.ts",
+    "talk:check": "tsx scripts/talk-check.ts",
     "dragon:check": "tsx scripts/dragon-watch.ts",
     "camera:check": "tsx scripts/camera-check.ts",
     "footing:check": "tsx scripts/footing-check.ts",

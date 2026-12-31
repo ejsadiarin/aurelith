@@ -1,15 +1,16 @@
+import { grave, line as say, type Line } from '../../game/talk';
+import type { KingMemory } from './kingMemory';
+import { kingTalk } from './kingTalk';
+import type { KingKnows } from './kingTopics';
+import { sebastianTalk } from './sebastianTalk';
 import type { Voice } from './voices';
 
 /**
- * Darius Dragonheart, the White Knight of Caldrath (#276): where he is and what he says. Pure: his body is `KingBody.ts`.
+ * Darius Dragonheart, the White Knight of Caldrath (#276): where he is and how he opens a talk; what comes after is `kingTalk.ts` (#281).
+ * Pure: his body is `KingBody.ts`.
  * By nature he jokes; a grave line turns him into the man the world knows him for.
  */
 export type KingPlace = 'throne' | 'dragon' | 'city';
-
-export interface KingLine {
-  text: string;
-  grave?: true;
-}
 
 const DAY = { dragon: [6.6, 19.2], city: [8, 19] } as const;
 const TURN: readonly KingPlace[] = ['dragon', 'city', 'throne'];
@@ -37,10 +38,7 @@ export function mayMove(hero: readonly [number, number], from: readonly [number,
   return Math.min(Math.hypot(hero[0] - from[0], hero[1] - from[1]), Math.hypot(hero[0] - to[0], hero[1] - to[1])) > UNSEEN;
 }
 
-const say = (text: string): KingLine => ({ text });
-const grave = (text: string): KingLine => ({ text, grave: true });
-
-const FIRST: readonly KingLine[] = [
+const FIRST: readonly Line[] = [
   say('Oh! A visitor. Quick, do I look like a king? Be honest. No, be kind.'),
   say('Darius Dragonheart. Out there they call me the White Knight. In here they call me late for dinner.'),
   say('You came past the dragon and did not run. I like you already. I ran, my first time.'),
@@ -49,7 +47,7 @@ const FIRST: readonly KingLine[] = [
   say('Good! That is the serious part done. Did they show you where the honey bread is?'),
 ];
 
-const THRONE: readonly (readonly KingLine[])[] = [
+const THRONE: readonly (readonly Line[])[] = [
   [
     say('You again! Good. Everybody else in here wants something signed.'),
     say('Do you know why I lie like this? The thing is made of stone. Try it for nine hours.'),
@@ -68,7 +66,7 @@ const THRONE: readonly (readonly KingLine[])[] = [
   ],
 ];
 
-const DRAGON: readonly (readonly KingLine[])[] = [
+const DRAGON: readonly (readonly Line[])[] = [
   [
     say('Who is a good dragon? Who is the terror of the skies? You are! Yes, you are!'),
     say('Ah. How long have you been standing there?'),
@@ -85,7 +83,7 @@ const DRAGON: readonly (readonly KingLine[])[] = [
   ],
 ];
 
-const CITY: readonly (readonly KingLine[])[] = [
+const CITY: readonly (readonly Line[])[] = [
   [
     say('Good day, citizen! I am a normal knight. I do normal knight things. Such as standing.'),
     say('The king? Never met him. Tall, I hear. Very handsome. Terribly funny.'),
@@ -104,16 +102,22 @@ const CITY: readonly (readonly KingLine[])[] = [
 ];
 
 /** What he says there this time. The very first meeting has words of its own. */
-export function kingSays(place: KingPlace, talks: number): readonly KingLine[] {
+export function kingSays(place: KingPlace, talks: number): readonly Line[] {
   if (talks <= 0) return FIRST;
   const all = { throne: THRONE, dragon: DRAGON, city: CITY }[place];
   return all[Math.floor((talks - 1) / TURN.length) % all.length];
 }
 
 /** Without crown and cape he goes by another name. Nobody believes it. */
-export function kingVoice(place: KingPlace, talks: number): Voice {
+export function kingVoice(place: KingPlace, memory: KingMemory, knows: KingKnows): Voice {
   const who = place === 'city' ? { name: 'Sir Darren', trade: 'A perfectly normal knight' } : { name: 'Darius Dragonheart', trade: 'King of Caldrath, the White Knight' };
-  return { ...who, lines: kingSays(place, talks).map(({ text }) => text) };
+  return {
+    ...who,
+    lines: [],
+    get talk() {
+      return kingTalk(place, memory, knows);
+    },
+  };
 }
 
 // ---- Sebastian, who has served three kings and raised this one ----------------
@@ -139,5 +143,11 @@ const ADVICE: Record<KingPlace, readonly (readonly string[])[]> = {
 /** What the advisor says, by where his king is; `talks`: how often one has spoken with him this time in the world. */
 export function advisorVoice(place: KingPlace, talks: number): Voice {
   const all = ADVICE[place];
-  return { name: 'Sebastian', trade: 'Advisor to the King', lines: all[talks % all.length] };
+  const lines = all[talks % all.length];
+  return {
+    name: 'Sebastian', trade: 'Advisor to the King', lines,
+    get talk() {
+      return sebastianTalk(place, lines, talks, all.length);
+    },
+  };
 }
