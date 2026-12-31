@@ -9,7 +9,7 @@ import { CityField } from './CityField';
 import { fallingWater } from './fallingWater';
 import { SHOP_LIGHTS, shopGlass, shopLight } from './shopLight';
 import { RoyalHall } from './RoyalHall';
-import { AXIS, CARRIAGE, FINISHED, HILL_FOOT, KINGDOM, lineDistance, onAxis, STAIR, type Stand } from './plan';
+import { ASCENT, AXIS, CARRIAGE, FINISHED, HILL_FOOT, KINGDOM, lineDistance, onAxis, STAIR, type Stand } from './plan';
 
 /** Houses by the street, in order from the castle outward: piece, its width, how deep it is. */
 const NORTH = [['cd-common-a', 7, 7.6], ['cd-tavern', 15.7, 9], ['cd-craft', 9.4, 8.5]] as const;
@@ -19,7 +19,7 @@ const SOUTH = [['cd-common-b', 9, 8], ['cd-common-a', 7, 7.6], ['cd-common-b', 9
 const LAST = [['cd-common-d', 10.4, 8.2]] as const;
 
 /** Stands once, or needs no far version: drawn by itself. The rest is `CityField`'s. */
-const ALONE = /^cd-(street|hall|gate|ribs|tower|ranges|landing|rampart|parapet)$/;
+const ALONE = /^cd-(street|inlay|hall|gate|ribs|tower|ranges|landing|rampart|parapet)$/;
 
 const CASTLE = new Set(['cd-hall', 'cd-gate', 'cd-ribs', 'cd-tower', 'cd-ranges', 'cd-landing', 'cd-rampart', 'cd-parapet']);
 
@@ -52,7 +52,13 @@ export class CapitalScene {
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
     this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-water') ? this.water : part.startsWith('cd-shop') && part.endsWith('-glass') ? this.shopGlass : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain|ascent/.test(part) ? this.castleStone : this.stone));
+    // Over the paving, which is itself drawn a little toward the eye.
+    this.ways.polygonOffset = true;
+    this.ways.polygonOffsetFactor = -3;
+    this.ways.polygonOffsetUnits = -10;
     const along = Math.atan2(AXIS.x, AXIS.z);
+    const [mx, mz] = onAxis(330);
+    this.stand('cd-inlay', mx, ground(mx, mz) + 0.135, mz, along);
     for (let f = FINISHED.from + 3; f < FINISHED.to; f += 6) {
       const [x, z] = onAxis(f);
       this.stand('cd-street', x, ground(x, z) + 0.13, z, along);
@@ -80,6 +86,7 @@ export class CapitalScene {
     this.royal = new RoyalHall(this.pieces, castle, masonry('hall'), this.ember, (g, m) => this.collide(g, m));
     this.group.add(this.royal.group, this.royal.outside);
     this.stand('cd-wallstair', capital.x, capital.hillLevel + 0.16, capital.z, along);
+    this.stand('cd-ascent', capital.x, capital.hillLevel + 0.16, capital.z, along);
     this.hill(ground);
     for (const { name, x, y, z, yaw, size } of city) if (name !== 'cd-light') this.stand(name, x, y, z, yaw, size);
     this.lights(city);
@@ -145,7 +152,7 @@ export class CapitalScene {
         const [a, r] = [rnd() * Math.PI * 2, hill + 3.5 + rnd() * (HILL_FOOT + 1 - hill - 3.5)];
         const [f, s] = [Math.cos(a) * r, Math.sin(a) * r];
         const [x, z] = onAxis(f, s);
-        if (noise2(x * 0.07 + room * 9, z * 0.07) < drift || (f > 0 && Math.abs(s) < 11.5 + room) || lineDistance(road, x, z) < gap || (f > 0 && lineDistance(STAIR, x, z) < 4 + room)) continue;
+        if (noise2(x * 0.07 + room * 9, z * 0.07) < drift || (f > 0 && Math.abs(s) < (s > 0 ? ASCENT.side + 0.6 : 11.5) + room) || lineDistance(road, x, z) < gap || (f > 0 && lineDistance(STAIR, x, z) < 4 + room)) continue;
         if (r > HILL_FOOT - 8 && Math.min(Math.abs(f), Math.abs(s)) < 11) continue;
         if (taken.some(([tx, tz, tr]) => Math.hypot(tx - x, tz - z) < tr + room)) continue;
         taken.push([x, z, room]);
@@ -169,6 +176,19 @@ export class CapitalScene {
     for (const m of this.stands.get('cd-lamp') ?? []) {
       p.setFromMatrixPosition(m);
       glow(p.x, p.y + 1, p.z, 9.5, 1.25);
+    }
+    // Up the great stair: a lantern on every pier, two lamps in the niches of each garden's wall.
+    for (const side of [-1, 1]) {
+      const [fx, fz] = onAxis(156, side * 7);
+      glow(fx, 25.6, fz, 9, 1.7);
+      for (const [f, y] of ASCENT.line.slice(1)) {
+        const [x, z] = onAxis(Math.max(f, 62.8), side * 5.4);
+        glow(x, y + 0.9, z, 8, 1.5);
+      }
+    }
+    for (const [side, f, , y] of ASCENT.gardens) {
+      const [x, z] = onAxis(f + 1.2, side * 13);
+      glow(x, y - 2.4, z, 6.5, 1.2);
     }
     for (const { name, x, y, z, yaw, size, power } of city) {
       const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
@@ -206,11 +226,11 @@ export class CapitalScene {
       const piece = this.pieces.get(part);
       if (!piece) continue;
       const own = part === name;
-      const mesh = new THREE.InstancedMesh(piece.geometry, own ? (CASTLE.has(name) ? this.castleStone : name === 'cd-street' ? this.ways : this.stone) : this.glass, at.length);
+      const mesh = new THREE.InstancedMesh(piece.geometry, own ? (CASTLE.has(name) ? this.castleStone : name === 'cd-street' || name === 'cd-inlay' ? this.ways : this.stone) : this.glass, at.length);
       if (mesh.material === this.glass) mesh.onBeforeRender = this.dusk;
       at.forEach((m, i) => {
         mesh.setMatrixAt(i, m);
-        if (own) this.collide(piece.geometry, m);
+        if (own && name !== 'cd-inlay') this.collide(piece.geometry, m);
       });
       mesh.name = part;
       mesh.castShadow = own;

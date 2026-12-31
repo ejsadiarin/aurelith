@@ -1,6 +1,6 @@
 /** Does one stand and walk safely along the kingdom's main way (#264)? SMOKE_URL= a running server. */
 import { closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
-import { AXIS, CARRIAGE, onAxis, SQUARES, KINGDOM } from '../src/world/kingdom/plan';
+import { ASCENT, AXIS, CARRIAGE, kingdomFloor, onAxis, SQUARES, KINGDOM } from '../src/world/kingdom/plan';
 
 /** A point of the carriage road as metres toward the gate and to the side. */
 const onSide = (i: number): [number, number] => {
@@ -91,6 +91,22 @@ try {
       console.log(`${ok ? '✓' : '✗'} ${name}: x ${x} → ${p.x.toFixed(0)}, z ${p.z.toFixed(1)}, y ${p.y.toFixed(1)}   ${path.join(' ')}`);
     }
     spots.push(['bridge', -580, 560], ['beside a mast', -600, 569], ['toll desk', -498.8, 554.2], ['gate', -752, 560], ['hall 1', -790, 556], ['hall 2', -815, 564], ['window', -850, 555.5], ['terrace', -880, 560], ['terrace wall', -884, 577]);
+  }
+  // The great stair with its carpet (#274): up, down, into a garden; on its rests one stands at the height the plan gives (what people walk by).
+  if (process.env.ONLY === 'ascent') {
+    await follow('up the great stair', [[163, 0], [137, 1], [118, 1], [100, 1], [82, 1], [65, 1], [52, 0]], onAxis, 25);
+    await follow('down beside its carpet', [[66, -4], [82, -4], [100, -4], [119, -4], [137, -4], [162, -4]], onAxis, 59);
+    await follow('from a rest into its gardens', [[137.6, 0], [137.6, 11], [125, 11.3], [137.6, 11], [137.6, -11]], onAxis, 32);
+    const rests = ASCENT.line.flatMap(([f, y], i): Array<[string, number, number, number]> => (i % 2 === 1 && i < 9 ? [[`rest ${f}`, f - 2.5, 3.6, y]] : []));
+    const gardens = ASCENT.gardens.map(([side, from, , y]): [string, number, number, number] => [`garden ${from} ${side}`, from - 2.4, side * 11.4, y]);
+    for (const [name, f, s, y] of [...rests, ...gardens, ['flight', 145, 3.4, kingdomFloor(...onAxis(145, 3.4), 0)] as [string, number, number, number]]) {
+      await debug(page, `__a.teleport(${onAxis(f, s).join(', ')}, ${y + 0.6})`);
+      await page.waitForTimeout(900);
+      const p = await at();
+      const ok = Math.abs(p.y - y) < 0.3;
+      if (!ok) bad++;
+      console.log(`${ok ? '✓' : '✗'} ${name}: y ${p.y.toFixed(2)}, planned ${y.toFixed(2)}`);
+    }
   }
   for (const [name, x, z] of spots) {
     await debug(page, `__a.teleport(${x}, ${z}, ${name === 'way 432' ? 18 : process.env.ONLY === 'gateway' ? (x < -780 ? 18.6 : 9) : name.startsWith('gallery') ? 23.5 : inside.has(name) ? 19.5 : 70})`);

@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import type { MeshShape, Physics } from '../../physics/Physics';
 import { masonry } from '../anime/masonry';
 import type { Person } from './people';
-import { AXIS, faceOf, FACE, FINISHED, KINGDOM, kingdomPlan, TONE, type Block, type Paving, type Royal, type Shape, type Stand } from './plan';
+import { ASCENT, AXIS, faceOf, FACE, FINISHED, KINGDOM, kingdomPlan, TONE, type Block, type Paving, type Royal, type Shape, type Stand } from './plan';
 
 const CELL = 128;
 
-/** The finished street, and the castle with its landing: metres toward the gate, half as wide. */
-const FLOORED = [FINISHED, { from: -31, to: 60.2, half: 16 }];
+/** The finished street, the castle with its landing, the great stair: metres toward the gate, half as wide. */
+const FLOORED = [FINISHED, { from: -31, to: 60.2, half: 16 }, { from: 60.2, to: ASCENT.line[0][0], half: ASCENT.half + 2 }];
 
 /** Unit shapes standing on y = 0, one metre each way. */
 function unit(shape: Shape): THREE.BufferGeometry {

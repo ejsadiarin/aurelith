@@ -84,7 +84,7 @@ import { HighbellScene } from './anime/HighbellScene';
 import { BELL, bellGrass, bellPaved } from './highbell';
 import { CapitalScene } from './kingdom/CapitalScene';
 import { KingdomBlocks } from './kingdom/KingdomBlocks';
-import { KINGDOM, type Royal, type Stand } from './kingdom/plan';
+import { KINGDOM, kingdomFloor, type Royal, type Stand } from './kingdom/plan';
 import { paws } from './kingdom/paws';
 import type { Crowd } from './kingdom/Crowd';
 import type { Person } from './kingdom/people';
@@ -742,7 +742,7 @@ export class World {
   };
 
   peopleCaldrath(make: (people: readonly Person[], ground: (x: number, z: number) => number) => Crowd): Crowd {
-    this.citizens = make(this.people, (x, z) => this.terrainField.heightAt(x, z));
+    this.citizens = make(this.people, (x, z) => kingdomFloor(x, z, this.terrainField.heightAt(x, z)));
     this.group.add(this.citizens.group);
     this.valleyGroups.push(this.citizens.group);
     return this.citizens;

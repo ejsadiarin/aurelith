@@ -19,10 +19,12 @@ const SCHOOL: Reach = { tags: ['', '-lite'], to: [210, Infinity] };
 const KNIGHT: Reach = { tags: ['', '-lite'], to: [90, 1100] };
 /** Near with every leaf, light from across a square. */
 const GREAT: Reach = { tags: ['', '-lite'], to: [95, 1100] };
+/** The great stair is 92 m long, and every way up to the castle looks at it. */
+const ASCENT_REACH: Reach = { tags: ['', '-lite'], to: [150, Infinity] };
 const TALL: Reach = { tags: [''], to: [1100] };
 
 export const reachOf = (name: string): Reach =>
-  name.startsWith('cd-tree') ? TREE : name === 'cd-fountain-great' ? GREAT : /stall|armoury|feast|regalia/.test(name) ? STALL : name.startsWith('cd-bush') ? SMALL : name.startsWith('cd-wall') ? WALL : /academy|campus|stadium/.test(name) ? SCHOOL : name.startsWith('cd-knight') ? KNIGHT : /gate$|bridge$|giant|oath/.test(name) ? GATE : name === 'cd-lamp' ? LAMP : /cypress|crag|turret|column|standard|fountain|tent/.test(name) ? TALL : HOUSE;
+  name.startsWith('cd-tree') ? TREE : name === 'cd-fountain-great' ? GREAT : name === 'cd-ascent' ? ASCENT_REACH : /stall|armoury|feast|regalia/.test(name) ? STALL : name.startsWith('cd-bush') ? SMALL : name.startsWith('cd-wall') ? WALL : /academy|campus|stadium/.test(name) ? SCHOOL : name.startsWith('cd-knight') ? KNIGHT : /gate$|bridge$|giant|oath/.test(name) ? GATE : name === 'cd-lamp' ? LAMP : /cypress|crag|turret|column|standard|fountain|tent/.test(name) ? TALL : HOUSE;
 
 interface Bucket {
   mesh: THREE.InstancedMesh;
