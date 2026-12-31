@@ -17,6 +17,7 @@ float maRough;
 uniform vec2 maBlock;
 uniform float maCalm;
 uniform vec3 maSlab;
+uniform float maFlood;
 vec3 maTilt;
 float maHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float maNoise(vec2 p) {
@@ -51,6 +52,15 @@ vec2 maPairs(float x, float salt) {
   float from = right * cut, to = mix(cut, 1.0, right);
   float low = at - from, high = to - at;
   return vec2(pair * 2.0 + right, (low < high ? -low : high) * 2.0);
+}
+/** Fires along a castle's foot and on its battlements: pools of light that thin out upward, brightest round the gate (+z). */
+float maFires(vec3 p, vec3 n) {
+  float a = atan(p.x, p.z);
+  float pools = 0.4 + 0.6 * pow(0.5 + 0.5 * cos(a * 17.0), 2.0);
+  float foot = exp(-max(p.y, 0.0) / 11.0) * pools;
+  float crown = 0.42 * exp(-abs(p.y - 27.0) / 7.0) * (0.5 + 0.5 * cos(a * 11.0 + 1.0));
+  float gate = p.z > 0.0 ? 1.1 * exp(-(p.x * p.x + 0.6 * (p.y - 7.0) * (p.y - 7.0)) / 170.0) : 0.0;
+  return (foot + crown + gate) * (0.62 - 0.38 * n.y);
 }
 /** A few slabs have lost a corner: e the way to the nearer edges in metres, rough a chance along the break. */
 float maBroken(vec2 id, vec2 e, float rough, float px) {
@@ -233,7 +243,8 @@ const KINDS = {
 } as const;
 
 /** All kinds but `ways` share one program: they differ in their uniforms. */
-export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
+/** `flood`: a castle lit from its foot by fires, as strong as `emissive` says; its own middle is x = z = 0, its floor y = 0. */
+export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
   material.name = `masonry-${kind}`;
   const ways = kind === 'ways';
@@ -243,6 +254,7 @@ export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
     shader.uniforms.maBlock = { value: KINDS[kind].block };
     shader.uniforms.maCalm = { value: KINDS[kind].calm };
     shader.uniforms.maSlab = { value: KINDS[kind].slab };
+    shader.uniforms.maFlood = { value: flood ? 1 : 0 };
     if (ways) Object.assign(shader.uniforms, waysUniforms());
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;\nvarying float vMaOwn;')
@@ -253,9 +265,9 @@ export function masonry(kind: keyof typeof KINDS): THREE.MeshStandardMaterial {
       .replace('#include <opaque_fragment>', ways ? '#include <opaque_fragment>\n  gl_FragColor.a = 1.0 - 0.8 * maGloss;' : '#include <opaque_fragment>')
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = maRough;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb * mix(1.0, maFires(vMaP, vMaN), maFlood);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize(normal + maTilt);');
   };
-  material.customProgramCacheKey = () => `aurelith-masonry-9${ways ? '-ways' : ''}`;
+  material.customProgramCacheKey = () => `aurelith-masonry-10${ways ? '-ways' : ''}`;
   return material;
 }

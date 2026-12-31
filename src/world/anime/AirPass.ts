@@ -487,7 +487,10 @@ export class AirPass extends Pass {
               }
               vec3 hit = clamp(texture2D(uBase, uv).rgb, 0.0, 4.0);
               float bright = max(hit.r, max(hit.g, hit.b));
-              seen = hit * (1.0 + 1.6 * smoothstep(0.55, 1.0, bright)) + glowAt(at + r * hi, 3.6) * uAir.x * hit;
+              // A lit window over blue stone would turn red: its light keeps its gold.
+              float lit = smoothstep(0.55, 1.0, bright);
+              if (hit.r > hit.b) hit.g = mix(hit.g, max(hit.g, hit.r * 0.66), lit);
+              seen = hit * (1.0 + 1.6 * lit) + glowAt(at + r * hi, 3.6) * uAir.x * hit;
               vec2 rim = smoothstep(vec2(0.0), vec2(0.08), min(uv, 1.0 - uv));
               sure = mix(0.6, 1.0, rim.x * rim.y);
               break;

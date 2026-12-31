@@ -23,6 +23,8 @@ const ALONE = /^cd-(street|inlay|hall|gate|ribs|tower|ranges|landing|rampart|par
 
 const CASTLE = new Set(['cd-hall', 'cd-gate', 'cd-ribs', 'cd-tower', 'cd-ranges', 'cd-landing', 'cd-rampart', 'cd-parapet']);
 
+const KEEP = /^cd-(hall|gate|ribs|tower|ranges)$/;
+
 /** One walks into these, up their rows and through their arches: solid as they look. */
 const WHOLE = /academy|campus|stadium/;
 
@@ -36,6 +38,8 @@ export class CapitalScene {
   private readonly stone = masonry('town');
   private readonly castleStone = masonry('castle');
   private readonly ways = masonry('ways');
+  /** The castle itself, lit by its fires from the evening on: the goal one walks toward. */
+  private readonly keep = masonry('castle', true);
   /** Panes: cool and dim by day, lit from inside when evening comes. */
   private readonly glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, emissive: 0xffa94f });
   /** The market's shops: panes, fires and coloured wares in one piece (caldrath_shops.py says which is which). */
@@ -210,6 +214,7 @@ export class CapitalScene {
   private readonly dusk = (): void => {
     const lit = Math.min(1, mood.shares[2] * 0.55 + mood.shares[3]);
     this.glass.emissiveIntensity = 0.06 + lit * 0.85;
+    this.keep.emissive.setRGB(1, 0.66, 0.24).multiplyScalar(lit * 1.05);
     shopLight.value.set(lit, 0.93 + 0.07 * Math.sin(performance.now() * 0.011) * Math.sin(performance.now() * 0.0047));
     this.glass.color.setRGB(0.24 + lit * 0.76, 0.46 + lit * 0.54, 1.25 - lit * 0.25);
   };
@@ -226,7 +231,7 @@ export class CapitalScene {
       const piece = this.pieces.get(part);
       if (!piece) continue;
       const own = part === name;
-      const mesh = new THREE.InstancedMesh(piece.geometry, own ? (CASTLE.has(name) ? this.castleStone : name === 'cd-street' || name === 'cd-inlay' ? this.ways : this.stone) : this.glass, at.length);
+      const mesh = new THREE.InstancedMesh(piece.geometry, own ? (KEEP.test(name) ? this.keep : CASTLE.has(name) ? this.castleStone : name === 'cd-street' || name === 'cd-inlay' ? this.ways : this.stone) : this.glass, at.length);
       if (mesh.material === this.glass) mesh.onBeforeRender = this.dusk;
       at.forEach((m, i) => {
         mesh.setMatrixAt(i, m);
