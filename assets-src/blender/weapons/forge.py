@@ -91,14 +91,14 @@ def ridge(body="gold", side=None):
 
 
 class Weapon:
-    def __init__(self, name, grip, accent, glow, strength=3.0):
+    def __init__(self, name, grip, accent, glow, strength=3.0, steel=BASE["steel"]):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.name = name
         self.frame = Matrix.Identity(4)
         self.node = "body"
         self.parts = []
         self.materials = {}
-        for key, color in {**BASE, "grip": grip, "accent": accent, "glow": glow}.items():
+        for key, color in {**BASE, "steel": steel, "grip": grip, "accent": accent, "glow": glow}.items():
             m = bpy.data.materials.new(key)
             m.use_nodes = True
             bsdf = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")

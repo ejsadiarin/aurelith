@@ -190,6 +190,9 @@ export class Pilgrim {
   /** #285: everybody else who has become a friend. */
   friends: Friends = {};
 
+  /** #285: the smith's gift with their name on it: null not given, true worn. How it looks, never what it does. */
+  namedBlade: boolean | null = null;
+
   friend(id: FriendId): Friend {
     return (this.friends[id] ??= newFriend());
   }
@@ -1240,6 +1243,7 @@ export class Pilgrim {
     this.capitalSeen = save.capitalSeen === true;
     this.king = readMemory(save.king, save.kingTalks);
     this.friends = readFriends(save.friends);
+    this.namedBlade = typeof save.namedBlade === 'boolean' ? save.namedBlade : null;
 
     if (save.shrinesLit && typeof save.shrinesLit === 'object') {
       this.litShrines = {
@@ -1326,6 +1330,7 @@ export class Pilgrim {
       capitalSeen: this.capitalSeen,
       king: structuredClone(this.king),
       friends: structuredClone(this.friends),
+      ...(this.namedBlade !== null && { namedBlade: this.namedBlade }),
       muted: this.muted,
       loadout: [...this.loadout],
       ultimate: this.ultimate,

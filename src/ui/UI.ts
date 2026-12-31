@@ -121,6 +121,8 @@ export interface UICallbacks {
   onAutoEquipChanged: (value: boolean) => void;
   /** #149: other clothes, looks only. */
   onAttire: (attire: Attire, dye?: string) => void;
+  /** #285: the smith's sword with their name on it, on or put away. */
+  onNamedBlade: (on: boolean) => void;
   /** #155: what the creator's stage is built from, and the hero that comes out of it in the middle of a journey. */
   heroAssets: () => AssetLoader;
   onOwnHero: (own: OwnHero | null) => void;
@@ -596,6 +598,10 @@ export class UI {
     }
     const { pilgrim } = this;
     if (!pilgrim) return;
+    const blade = byId<HTMLButtonElement>('btn-named-blade');
+    blade.classList.toggle('hidden', pilgrim.namedBlade === null);
+    blade.setAttribute('aria-pressed', String(pilgrim.namedBlade === true));
+    blade.textContent = pilgrim.namedBlade ? 'Put Borin’s blade away' : 'Carry Borin’s blade';
     byId('attire-dyes').innerHTML = DYES[attire].map(({ id, name, swatch }) => {
       const [a, b] = swatch[pilgrim.heroId];
       const on = pilgrim.dyes[attire] === id;
@@ -1343,6 +1349,7 @@ export class UI {
       const id = (event.target as HTMLElement).closest<HTMLElement>('[data-outfit]')?.dataset.outfit;
       if (id !== undefined) this.callbacks.onOutfit((id || null) as OutfitId | null);
     });
+    byId('btn-named-blade').addEventListener('click', () => this.callbacks.onNamedBlade(this.pilgrim?.namedBlade !== true));
     byId('attire-list').addEventListener('click', (event) => {
       const at = event.target as HTMLElement;
       const dye = at.closest<HTMLElement>('[data-dye]')?.dataset.dye;

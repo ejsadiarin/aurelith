@@ -18,6 +18,7 @@ import type { Rest } from './RestPose';
 import { PetHand, type Stroke } from './PetHand';
 import { FootIk, type GroundSampler } from './FootIk';
 import { createWeaponLook, type HeroMaterials } from './heroMaterials';
+import type { NamedSteel } from './procedural/NamedBlade';
 import { WeaponDress, type WeaponModels } from './procedural/WeaponModels';
 import { GripTurn } from './GripTurn';
 import { ScabbardHold } from './ScabbardHold';
@@ -107,6 +108,8 @@ export interface HeroBody {
   readonly focus: THREE.Object3D;
   /** #176: that of any weapon worn, in the hand or not; where the hands themselves are the weapon, the palm of `hand`. */
   focusOf(family: WeaponFamily, hand: 'l' | 'r'): THREE.Object3D;
+  /** #285: a blade with a name on it (`NamedBlade.ts`); the older rig has none. */
+  nameBlade?(steel: NamedSteel | null): void;
   /** Left palm (spell glow / handAnchor). */
   readonly palm: THREE.Object3D;
   /** #152: the held weapon is a model that carries its own crystal and light. */

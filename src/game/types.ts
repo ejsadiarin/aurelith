@@ -283,6 +283,8 @@ export interface SaveData {
   kingTalks?: number;
   /** #285 (save v24): what everybody else remembers of the player, by person. */
   friends?: Friends;
+  /** #285 (save v24): the sword the smith made for them, a look only; absent: not given, true: worn, false: put away. */
+  namedBlade?: boolean;
   muted: boolean;
   savedAt: number;
   /** Terrain v2 (#18): replayable ground edits since the journey began. */

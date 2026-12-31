@@ -54,6 +54,8 @@ export const ASSETS: readonly AssetEntry[] = [
   // #285: Borin Emberhand, the smith (assets-src/characters/smith.py).
   { id: 'vrm-smith', url: 'assets/models/vrm/smith.vrm', kind: 'vrm', group: 'lazy', bytes: 900_000 },
   { id: 'vrm-king', url: 'assets/models/vrm/king.vrm', kind: 'vrm', group: 'lazy', bytes: 1_240_000 },
+  { id: 'weapon-smithlong', url: 'assets/models/weapons/smithlong.glb', kind: 'gltf', group: 'lazy', bytes: 92_600 },
+  { id: 'weapon-smithkatana', url: 'assets/models/weapons/smithkatana.glb', kind: 'gltf', group: 'lazy', bytes: 79_000 },
   { id: 'weapon-kingsword', url: 'assets/models/weapons/kingsword.glb', kind: 'gltf', group: 'lazy', bytes: 58_000 },
   // #149: the same two dressed for the sea; fetched when they are first worn.
   { id: 'vrm-seraphine-seaside', url: 'assets/models/vrm/seraphine-seaside.vrm', kind: 'vrm', group: 'lazy', bytes: 930_000 },

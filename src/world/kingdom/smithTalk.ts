@@ -174,6 +174,56 @@ const BYES: Readonly<Record<FriendStep, readonly Choice[]>> = {
   4: [ask('bye', 'kind', 'I will be back.', 'I know. You have the key.', 'Go on, {you}. The lantern stays lit. Somebody has to use up all that oil.'), ask('bye', 'joking', 'Leave me some of the soup.', 'There is always some left. I put your bowl over it. The cat has learned to respect that.')],
 };
 
+/** The last step's own gift (#285): asked for on one day, at work on it into the night, handed over on the next. */
+const PROMISE: { open: readonly string[]; choices: readonly Choice[] } = {
+  open: ['Hold out your hand. No, the one you fight with. Flat. Hm. Hm! ... The other one.', 'A hundred and forty years I have been making swords for people who needed one. I have never made one because I wanted to.', 'Come back tomorrow. Not today, not in an hour. Tomorrow! And don\'t ask me what it is going to be.'],
+  choices: [
+    ask('promise=asked', 'joking', 'What is it going to be?', 'What did I JUST say?', 'It has a sharp end and a blunt end. Everything else is my business. Out! I need the light. And the quiet. And the whole anvil!'),
+    ask('promise=quiet', 'kind', 'Tomorrow, then.', 'Tomorrow. And sleep well.', 'I won\'t. I have not been this glad about a night without sleep since I was ninety.'),
+    ask('promise=need', 'blunt', 'I have a weapon already.', 'You have a TOOL already. It is a good one. I never said a word against it.', 'This is something else. You will see. And if not, you can hang coats on it. Go!'),
+  ],
+};
+const BUSY: readonly string[] = ['Not yet! Don\'t look! ... You looked.', 'Tomorrow, I said. The steel is still arguing with me. I am winning, but it knows a lot of words.'];
+/** What he says of the hero's gifts and words, now that they are in it. */
+const IN_IT: Readonly<Record<SmithGift | 'none', string>> = {
+  ore: 'Your star iron is in the edge. All of it. Thin as a breath, from the guard to the point. Hold it to your ear at night, it hums.',
+  gear: 'The way the guard sits: I had that from the piece that you gave me. I told you that I would steal the idea. So it was a present for you all along.',
+  wine: 'I drank to it with your wine. One glass for me, and one drop for the steel. You don\'t do that with every sword. You don\'t do that with ANY sword.',
+  ale: 'Your ale kept me awake, somewhere between midnight and the second quench. It is in there, in a manner of speaking. In the good temper.',
+  roast: 'I ate your roast with one hand and held the tongs with the other. Whoever feeds a smith has a share in the work. That is an old law. I made it last night.',
+  posy: 'There was one violet left from your flowers. I put it into the coals, at the last heat. Nobody can see it. You know it, and I know it.',
+  none: 'You never brought me anything but questions. So this one is made of answers. They are heavier than one thinks.',
+};
+const FOR_YOU: Readonly<Record<string, string>> = {
+  guard: 'You told me once what you carry a weapon for: for those who carry none. So the back is broad. That is the side they stand on.',
+  craft: 'You told me once that you want to master it. So I made no mistake in it that you could blame. From here on it is all you.',
+  fear: 'You told me once that you are afraid without a weapon. So I made one that is glad to be with you. It took a while to talk it into that.',
+  none: 'I asked myself what you carry a weapon for. You never told me. So I made one that will not ask, either.',
+};
+const HANDOVER = {
+  open: ['There. On the anvil. I have not slept, I have not eaten, and I have shouted at a cat that I don\'t have.', 'Scales in the steel, so that she up there knows you are one of us. My mark at the guard. It is on eleven thousand pieces. On this one I struck it twice.'],
+  end: 'And now read what stands in the fuller. Go on. Out loud. "{name}." I don\'t do that. I have NEVER done that. A sword belongs to whoever pays. This one belongs to you.',
+  choices: [
+    ask('blade=silent', 'kind', '...', 'Yes. That is what I thought, too. About four o\'clock this morning.', 'It cuts no better than the one that you have, mind you. No song about that, please. It is only yours. That is the whole trick.'),
+    ask('blade=spelled', 'joking', 'You spelled it right!', 'I had it written down for me! By three different people! They each looked at me as if I had lost my mind.', 'Take it. It fits your hand, I measured. It strikes as hard as you do, and not one bit harder. The rest is love, and you can\'t sharpen that.'),
+    ask('blade=debt', 'blunt', 'I can never repay you for this.', 'Repay? REPAY? Put that word down at once, it is dirty!', 'You came in here and asked how it is made. And then you came back. We are even, {you}. We have been even for a long time.'),
+  ] as readonly Choice[],
+};
+
+/** Where they stand with it: he offers, he is at it, it is ready; null: not yet, or long since given. */
+export function bladeNews(friend: Friend, day: number): 'offer' | 'busy' | 'ready' | null {
+  if (friend.step < 4) return null;
+  if (!friend.told.blade) return 'offer';
+  if (friend.told.blade !== 'forging') return null;
+  return day > Number(friend.told.bladeday) ? 'ready' : 'busy';
+}
+
+/** The handing over: it remembers what was brought, and what was said. */
+export function handover(friend: Friend): readonly string[] {
+  const given = (Object.keys(GIFTS) as SmithGift[]).filter((k) => friend.gifts[k]).sort((a, b) => Number(b === 'ore') - Number(a === 'ore') || friend.gifts[b] - friend.gifts[a]);
+  return [HANDOVER.open[0], HANDOVER.open[1], IN_IT[given[0] ?? 'none'], FOR_YOU[friend.told.why] ?? FOR_YOU.none, HANDOVER.end];
+}
+
 const round = <T>(list: readonly T[], n: number): T => list[((n % list.length) + list.length) % list.length];
 
 /** What he calls the player. */
@@ -244,15 +294,17 @@ export function smithTalk(friend: Friend, knows: SmithKnows, offered: readonly O
   const fill = (c: Choice): Choice => called(c, smithName(friend, knows), knows.name);
   const step = Math.min(friend.step, friendStep(friend.bond)) as FriendStep;
   const news = dawning(friend);
+  const blade = news ? null : bladeNews(friend, day);
+  const scene = news ? SMITH_SCENES[news] : blade === 'offer' ? PROMISE : blade === 'ready' ? { open: handover(friend), choices: HANDOVER.choices } : null;
   const late = hour >= REST.from || hour < REST.to;
   const list = late && friend.talks % 2 === 1 ? EVENING[step] : GREETINGS[step];
-  const first = news ? SMITH_SCENES[news].open : friend.talks <= 0 ? FIRST : round(list, friend.talks);
+  const first = scene ? scene.open : blade === 'busy' ? BUSY : friend.talks <= 0 ? FIRST : round(list, friend.talks);
   const bye = round(BYES[step], friend.talks);
   const gift = giving(friend, offered, day);
   return {
     open: fill({ ...bye, answer: first.map(line) }).answer,
     topics: (asked) => {
-      if (news && !SMITH_SCENES[news].choices.some((c) => asked.has(c.id))) return SMITH_SCENES[news].choices.map(fill);
+      if (scene && !scene.choices.some((c) => asked.has(c.id))) return scene.choices.map(fill);
       const brought = gift && !asked.has('gift') ? [gift] : [];
       return [...brought, ...smithTopics(friend, knows, asked, news ?? step, 3 - brought.length)].map(fill);
     },
@@ -264,12 +316,13 @@ export function smithTalk(friend: Friend, knows: SmithKnows, offered: readonly O
 export const REST = { from: 18.5, to: 6.5 };
 
 /** Something was said to him. Returns 1 if it was a topic, which counts for the evening's bond (`smithParts`). */
-export function smithHears(friend: Friend, choice: Choice, knows: SmithKnows): number {
+export function smithHears(friend: Friend, choice: Choice, knows: SmithKnows, day: number): number {
   const { id } = choice;
   if (choice.bye || id.startsWith('gift')) return 0;
   const cut = id.indexOf('=');
   if (id === 'nick') friend.told.nick = knows.name;
   else if (cut > 0) friend.told[id.slice(0, cut)] = id.slice(cut + 1);
+  if (id.startsWith('promise=')) Object.assign(friend.told, { blade: 'forging', bladeday: String(day) });
   if (BY_ID.has(id)) {
     friend.heard = friend.heard.filter((h) => h !== id);
     friend.heard.push(id);

@@ -6,12 +6,13 @@ import { Stance } from '../../game/stance';
 import type { Physics } from '../../physics/Physics';
 import type { RigInput } from '../../visuals/hero/HeroRig';
 import type { Rest, Seat } from '../../visuals/hero/RestPose';
+import type { NamedSteel } from '../../visuals/hero/procedural/NamedBlade';
 import { CelKit } from '../../visuals/vrm/celKit';
 import type { VrmHeroRig } from '../../visuals/vrm/VrmHeroRig';
 import { mood } from '../anime/moods';
 import type { Stand } from './plan';
-import { smithHears, smithParts, smithTakes, smithTalk, type Offered } from './smithTalk';
-import { bar, ForgeAir, furniture, hammer, HAMMER, mug, tongs } from './smithTools';
+import { bladeNews, smithHears, smithParts, smithTakes, smithTalk, type Offered } from './smithTalk';
+import { bar, ForgeAir, furniture, hammer, HAMMER, mug, TONGS, tongs } from './smithTools';
 import type { SmithKnows } from './smithTopics';
 import { BLOW, FORGE, SmithRound, standsAt, swingOf, type Act } from './smithWork';
 import type { Voice } from './voices';
@@ -39,7 +40,7 @@ const RAISED = pose(-0.06, 0.24, HOLDS, arm('r', [-0.62, -0.1, 0.4], [-0.1, 0.96
 const STRUCK = pose(0.26, 0.2, HOLDS, arm('r', [-0.4, -0.72, 0.55], [0.3, -0.3, 0.9]), FEET, 0.1);
 const POSES: Readonly<Record<Exclude<Act, 'strike'> | 'lean' | 'proud' | 'carry' | 'drink', Seat>> = {
   // The back of the forearm over the brow.
-  wipe: pose(-0.03, -0.12, HOLDS, arm('r', [-0.72, 0.3, 0.62], [0.72, 0.52, 0.12], [0.9, 0.2, -0.1])),
+  wipe: pose(-0.03, -0.12, HOLDS, arm('r', [-0.74, 0.22, 0.64], [0.7, 0.6, 0.02], [0.86, 0.3, -0.05])),
   quench: pose(0.3, 0.12, arm('l', [0.2, -0.75, 0.62], [-0.16, -0.55, 0.82]), FIST_R),
   heat: pose(0.1, 0.02, arm('l', [0.2, -0.6, 0.72], [-0.1, 0.06, 1]), FIST_R),
   // Both hands on the hammer that stands on its head on the anvil.
@@ -50,7 +51,7 @@ const POSES: Readonly<Record<Exclude<Act, 'strike'> | 'lean' | 'proud' | 'carry'
     thigh_l: ['calf_l', 0.42, -0.1, 0.9], calf_l: ['foot_l', 0.06, -1, 0.02], foot_l: ['ball_l', 0.34, -0.4, 0.85],
     thigh_r: ['calf_r', -0.42, -0.1, 0.9], calf_r: ['foot_r', -0.06, -1, 0.1], foot_r: ['ball_r', -0.34, -0.4, 0.85],
   }),
-  drink: pose(-0.06, -0.3, arm('l', [0.42, -0.8, 0.38], [-0.3, -0.42, 0.85]), arm('r', [-0.5, -0.34, 0.74], [0.42, 0.86, 0.2], [0.5, 0.75, -0.2]), {
+  drink: pose(-0.08, -0.34, arm('l', [0.42, -0.8, 0.38], [-0.3, -0.42, 0.85]), arm('r', [-0.42, -0.2, 0.88], [0.66, 0.74, -0.14], [0.8, 0.4, -0.42]), {
     thigh_l: ['calf_l', 0.42, -0.1, 0.9], calf_l: ['foot_l', 0.06, -1, 0.02], foot_l: ['ball_l', 0.34, -0.4, 0.85],
     thigh_r: ['calf_r', -0.42, -0.1, 0.9], calf_r: ['foot_r', -0.06, -1, 0.1], foot_r: ['ball_r', -0.34, -0.4, 0.85],
   }),
@@ -82,6 +83,10 @@ export interface SmithHost {
   give(id: string): boolean;
   day(): number;
   parted(): void;
+  /** The sword he makes for them, with their name on it; null without its files. */
+  steel(): Promise<NamedSteel | null>;
+  /** It is theirs. */
+  bestow(): void;
   sound(what: 'strike' | 'quench', at: THREE.Vector3): void;
 }
 const NOBODY: SmithKnows = { name: 'traveller', family: 'katana', stones: 0, warden: false, king: 0 };
@@ -137,8 +142,8 @@ export class SmithBody {
     root.updateWorldMatrix(true, true);
     this.hipsHigh = (rig.bones.get('pelvis')?.getWorldPosition(_v).y ?? 0.6) - root.position.y - 0.012;
     rig.emptyHands = true;
-    // The kit whose two hands are closed.
-    rig.setClass('ranger', 'twinblades', false);
+    // The kit without a scabbard; `update` closes both hands on what is laid into them.
+    rig.setClass('mage', 'runehands');
     const stance = new Stance();
     stance.force('rest', true);
     this.input = {
@@ -187,6 +192,36 @@ export class SmithBody {
     this.body = this.physics.addCylinder(x, y, z, 0.36, 1.35);
   }
 
+  /** The sword he makes for a close friend: offered, in the making, lying there. */
+  private get news(): ReturnType<typeof bladeNews> {
+    return bladeNews(this.memory, this.host?.day() ?? 0);
+  }
+
+  /** It lies on the anvil until it is taken. */
+  private show(ready: boolean): void {
+    if (this.gift) this.gift.visible = ready;
+    if (!ready || this.gift || this.asked) return;
+    this.asked = true;
+    void this.host?.steel().then((steel) => {
+      const family = this.host?.knows().family === 'katana' ? 'katana' : 'longsword';
+      const model = steel?.models[family];
+      if (!steel || !model) return;
+      const gift = (this.gift = new THREE.Group());
+      const { surface, outline } = this.cel.look;
+      gift.name = 'smith-gift';
+      gift.add(new THREE.Mesh(model.body.geometry, surface), steel.engraving(family));
+      if (outline) gift.add(new THREE.Mesh(model.body.hull, outline));
+      gift.children[0].castShadow = true;
+      // Flat along the anvil, its grip over the horn, its name to be read by whoever stands before it.
+      const { anvil, top } = FORGE;
+      gift.matrixAutoUpdate = false;
+      gift.matrix.copy(this.shop).multiply(_m.makeRotationFromEuler(new THREE.Euler(-Math.PI / 2, 0, anvil.turn - Math.PI / 2)).setPosition(anvil.x - 0.42 * Math.cos(anvil.turn), top + 0.028, anvil.z + 0.42 * Math.sin(anvil.turn)));
+      this.group.add(gift);
+    });
+  }
+  private gift: THREE.Group | null = null;
+  private asked = false;
+
   private get talks(): boolean {
     return this.line !== null;
   }
@@ -210,7 +245,11 @@ export class SmithBody {
     if (!root.visible) return;
     this.greeted = Math.max(0, this.greeted - dt);
     if (this.held && (round.act !== this.held || round.walks)) round.jump(this.held);
-    const lands = round.update(dt, this.held ? (this.held === 'rest' ? 22 : 12) : mood.hour, this.talks);
+    const { news } = this;
+    // Done: he stands behind it and waits. In the making: he works through the night.
+    const waits = news === 'ready' && round.at === 'anvil' && !round.walks;
+    this.show(news === 'ready');
+    const lands = round.update(dt, this.held ? (this.held === 'rest' ? 22 : 12) : news === 'ready' || news === 'busy' ? 12 : mood.hour, this.talks || waits);
     this.place(dt);
     this.stand();
     if (lands) {
@@ -218,7 +257,7 @@ export class SmithBody {
       this.host?.sound('strike', this.steel);
     }
     const act = round.walks ? null : round.act;
-    const still = this.talks || this.greeted > 0;
+    const still = this.talks || this.greeted > 0 || waits;
     // What the hands do, and how fast they get there.
     const blow = act === 'strike' ? round.t % BLOW.every : 0;
     if (act === null) toward(this.seat, POSES.carry, 1 - Math.exp(-7 * dt));
@@ -229,7 +268,7 @@ export class SmithBody {
       toward(this.seat, this.aim, 1 - Math.exp(-26 * dt));
     } else {
       this.sip = act === 'rest' && !this.talks ? THREE.MathUtils.smoothstep(Math.sin(elapsed * 0.62), 0.82, 0.95) : 0;
-      const to = act === 'rest' ? (this.sip > 0.5 ? POSES.drink : POSES.rest) : still ? (act === 'heat' ? POSES.heat : POSES.lean) : POSES[act === 'strike' ? 'lean' : act];
+      const to = act === 'rest' ? (this.sip > 0.5 ? POSES.drink : POSES.rest) : waits ? POSES.proud : still ? (act === 'heat' ? POSES.heat : POSES.lean) : POSES[act === 'strike' ? 'lean' : act];
       toward(this.seat, to, 1 - Math.exp(-(act === 'rest' ? 3.4 : 6.5) * dt));
     }
     // Breath, and with a full chest behind every word.
@@ -244,7 +283,14 @@ export class SmithBody {
     this.input.localVelocityZ = this.input.speed;
     this.input.mood = this.talks ? 'tender' : sits ? 'tender' : 'calm';
     rig.update(dt, this.input);
+    // What it carries (nothing) would open them again.
+    rig.graph.setGrip(true, true);
     this.hold(act, still);
+    this.hammer.visible = this.tongs.visible = !waits;
+    // What lies in the tongs is a whole blade this time.
+    const long = news === 'busy' ? 2.2 : 1;
+    this.bar.scale.y = long;
+    this.bar.position.y = TONGS * 0.86 * (1 - long);
     if (lands) {
       this.blows++;
       this.gap = _w.set(0, HAMMER, 0).applyQuaternion(this.hammer.quaternion).add(this.hammer.position).distanceTo(this.steel);
@@ -291,7 +337,7 @@ export class SmithBody {
     mug.visible = act === 'rest';
     if (mug.visible) {
       this.palm('r', _v);
-      this.lay(mug, _v, this.way(0.05, 1, this.sip * -0.75));
+      this.lay(mug, _v, this.way(0.05, 1, this.sip * -0.9));
       mug.rotateY(-Math.PI / 2);
     }
     if (atAnvil && act !== 'quench') {
@@ -299,7 +345,7 @@ export class SmithBody {
       const down = act === 'strike' && !(still && round.t % BLOW.every > BLOW.lands + 0.2) ? swingOf(round.t % BLOW.every) : still ? 1 : 0;
       // The head comes down exactly on the steel.
       _d.copy(this.steel).addScaledVector(UP, 0.075).sub(_v).normalize();
-      const up = act === 'wipe' ? this.way(0.7, 0.35, 0.4) : this.way(-0.1, 0.72, -0.62);
+      const up = act === 'wipe' ? this.way(0.1, 0.5, 0.86) : this.way(-0.1, 0.72, -0.62);
       this.lay(hammer, _v, up.normalize().lerp(_d, down ** 1.5));
     } else {
       // Laid across the anvil's end.
@@ -386,7 +432,10 @@ export class SmithBody {
     const id = choice.id.startsWith('gift=') ? choice.id.slice(5) : null;
     const thing = id && this.host?.offered().find((o) => o.id === id);
     if (thing && this.host?.give(thing.id)) smithTakes(this.memory, thing.kind, this.host.day());
-    this.saidThings += smithHears(this.memory, choice, this.host?.knows() ?? NOBODY);
+    // Before it is noted: afterwards it is no longer in the making.
+    const theirs = choice.id.startsWith('blade=') && this.news === 'ready';
+    this.saidThings += smithHears(this.memory, choice, this.host?.knows() ?? NOBODY, this.host?.day() ?? 0);
+    if (theirs) this.host?.bestow();
   }
 
   dispose(): void {

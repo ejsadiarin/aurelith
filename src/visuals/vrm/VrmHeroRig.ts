@@ -35,6 +35,7 @@ import { OpenSkirt } from './OpenSkirt';
 import { noTints, setTints, takeTints } from './tint';
 import type { HeroMaterials } from '../hero/heroMaterials';
 import type { KitContext } from '../hero/procedural/Gear';
+import type { NamedSteel } from '../hero/procedural/NamedBlade';
 import { WeaponDress, type WeaponModels } from '../hero/procedural/WeaponModels';
 import { UprightHold } from '../hero/UprightHold';
 import { mapHumanoid } from './humanoid';
@@ -259,6 +260,12 @@ export class VrmHeroRig implements HeroBody {
     this.graph.setClass(FAMILY[family].kit);
     const { fists } = this.arms.families[family];
     this.graph.setGrip(fists.r, fists.l || this.arms.shield.visible);
+  }
+
+  /** #285: the sword with their name on it, or (null) the plain ones. */
+  nameBlade(steel: NamedSteel | null): void {
+    const { longsword, katana } = this.arms.families;
+    this.dress?.name(steel, { longsword: longsword.objects[0], katana: katana.objects[0] });
   }
 
   private dizzy: DizzyPose | null = null;

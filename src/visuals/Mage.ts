@@ -31,6 +31,7 @@ import { createHeroMaterials, disposeHeroMaterials, type HeroMaterials } from '.
 import { FallbackHero } from './hero/procedural/FallbackHero';
 import { WeaponTrail } from './vfx/WeaponTrail';
 import { StaffFx } from './hero/procedural/StaffFx';
+import type { NamedSteel } from './hero/procedural/NamedBlade';
 import { WeaponModels } from './hero/procedural/WeaponModels';
 import { vrmRigRequested } from './vrm/flag';
 import { type Look, partFiles } from '../game/looks';
@@ -1003,6 +1004,15 @@ export class Mage {
     return this.classId === 'warrior' ? 0xfff0c8 : 0xa6fff0;
   }
 
+  /** #285: a sword that bears their name; whoever set it disposes it. */
+  private named: NamedSteel | null = null;
+  setNamedBlade(steel: NamedSteel | null): void {
+    if (this.named === steel) return;
+    this.named = steel;
+    for (const rig of new Set([...Object.values(this.rigs), ...this.wardrobe.values()])) rig?.nameBlade?.(steel);
+    this.applyLook();
+  }
+
   private applyLook(): void {
     this.root.name = this.hero === 'elian' ? 'Elian' : 'Seraphine';
     for (const hero of HERO_IDS) {
@@ -1013,6 +1023,7 @@ export class Mage {
         // New clothes in the middle of a borrowed skill: they are the first weapon's.
         rig.setClass(FAMILY[this.first].kit, this.first, this.shield, this.second);
         if (this.family !== this.first) rig.take(this.family, this.first, this.first);
+        rig.nameBlade?.(this.named);
       }
     }
     this.fallback?.setLook(this.hero, this.classId, this.family, this.shield);

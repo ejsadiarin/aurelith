@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { BONDS, dayOf, friendStep, giftCounts, MOST_A_VISIT, newFriend, readFriends, type Friend } from '../src/game/friends';
 import type { WeaponFamily } from '../src/game/builds';
-import { CONSUMABLES } from '../src/game/inventory';
+import { createItem } from '../src/game/content';
+import { CONSUMABLES, gearEntry } from '../src/game/inventory';
 import { PRICE } from '../src/game/market';
 import { migrateSave, Pilgrim } from '../src/game/Pilgrim';
 import { STORES } from '../src/game/stores';
 import { TalkRun, type Choice } from '../src/game/talk';
 import type { SaveData } from '../src/game/types';
-import { GIFTS, SMITH_SCENES, smithHears, smithParts, smithTakes, smithTalk, thanksFor, type Offered, type SmithGift } from '../src/world/kingdom/smithTalk';
+import { letterSize } from '../src/visuals/hero/procedural/NamedBlade';
+import { bladeNews, forTheSmith, GIFTS, handover, SMITH_SCENES, smithHears, smithParts, smithTakes, smithTalk, thanksFor, thingOf, type Offered, type SmithGift } from '../src/world/kingdom/smithTalk';
 import { SMITH_TOPICS, type SmithKnows } from '../src/world/kingdom/smithTopics';
 
 const knows: SmithKnows = { name: 'Elian', family: 'katana', stones: 1, warden: true, king: 1 };
@@ -32,7 +34,7 @@ function visit(friend: Friend, day: number, o: { topics?: number; pick?: Pick; w
       ids.push(choice.id);
       const gift = bag.find((g) => `gift=${g.id}` === choice.id);
       if (gift) smithTakes(friend, gift.kind, day);
-      said += smithHears(friend, choice, who);
+      said += smithHears(friend, choice, who, day);
     }
     if (!run.over) lines.push(run.line.text);
   }
@@ -119,6 +121,52 @@ describe('how one becomes his friend', () => {
   });
 });
 
+describe('the sword with their name on it', () => {
+  const close = (): Friend => ({ ...newFriend(), step: 4, bond: BONDS[4], talks: 20, told: { nick: 'Anvil', why: 'guard' }, gifts: { ale: 5, ore: 1 } });
+  it('is offered to a close friend only, made overnight, handed over once', () => {
+    const friend = close();
+    expect(bladeNews({ ...friend, step: 3 }, 9)).toBeNull();
+    expect(visit(friend, 9, { topics: 1 }).lines.join(' ')).toContain('Come back tomorrow');
+    expect(bladeNews(friend, 9)).toBe('busy');
+    expect(visit(friend, 9, { topics: 1 }).ids.some((id) => /^(blade|promise)/.test(id))).toBe(false);
+    expect(bladeNews(friend, 10)).toBe('ready');
+    const day = visit(friend, 10, { topics: 1 });
+    expect(day.ids[0]).toMatch(/^blade=/);
+    expect(day.lines.join(' ')).toContain('"Elian."');
+    for (const d of [10, 11, 40]) expect(bladeNews(friend, d)).toBeNull();
+  });
+  it('remembers what was brought and what was said', () => {
+    expect(handover(close()).join(' ')).toMatch(/star iron.*those who carry none/);
+    expect(handover({ ...close(), gifts: { ale: 3, wine: 1 }, told: {} }).join(' ')).toMatch(/Your ale.*never told me/);
+    expect(new Set([...KINDS.map((k) => handover({ ...close(), gifts: { [k]: 1 } })[2]), handover({ ...close(), gifts: {} })[2]]).size).toBe(KINDS.length + 1);
+    for (const l of handover(close())) expect(l.length).toBeLessThan(195);
+  });
+  it('waits for whoever leaves before taking it', () => {
+    const friend = close();
+    visit(friend, 3, { topics: 1 });
+    smithParts(friend, { bond: friend.bond, step: 4, talks: friend.talks }, 0, 4);
+    expect(bladeNews(friend, 4)).toBe('ready');
+  });
+  it('changes no number, and the save keeps it, worn or put away', () => {
+    const p = new Pilgrim();
+    p.recompute(true);
+    const before = JSON.stringify([p.stats, p.hp, p.mana, p.equipped]);
+    expect('namedBlade' in p.toSave()).toBe(false);
+    for (const on of [true, false]) {
+      p.namedBlade = on;
+      p.recompute(true);
+      expect(JSON.stringify([p.stats, p.hp, p.mana, p.equipped])).toBe(before);
+      expect(new Pilgrim(JSON.parse(JSON.stringify(p.toSave())) as SaveData).namedBlade).toBe(on);
+    }
+    expect(new Pilgrim(new Pilgrim().toSave()).namedBlade).toBeNull();
+  });
+  it('a long name is set smaller, a short one no larger than the fuller', () => {
+    expect(letterSize(1700, 88, 250)).toBeCloseTo(86.24);
+    expect(letterSize(1700, 88, 6000)).toBeLessThan(29);
+    expect(letterSize(1700, 88, 0)).toBeLessThan(88);
+  });
+});
+
 describe('gifts', () => {
   it('count once a day, a repeated one less and less', () => {
     const friend = newFriend();
@@ -139,6 +187,17 @@ describe('gifts', () => {
   it('each is answered in its own way, and not the same way twice', () => {
     for (const k of KINDS) expect(new Set([0, 1, 2, 3].map((n) => thanksFor(k, n)[0])).size).toBe(4);
     expect(thanksFor('ale', 4)).toEqual(thanksFor('ale', 2));
+  });
+  it('are found in the bag, but never what a build counts on, and of gear only the least of the good pieces', () => {
+    const p = new Pilgrim();
+    p.bag.length = 0;
+    for (const [i, rarity] of (['common', 'legendary', 'rare', 'epic'] as const).entries()) p.bag.push(gearEntry({ ...createItem({ level: 5, minRarity: rarity, slot: 'charm' }), id: `g${i}`, rarity, name: rarity, power: i === 2 ? 1 : 40 }));
+    p.addConsumable('wine', 2);
+    p.addConsumable('stew', 1);
+    expect(forTheSmith(p.bag, () => false).map((o) => [o.kind, o.name])).toEqual([['wine', 'wine'], ['gear', 'rare']]);
+    expect(forTheSmith(p.bag, (id) => id === 'g2').find((o) => o.kind === 'gear')!.name).not.toBe('rare');
+    expect(KINDS.filter((k) => k !== 'gear').every((k) => thingOf(k))).toBe(true);
+    expect(thingOf('gear')).toBeNull();
   });
   it('can be bought in the city', () => {
     for (const id of ['wine', 'ale', 'roast'] as const) {

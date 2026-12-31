@@ -180,6 +180,101 @@ def kingsword():
     return w
 
 
+def makers_mark(w, y, r, z, half):
+    """Borin's mark (#285) on both faces of a guard: an anvil under a spark, gold on a dark round."""
+    anvil = [(-0.62, 0.02), (-0.30, 0.16), (0.52, 0.16), (0.52, 0.0), (0.24, -0.08), (0.17, -0.24), (0.36, -0.40), (0.36, -0.52), (-0.36, -0.52), (-0.36, -0.40), (-0.17, -0.24), (-0.22, -0.06)]
+    for face in (1, -1):
+        m = Matrix.Translation((0, y, 0)) @ Matrix.Rotation(face * math.pi / 2, 4, "X")
+        w.lathe([(r, half * 0.6), (r * 1.02, z), (r * 0.86, z + 0.0016), (r * 0.8, z + 0.0006, "dark"), (0.0, z + 0.0006, "dark")], 24, "gold", at=m, angle=20)
+        w.plate([(px * r * 1.02, y + (py - 0.08) * r * 1.02) for px, py in anvil], 0.0011, 0.0004, "gold", z=face * (z + 0.0013))
+        w.star((0, y + 0.40 * r, face * (z + 0.0012)), r * 0.30, r * 0.20, r * 0.075, 0.0012, "glow")
+
+
+def scaled(w, part, left, right, y0, y1, tall, across, width=0.0011):
+    """Dragon scales drawn into the steel of `part`: rows of arcs, each row half a scale on from the last. `left`, `right`: x of the field's sides at a height."""
+    row, y = 0, y0
+    while y < y1:
+        lo, hi = left(y), right(y)
+        n = across if row % 2 == 0 else across - 1
+        step = (hi - lo) / across
+        for i in range(n):
+            x0 = lo + step * (i + (0.5 if row % 2 else 0))
+            pts = [(x0 + step * (0.5 - 0.5 * math.cos(math.pi * k / 4)), y + tall * 0.95 * math.sin(math.pi * k / 4)) for k in range(5)]
+            w.inlay(part, [pts], width, "dark", rise=0.00035, step=0.05)
+        y += tall * 0.62
+        row += 1
+
+
+def named_guard(w, reach, half):
+    """A dragon's two wings, folded along the guard and lifted at their ends."""
+    for m in (1, -1):
+        up = curve([(0.0, 0.122), (0.036 * m, 0.118), (0.074 * m * reach, 0.122), (0.112 * m * reach, 0.150)], 6)
+        dn = curve([(0.0, 0.094), (0.036 * m, 0.098), (0.080 * m * reach, 0.104), (0.112 * m * reach, 0.150)], 6)
+        w.loft(up, dn, [(0, half), (0.6, half * 0.72), (1, 0.0016)], [(0, 0, 0.12, "gold"), (0.3, 0, 0.9, "dark"), (0.72, 0, 1, "gold"), (1, 0, 0.12, None)])
+        for i, ((x, y), (tx, ty)) in enumerate((((0.058, 0.108), (0.106, 0.122)), ((0.044, 0.104), (0.090, 0.098)), ((0.030, 0.100), (0.068, 0.080)))):
+            feather(w, (x * m * reach, y), (tx * m * reach, ty), 0.0115 - i * 0.001, m * -0.006, half * 0.62, [(0, 0, 0.1, "gold"), (0.5, 0, 1, "ivory" if i == 1 else "gold"), (1, 0, 0.1, None)], n=6, hook=m * 0.006)
+
+
+def smithlong():
+    """Borin's gift (#285), as a longsword: scales in the steel, a dark fuller that waits for a name (NAMED in src/visuals/hero/procedural/NamedBlade.ts), his mark at the guard."""
+    w = Weapon("smithlong", grip=0x5A2A22, accent=0xB4472E, glow=0xFF9A4A, steel=0xA9B4C2)
+    side = curve([(0.031, 0.122), (0.0465, 0.20), (0.0405, 0.33), (0.0390, 0.62), (0.0415, 0.80), (0.033, 0.915), (0.0, 1.025)], 7)
+    cut, h = 22, 0.0115  # the fuller ends where the scales begin
+    f = 0.0125
+    for m in (1, -1):
+        out = [(p.x * m, p.y) for p in side[:cut + 1]]
+        inn = [(m * f, p.y) for p in side[:cut + 1]]
+        w.loft(out, inn, h, [(0, 0, 0, "steel"), (0.38, 0, 0.64, "steel"), (0.80, 0, 1, "gold"), (1, 0, 0.9, None)])
+    floor = [(f + 0.0006, 0.118), (f + 0.0006, side[cut].y + 0.001)]
+    w.loft(*both(floor), h * 0.72, [(0, 0, 1, "dark"), (0.5, 0, 1, "dark"), (1, 0, 1, None)])
+    # It begins a hair under the sides, or a dark seam runs across the blade.
+    tip = [Vector((side[cut].x * 0.997, side[cut].y - 0.006))] + side[cut:]
+    point = w.loft(tip, both(tip)[1], [(0, h * 0.985), (0.6, 0.0092), (1, 0.0015)], [
+        (0, 0, 0, "steel"), (0.19, 0, 0.64, "steel"), (0.40, 0, 1, "steel"), (0.60, 0, 1, "steel"), (0.81, 0, 0.64, "steel"), (1, 0, 0, None)])
+    half = lambda y: ramp([(p.y, p.x) for p in side], y)
+    scaled(w, point, lambda y: -half(y + 0.02) * 0.60, lambda y: half(y + 0.02) * 0.60, side[cut].y + 0.012, 0.945, 0.0195, 3)
+    # The clasp that ends the fuller: a small dragon's head seen from above, looking to the point.
+    y = side[cut].y
+    w.star((0, y, 0), 0.034, 0.030, 0.012, 0.0160, "gold")
+    for m in (1, -1):
+        feather(w, (0.006 * m, y - 0.004), (0.022 * m, y - 0.034), 0.008, m * 0.006, 0.0135, ridge("gold"), n=5, hook=m * -0.004)
+    named_guard(w, 1.0, 0.0120)
+    makers_mark(w, 0.108, 0.0225, 0.0165, 0.0125)
+    w.lathe([(0.0152, -0.09), (0.0172, -0.01), (0.0155, 0.090)], 14, "grip", sz=0.88)
+    w.wrap(-0.088, 0.084, 0.0162, 6, "dark", 0.0045, 0.0017, sz=0.88, steps=9)
+    w.lathe([(0.0145, -0.112), (0.0205, -0.104), (0.0205, -0.095), (0.0165, -0.087)], 14, "gold")
+    # A pommel like one of the rings in his beard, a coal in it.
+    w.lathe([(0.0150, -0.150), (0.0205, -0.146), (0.0190, -0.141, "dark"), (0.0190, -0.121), (0.0205, -0.116), (0.0150, -0.111)], 14, "gold", sz=0.9)
+    w.gem((0, -0.153, 0), 0.0115, 0.0100, sides=8, squash=0.9)
+    w.node = "cloth"
+    w.tassel((0, -0.162, 0), 0.075, 0.0085, "accent")
+    return w
+
+
+def smithkatana():
+    """Borin's gift (#285), as a katana: the same steel, fuller and mark in the slim sweep of the other one."""
+    w = Weapon("smithkatana", grip=0x5A2A22, accent=0xB4472E, glow=0xFF9A4A, steel=0xA9B4C2)
+    a = curve([(-0.024, 0.118), (-0.0235, 0.32), (-0.014, 0.56), (0.014, 0.78), (0.045, 0.892), (0.086, 0.952)], 6)
+    b = curve([(0.018, 0.118), (0.0165, 0.32), (0.025, 0.56), (0.05, 0.78), (0.0665, 0.88), (0.086, 0.952)], 6)
+    blade = w.loft(a, b, [(0, 0.0085), (0.7, 0.0072), (1, 0.0018)], [
+        (0, 0, 0, "steel"), (0.30, 0, 0.72, "steel"), (0.44, 0, 0.96, "gold"), (0.475, 0, 1, "dark"), (0.835, 0, 1, "gold"), (0.87, 0, 0.96, "steel"), (1, 0, 0.4, None)])
+    at = lambda line, y: ramp([(p.y, p.x) for p in line], y)
+    side = lambda k: (lambda y: lerp(at(a, y), at(b, y), k))
+    # One row of scales between edge and fuller, from the collar toward the point.
+    scaled(w, blade, side(0.13), side(0.41), 0.17, 0.86, 0.0115, 1, 0.0010)
+    w.lathe([(0.024, 0.103), (0.0275, 0.108), (0.0265, 0.114, "dark"), (0.0255, 0.138), (0.0262, 0.139), (0.0255, 0.145), (0.022, 0.148)], 18, "gold", sz=0.42)
+    named_guard(w, 0.72, 0.0095)
+    makers_mark(w, 0.108, 0.0195, 0.0140, 0.0105)
+    w.lathe([(0.018, 0.084), (0.026, 0.088), (0.026, 0.093), (0.018, 0.097)], 14, "gold")
+    w.lathe([(0.0145, -0.2), (0.0155, -0.05), (0.0145, 0.086)], 12, "ivory", sz=0.84)
+    w.wrap(-0.196, 0.082, 0.0155, 5.5, "grip", 0.0125, 0.0022, sz=0.84, steps=9)
+    w.lathe([(0.0140, -0.234), (0.0205, -0.230), (0.0190, -0.225, "dark"), (0.0190, -0.206), (0.0205, -0.201), (0.0165, -0.195)], 14, "gold", sz=0.9)
+    w.gem((0, -0.236, 0), 0.0105, 0.0090, sides=8, squash=0.9)
+    w.node = "cloth"
+    w.ribbon(curve([(0.008, -0.218, 0.012), (0.036, -0.25, 0.018), (0.05, -0.3, 0.008), (0.084, -0.345, 0.012), (0.09, -0.4, 0)], 5), 0.015, "accent")
+    return w
+
+
 def twinblades():
     """Swift wind: a wing for a blade, one clean edge and one of parted pinions."""
     w = Weapon("twinblades", grip=0x2F6B52, accent=0x7FD18A, glow=0x6FEB6A)
@@ -657,7 +752,7 @@ def quiver():
     return w
 
 
-WEAPONS = {f.__name__: f for f in (katana, longsword, kingsword, twinblades, greataxe, spear, staff, wand, runehands, bow, shield, quiver)}
+WEAPONS = {f.__name__: f for f in (katana, longsword, kingsword, smithlong, smithkatana, twinblades, greataxe, spear, staff, wand, runehands, bow, shield, quiver)}
 
 # Review shots: yaw, roll, then (suffix, centre, framed height, pixels).
 BIG = (900, 900)
@@ -665,6 +760,8 @@ VIEWS = {
     "katana": dict(yaw=22, roll=38, shots=[("", (0.01, 0.27), 1.2, BIG), ("-near", (0.01, 0.12), 0.46, BIG)]),
     "longsword": dict(yaw=22, roll=38, shots=[("", (0, 0.41), 1.06, BIG), ("-near", (0, 0.16), 0.44, BIG)]),
     "kingsword": dict(yaw=22, roll=38, shots=[("", (0, 0.47), 1.3, BIG), ("-near", (0, 0.13), 0.5, BIG)]),
+    "smithlong": dict(yaw=22, roll=38, shots=[("", (0, 0.41), 1.06, BIG), ("-near", (0, 0.16), 0.40, BIG), ("-flat", (0, 0.72), 0.36, BIG)]),
+    "smithkatana": dict(yaw=22, roll=38, shots=[("", (0.01, 0.27), 1.2, BIG), ("-near", (0.01, 0.14), 0.40, BIG), ("-flat", (0.02, 0.62), 0.40, BIG)]),
     "twinblades": dict(yaw=22, roll=38, shots=[("", (0.01, 0.32), 1.1, BIG), ("-near", (0, 0.2), 0.5, BIG)]),
     "greataxe": dict(yaw=22, roll=38, shots=[("", (-0.03, 0.42), 1.5, BIG), ("-near", (-0.05, 0.9), 0.78, BIG)]),
     "spear": dict(yaw=22, roll=40, shots=[("", (0, 0.42), 1.9, BIG), ("-near", (0, 1.26), 0.7, BIG)]),

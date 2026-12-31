@@ -98,8 +98,54 @@ try {
   for (let i = 0; i < 5 && (await said()).open; i++) await press('KeyG', 20);
   const { memory } = (await smith())!;
   check(memory.talks === 1 && memory.gifts.roast === 1 && memory.bond > 5 && memory.heard.length === 1, `he remembers: ${JSON.stringify(memory)}`);
+  await d('__a.save(true)');
   const save = await d<{ version: number; friends?: { smith?: { gifts: Record<string, number> } }; bag: Array<{ id?: string }> }>("JSON.parse(localStorage.getItem('aurelith.save.v1'))");
   check(save.version === 24 && save.friends?.smith?.gifts.roast === 1 && !save.bag.some((e) => e.id === 'roast'), 'so does the save, and the roast is out of the bag');
+
+  // A close friend's own gift: asked for today, handed over tomorrow, once.
+  await d(`Object.assign(__a.smith().memory, { step: 4, bond: 80, talks: 20, given: -1 }) && Object.assign(__a.smith().memory.told, { why: 'guard', nick: 'Anvil' })`);
+const numbers = (): Promise<string> => d('JSON.stringify([__a.builds.state().stats, JSON.parse(localStorage.getItem("aurelith.save.v1")).equipped])');
+  await d('__a.save(true)');
+  const plain = await numbers();
+  const scene = async (pick: string): Promise<string> => {
+    await stand(front, yaw);
+    let told = '';
+    await press('KeyG', 40);
+    for (let i = 0; i < 14 && (await said()).open && (await said()).choices.length === 0; i++) {
+      told += ` ${(await said()).text}`;
+      await press('KeyG', 24);
+    }
+    told += ` ${(await said()).text}`;
+    await shot(`blade-${pick}`);
+    await press('Digit2', 20);
+    await listen();
+    await press(`Digit${(await said()).choices.length}`, 20);
+    for (let i = 0; i < 5 && (await said()).open; i++) await press('KeyG', 20);
+    return told;
+  };
+  check(/Come back tomorrow/.test(await scene('promise')), 'to a close friend he says: come back tomorrow');
+  await d('(() => { const { told } = __a.smith().memory; told.bladeday = String(told.bladeday - 1); })()');
+  await step(400);
+  await page.waitForTimeout(1500);
+  await step(4);
+  if (process.env.SMITH_SHOTS) {
+    const [e, l] = [smithy(-4.28, 2.1, -1.75), smithy(-4.42, 1.6, -2.15)];
+    await d(`(async () => { __a.camera({x:${e[0]},y:${e[1]},z:${e[2]}},{x:${l[0]},y:${l[1]},z:${l[2]}}); await __a.step(3); })()`);
+    await page.addStyleTag({ content: 'body.for-picture * { visibility: hidden !important; } body.for-picture #game-root canvas { visibility: visible !important; }' });
+    await page.evaluate(() => document.body.classList.add('for-picture'));
+    await shot('name-anvil');
+    await page.evaluate(() => document.body.classList.remove('for-picture'));
+    await d('__a.clearCamera()');
+  }
+  const told = await scene('handover');
+  check(/your roast.*those who carry none.*Seraphine/.test(told), `he hands it over, and knows what was brought and said: ${told.trim().slice(0, 90)} …`);
+  await d('__a.save(true)');
+  const kept = await d<{ namedBlade?: boolean }>("JSON.parse(localStorage.getItem('aurelith.save.v1'))");
+  check(kept.namedBlade === true && (await numbers()) === plain, 'it is in the save, worn, and no number has changed');
+  await stand(front, yaw);
+  await press('KeyG', 40);
+  check(!/On the anvil/.test((await said()).text), `and he does not hand it over twice: ${(await said()).text}`);
+  await press('Escape', 20);
 
   // Dusk.
   await d('__a.mood.hour(21)');

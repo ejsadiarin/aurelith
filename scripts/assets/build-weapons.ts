@@ -17,7 +17,7 @@ import { createIO } from './io';
 
 const FAMILIES = ['katana', 'longsword', 'twinblades', 'greataxe', 'spear', 'staff', 'wand', 'runehands', 'bow'];
 /** Worn beside a weapon, not held: the longsword's shield and the bow's quiver. */
-const WORN = ['shield', 'quiver', 'kingsword'];
+const WORN = ['shield', 'quiver', 'kingsword', 'smithlong', 'smithkatana'];
 const ALL = [...FAMILIES, ...WORN];
 const MATERIALS = new Set(['steel', 'dark', 'gold', 'ivory', 'grip', 'accent', 'glow']);
 const TRIANGLES = [3000, 9000] as const;
