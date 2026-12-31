@@ -28,7 +28,7 @@ from kit import Soup
 
 ARGS = cd.ARGS
 hb = cd.hb
-raw_box, raw_stick, raw_spin, quad = hb.box, cd.stick, hb.spin, hb.quad
+raw_spin, quad = hb.spin, hb.quad
 LITE = False
 
 
@@ -58,6 +58,48 @@ def lit(h, a=1.0):
 
 
 FIRE = [(*srgb(h), 0.5) for h in (0xFF7A18, 0xFF9C2C, 0xFFCB58, 0xFFE8A0)]
+
+
+def bar_of(s, a, b, wide, tall, col, caps, back):
+    """`cd.stick` with what nobody sees left out: the ends, and the side that lies on the wall (+y)."""
+    a, b = np.array(a, float), np.array(b, float)
+    d = (b - a) / np.linalg.norm(b - a)
+    side = np.cross(d, [0, 0, 1.0])
+    side = np.array([1.0, 0, 0]) if np.linalg.norm(side) < 1e-3 else side / np.linalg.norm(side)
+    up = np.cross(side, d)
+    for n, k, u, v in ((side, wide, up, tall), (-side, wide, up, tall), (up, tall, side, wide), (-up, tall, side, wide)):
+        if not back and n[1] > 0.9:
+            continue
+        e = u * v / 2
+        m = n * k / 2
+        quad(s, a + m - e, b + m - e, b + m + e, a + m + e, (*shade(col[:3], 1.0 + 0.1 * n[2]), col[3]), n)
+    if caps:
+        for p, sg in ((a, -1), (b, 1)):
+            e, g = side * wide / 2, up * tall / 2
+            quad(s, p - e - g, p + e - g, p + e + g, p - e + g, col, d * sg)
+
+
+def raw_stick(s, a, b, wide, tall, col):
+    bar_of(s, a, b, wide, tall, col, max(wide, tall) > 0.085, True)
+
+
+def raw_box(s, x0, x1, y0, y1, z0, z1, col, bevel=0.03):
+    """A box with worn edges; a board thinner than 7 cm shows none."""
+    if min(abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)) > 0.07 and bevel:
+        return hb.box(s, x0, x1, y0, y1, z0, z1, col, bevel)
+    c0 = ((x0 + x1) / 2, (y0 + y1) / 2)
+    bar_of(s, (*c0, min(z0, z1)), (*c0, max(z0, z1)), abs(x1 - x0), abs(y1 - y0), col, True, True)
+
+
+def walled(build):
+    """Runs caldrath.py's parts with timbers of three sides: they all lie on a wall behind them."""
+    kept = cd.stick, cd.timber
+    cd.stick = lambda s, a, b, wide, tall, col: bar_of(s, a, b, wide, tall, col, False, False)
+    cd.timber = lambda s, a, b, t=0.22, col=TIMBER, depth=None: cd.stick(s, a, b, depth or t, t, col)
+    try:
+        build()
+    finally:
+        cd.stick, cd.timber = kept
 
 
 def bx(s, x0, x1, y0, y1, z0, z1, col, bevel=0.03, keep=False):
@@ -143,7 +185,7 @@ def apron(s, x0, x1, deep=2.2, gap=None):
     y = -deep
     bx(s, x0, x1, y + 0.32, 0.2, -0.5, 0.168, (*STEP[:3], 0.75), 0, True)
     bx(s, x0 + 0.1, x1 - 0.1, -0.62, 0.4, -0.5, F, (*STEP[:3], 0.0), 0.04, True)
-    n = max(2, round((x1 - x0) / 0.95))
+    n = max(2, round((x1 - x0) / 1.25))
     rnd = np.random.default_rng(int(x1 * 10))
     if LITE:
         return bx(s, x0, x1, y, y + 0.33, -0.5, 0.17, STEP, 0, True)
@@ -158,13 +200,13 @@ def bed(s, x0, x1, y0, y1, z, colour, seed, many=1.0, high=0.2):
         return bx(s, x0, x1, y0, y1, z - 0.1, z + high * 0.8, (*shade(colour, 0.75), 0.0), 0, True)
     rnd = np.random.default_rng(900 + seed)
     wide, deep = x1 - x0, y1 - y0
-    m, q = max(2, round(wide / 0.24)), 4
+    m, q = max(2, round(wide / 0.28)), 3
     top = lambda u, v: z + high * (1 - abs(2 * v - 1) ** 2.4) * (0.72 + 0.28 * math.sin(u * wide * 9 + seed) * math.sin(v * 5 + u * 7)) * min(1.0, 5 * min(u, 1 - u) * wide + 0.25)
     v = [(x0 + wide * i / m, y0 + deep * j / q, top(i / m, j / q) - 0.03) for i in range(m + 1) for j in range(q + 1)]
     f = [[i * (q + 1) + j, (i + 1) * (q + 1) + j, (i + 1) * (q + 1) + j + 1, i * (q + 1) + j + 1] for i in range(m) for j in range(q)]
     g = [(*srgb((0x2E5526, 0x3B6A2D, 0x487C35)[rnd.integers(3)]), 0.0) for _ in v]
     s.add(np.array(v), f, np.array(g), n=np.array([(0, (p[1] - (y0 + y1) / 2) / deep * 1.6, 1.0) for p in v]))
-    for i in range(int(wide * deep * 190 * many)):
+    for i in range(int(wide * deep * 110 * many)):
         u, k = rnd.random(), rnd.random()
         p = np.array([x0 + wide * u, y0 - 0.02 + (deep + 0.04) * k, top(u, k) + rnd.uniform(0.0, 0.05)])
         n = np.array([rnd.normal() * 0.35, (k - 0.6) * 1.8, 0.75])
@@ -172,7 +214,7 @@ def bed(s, x0, x1, y0, y1, z, colour, seed, many=1.0, high=0.2):
         tone = shade(colour, rnd.uniform(0.72, 1.2)) if blossom else srgb((0x4F8236, 0x6BA043)[rnd.integers(2)])
         if blossom and rnd.random() < 0.18:
             tone = tuple(0.45 * a + 0.55 * b for a, b in zip(colour, SNOW))
-        petal(s, p, n, rnd.uniform(0.05, 0.08) if blossom else 0.085, tone, rnd.uniform(0, 6))
+        petal(s, p, n, rnd.uniform(0.06, 0.1) if blossom else 0.1, tone, rnd.uniform(0, 6))
 
 
 def petal(s, p, n, size, col, spin, a=0.0):
@@ -187,15 +229,15 @@ def bouquet(s, x, y, z, r, colour, seed, n=16, a=0.0):
     if LITE:
         return
     rnd = np.random.default_rng(seed)
-    raw_spin(s, [(0.001, -0.7 * r), (0.8 * r, -0.2 * r), (0.75 * r, 0.4 * r), (0.001, 0.8 * r)], 5, (*srgb(0x3B6A2D), a), (x, y, z))
+    raw_spin(s, [(0.001, -0.7 * r), (0.8 * r, -0.2 * r), (0.72 * r, 0.4 * r), (0.001, 0.8 * r)], 5, (*[0.88 * u + 0.12 * v for u, v in zip(srgb(0x3B6A2D), colour)], a), (x, y, z))
     for i in range(n):
         o = rnd.normal(size=3) + np.array([0, -0.5, 0.6])
         o /= np.linalg.norm(o)
         tone = shade(colour, rnd.uniform(0.75, 1.2)) if i % 4 else srgb(0x5B9038)
-        petal(s, np.array([x, y, z]) + o * r, o, r * rnd.uniform(0.32, 0.5), tone, rnd.uniform(0, 6), a)
+        petal(s, np.array([x, y, z]) + o * r, o, r * rnd.uniform(0.36, 0.52), tone, rnd.uniform(0, 6), a)
 
 
-def raceme(s, x, y, z, long, seed, cols=(0x6E4CC4, 0x9A7BE6, 0xCDB8F6), a=0.0, n=9):
+def raceme(s, x, y, z, long, seed, cols=(0x7E5CD0, 0xA98CEC, 0xDCCDFB), a=0.0, n=8):
     """One hanging spray of wisteria: full above, a point below, the open blossoms palest."""
     if LITE:
         v = np.array([(x - 0.13, y, z), (x + 0.13, y, z), (x, y, z - long)])
@@ -203,18 +245,20 @@ def raceme(s, x, y, z, long, seed, cols=(0x6E4CC4, 0x9A7BE6, 0xCDB8F6), a=0.0, n
             s.add(v + [0, 0.004 * sg, 0], [[0, 1, 2]], (*srgb(cols[1]), a), n=np.tile([0, float(sg), 0.3], (3, 1)))
         return
     rnd = np.random.default_rng(seed)
+    # Its shade inside, so that a spray hangs as one body.
+    raw_spin(s, [(0.075, -0.02), (0.001, -0.85 * long)], 3, (*shade(srgb(cols[1]), 0.8), a), (x, y, z), turn=seed)
     for i in range(n):
         t = (i + 0.4) / n
-        w = 0.15 * (1 - t) ** 0.7 + 0.015
+        w = 0.17 * (1 - t) ** 0.6 + 0.012
         b = rnd.uniform(0, math.tau)
         p = (x + math.cos(b) * w, y + math.sin(b) * w, z - long * t)
         c0, c1 = srgb(cols[1 if t < 0.5 else 0]), srgb(cols[2 if rnd.random() < 0.6 else 1])
         k = 1 - t
-        petal(s, p, (math.cos(b), math.sin(b), 0.35), 0.1 * (1 - 0.45 * t), [u * (1 - k) + v * k for u, v in zip(c0, c1)], rnd.uniform(0, 6), a)
+        petal(s, p, (math.cos(b), math.sin(b), 0.35), 0.135 * (1 - 0.42 * t), [u * (1 - k * 0.8) + v * k * 0.8 for u, v in zip(c0, c1)], rnd.uniform(0, 6), a)
 
 
-def vine(s, x0, y0, z0, x1, y1, z1, seed, many=20, wide=0.22, drop=0.0, n=None):
-    """Leaves along a beam or a post; `drop`: how many sprays hang from it."""
+def vine(s, x0, y0, z0, x1, y1, z1, seed, many=20, wide=0.22, drop=0.0, lamps=None):
+    """Leaves along a beam or a post; `drop`: how many sprays hang from it; `lamps`: the piece that shines."""
     rnd = np.random.default_rng(seed)
     a, b = np.array([x0, y0, z0]), np.array([x1, y1, z1])
     if not LITE:
@@ -223,7 +267,9 @@ def vine(s, x0, y0, z0, x1, y1, z1, seed, many=20, wide=0.22, drop=0.0, n=None):
             petal(s, p, (rnd.normal() * 0.6, -0.9 + rnd.normal() * 0.5, 0.7), rnd.uniform(0.11, 0.17), srgb((0x3E6B2E, 0x55893A, 0x76A548)[rnd.integers(3)]), rnd.uniform(0, 6))
     for i in range(int(drop)):
         p = a + (b - a) * (i + rnd.uniform(0.2, 0.8)) / drop
-        raceme(s, p[0] + rnd.normal() * 0.08, p[1] + rnd.normal() * 0.1, p[2] - 0.02, rnd.uniform(0.5, 1.05), seed * 50 + i)
+        # Every other one hangs in the light of the lamps between them.
+        by = lamps is not None and i % 2 == 0
+        raceme(lamps if by else s, p[0] + rnd.normal() * 0.08, p[1] + rnd.normal() * 0.1, p[2] - 0.02, rnd.uniform(0.55, 1.1), seed * 50 + i, a=0.75 if by else 0.0)
 
 
 def planter(s, x, y, wide, deep=0.62, tall=0.58, flower=VIOLET, seed=0, z=0.17):
@@ -284,13 +330,13 @@ def pilaster(s, x, y, z0, z1, paint, trim, wide=0.24):
     """A turned half column of dark wood on a square foot, a gilt collar, a capital that opens like a claw."""
     if LITE:
         return bx(s, x - wide / 2, x + wide / 2, y - 0.1, y + 0.2, z0, z1, paint, 0, True)
-    raw_box(s, x - wide / 2, x + wide / 2, y - 0.14, y + 0.16, z0, z0 + 0.62, paint, 0.025)
-    raw_box(s, x - wide / 2 - 0.03, x + wide / 2 + 0.03, y - 0.17, y + 0.16, z0, z0 + 0.12, paint, 0.02)
+    bx(s, x - wide / 2, x + wide / 2, y - 0.14, y + 0.16, z0, z0 + 0.62, paint, 0)
+    bx(s, x - wide / 2 - 0.03, x + wide / 2 + 0.03, y - 0.17, y + 0.16, z0, z0 + 0.12, paint, 0)
     r = wide * 0.36
-    raw_spin(s, [(r * 1.25, z0 + 0.62), (r * 1.3, z0 + 0.7), (r * 0.95, z0 + 0.78), (r, z0 + 1.2), (r * 0.82, z1 - 0.34), (r * 1.2, z1 - 0.3), (r * 0.9, z1 - 0.24), (r * 1.7, z1 - 0.03)], 8, paint, (x, y, 0))
+    raw_spin(s, [(r * 1.25, z0 + 0.62), (r * 1.3, z0 + 0.7), (r * 0.98, z0 + 0.8), (r * 0.82, z1 - 0.34), (r * 1.2, z1 - 0.3), (r * 0.9, z1 - 0.24), (r * 1.7, z1 - 0.03)], 7, paint, (x, y, 0))
     for z in (z0 + 0.7, z1 - 0.3):
-        raw_spin(s, [(r * 1.34, z - 0.02), (r * 1.34, z + 0.02)], 8, trim, (x, y, 0))
-    raw_box(s, x - wide / 2, x + wide / 2, y - 0.14, y + 0.16, z1 - 0.05, z1 + 0.04, trim, 0.015)
+        raw_spin(s, [(r * 1.34, z - 0.02), (r * 1.34, z + 0.02)], 7, trim, (x, y, 0))
+    bx(s, x - wide / 2, x + wide / 2, y - 0.14, y + 0.16, z1 - 0.05, z1 + 0.04, trim, 0)
 
 
 def fascia(s, x0, x1, y, z0, z1, paint, trim, dent=True, crest_at=None, deep=1.3, small=1.0):
@@ -304,10 +350,10 @@ def fascia(s, x0, x1, y, z0, z1, paint, trim, dent=True, crest_at=None, deep=1.3
         raw_stick(s, (x0 + 0.08, y - 0.125, z), (x1 - 0.08, y - 0.125, z), 0.03, 0.03, trim)
     raw_stick(s, (x0 - 0.18, y - 0.35, z1 + 0.14), (x1 + 0.18, y - 0.35, z1 + 0.14), 0.03, 0.04, trim)
     if dent:
-        n = round((x1 - x0) / 0.34)
+        n = round((x1 - x0) / 0.5)
         for i in range(n):
             x = x0 + (x1 - x0) * (i + 0.5) / n
-            raw_stick(s, (x, y - 0.18, z1 - 0.2), (x, y - 0.18, z1 - 0.1), 0.14, 0.14, OAK_L)
+            raw_stick(s, (x, y - 0.18, z1 - 0.2), (x, y - 0.18, z1 - 0.1), 0.2, 0.14, OAK_L)
     if crest_at is not None:
         castle.crest(s, np.eye(4), crest_at, y - 0.14, (z0 + z1) / 2 - 0.04, (z1 - z0) * 0.78, IVORY)
 
@@ -417,8 +463,8 @@ def lamp(s, w, x, y, z, k=1.0):
     raw_spin(s, [(0.001, 0.62 * k), (0.045 * k, 0.5 * k), (0.19 * k, 0.35 * k), (0.15 * k, 0.32 * k)], 6, IRON, o, smooth_=False)
     raw_spin(w, [(0.13 * k, 0.32 * k), (0.1 * k, 0.03 * k), (0.001, 0.02 * k)], 6, WARM, o, smooth_=False)
     raw_spin(s, [(0.12 * k, 0.03 * k), (0.12 * k, -0.02 * k), (0.03 * k, -0.06 * k), (0.001, -0.13 * k)], 6, IRON, o, smooth_=False)
-    for i in range(6):
-        a = i * math.tau / 6
+    for i in range(3):
+        a = i * math.tau / 3
         raw_stick(s, (o[0] + math.cos(a) * 0.105 * k, o[1] + math.sin(a) * 0.105 * k, z), (o[0] + math.cos(a) * 0.14 * k, o[1] + math.sin(a) * 0.14 * k, z + 0.33 * k), 0.018, 0.018, IRON)
 
 
@@ -449,36 +495,55 @@ def upper(s, w, wide, y0, y1, z0, z1, rise, windows, front=True, seed=1, dormers
     """The framed storey over the shop and its roof, the gable to the market or its ridge along it."""
     q, g = Soup(), Soup()
     deep, x, y = y1 - y0, wide / 2, (y1 - y0) / 2
-    cd.sides(q, g, wide, deep, z0, z1, jet, seed)
+    # What one hardly sees, sides and back, in the light version's flat timbers.
+    city.lite(lambda: cd.sides(q, g, wide, deep, z0, z1, 0.01, seed))
+    if not LITE:
+        for i in range(int(wide / 1.3) + 1):
+            px = -x + 0.2 + (wide - 0.4) * i / int(wide / 1.3)
+            raw_stick(q, (px, -y + 0.14, z0 - 0.12), (px, -y + jet - 0.02, z0 - 0.5), 0.15, 0.15, TIMBER_L)
     for i, (px, pw) in enumerate(windows):
-        cd.pane(q, g, px, -y, z0 + h, pw, z1 - z0 - h - 0.42, (2 if pw > 1.3 else 1, 2), flowers=flowers[i % len(flowers)], seed=seed * 10 + i)
+        cd.pane(q, g, px, -y, z0 + h, pw, z1 - z0 - h - 0.42, (2 if pw > 1.3 else 1, 2))
+        col = flowers[i % len(flowers)]
+        if col is not None and not LITE:
+            bx(q, px - pw / 2, px + pw / 2, -y - 0.46, -y - 0.14, z0 + h - 0.34, z0 + h - 0.08, TIMBER_L, 0)
+            bed(q, px - pw / 2 + 0.02, px + pw / 2 - 0.02, -y - 0.5, -y - 0.12, z0 + h - 0.08, col, seed * 10 + i, 0.55, 0.22)
     fr = Soup()
     cd.framed(fr, wide, z0, z1, [px + e * (pw / 2 + 0.24) for px, pw in windows for e in (-1, 1)], [px for px, _ in windows])
     q.merge(fr, turned(0, 0, -y))
     if front:
         more.along_y(q, -y, y, x, z1, rise)
-        for deg, yy in ((0, -y), (180, y)):
-            more.gable_at(q, g, deg, 0, yy, x, z1, rise, seed=seed + 5)
+        more.gable_at(q, g, 0, 0, -y, x, z1, rise, seed=seed + 5)
+        city.lite(lambda: more.gable_at(q, g, 180, 0, y, x, z1, rise, seed=seed + 5))
         if not LITE:
             # The ridge ends in a horn over the market.
             castle.horn(q, (0, -y - 0.35, z1 + rise - 0.1), (0, -1), 1.5, 0.15, IVORY, bend=0.55, n=5)
     else:
         cd.roof(q, -x, x, y, z1, rise)
         for deg, xx in ((90, x), (-90, -x)):
-            more.gable_at(q, g, deg, xx, 0, y, z1, rise, seed=seed + 5)
+            city.lite(lambda: more.gable_at(q, g, deg, xx, 0, y, z1, rise, seed=seed + 5))
+        steep, cd.roof = cd.roof, city.plain_roof
         for i, dx in enumerate(dormers):
             cd.dormer(q, g, dx, -y + 0.25, z1 + 0.3, 0.8, 1.3, 1.15, y * 0.8, seed=seed + i)
+            if not LITE:
+                castle.horn(q, (dx, -y + 0.1, z1 + 2.7), (0, -1), 0.7, 0.08, IVORY, bend=0.5, n=3)
+        cd.roof = steep
     m = turned(0, 0, (y0 + y1) / 2)
     s.merge(q, m)
     w.merge(g, m)
 
 
+def chimney(s, x, y, z0, z1, a=0.95, b=0.8):
+    bx(s, x - a / 2, x + a / 2, y - b / 2, y + b / 2, z0, z1, STONE, 0, True)
+    if LITE:
+        return
+    raw_box(s, x - a / 2 - 0.1, x + a / 2 + 0.1, y - b / 2 - 0.1, y + b / 2 + 0.1, z1 - 0.28, z1, QUOIN, 0.04)
+    for sg in (-1, 1):
+        raw_spin(s, [(0.15, 0), (0.12, 0.4), (0.16, 0.44), (0.08, 0.45)], 7, POT, (x + sg * a * 0.24, y, z1))
+
+
 def stone(s, x0, x1, y0, y1, h):
     cd.box(s, x0 - 0.1, x1 + 0.1, y0, y1 + 0.1, -6, 0.5, STONE, 0.06)
     cd.box(s, x0, x1, y0, y1, 0.45, h, STONE, 0.04)
-    for x, sx in ((x0, -1), (x1, 1)):
-        for y, sy in ((y0, -1), (y1, 1)):
-            cd.quoins(s, x, y, 0.5, h - 0.02, sx, sy)
 
 
 # ---------------------------------------------------------------- the smith
@@ -572,6 +637,23 @@ def rack(s, x, y, z, long, deg=0.0, n=6):
     s.merge(q, at(x, y, z, deg))
 
 
+def wheel(s, x, y, z, r, lean=0.0):
+    """An eight-spoked wheel facing -y, light enough to stand about in numbers."""
+    if LITE:
+        return
+    q = Soup()
+    n = 12
+    p = [(math.cos(i * math.tau / n), math.sin(i * math.tau / n)) for i in range(n + 1)]
+    for (a, b), (d, e) in zip(p, p[1:]):
+        raw_stick(q, (r * a, 0, r * b), (r * d, 0, r * e), 0.09, 0.13, TIMBER_L)
+    for i in range(4):
+        a, b = math.cos(i * math.pi / 4 + 0.2), math.sin(i * math.pi / 4 + 0.2)
+        raw_stick(q, (-r * a, 0, -r * b), (r * a, 0, r * b), 0.05, 0.06, TIMBER)
+    raw_stick(q, (0, -0.1, 0), (0, 0.08, 0), 0.2, 0.2, IRON)
+    k, j = math.cos(lean), math.sin(lean)
+    s.merge(q, at(x, y, z) @ np.array([[1, 0, 0, 0], [0, k, -j, 0], [0, j, k, 0], [0, 0, 0, 1.0]]))
+
+
 def grindstone(s, x, y, z):
     if LITE:
         return
@@ -608,7 +690,7 @@ def great_forge(s, w, x, y, z):
         if LITE and i == 3:
             break
     if not LITE:
-        for i in range(34):
+        for i in range(14):
             more_c = FIRE[rnd.integers(0, 3)] if rnd.random() > 0.35 else (0.16, 0.05, 0.04, 0.5)
             r = rnd.uniform(0.06, 0.12)
             raw_spin(w, [(0.001, -r * 0.6), (r, 0), (0.001, r * 0.7)], 5, more_c, (x + rnd.uniform(-0.88, 0.88), y - rnd.uniform(0.3, 1.25), z + 0.87), smooth_=False)
@@ -641,7 +723,7 @@ def smith():
     bx(s, mid - 0.05, x1, 1.2, 6.7, -5, h, STONE, 0.05, True)
     bx(s, x0, x1, 0.0, back, h, h + 0.3, OAK, 0.04, True)
     if not LITE:
-        for sx, sy, x, y in ((-1, 1, x0, back), (1, 1, x1, back), (1, -1, x1, 1.2)):
+        for sx, sy, x, y in ((1, -1, x1, 1.2),):
             cd.quoins(s, x, y, 0.4, h - 0.02, sx, sy)
         for x in np.arange(x0 + 1.0, mid, 1.15):
             raw_stick(s, (x, 0.1, h - 0.12), (x, 6.1, h - 0.12), 0.2, 0.22, OAK_L)
@@ -663,7 +745,7 @@ def smith():
             line = [(x + sg * (0.12 + 1.15 * t ** 1.6) * 1.25, 0.22, h - 1.4 + 1.35 * math.sin(t * math.pi / 2)) for t in np.linspace(0, 1, 6)]
             tube(s, line, [0.11, 0.12, 0.11, 0.1, 0.09, 0.07], 6, IVORY)
     fascia(s, x0, x1, 0.0, h - 0.06, h + 0.72, trade, GILT)
-    scales(s, x0 + 0.15, mid - 0.1, -0.13, h + 0.44, 2, 0.22, c(0x57494D))
+    scales(s, x0 + 0.15, mid - 0.1, -0.13, h + 0.44, 2, 0.26, c(0x57494D))
     great_forge(s, w, -2.8, 6.1, F)
     # Inside: the anvil at the fire, water, tools on the wall, coal, a bench.
     if not LITE:
@@ -681,23 +763,23 @@ def smith():
         # Tools on the back wall between hearth and shop.
         for p, q in ((-6.75, -4.6), (-0.9, 1.6)):
             raw_box(s, p, q, 6.0, 6.1, F + 1.95, F + 2.05, OAK_L, 0.02)
-        for i in range(12):
-            px = -6.6 + i * 0.36 if i < 6 else -0.75 + (i - 6) * 0.42
+        for i in range(9):
+            px = -6.5 + i * 0.5 if i < 4 else -0.75 + (i - 4) * 0.5
             hammer(s, at(px, 5.98, F + 1.2 - 0.1 * (i % 3)) if i % 3 else at(px, 5.98, F + 1.35), 0.62 + 0.1 * (i % 3), (STEEL_D, IRON, c(0x8A6A4A))[i % 3])
         for px, cc in ((-5.7, 0x2F4A86), (0.35, 0x9C2F3C)):
-            shield(s, at(px, 5.95, F + 2.85), 0.95, c(cc))
+            shield(s, at(px, 5.95, F + 2.85), 0.95, c(cc), sign=px > 0)
         raw_box(s, 0.0, 1.7, 5.2, 6.0, F + 0.82, F + 0.94, OAK_L, 0.03)
         for px in (0.12, 1.58):
             raw_stick(s, (px, 5.6, F), (px, 5.6, F + 0.84), 0.1, 0.6, OAK)
-        for i in range(4):
-            sword(s, np.array([[0, 0, 1, 0.3 + 0.02 * i], [-1, 0, 0, 5.35 + i * 0.16], [0, -1, 0, F + 0.97], [0, 0, 0, 1.0]]), 0.95)
+        for i in range(2):
+            sword(s, np.array([[0, 0, 1, 0.3 + 0.02 * i], [-1, 0, 0, 5.4 + i * 0.28], [0, -1, 0, F + 0.97], [0, 0, 0, 1.0]]), 0.95)
         # A ship's lantern from the beams, and a hanging row of horseshoes.
         raw_stick(s, (-0.2, 2.6, h - 0.1), (-0.2, 2.6, h - 0.55), 0.03, 0.03, IRON)
         raw_spin(s, [(0.001, h - 0.5), (0.2, h - 0.68)], 6, IRON, (-0.2, 2.6, 0), smooth_=False)
         raw_spin(w, [(0.15, h - 0.68), (0.12, h - 1.02), (0.001, h - 1.04)], 6, WARM, (-0.2, 2.6, 0), smooth_=False)
         # Horseshoes on the beam.
-        for i in range(7):
-            pts = [(-2.3 + i * 0.5 + math.cos(a) * 0.1, 0.0, h - 0.33 + math.sin(a) * 0.13) for a in np.linspace(math.pi * 0.8, math.pi * 2.2, 6)]
+        for i in range(5):
+            pts = [(-2.0 + i * 0.6 + math.cos(a) * 0.1, 0.0, h - 0.33 + math.sin(a) * 0.13) for a in np.linspace(math.pi * 0.8, math.pi * 2.2, 6)]
             tube(s, pts, 0.022, 4, STEEL_D)
     # The shop beside it.
     P = (mid + 0.12, 4.55, 5.85, x1 - 0.12)
@@ -746,7 +828,7 @@ def smith():
     hanging(s, x1 - 0.1, -0.1, 3.95, trade, lambda q: anvil_icon(q), 1.0)
     # The house over it.
     upper(s, w, 14.8, 0.25, back, h + 0.7, h + 3.35, 4.6, [(-5.6, 1.15), (0.6, 1.15), (3.1, 1.5), (5.8, 1.1)], front=False, dormers=(-3.6, 3.6), seed=3, flowers=(ROSE, None))
-    cd.chimney(s, -2.8, 5.8, h + 3.0, h + 9.6, 1.9, 1.5)
+    chimney(s, -2.8, 5.8, h + 3.0, h + 9.6, 1.9, 1.5)
     # Out in the street.
     rack(s, 3.25, -1.3, 0.17, 1.9, 0, 6)
     armour(s, 1.35, -1.0, 0.17, -14)
@@ -754,10 +836,10 @@ def smith():
     grindstone(s, -6.4, -1.15, 0.17)
     if not LITE:
         cd.barrel(s, -5.35, -0.75, 1.0)
-        for i in range(5):
-            sword(s, at(-5.35 + 0.12 * math.cos(i * 1.26), -0.75 + 0.12 * math.sin(i * 1.26), 0.45, i * 70) @ np.array([[1, 0, 0.1, 0], [0, 1, 0, 0], [-0.1, 0, 1, 0], [0, 0, 0, 1.0]]) @ np.diag([1, 1, -1, 1]) @ at(z=-0.9), 0.9)
+        for i in range(3):
+            sword(s, at(-5.35 + 0.12 * math.cos(i * 2.1), -0.75 + 0.12 * math.sin(i * 2.1), 0.45, i * 70) @ np.array([[1, 0, 0.1, 0], [0, 1, 0, 0], [-0.1, 0, 1, 0], [0, 0, 0, 1.0]]) @ np.diag([1, 1, -1, 1]) @ at(z=-0.9), 0.9)
         for i, (px, r) in enumerate(((x0 + 0.27, 0.62), (x0 + 0.27, 0.45))):
-            more.wheel(s, px + 0.1 + i * 0.5, -0.3 - 0.22 * i, 0.17 + r, r, -0.16)
+            wheel(s, px + 0.1 + i * 0.5, -0.3 - 0.22 * i, 0.17 + r, r, -0.16)
     planter(s, 6.62, -1.75, 1.3, 0.5, 0.5, VIOLET, 4)
     planter(s, -0.55, -1.75, 1.5, 0.5, 0.5, VIOLET, 5)
     for x, z in ((mid - 0.16, 2.3), (x0 + 0.3, 2.3), (x1 - 0.1, 2.15)):
@@ -794,14 +876,14 @@ def small(s, w, paint, trim, bays, cloth, cloth2, leaf, goods, tints, rise=5.2, 
     fascia(s, -x, x, 0.0, 3.42, h + 0.1, paint, trim, crest_at=crest_at, small=0.8)
     upper(s, w, 2 * x, 0.25, 8.0, h + 0.1, h + 2.95, rise, windows, front=front, seed=seed, dormers=dormers, flowers=flowers)
     if not tower:
-        cd.chimney(s, x - 0.9 if seed % 2 else -x + 0.9, 5.2, h + 3.0, h + 2.95 + rise + 0.7)
+        chimney(s, x - 0.9 if seed % 2 else -x + 0.9, 5.2, h + 3.0, h + 2.95 + rise + 0.7)
 
 
 def loaf(s, x, y, z, k=1.0, col=(0xC98A44, 0xE2AE62), long=1.7, a=0.85, deg=0.0):
     if LITE:
         return
     q = Soup()
-    raw_spin(q, [(0.001, 0.0, srgb(col[0])), (0.12, 0.02, srgb(col[0])), (0.125, 0.07, srgb(col[0])), (0.07, 0.14, srgb(col[1])), (0.001, 0.155, srgb(col[1]))], 7, (*srgb(col[0]), a))
+    raw_spin(q, [(0.11, 0.0, srgb(col[0])), (0.125, 0.06, srgb(col[0])), (0.07, 0.14, srgb(col[1])), (0.001, 0.155, srgb(col[1]))], 5, (*srgb(col[0]), a))
     s.merge(q, at(x, y, z, deg, k) @ np.diag([long, 1, 1, 1]))
 
 
@@ -809,23 +891,23 @@ def cake(s, x, y, z, k, cols, a=0.9):
     """Tiers of cream on a foot, berries round the rims."""
     if LITE:
         return
-    raw_spin(s, [(0.13 * k, 0), (0.03 * k, 0.03 * k), (0.03 * k, 0.12 * k), (0.27 * k, 0.15 * k), (0.27 * k, 0.17 * k)], 8, (*srgb(0xF3E6CC), a), (x, y, z))
+    raw_spin(s, [(0.13 * k, 0), (0.03 * k, 0.12 * k), (0.27 * k, 0.16 * k)], 8, (*srgb(0xF3E6CC), a), (x, y, z))
     zz = z + 0.17 * k
     for i, r in enumerate((0.22, 0.15, 0.08)[: len(cols)]):
         r, hh = r * k, 0.15 * k
         cc, cream = srgb(cols[i]), srgb(0xFFF4E2)
-        raw_spin(s, [(r, 0, cc), (r, hh * 0.72, cc), (r * 1.06, hh * 0.78, cream), (r * 0.98, hh, cream), (0.001, hh, cream)], 9, (*cc, a), (x, y, zz))
+        raw_spin(s, [(r, 0, cc), (r, hh * 0.72, cc), (r * 1.06, hh * 0.78, cream), (0.001, hh, cream)], 8, (*cc, a), (x, y, zz))
         zz += hh
         for j in range(5 if i < len(cols) - 1 else 1):
             b = j * math.tau / 5
             e = r * 0.85 if i < len(cols) - 1 else 0
-            raw_spin(s, [(0.001, 0), (0.03 * k, 0.025 * k), (0.001, 0.06 * k)], 4, (*srgb(0xC22B3A), a), (x + math.cos(b) * e, y + math.sin(b) * e, zz), smooth_=False)
+            raw_spin(s, [(0.032 * k, 0), (0.001, 0.055 * k)], 4, (*srgb(0xC22B3A), a), (x + math.cos(b) * e, y + math.sin(b) * e, zz), smooth_=False)
 
 
 def basket(s, x, y, z, k=1.0, col=c(0xA9793F)):
     if LITE:
         return
-    raw_spin(s, [(0.22 * k, 0), (0.31 * k, 0.24 * k), (0.34 * k, 0.26 * k), (0.31 * k, 0.29 * k), (0.27 * k, 0.24 * k), (0.001, 0.2 * k)], 9, col, (x, y, z))
+    raw_spin(s, [(0.22 * k, 0), (0.33 * k, 0.27 * k), (0.27 * k, 0.25 * k), (0.001, 0.2 * k)], 8, col, (x, y, z))
 
 
 def crate(s, x, y, z, a=0.6, b=0.45, h=0.32, deg=0.0, col=TIMBER_L):
@@ -858,22 +940,22 @@ def board(s, w, x, y, z, deg=10):
 # ---------------------------------------------------------------- the baker
 
 
+def flow(key, parts=3):
+    """A smooth line through a few points."""
+    key = [np.array(p, float) for p in key]
+    out, n = [], len(key)
+    for i in range(n - 1):
+        q = [key[max(0, min(n - 1, i + j))] for j in (-1, 0, 1, 2)]
+        for u in np.arange(parts) / parts:
+            out.append(0.5 * (2 * q[1] + (q[2] - q[0]) * u + (2 * q[0] - 5 * q[1] + 4 * q[2] - q[3]) * u * u + (3 * q[1] - q[0] - 3 * q[2] + q[3]) * u ** 3))
+    return out + [key[-1]]
+
+
 def pretzel(k=1.0):
     """Its line in x, z, one unit high."""
-    p = []
-    for u in np.linspace(0, 1, 34):
-        a = -math.pi * 0.62 + u * math.pi * 3.24
-        r = 0.5 if 0.16 < u < 0.84 else 0.5 * (0.62 + 0.38 * math.sin(min(u, 1 - u) / 0.16 * math.pi / 2))
-        p.append(a)
     # Over the crown, down both sides, crossed at the waist, the ends on the shoulders.
     key = [(-0.42, 0.18), (-0.2, -0.05), (0.05, -0.22), (0.3, -0.42), (0.52, -0.38), (0.62, -0.1), (0.55, 0.22), (0.32, 0.44), (0.0, 0.36), (-0.32, 0.44), (-0.55, 0.22), (-0.62, -0.1), (-0.52, -0.38), (-0.3, -0.42), (-0.05, -0.22), (0.2, -0.05), (0.42, 0.18)]
-    out = []
-    n = len(key)
-    for i in range(n - 1):
-        q = [np.array(key[max(0, min(n - 1, i + j))]) for j in (-1, 0, 1, 2)]
-        for u in (0.0, 0.5):
-            out.append(0.5 * (2 * q[1] + (q[2] - q[0]) * u + (2 * q[0] - 5 * q[1] + 4 * q[2] - q[3]) * u * u + (3 * q[1] - q[0] - 3 * q[2] + q[3]) * u ** 3))
-    out.append(np.array(key[-1]))
+    out = flow(key, 2)
     return [(v[0] * k, 0.05 * k * math.sin(i * 0.38), v[1] * k) for i, v in enumerate(out)]
 
 
@@ -884,9 +966,9 @@ def baker():
     def goods(s, w, a, b, y0, y1, z):
         for zz in (0.72, 1.2):
             raw_box(w, a, b, y1 - 0.42, y1, z + zz, z + zz + 0.05, lit(0x9A6636, 0.85), 0)
-            n = int((b - a) / 0.42)
+            n = int((b - a) / 0.55)
             for i in range(n):
-                loaf(w, a + (b - a) * (i + 0.5) / n, y1 - 0.2, z + zz + 0.05, 1.1 + 0.25 * (i % 2), ((0xB97434, 0xE0A458), (0xD49A4E, 0xF3CF8E), (0x9A5A2A, 0xC98A44))[(i + int(zz * 10)) % 3], (1.35, 1.0, 1.6)[i % 3])
+                loaf(w, a + (b - a) * (i + 0.5) / n, y1 - 0.2, z + zz + 0.05, 1.3 + 0.25 * (i % 2), ((0xB97434, 0xE0A458), (0xD49A4E, 0xF3CF8E), (0x9A5A2A, 0xC98A44))[(i + int(zz * 10)) % 3], (1.35, 1.0, 1.6)[i % 3])
         n = max(2, int((b - a) / 0.85))
         for i in range(n):
             xx = a + (b - a) * (i + 0.5) / n
@@ -894,17 +976,17 @@ def baker():
                 cake(w, xx, y0 + 0.35, z, 1.35, ((0xF2B7C4, 0xF7DDE2, 0xF2B7C4), (0xF6E7C8, 0xE9A6B4), (0x8A4B2C, 0xF3E3C6, 0x8A4B2C))[(i // 2 + (a > 0)) % 3])
             else:
                 basket(w, xx, y0 + 0.35, z, 1.0, lit(0xA9793F, 0.85))
-                for j in range(5):
-                    loaf(w, xx + 0.13 * math.cos(j * 1.3), y0 + 0.35 + 0.1 * math.sin(j * 1.3), z + 0.22 + 0.04 * (j % 2), 0.8, (0xD0893A, 0xF0BE70), 1.2, 0.9, j * 50)
+                for j in range(4):
+                    loaf(w, xx + 0.13 * math.cos(j * 1.57), y0 + 0.35 + 0.1 * math.sin(j * 1.57), z + 0.22 + 0.04 * (j % 2), 0.8, (0xD0893A, 0xF0BE70), 1.2, 0.9, j * 50)
 
     small(s, w, paint, GILT, (("window", -5.35, -0.95), ("door", -0.95, 0.95), ("window", 0.95, 5.35)), c(0xB23A3A), c(0xF2E2C2), c(0x7B4A2A), goods, [0xFFD98A, 0xF2A65A, 0xFFEBC2], seed=7, flowers=(srgb(0xE8574C), SNOW), windows=((-3.5, 1.5), (3.5, 1.5)), rise=5.4)
     # The great pretzel, salt on it, an ear of corn to each side.
     line = pretzel(1.75)
     m = at(0, -0.5, 5.45)
-    tube(w, line, [0.1 + 0.11 * math.sin(math.pi * i / (len(line) - 1)) ** 0.6 for i in range(len(line))], 5 if LITE else 8, lit(0xC67A2E, 0.8), m)
+    tube(w, line, [0.1 + 0.11 * math.sin(math.pi * i / (len(line) - 1)) ** 0.6 for i in range(len(line))], 5 if LITE else 6, lit(0xC67A2E, 0.8), m)
     if not LITE:
         rnd = np.random.default_rng(4)
-        for i in range(26):
+        for i in range(14):
             p = line[rnd.integers(3, len(line) - 3)]
             raw_spin(w, [(0.001, -0.03), (0.035, 0), (0.001, 0.03)], 4, lit(0xFFF6E0, 0.85), (p[0] + rnd.normal() * 0.05, -0.68 + rnd.uniform(-0.02, 0.03), 5.45 + p[2] + rnd.normal() * 0.05), smooth_=False)
         for sg in (-1, 1):
@@ -913,7 +995,8 @@ def baker():
                 u = 0.35 + 0.65 * i / 10
                 p = (sg * (1.05 + 0.4 * math.sin(u * 2.4)), -0.42, 4.5 + 1.7 * u)
                 petal(s, (p[0] + (0.09 if i % 2 else -0.09), p[1], p[2]), (0, -1, 0.1), 0.13, srgb(0xE9BC55), sg * 0.4 + (0.6 if i % 2 else -0.6))
-        raw_stick(s, (0, 0.2, 5.5), (0, -0.45, 5.7), 0.07, 0.07, IRON)
+        for sg in (-1, 1):
+            raw_stick(s, (sg * 0.95, 0.25, 5.25), (sg * 0.95, -0.4, 5.25), 0.07, 0.07, IRON)
 
     def icon(q):
         tube(q, [(a, b * 0.4, d) for a, b, d in pretzel(1.15)], 0.085, 4, c(0xE0A04A))
@@ -929,8 +1012,8 @@ def baker():
         for k, (yy, zz) in enumerate(((-1.42, 0.42), (-1.12, 0.84), (-0.86, 1.24))):
             raw_box(s, -4.58, -2.42, yy - 0.2, yy + 0.2, zz, zz + 0.05, OAK_L, 0.015)
             raw_stick(s, (-4.58, yy - 0.2, zz + 0.07), (-2.42, yy - 0.2, zz + 0.07), 0.03, 0.07, OAK)
-            for i in range(6):
-                loaf(s, -4.35 + i * 0.345, yy, zz + 0.05, 1.05, ((0xB97434, 0xE0A458), (0xD49A4E, 0xF3CF8E))[(i + k) % 2], (1.3, 0.95)[(i + k) % 2], 0.0, 90 if k == 1 else 0)
+            for i in range(5):
+                loaf(w, -4.3 + i * 0.4, yy, zz + 0.05, 1.2, ((0xB97434, 0xE0A458), (0xD49A4E, 0xF3CF8E))[(i + k) % 2], (1.3, 0.95)[(i + k) % 2], 0.74, 90 if k == 1 else 0)
         for x, y, k in ((4.7, -0.95, 1.0), (4.1, -0.8, 0.85), (4.5, -1.35, 0.8)):
             raw_spin(s, [(0.24 * k, 0), (0.33 * k, 0.18 * k), (0.3 * k, 0.52 * k), (0.13 * k, 0.66 * k), (0.2 * k, 0.78 * k), (0.001, 0.72 * k)], 9, c(0xE6D7B4), (x, y, 0.17))
         basket(s, 2.0, -0.95, 0.17, 1.15)
@@ -939,7 +1022,7 @@ def baker():
             tube(s, [(2.0 + 0.1 * math.cos(b), -0.95 + 0.1 * math.sin(b), 0.3), (2.0 + 0.26 * math.cos(b), -0.95 + 0.24 * math.sin(b), 1.08)], [0.055, 0.04], 5, c((0xC98A44, 0xDDA557)[i % 2]))
         crate(s, 2.9, -0.95, 0.17, deg=8)
         for i in range(6):
-            loaf(s, 2.72 + 0.18 * (i % 3), -1.05 + 0.2 * (i // 3), 0.38, 0.75, (0xD0893A, 0xF0BE70), 1.0, 0.0)
+            loaf(w, 2.72 + 0.18 * (i % 3), -1.05 + 0.2 * (i // 3), 0.38, 0.75, (0xD0893A, 0xF0BE70), 1.0, 0.74)
     board(s, w, 1.25, -1.55, 0.17, 12)
     planter(s, -1.75, -1.75, 1.0, 0.5, 0.5, srgb(0xE8574C), 11)
     planter(s, 4.75, -1.85, 1.4, 0.5, 0.5, VIOLET, 12)
@@ -957,10 +1040,10 @@ def gown(s, x, y, z, k, col, col2, a=0.0, wide=0.36):
     if LITE:
         return
     A, B = srgb(col), srgb(col2)
-    raw_spin(s, [(wide, 0.12, A), (wide * 0.86, 0.3, A), (wide * 0.6, 0.62, A), (0.13, 0.94, A), (0.125, 0.97, B), (0.13, 1.0, B), (0.165, 1.18, A), (0.15, 1.33, A), (0.06, 1.4, A), (0.045, 1.43, srgb(0xE8D3B4)), (0.045, 1.5, srgb(0xE8D3B4)), (0.001, 1.53, srgb(0xE8D3B4))], 9, (*A, a), (x, y, z), turn=x)
-    raw_spin(s, [(wide * 1.03, 0.12), (wide * 1.0, 0.17)], 9, (*B, a), (x, y, z), turn=x)
+    raw_spin(s, [(wide, 0.12, A), (wide * 0.6, 0.6, A), (0.13, 0.94, A), (0.125, 0.97, B), (0.165, 1.18, A), (0.15, 1.33, A), (0.05, 1.41, A), (0.045, 1.5, srgb(0xE8D3B4)), (0.001, 1.53, srgb(0xE8D3B4))], 8, (*A, a), (x, y, z), turn=x)
+    raw_spin(s, [(wide * 1.03, 0.12), (wide * 1.0, 0.18)], 8, (*B, a), (x, y, z), turn=x)
     for sg in (-1, 1):
-        raw_spin(s, [(0.001, 1.14), (0.075, 1.2), (0.07, 1.3), (0.001, 1.36)], 6, (*A, a), (x + sg * 0.18, y, z))
+        raw_spin(s, [(0.001, 1.14), (0.08, 1.25), (0.001, 1.36)], 5, (*A, a), (x + sg * 0.18, y, z))
     raw_stick(s, (x, y, z), (x, y, z + 0.4), 0.05, 0.05, (*srgb(0x5A3A28), a))
 
 
@@ -969,7 +1052,7 @@ def bolt(s, m, long, r, col, a=0.0):
     if LITE:
         return
     q = Soup()
-    raw_spin(q, [(0.001, 0), (r * 0.3, 0.001), (r, 0.002), (r, long), (0.001, long)], 8, (*srgb(col), a), smooth_=False)
+    raw_spin(q, [(0.001, 0), (r, 0.002), (r, long)], 7, (*srgb(col), a), smooth_=False)
     s.merge(q, np.array(m) @ np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1.0]]))
 
 
@@ -993,10 +1076,10 @@ def tailor():
         for i in range(n):
             xx = a + (b - a) * (i + 0.5) / n
             gown(w, xx, y0 + 0.42, z - 0.05, 1.0, *cols[(i + (a > 0) * 2) % 4], a=0.88)
-            for j in range(3):
-                bolt(w, at(xx + (b - a) / n / 2 + (j - 1) * 0.15 if i < n - 1 else xx, y1 - 0.3, z + 0.08 + 0.13 * (j % 2)), 0.28, 0.075, (0xC75D7C, 0x4F86A8, 0xE2A336, 0x6FA05A)[(i + j) % 4], 0.85)
-        for i in range(int((b - a) / 0.3)):
-            bolt(w, at(a + 0.15 + i * 0.3, y1 - 0.24, z + 1.08), 0.22, 0.08, (0x9C2F3C, 0x3E6F9C, 0xE2B24A, 0x7E5BB0, 0xF0E3CC)[i % 5], 0.85)
+            for j in range(2):
+                bolt(w, at(xx + (b - a) / n / 2 + (j - 0.5) * 0.16 if i < n - 1 else xx, y1 - 0.3, z + 0.08 + 0.13 * (j % 2)), 0.28, 0.075, (0xC75D7C, 0x4F86A8, 0xE2A336, 0x6FA05A)[(i + j) % 4], 0.85)
+        for i in range(int((b - a) / 0.38)):
+            bolt(w, at(a + 0.18 + i * 0.38, y1 - 0.24, z + 1.08), 0.22, 0.08, (0x9C2F3C, 0x3E6F9C, 0xE2B24A, 0x7E5BB0, 0xF0E3CC)[i % 5], 0.85)
 
     small(s, w, paint, GILT, (("window", -5.35, -0.45), ("door", -0.45, 1.45), ("window", 1.45, 5.35)), c(0x2A7F86), c(0xEFE3C8), c(0x8E2B4C), goods, [0x8FE0D8, 0xFFD98A, 0x4FB0B8], seed=6, flowers=(SNOW, ROSE), windows=((-3.6, 1.5), (0.0, 1.0), (3.6, 1.5)), front=False, dormers=(-2.9, 2.9), rise=4.8)
     # Over the door: a spool as tall as a man, its thread through a needle, down into the fascia.
@@ -1005,15 +1088,14 @@ def tailor():
     A = srgb(0xC23A5E)
     raw_spin(q, [(0.001, 0), (0.62, 0), (0.62, 0.16), (0.44, 0.24)], 8 if LITE else 14, c(0xB98A4E))
     raw_spin(q, [(0.44, 1.5), (0.62, 1.58), (0.62, 1.74), (0.2, 1.78), (0.001, 1.78)], 8 if LITE else 14, c(0xB98A4E))
-    raw_spin(g, [(0.44 + 0.07 * (i % 2), 0.24 + 1.26 * i / (3 if LITE else 14), shade(A, 1.1 if i % 2 else 0.75)) for i in range(4 if LITE else 15)], 8 if LITE else 14, (*A, 0.8))
+    raw_spin(g, [(0.44 + 0.07 * (i % 2), 0.24 + 1.26 * i / (3 if LITE else 10), shade(A, 1.1 if i % 2 else 0.75)) for i in range(4 if LITE else 11)], 8 if LITE else 12, (*A, 0.8))
     s.merge(q, m)
     w.merge(g, m)
     if not LITE:
-        tube(w, [(0.98, -0.75, 5.65), (1.3, -0.85, 5.9), (1.65, -0.8, 5.75), (1.75, -0.75, 5.2), (1.45, -0.78, 4.8), (1.5, -0.7, 4.45), (2.0, -0.6, 4.5), (2.5, -0.55, 4.72), (3.0, -0.5, 4.5)], 0.04, 5, (*A, 0.8))
+        tube(w, flow([(0.98, -0.75, 5.65), (1.35, -0.85, 5.95), (1.78, -0.8, 6.3), (2.1, -0.75, 5.8), (1.85, -0.78, 5.2), (1.95, -0.7, 4.7), (2.35, -0.6, 4.5), (2.8, -0.55, 4.75), (3.15, -0.5, 4.4)]), 0.035, 4, (*A, 0.8))
         tube(s, [(1.72, -0.86, 4.35), (1.76, -0.8, 5.6), (1.78, -0.78, 6.25)], [0.006, 0.05, 0.06], 5, STEEL)
         tube(s, [(1.78 + math.cos(b) * 0.05, -0.78, 6.36 + math.sin(b) * 0.14) for b in np.linspace(0, math.tau, 9)], 0.025, 4, STEEL)
         raw_stick(s, (0.5, 0.2, 5.0), (0.5, -0.5, 5.0), 0.1, 0.1, IRON)
-        castle.horn(s, (0.5, -0.62, 6.08), (0, -1), 0.5, 0.07, IVORY, 0.4, 3)
     hanging(s, -5.45, -0.1, 3.95, c(0x7A2440), lambda q: scissors(q, 0.95))
     # On the street: cloaks on a rail, rolls in a barrel, a gown by the door.
     if LITE:
@@ -1027,8 +1109,8 @@ def tailor():
             x = 2.45 + i * 0.4
             k = 0.16
             cloak = [(-0.07, 0.0), (0.07, 0.0), (0.3, -0.12), (0.34, -1.3), (0.17, -1.36), (0, -1.3), (-0.17, -1.36), (-0.34, -1.3), (-0.3, -0.12)]
-            extrude(s, cloak, at(x, -1.15, 1.8, 62), 0.09, c(cc))
-            extrude(s, [(-0.345, -1.18), (0.345, -1.18), (0.345, -1.25), (-0.345, -1.25)], at(x, -1.15, 1.8, 62), 0.1, GILT)
+            extrude(s, cloak, at(x, -1.15 - 0.04 * (i % 2), 1.8, 28), 0.07, c(cc))
+            extrude(s, [(-0.345, -1.18), (0.345, -1.18), (0.345, -1.25), (-0.345, -1.25)], at(x, -1.15 - 0.04 * (i % 2), 1.8, 28), 0.08, GILT)
             raw_stick(s, (x, -1.15, 1.78), (x, -1.15, 1.92), 0.02, 0.02, IRON)
         cd.barrel(s, -4.7, -0.95, 0.95)
         for i, cc in enumerate((0xC75D7C, 0x4F86A8, 0xE2B24A, 0x6FA05A, 0xF0E3CC, 0x7E5BB0)):
@@ -1049,11 +1131,11 @@ def tailor():
 # ---------------------------------------------------------------- the florist
 
 
-def bucket(s, x, y, z, k, colour, seed, a=0.0, metal=0x8FA0A8):
+def bucket(s, x, y, z, k, colour, seed, a=0.0, metal=0x8FA0A8, w=None):
     if LITE:
         return
-    raw_spin(s, [(0.13 * k, 0), (0.19 * k, 0.3 * k), (0.21 * k, 0.32 * k), (0.17 * k, 0.32 * k)], 8, (*srgb(metal), a), (x, y, z))
-    bouquet(s, x, y, z + 0.48 * k, 0.24 * k, colour, seed, 18, a)
+    raw_spin(s, [(0.13 * k, 0), (0.2 * k, 0.32 * k)], 7, (*srgb(metal), a), (x, y, z))
+    bouquet(w or s, x, y, z + 0.48 * k, 0.25 * k, colour, seed, 15, a or (0.745 if w else 0.0))
 
 
 def blossom(s, m, r, col, col2, petals=7, a=0.8):
@@ -1082,7 +1164,7 @@ def florist():
 
     def goods(s, w, a, b, y0, y1, z):
         raw_box(w, a, b, y1 - 0.4, y1, z + 0.62, z + 0.67, lit(0x8A6B45, 0.82), 0)
-        n = int((b - a) / 0.5)
+        n = int((b - a) / 0.56)
         for i in range(n):
             xx = a + (b - a) * (i + 0.5) / n
             bucket(w, xx, y0 + 0.3, z, 0.95, five[(i * 2) % 6], 40 + i, 0.86, (0x9FB4BC, 0xC98A54, 0x7FA0C0)[i % 3])
@@ -1108,9 +1190,9 @@ def florist():
 
     hanging(s, 5.45, -0.1, 3.95, c(0x2F5A3A), icon)
     # Wisteria over the door and along the cornice, down both sides.
-    vine(s, -5.6, -0.4, 3.35, -3.2, -0.4, 3.45, 5, 30, 0.3, 9)
-    vine(s, -5.65, -0.25, 0.5, -5.6, -0.3, 3.4, 6, 24, 0.22, 0)
-    vine(s, -3.2, -0.4, 4.2, 5.5, -0.45, 4.2, 7, 26, 0.2, 7)
+    vine(s, -5.6, -0.4, 3.35, -3.2, -0.4, 3.45, 5, 26, 0.3, 8, w)
+    vine(s, -5.65, -0.25, 0.5, -5.6, -0.3, 3.4, 6, 14, 0.22, 0)
+    vine(s, -3.2, -0.4, 4.2, 5.5, -0.45, 4.2, 7, 14, 0.2, 8, w)
     vine(s, 5.6, -0.2, 4.2, 5.55, 0.0, 7.0, 8, 20, 0.28, 3)
     # Stepped stands full of buckets, a hand cart, baskets under the awning's edge.
     if LITE:
@@ -1122,14 +1204,14 @@ def florist():
                 raw_box(s, -3.05, 0.35, yy - 0.2, yy + 0.2, zz - 0.06, zz, OAK_L, 0.015)
                 for xx in (-2.95, 0.25):
                     raw_stick(s, (xx, yy, 0.17), (xx, yy, zz - 0.05), 0.07, 0.3, OAK)
-            for i in range(6):
-                bucket(s, -2.75 + i * 0.57 + 0.1 * (k % 2), yy, zz, 1.0, five[(i + k * 2) % 6], 100 + k * 10 + i)
+            for i in range(5):
+                bucket(s, -2.65 + i * 0.64 + 0.12 * (k % 2), yy, zz, 1.0, five[(i + k * 2) % 6], 100 + k * 10 + i, w=w)
         q = Soup()
         raw_box(q, -0.95, 0.95, -0.45, 0.45, 0.5, 0.58, OAK_L, 0.02)
         for sg in (-1, 1):
             raw_box(q, -0.95, 0.95, sg * 0.45 - 0.03, sg * 0.45 + 0.03, 0.56, 0.82, c(0x3F6A5A), 0.015)
             raw_box(q, sg * 0.95 - 0.03, sg * 0.95 + 0.03, -0.45, 0.45, 0.56, 0.82, c(0x3F6A5A), 0.015)
-            more.wheel(q, 0.35, sg * 0.56, 0.42, 0.38, 0.0)
+            wheel(q, 0.35, sg * 0.56, 0.42, 0.38)
             raw_stick(q, (-0.9, sg * 0.32, 0.6), (-1.75, sg * 0.32, 0.78), 0.05, 0.06, OAK)
         raw_stick(q, (-0.75, 0, 0), (-0.75, 0, 0.52), 0.07, 0.07, OAK)
         bed(q, -0.9, -0.3, -0.42, 0.42, 0.78, VIOLET, 31, 0.9, 0.3)
@@ -1139,7 +1221,7 @@ def florist():
         for i, xx in enumerate((-2.2, -0.2, 2.2, 4.2)):
             raw_stick(s, (xx, -1.42, 2.7), (xx, -1.42, 2.42), 0.015, 0.015, IRON)
             raw_spin(s, [(0.001, 2.1), (0.15, 2.16), (0.2, 2.3)], 7, c(0x8A6238), (xx, -1.42, 0))
-            bouquet(s, xx, -1.42, 2.34, 0.23, five[(i * 2 + 1) % 6], 130 + i, 20)
+            bouquet(w, xx, -1.42, 2.34, 0.25, five[(i * 2 + 1) % 6], 130 + i, 20, 0.74)
     planter(s, 4.85, -1.7, 1.2, 0.55, 0.55, VIOLET, 34)
     for x in (-3.45, 5.35):
         lamp(s, w, x, -0.12, 2.15, 0.9)
@@ -1187,7 +1269,7 @@ def jeweller():
     def goods(s, w, a, b, y0, y1, z):
         for k in range(3):
             raw_box(w, a, b, y0 + 0.22 * k + 0.12, y1, z + 0.17 * k, z + 0.17 * (k + 1), lit(0x4A2468, 0.82), 0.02)
-        n = int((b - a) / 0.34)
+        n = int((b - a) / 0.42)
         for i in range(n):
             xx = a + (b - a) * (i + 0.5) / n
             gem(w, xx, y0 + 0.24, z + 0.18, 0.085, hues[i % 6])
@@ -1210,7 +1292,7 @@ def jeweller():
         for i in range(5):
             b = -math.pi / 2 + (i - 2) * 0.62
             castle.horn(s, (-4.25 + math.cos(b) * 1.62, 1.25 + math.sin(b) * 1.62, 9.0), (math.cos(b), math.sin(b)), 1.0, 0.12, IVORY, 0.45, 4)
-        castle.crest(s, np.eye(4), -4.25, -0.27, 3.4, 0.95, GILT)
+        castle.crest(s, np.eye(4), -4.25, -0.24, 2.85, 0.62, GILT)
     # The great stone, held by a dragon's claw of gold.
     zc = 4.3
     q = Soup()
@@ -1276,8 +1358,8 @@ def lights(s, w, a, b, sag, n):
     for i, u in enumerate(p[1:-1]):
         if LITE and i % 3:
             continue
-        r = 0.1 if LITE else 0.062
-        raw_spin(w, [(0.001, -2.6 * r), (r, -1.4 * r), (0.4 * r, 0)], 4 if LITE else 5, lit(0xFFC860, 1.0), tuple(u), smooth_=False)
+        r = 0.1 if LITE else 0.068
+        raw_spin(w, [(0.001, -2.6 * r), (r, -1.3 * r), (0.001, 0)], 4, lit(0xFFC860, 1.0), tuple(u), smooth_=False)
 
 
 def egg(s, w, x, y, z, k, col):
@@ -1294,28 +1376,28 @@ def egg(s, w, x, y, z, k, col):
 
 def cup(s, x, y, z, k=1.0, a=0.0):
     if not LITE:
-        raw_spin(s, [(0.075 * k, 0), (0.03 * k, 0.012 * k), (0.035 * k, 0.02 * k), (0.05 * k, 0.07 * k), (0.001, 0.055 * k)], 6, (*srgb(0xF6EEDC), a), (x, y, z))
+        raw_spin(s, [(0.075 * k, 0), (0.03 * k, 0.014 * k), (0.05 * k, 0.075 * k), (0.001, 0.055 * k)], 4, (*srgb(0xF6EEDC), a), (x, y, z))
 
 
 def cafe_table(s, x, y, z, seed, cloth=0xF3EAD6):
     if LITE:
         return bx(s, x - 0.35, x + 0.35, y - 0.35, y + 0.35, z, z + 0.78, c(cloth), 0, True)
     raw_spin(s, [(0.24, 0), (0.05, 0.05), (0.045, 0.7)], 7, IRON, (x, y, z))
-    raw_spin(s, [(0.001, 0.8), (0.46, 0.8), (0.5, 0.77), (0.54, 0.52), (0.47, 0.54)], 12, c(cloth), (x, y, z), turn=seed)
+    raw_spin(s, [(0.001, 0.8), (0.48, 0.79), (0.54, 0.52)], 12, c(cloth), (x, y, z), turn=seed)
     raw_spin(s, [(0.545, 0.515), (0.535, 0.56)], 12, GILT, (x, y, z), turn=seed)
     rnd = np.random.default_rng(seed)
-    for i in range(3):
-        b = seed + i * math.tau / 3 + rnd.uniform(-0.2, 0.2)
+    for i in range(2):
+        b = seed + 0.6 + i * math.pi + rnd.uniform(-0.2, 0.2)
         q = Soup()
         raw_spin(q, [(0.2, 0.43), (0.21, 0.47), (0.001, 0.5)], 8, c(0x4F5FA8))
         for j in range(4):
             e = j * math.pi / 2 + 0.78
-            raw_stick(q, (math.cos(e) * 0.2, math.sin(e) * 0.2, 0), (math.cos(e) * 0.14, math.sin(e) * 0.14, 0.45), 0.028, 0.028, IRON)
+            tube(q, [(math.cos(e) * 0.2, math.sin(e) * 0.2, 0), (math.cos(e) * 0.14, math.sin(e) * 0.14, 0.45)], 0.018, 3, IRON)
         # A back of two curled horns.
         tube(q, [(-0.17, 0.12, 0.45), (-0.21, 0.19, 0.75), (-0.12, 0.22, 0.96), (0.0, 0.2, 0.86), (0.12, 0.22, 0.96), (0.21, 0.19, 0.75), (0.17, 0.12, 0.45)], 0.02, 4, IRON)
         s.merge(q, at(x + math.cos(b) * 0.86, y + math.sin(b) * 0.86, z, math.degrees(b) - 90 + rnd.uniform(-14, 14)))
         cup(s, x + math.cos(b) * 0.3, y + math.sin(b) * 0.3, z + 0.8)
-    if seed % 2:
+    if seed % 4 == 3:
         cake(s, x, y, z + 0.78, 0.85, (0xF2B7C4, 0xFBE9D2), 0.0)
     else:
         raw_spin(s, [(0.05, 0), (0.07, 0.08), (0.04, 0.17)], 6, c(0x6E86C8), (x, y, z + 0.8))
@@ -1350,7 +1432,7 @@ def cafe():
         bx(s, cx - 0.17, cx + 0.17, y1 - 0.18, y1 + 0.1, sp_ + hw - 0.05, sp_ + hw + 0.42, QUOIN, 0.03)
         for sg in (-1, 1):
             for j in range(5):
-                raw_box(s, cx + sg * hw, cx + sg * (hw + (0.36 if j % 2 else 0.26)), y1 - 0.1, y1 + 0.05, F + 0.01 + j * 0.38, F + 0.37 + j * 0.38, (*shade(QUOIN[:3], 0.92 + 0.05 * (j % 3)), 0.0), 0.025)
+                bx(s, cx + sg * hw, cx + sg * (hw + (0.36 if j % 2 else 0.26)), y1 - 0.1, y1 + 0.05, F + 0.01 + j * 0.38, F + 0.37 + j * 0.38, (*shade(QUOIN[:3], 0.9 + 0.07 * (j % 3)), 0.0), 0)
             # Curtains drawn aside.
             q = [(cx + sg * hw, sp_ + hw * 0.8), (cx + sg * hw * 0.35, sp_ + hw * 0.92), (cx + sg * hw * 0.62, sp_ - 0.2), (cx + sg * hw * 0.8, F + 1.15), (cx + sg * hw * 0.72, F + 0.6 if cx == 0 else F + 0.95), (cx + sg * hw, F + 0.6 if cx == 0 else F + 0.95)]
             extrude(s, q, at(0, y1 + 0.42), 0.05, c(0x3E4FA0))
@@ -1358,10 +1440,10 @@ def cafe():
             if cx or zz > 2.8:
                 raw_box(w, cx - hw, cx + hw, 5.25, 5.55, zz, zz + 0.05, lit(0x8A5A34, 0.85), 0)
                 rnd = np.random.default_rng(int(cx * 3 + zz * 10) % 91)
-                for i in range(8):
-                    xx = cx - hw * 0.88 + hw * 1.76 * i / 7
+                for i in range(6):
+                    xx = cx - hw * 0.86 + hw * 1.72 * i / 5
                     if rnd.random() < 0.55:
-                        raw_spin(w, [(0.07, 0), (0.08, 0.15), (0.03, 0.22), (0.03, 0.3)], 5, lit((0x4FA08A, 0xC2553C, 0x5A78C8, 0xE2B24A)[rnd.integers(4)], 0.9), (xx, 5.4, zz + 0.05))
+                        raw_spin(w, [(0.08, 0), (0.08, 0.15), (0.03, 0.3)], 5, lit((0x4FA08A, 0xC2553C, 0x5A78C8, 0xE2B24A)[rnd.integers(4)], 0.9), (xx, 5.4, zz + 0.05))
                     else:
                         cup(w, xx, 5.38, zz + 0.05, 1.5, 0.95)
         if cx:
@@ -1376,11 +1458,9 @@ def cafe():
             for sg in (-1, 1):
                 raw_box(s, sg * 0.72 - 0.05, sg * 0.72 + 0.05, y1 + 0.5, y1 + 1.2, F, F + 2.2, OAK, 0.02)
             castle.crest(w, np.eye(4), 0, 5.5, 2.0, 1.5, lit(0xFFF1CF, 0.95))
-    cd.quoins(s, -X, y1, F, h - 0.02, -1, -1)
-    cd.quoins(s, X, y1, F, h - 0.02, 1, -1)
     # The storey over it.
     upper(s, w, 2 * X, 3.85, 8.2, h + 0.1, h + 2.8, 3.7, [(-5.0, 1.2), (-1.7, 1.2), (1.7, 1.2), (5.0, 1.2)], front=False, dormers=(-3.3, 3.3), seed=12, flowers=(VIOLET, SNOW), jet=0.3, h=0.85)
-    cd.chimney(s, 6.0, 6.6, h + 2.9, h + 7.4)
+    chimney(s, 6.0, 6.6, h + 2.9, h + 7.4)
     # The pergola: posts on stone feet, a rail, rafters to the house; the middle swings up like two horns.
     top = 3.45
     posts = (-7.0, -4.75, -2.3, 2.3, 4.75, 7.0)
@@ -1393,7 +1473,7 @@ def cafe():
     for a, b in ((-7.35, -2.15), (2.15, 7.35)):
         bx(s, a, b, 0.08, 0.28, top, top + 0.17, OAK, 0.03, True)
         if not LITE:
-            for x in np.arange(a + 0.5, b, 0.72):
+            for x in np.arange(a + 0.5, b, 0.95):
                 raw_stick(s, (x, -0.35, top + 0.24), (x, y1, top + 0.24), 0.07, 0.12, OAK_L)
             for y in (1.5, 2.8):
                 raw_stick(s, (a, y, top + 0.34), (b, y, top + 0.34), 0.06, 0.07, OAK)
@@ -1408,26 +1488,29 @@ def cafe():
             castle.horn(s, (sg * 7.2, 0.18, top + 0.1), (sg, -0.2), 0.8, 0.11, IVORY, 0.6, 4)
     # Wisteria over all of it.
     for i, (a, b) in enumerate(((-7.3, -2.2), (2.2, 7.3))):
-        vine(s, a, 0.0, top + 0.3, b, 0.0, top + 0.3, 60 + i, 60, 0.34, 7 if LITE else 24)
+        vine(s, a, 0.0, top + 0.3, b, 0.0, top + 0.3, 60 + i, 40, 0.34, 7 if LITE else 22, w)
         for j, y in enumerate((0.9, 1.9, 2.9)):
-            vine(s, a, y, top + 0.4, b, y, top + 0.4, 62 + i * 5 + j, 34, 0.5, 0 if LITE else 9)
-    vine(s, -2.2, 0.1, top + 0.4, 0, 0.1, top + 1.15, 80, 20, 0.2, 2 if LITE else 6)
-    vine(s, 2.2, 0.1, top + 0.4, 0, 0.1, top + 1.15, 81, 20, 0.2, 2 if LITE else 6)
+            vine(s, a, y, top + 0.4, b, y, top + 0.4, 62 + i * 5 + j, 18, 0.45, 0 if LITE else 7, w)
+    vine(s, -2.2, 0.1, top + 0.4, 0, 0.1, top + 1.15, 80, 16, 0.2, 2 if LITE else 6, w)
+    vine(s, 2.2, 0.1, top + 0.4, 0, 0.1, top + 1.15, 81, 16, 0.2, 2 if LITE else 6, w)
     for x, sd in ((-7.0, 82), (7.0, 83), (2.3, 84)):
         vine(s, x, 0.15, F + 0.9, x, 0.15, top, sd, 14, 0.18, 0)
     # The cup over the middle: its steam is a dragon.
     C = lit(0xF3E9D6, 0.78)
     m = at(0, 0.05, top + 1.2)
     q, d = Soup(), Soup()
-    raw_spin(q, [(0.85, 0), (0.95, 0.06), (0.35, 0.1), (0.42, 0.18), (0.72, 0.5), (0.8, 0.95), (0.74, 0.95), (0.6, 0.86), (0.001, 0.84)], 8 if LITE else 14, C)
+    raw_spin(q, [(0.001, 0), (0.85, 0), (0.95, 0.06), (0.4, 0.12), (0.72, 0.5), (0.8, 0.95), (0.74, 0.95), (0.6, 0.86), (0.001, 0.84)], 8 if LITE else 14, C)
     tube(q, [(0.7, 0, 0.75), (1.05, 0, 0.82), (1.12, 0, 0.55), (0.85, 0, 0.35), (0.62, 0, 0.38)], 0.07, 4 if LITE else 6, C)
     raw_spin(q, [(0.8, 0.72), (0.83, 0.78), (0.82, 0.84)], 8 if LITE else 14, lit(0xE2AC47, 0.85))
-    steam = [(0, 0, 0.8), (0.22, 0, 1.1), (-0.12, 0, 1.45), (-0.3, 0, 1.8), (0.05, 0, 2.15), (0.32, 0, 2.42), (0.2, 0, 2.75), (-0.18, 0, 2.82), (-0.5, 0, 2.66)]
-    tube(d, steam, [0.05, 0.13, 0.17, 0.16, 0.14, 0.12, 0.13, 0.12, 0.03], 4 if LITE else 7, lit(0xBFD0FF, 0.84))
+    n = 7 if LITE else 19
+    steam = [(0.42 * math.sin(u * 7.2) * (0.35 + 0.65 * u) * (1 - 0.25 * u), 0, 0.8 + 1.75 * u) for u in np.linspace(0, 1, n)]
+    tube(d, steam, [0.05 + 0.13 * math.sin(math.pi * min(1, u * 1.15) ** 0.8) for u in np.linspace(0, 1, n)], 4 if LITE else 6, lit(0xBFD0FF, 0.8))
     if not LITE:
+        # Its head is the city's crest, its wings rise out of the bend.
+        castle.crest(d, np.eye(4), 0.12, -0.03, 2.78, 0.95, lit(0xDCE6FF, 0.82))
         for sg in (-1, 1):
-            castle.horn(d, (0.05, sg * 0.07, 2.9), (0.9, sg * 0.3), 0.42, 0.05, lit(0xFFF4DC, 0.86), 0.9, 3)
-        extrude(d, [(0.02, 1.62), (0.75, 2.05), (0.6, 1.75), (0.85, 1.62), (0.5, 1.5), (0.55, 1.28), (0.02, 1.42)], np.eye(4), 0.04, lit(0x9FB4F6, 0.8))
+            root = 0.05 * sg
+            extrude(d, [(root, 1.72), (sg * 0.55, 2.2), (sg * 1.02, 2.12), (sg * 0.82, 1.88), (sg * 0.86, 1.66), (sg * 0.55, 1.68), (sg * 0.4, 1.46), (root, 1.5)], np.eye(4), 0.04, lit(0x9FB4F6, 0.78))
     w.merge(q, m)
     w.merge(d, m)
     # Strings of lamps from post to post and up to the house.
@@ -1437,7 +1520,7 @@ def cafe():
             continue
         lights(s, w, (a, -0.05, top - 0.15), (b, -0.05, top - 0.15), 0.42, 7)
     for a, b in ((-7.0, -3.2), (-2.3, -5.6), (2.3, 5.6), (7.0, 3.2), (-2.3, 0), (2.3, 0)):
-        lights(s, w, (a, 0.2, top - 0.05), (b, y1 - 0.05, 3.75), 0.5, 10)
+        lights(s, w, (a, 0.2, top - 0.05), (b, y1 - 0.05, 3.75), 0.5, 8)
     for x, y, z, k, cc in ((-5.9, 0.9, 2.55, 0.85, 0x6E8CF0), (-3.4, 1.7, 2.7, 1.0, 0xE8709A), (3.4, 1.5, 2.6, 0.95, 0xF0A03C), (5.8, 0.8, 2.65, 0.85, 0x9A6BE8), (-1.6, 2.9, 2.75, 0.8, 0x4FC0B0), (1.7, 3.0, 2.8, 0.85, 0x6E8CF0)):
         egg(s, w, x, y, z, k, cc)
     # Tables: four under the leaves, two on the street; between post and post a box hedge with flowers.
@@ -1445,7 +1528,7 @@ def cafe():
         cafe_table(s, x, y, F, 3 + i, (0xF3EAD6, 0xDDE3F6)[i % 2])
     for a, b, k in ((-6.75, -5.0, 51), (-4.5, -2.55, 52), (2.55, 4.5, 53), (5.0, 6.75, 54)):
         bx(s, a, b, -0.1, 0.42, F - 0.02, F + 0.5, c(0xBDB2A0), 0.03, True)
-        bed(s, a + 0.02, b - 0.02, -0.08, 0.4, F + 0.5, VIOLET if k % 2 else LILAC, k, 0.9, 0.26)
+        bed(s, a + 0.02, b - 0.02, -0.08, 0.4, F + 0.5, VIOLET if k % 2 else LILAC, k, 0.85, 0.26)
     cafe_table(s, -5.6, -1.25, 0.17, 8)
     if LITE:
         bx(s, 3.4, 5.2, -1.6, -0.9, 0.17, 1.0, c(0xC9A2B8), 0, True)
@@ -1458,8 +1541,8 @@ def cafe():
             extrude(s, [(xx, 0.97), (xx + 0.2425, 0.97), (xx + 0.12, 0.72)], at(0, -1.625), 0.008, c((0xF3EAD6, 0xE2AC47)[i % 2]))
         for sg, xx in ((-1, 3.33), (1, 5.27)):
             quad(s, (xx, -1.61, 0.96), (xx, -0.87, 0.96), (xx, -0.87, 0.35), (xx, -1.61, 0.35), c(0x7A3454), (sg, 0, 0))
-        cake(s, 3.8, -1.25, 0.95, 1.7, (0xF2B7C4, 0xFBE9D2, 0xF2B7C4), 0.0)
-        cake(s, 4.8, -1.25, 0.95, 1.35, (0xBFD9C0, 0xF7F0DC, 0xBFD9C0), 0.0)
+        cake(w, 3.8, -1.25, 0.95, 1.7, (0xF2B7C4, 0xFBE9D2, 0xF2B7C4), 0.73)
+        cake(w, 4.8, -1.25, 0.95, 1.35, (0xBFD9C0, 0xF7F0DC, 0xBFD9C0), 0.73)
         for i in range(5):
             cup(s, 4.16 + 0.1 * (i % 3), -1.45 + 0.17 * (i // 2), 0.95, 1.2)
     board(s, w, -2.3, -0.95, 0.17, -14)
@@ -1488,7 +1571,7 @@ def make():
         if only and name not in only.split(","):
             continue
         LITE = False
-        build()
+        walled(build)
         LITE = True
         city.lite(build)
         LITE = False

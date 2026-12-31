@@ -9,7 +9,7 @@ export const shopLight = { value: new THREE.Vector2(0, 1) };
  * their own colour and by night give the more light the nearer they are to 1.
  */
 export function shopGlass(): THREE.MeshStandardMaterial {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 });
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
   material.name = 'shop-glass';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.shopLight = shopLight;

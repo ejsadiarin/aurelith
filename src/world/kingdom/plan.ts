@@ -544,6 +544,11 @@ export const LOT: Readonly<Record<string, { w: number; front: number; back: numb
 /** The shops round the great market (#274, caldrath_shops.py): to which side, and how many degrees toward the gate from there. Between them the ring streets run in. */
 export const SHOPS = [
   { trade: 'smith', side: -1, turn: -37 },
+  { trade: 'cafe', side: 1, turn: -37 },
+  { trade: 'baker', side: 1, turn: 2.5 },
+  { trade: 'flowers', side: 1, turn: 18.5 },
+  { trade: 'tailor', side: -1, turn: 2.5 },
+  { trade: 'jeweller', side: -1, turn: 18.5 },
 ] as const;
 /** Their fronts, metres from the market's middle; kerb and wares reach 2.3 m farther in. */
 const SHOP_LINE = 47;
@@ -799,6 +804,11 @@ function shops(city: Stand[], g: Ground, paving: Paving[]): void {
     // The square's stones run on to its kerb and round its sides.
     const beside = (u: number): P2 => [x + nz * u - nx * 2, z - nx * u - nz * 2];
     paving.push({ pts: [beside(-w / 2 - 1.8), beside(w / 2 + 1.8)], half: 7.4 });
+    // A blossom tree where the row ends at a street, on the side toward the gate.
+    if (trade === 'baker' || trade === 'tailor') continue;
+    const u = -side * (w / 2 + 1.7);
+    const [tx, tz] = [x + nz * u - nx * 0.8, z - nx * u - nz * 0.8];
+    city.push({ name: 'cd-tree-c', x: tx, y: g(tx, tz), z: tz, yaw: turn, size: 0.95 });
   }
 }
 const raised = ([x, z]: [number, number], y: number): [number, number, number] => [x, y, z];
