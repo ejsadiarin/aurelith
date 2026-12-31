@@ -85,7 +85,9 @@ import { BELL, bellGrass, bellPaved } from './highbell';
 import { CapitalScene } from './kingdom/CapitalScene';
 import { KingdomBlocks } from './kingdom/KingdomBlocks';
 import { harbourDeck } from './kingdom/harbour';
+import type { StoreId } from '../game/stores';
 import type { FloorMap } from './kingdom/FloorMap';
+import type { WorldSeat } from './kingdom/seats';
 import { KINGDOM, kingdomFloor, kingdomSeen, LAID, type Royal, type Stand } from './kingdom/plan';
 import { heightsAhead } from './terrain/heightsAhead';
 import { paws, type Paws } from './kingdom/paws';
@@ -749,6 +751,26 @@ export class World {
 
   /** Raised, not shown yet. */
   private raised: CapitalScene | null = null;
+
+  /** #284: a free seat of Caldrath's within reach of whoever stands there; nobody sits down on somebody. */
+  seatNear(at: THREE.Vector3, reach = 1.35): WorldSeat | null {
+    if (this.zoneId !== 'valley' || at.x > KINGDOM.hall.from) return null;
+    return this.capital?.seats.nearest(at.x, at.y, at.z, reach, (seat) => {
+      const other = this.citizens?.standing(seat.x, seat.z, 0.55);
+      return other !== null && other !== undefined;
+    }) ?? null;
+  }
+
+  /** #284: the shop or stall whose wares one stands before. */
+  storeNear(at: THREE.Vector3): { store: StoreId; distance: number } | null {
+    if (this.zoneId !== 'valley' || !this.capital) return null;
+    let best: { store: StoreId; distance: number } | null = null;
+    for (const s of this.capital.stores) {
+      const distance = Math.hypot(s.x - at.x, s.z - at.z);
+      if (distance < s.reach && Math.abs(s.y - at.y) < 1.5 && distance < (best?.distance ?? Infinity)) best = { store: s.store, distance };
+    }
+    return best;
+  }
 
   /** The white dragon of Caldrath. */
   get dragon(): WhiteDragon | null {

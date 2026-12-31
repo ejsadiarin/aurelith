@@ -1,4 +1,5 @@
 import { EffectRow } from './EffectRow';
+import type { StoreId } from '../game/stores';
 import { HeadRow } from './HeadRow';
 import { LOCOMOTION } from '../game/Locomotion';
 import type { Attire } from '../game/types';
@@ -1391,6 +1392,12 @@ export class UI {
       },
     );
     this.shop = new ShopView(byId('shop-body'), byId('shop-purse'), byId('shop-foot'), (wish) => this.callbacks.onShop(wish));
+  }
+
+  /** #284: a shop of Caldrath's, or Lastlight's market (null). */
+  openShop(store: StoreId | null): void {
+    this.shop.enter(store);
+    this.openPanel('shop');
   }
 
   private renderShop(): void {

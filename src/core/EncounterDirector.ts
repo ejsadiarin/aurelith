@@ -53,9 +53,11 @@ import { TidalStance } from './TidalStance';
 import { STRINGS } from '../ui/strings';
 import { PIN_REACHED } from '../ui/map/pin';
 import type { ShopWish } from '../ui/Shop';
+import { STORE_AT, STORES, type StoreId } from '../game/stores';
+import type { WorldSeat } from '../world/kingdom/seats';
 import type { SavedPurse } from '../game/types';
 import type { Find } from '../world/finds';
-import { barter, buyRelic, buyStack, sell, spoils, turnAt, type Refusal } from '../game/market';
+import { barter, buyRelic, buyStack, sell, spoils, turnAt, type Refusal, serve } from '../game/market';
 import { mayTravel } from '../game/travel';
 import type { AreaName, Place } from '../ui/map/places';
 
@@ -337,7 +339,7 @@ export class EncounterDirector extends TidalStance {
   }
 
   /** #236: the couch or the bed the hero has gone to; null on their feet. */
-  private resting: RestSpot | null = null;
+  private resting: Pick<RestSpot, 'kind' | 'view'> & { facing: number; seat?: WorldSeat } | null = null;
   /** Seconds the view still turns to face them. */
   private restTurn = 0;
 
@@ -348,14 +350,29 @@ export class EncounterDirector extends TidalStance {
   /** What the house has for the hand: its door, a place to sit, a place to lie, or getting up again. */
   private homeTarget(): InteractTarget | null {
     const { home } = this.world;
-    if (!home || this.inCombat || this.flight.active || this.ride.mounted) return null;
-    if (this.resting) return { kind: 'rise', label: 'Get up', distance: 0 };
+    if (this.inCombat || this.flight.active || this.ride.mounted) return null;
+    if (this.resting) {
+      const table = this.tableOf(this.resting.seat);
+      return table ? { kind: 'order', label: STORES[table].label, distance: 0, store: table } : { kind: 'rise', label: 'Get up', distance: 0 };
+    }
+    const seat = this.world.seatNear(this.playerPos);
+    const store = this.world.storeNear(this.playerPos);
+    const far = seat ? Math.hypot(seat.x - this.playerPos.x, seat.z - this.playerPos.z) : Infinity;
+    if (store && store.distance < far + 0.6) return { kind: 'store', label: STORES[store.store].label, distance: Math.min(1.6, store.distance), store: store.store };
+    if (seat) return { kind: 'sit', label: 'Sit down', distance: far };
+    if (!home) return null;
     const { x, y, z } = this.playerPos;
     if (Math.abs(y - home.level) > 1.4) return null;
     const offer = homeOffer(x, z);
     if (!offer) return null;
     if ('door' in offer) return { kind: 'door', label: home.open ? 'Close the door' : 'Open the door', distance: offer.door };
     return { kind: offer.rest.kind, label: offer.rest.label, distance: offer.distance };
+  }
+
+  /** At a table of the café or the tavern one is served. */
+  private tableOf(seat: WorldSeat | undefined): StoreId | null {
+    const store = seat && STORE_AT[seat.piece]?.[0];
+    return store && STORES[store].served ? store : null;
   }
 
   private useDoor(): void {
@@ -370,16 +387,26 @@ export class EncounterDirector extends TidalStance {
 
   private goToRest(): void {
     const { home } = this.world;
+    const seat = this.world.seatNear(this.playerPos);
+    if (seat) {
+      this.settle({ kind: 'sit', facing: seat.yaw, view: { round: 0.55, pitch: 0.14 }, seat });
+      this.mage.rest.at.set(seat.x, seat.y, seat.z);
+      return;
+    }
     const offer = homeOffer(this.playerPos.x, this.playerPos.z);
     if (!home || !offer || !('rest' in offer)) return;
     const { rest } = offer;
-    this.resting = rest;
+    this.settle({ kind: rest.kind, facing: HOME.yaw + rest.turn, view: rest.view });
+    home.spot(rest.x, rest.y, rest.z, this.mage.rest.at);
+  }
+
+  private settle(resting: NonNullable<EncounterDirector['resting']>): void {
+    this.resting = resting;
     this.restTurn = 1.6;
     this.moveTarget = null;
     this.loco.halt();
     this.mage.putAway();
-    this.mage.rest.kind = rest.kind;
-    home.spot(rest.x, rest.y, rest.z, this.mage.rest.at);
+    this.mage.rest.kind = resting.kind;
     this.setInteractPrompt(null);
   }
 
@@ -387,13 +414,13 @@ export class EncounterDirector extends TidalStance {
   private updateRest(dt: number): void {
     const { rest } = this.mage;
     const spot = this.resting;
-    if (spot && (this.loco.wanted > 0 || this.airborne || this.inCombat || this.flight.active || this.dash !== null || this.mode !== 'playing' || this.mage.action.id !== null || this.pilgrim?.dead || !this.indoors())) this.resting = null;
+    if (spot && (this.loco.wanted > 0 || this.airborne || this.inCombat || this.flight.active || this.dash !== null || (this.mode !== 'playing' && !this.ui.hasOpenPanel()) || this.mage.action.id !== null || this.pilgrim?.dead || !(spot.seat || this.indoors()))) this.resting = null;
     if (!this.resting) {
       if (rest.weight > 0) rest.weight = Math.max(0, rest.weight - dt / (this.loco.wanted > 0 ? 0.38 : 0.6));
       return;
     }
     rest.weight = Math.min(1, rest.weight + dt / (rest.kind === 'lie' ? 1.25 : 0.85));
-    const facing = HOME.yaw + this.resting.turn;
+    const { facing } = this.resting;
     this.playerFacing = dampAngle(this.playerFacing, facing, 7, dt);
     // The view comes round to where they can be seen, unless the player turns it.
     if (this.restTurn > 0) {
@@ -415,6 +442,8 @@ export class EncounterDirector extends TidalStance {
 
   /** Escape: out of a talk first. */
   protected override leaveTalk(): boolean {
+    // An open sheet closes first: at the table one looks up from the card.
+    if (this.ui.hasOpenPanel()) return false;
     if (this.resting) {
       this.resting = null;
       return true;
@@ -493,7 +522,12 @@ export class EncounterDirector extends TidalStance {
       this.pickUpFind(target.find);
     } else if (target.kind === 'market') {
       this.moveTarget = null;
-      this.ui.openPanel('shop');
+      this.shopOf = null;
+      this.ui.openShop(null);
+    } else if ((target.kind === 'store' || target.kind === 'order') && target.store) {
+      this.moveTarget = null;
+      this.shopOf = target.store;
+      this.ui.openShop(target.store);
     } else if (target.kind === 'talk' && target.folk !== undefined) {
       this.beginTalk(target.folk);
     } else if (target.kind === 'door') {
@@ -568,6 +602,9 @@ export class EncounterDirector extends TidalStance {
     return this.companions.wants();
   }
 
+  /** #284: the shop one stands in; null: Lastlight's market. */
+  private shopOf: StoreId | null = null;
+
   /** #236: something bought, sold or traded at the market. */
   protected override shopWish(wish: ShopWish): void {
     const pilgrim = this.pilgrim;
@@ -585,9 +622,17 @@ export class EncounterDirector extends TidalStance {
       if (!sell(pilgrim, wish.id, wish.all)) return;
       pilgrim.bagChanged();
     } else if (wish.what === 'relic') {
-      const got = buyRelic(pilgrim, wish.id);
+      const got = buyRelic(pilgrim, wish.id, this.shopOf);
       if (typeof got === 'string') return no(got);
       this.ui.markNewItems(1);
+    } else if (wish.what === 'serve') {
+      const id = wish.id as ConsumableId;
+      const got = serve(pilgrim, id);
+      if (got !== true) return no(got);
+      const { heal, focus, name, flavor } = CONSUMABLES[id];
+      pilgrim.hp = Math.min(pilgrim.stats.maxHp, pilgrim.hp + Math.round(pilgrim.stats.maxHp * heal));
+      pilgrim.mana = Math.min(pilgrim.stats.maxMana, pilgrim.mana + Math.round(pilgrim.stats.maxMana * focus));
+      this.ui.toast('common', 'AT YOUR TABLE', name, flavor, 4200);
     } else if (wish.what === 'stack') {
       const got = buyStack(pilgrim, wish.id as ConsumableId);
       if (got !== true) return no(got);

@@ -11,6 +11,8 @@ import { bloomMaterial } from './bloom';
 import { houseGlass, SHOP_LIGHTS, shopGlass, shopLight } from './shopLight';
 import { HarbourBoats } from './HarbourBoats';
 import { RoyalHall } from './RoyalHall';
+import { Seats } from './seats';
+import { STORE_AT, type StoreId } from '../../game/stores';
 import { ASCENT, AXIS, CARRIAGE, FINISHED, HILL_FOOT, KINGDOM, LAID, lineDistance, onAxis, STAIR, type Stand } from './plan';
 
 /** Houses by the street, in order from the castle outward: piece, its width, how deep it is. */
@@ -69,6 +71,9 @@ export class CapitalScene {
   readonly field: CityField;
   /** Out in the morning, home at dusk; from `World.cullScatter` too. */
   readonly boats: HarbourBoats;
+  /** Where one can sit, and which shop one stands before (#284). */
+  readonly seats: Seats;
+  readonly stores: ReadonlyArray<{ store: StoreId; x: number; y: number; z: number; reach: number }>;
   /** Inside the castle: `World.cullScatter` tells it where the eye is. */
   readonly royal: RoyalHall;
 
@@ -113,6 +118,12 @@ export class CapitalScene {
     this.hill(ground);
     for (const { name, x, y, z, yaw, size } of city) if (name !== 'cd-light') this.stand(name, x, y, z, yaw, size);
     this.lights(city);
+    this.seats = new Seats(this.stands);
+    const spot = new THREE.Vector3();
+    this.stores = Object.entries(STORE_AT).flatMap(([piece, [store, ahead, reach]]) => (reach ? (this.stands.get(piece) ?? []) : []).map((m) => {
+      const { x, y, z } = spot.set(0, 0, ahead).applyMatrix4(m);
+      return { store, x, y, z, reach };
+    }));
     for (const [name, at] of this.stands) {
       if (ALONE.test(name)) this.draw(name, at);
       else {

@@ -3,6 +3,7 @@ import type { Matter } from '../audio/matter';
  * Shared types, constants, math helpers and pooled vectors for the Game
  * subsystem chain (#3). No DOM or game state lives here.
  */
+import type { StoreId } from '../game/stores';
 import type { ShotPath } from '../game/aimPath';
 import * as THREE from 'three';
 import type { Enemy } from '../game/Enemies';
@@ -172,7 +173,9 @@ export interface PendingNova {
 export interface InteractTarget {
   /** #236: which find lies there. */
   find?: string;
-  kind: 'shrine' | 'crown' | 'restore' | 'loot' | 'pet' | 'stall' | 'market' | 'find' | 'talk' | 'door' | 'sit' | 'lie' | 'rise';
+  kind: 'shrine' | 'crown' | 'restore' | 'loot' | 'pet' | 'stall' | 'market' | 'find' | 'talk' | 'door' | 'sit' | 'lie' | 'rise' | 'store' | 'order';
+  /** #284: which shop's wares. */
+  store?: StoreId;
   shrine?: ShrineId;
   /** #58: the ground pile to take. */
   lootId?: number;

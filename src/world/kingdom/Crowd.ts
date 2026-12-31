@@ -283,6 +283,12 @@ export class Crowd {
     return true;
   }
 
+  /** Whoever with a body of their own stands within `reach` of a spot. */
+  standing(x: number, z: number, reach: number): Moment | null {
+    for (const { now } of this.near) if (Math.hypot(now.x - x, now.z - z) < reach) return now;
+    return null;
+  }
+
   /** Those near enough to be spoken to. */
   *talkers(): Generator<number> {
     for (const soul of this.near) yield this.souls.indexOf(soul);

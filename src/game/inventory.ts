@@ -19,7 +19,9 @@ export const BAG_CAPACITY = 30;
 export type FoodId = 'fish' | 'meat' | 'apple';
 /** #236: what is found in the world and wanted at a market. */
 export type FindId = 'glass' | 'shell' | 'mooncap';
-export type ConsumableId = 'draught' | FoodId | FindId;
+/** #284: what Caldrath cooks, bakes and grows. */
+export type MealId = 'honeybread' | 'tart' | 'cake' | 'tea' | 'stew' | 'skewer' | 'cider' | 'cheese' | 'pear' | 'orange' | 'smokedfish';
+export type ConsumableId = 'draught' | FoodId | FindId | MealId | 'posy';
 
 export interface ConsumableMeta {
   id: ConsumableId;
@@ -54,6 +56,18 @@ export const CONSUMABLES: Record<ConsumableId, ConsumableMeta> = {
   glass: { id: 'glass', name: 'Hollow Glass', rarity: 'common', maxStack: 20, heal: 0, focus: 0, icon: 'i-glass', find: 'Left behind by the Hollow', flavor: 'What is left when a Hollow comes apart. Hold it to the light and it is only glass again.' },
   shell: { id: 'shell', name: 'Sunshell', rarity: 'common', maxStack: 20, heal: 0, focus: 0, icon: 'i-shell', find: 'On beaches, near the water', flavor: 'It keeps the warmth of the beach for an hour after dark.' },
   mooncap: { id: 'mooncap', name: 'Mooncap', rarity: 'common', maxStack: 20, heal: 0, focus: 0, icon: 'i-mooncap', find: 'Between the old trees of Whisperwood', flavor: 'It glows a little brighter when nobody looks at it.' },
+  honeybread: { id: 'honeybread', name: 'Honey Bread', rarity: 'common', maxStack: 5, heal: 0.15, focus: 0, icon: 'i-bread', flavor: 'Warm, with a crust that crackles. A certain king would do a great deal for it.' },
+  tart: { id: 'tart', name: 'Berry Tart', rarity: 'common', maxStack: 5, heal: 0.1, focus: 0.1, icon: 'i-tart', flavor: 'It stains the fingers. Nobody has ever minded.' },
+  cake: { id: 'cake', name: 'Blossom Cake', rarity: 'common', maxStack: 5, heal: 0.08, focus: 0.16, icon: 'i-cake', flavor: 'Layers as thin as petals, pink as the trees by the moat.' },
+  tea: { id: 'tea', name: 'Dragon Tea', rarity: 'common', maxStack: 5, heal: 0, focus: 0.22, icon: 'i-tea', flavor: 'Smoky, a little sweet. Its steam curls the way she sleeps.' },
+  stew: { id: 'stew', name: 'Watchman’s Stew', rarity: 'common', maxStack: 5, heal: 0.28, focus: 0.08, icon: 'i-stew', flavor: 'It has been on the fire since the first watch. So has the spoon.' },
+  skewer: { id: 'skewer', name: 'Festival Skewer', rarity: 'common', maxStack: 5, heal: 0.2, focus: 0, icon: 'i-skewer', flavor: 'Best eaten walking, shouting for somebody on a horse.' },
+  cider: { id: 'cider', name: 'Hill Cider', rarity: 'common', maxStack: 5, heal: 0, focus: 0.18, icon: 'i-cider', flavor: 'Pressed from windfalls, cool as the cellar. No knight on duty may have it.' },
+  cheese: { id: 'cheese', name: 'Ring Cheese', rarity: 'common', maxStack: 5, heal: 0.12, focus: 0, icon: 'i-cheese', flavor: 'As round as the city, and nearly as old.' },
+  pear: { id: 'pear', name: 'Golden Pear', rarity: 'common', maxStack: 5, heal: 0.06, focus: 0.04, icon: 'i-pear', flavor: 'It drips. Lean forward.' },
+  orange: { id: 'orange', name: 'Sun Orange', rarity: 'common', maxStack: 5, heal: 0.04, focus: 0.06, icon: 'i-orange', flavor: 'It smells of a warmer country, and of the ship that brought it.' },
+  smokedfish: { id: 'smokedfish', name: 'Smoked Herring', rarity: 'common', maxStack: 5, heal: 0.16, focus: 0, icon: 'i-fish', flavor: 'Hung over beech for a night. Every cat on the quay knows the hour.' },
+  posy: { id: 'posy', name: 'Little Posy', rarity: 'common', maxStack: 5, heal: 0, focus: 0.12, icon: 'i-posy', flavor: 'Violets, one sunflower, a ribbon in the crown’s crimson. Breathe in.' },
 };
 
 export type BagEntry =

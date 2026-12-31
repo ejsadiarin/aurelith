@@ -6,7 +6,8 @@
 import { withSeed } from '../core/rng';
 import { createItem, isArmouryItem, itemScore } from './content';
 import { addGear, addStack, BAG_CAPACITY, CONSUMABLES, countOf, findEntry, removeEntry, stackRoom, takeMany, type BagEntry, type ConsumableId, type FindId } from './inventory';
-import type { Item, Rarity, SavedPurse } from './types';
+import { STORES, type StoreId } from './stores';
+import type { Item, ItemSlot, Rarity, SavedPurse } from './types';
 
 /** What everybody has in their pocket on the first day, and an older save finds there. */
 export const FIRST_PENCE = 20;
@@ -26,6 +27,19 @@ export const PRICE: Record<ConsumableId, { buy: number; sell: number }> = {
   glass: { buy: 0, sell: 2 },
   shell: { buy: 0, sell: 3 },
   mooncap: { buy: 0, sell: 4 },
+  // Meals are eaten, not traded.
+  honeybread: { buy: 4, sell: 0 },
+  tart: { buy: 5, sell: 0 },
+  cake: { buy: 6, sell: 0 },
+  tea: { buy: 5, sell: 0 },
+  stew: { buy: 8, sell: 0 },
+  skewer: { buy: 5, sell: 0 },
+  cider: { buy: 4, sell: 0 },
+  cheese: { buy: 3, sell: 0 },
+  pear: { buy: 2, sell: 0 },
+  orange: { buy: 2, sell: 0 },
+  smokedfish: { buy: 4, sell: 0 },
+  posy: { buy: 3, sell: 0 },
 };
 
 export const relicPrice = (item: Item): number => Math.max(4, Math.round(itemScore(item) * WORTH[item.rarity]));
@@ -52,13 +66,18 @@ export const TRADES: readonly Trade[] = [
 
 export const turnAt = (playTime: number): number => Math.floor(Math.max(0, playTime) / RESTOCK);
 
-const seeded = (turn: number, i: number, level: number, minRarity: Rarity, slot?: 'weapon'): Item => ({
+const seeded = (turn: number, i: number, level: number, minRarity: Rarity, slot?: ItemSlot): Item => ({
   ...withSeed(0x9e37 + turn * 7919 + i * 104729, () => createItem({ level, minRarity, slot })),
   id: `market-${turn}-${i}`,
 });
 
 /** The relics on the shelves: the same however often one looks, others after the next filling. */
-export function relicsAt(turn: number, level: number): Item[] {
+export function relicsAt(turn: number, level: number, store: StoreId | null = null): Item[] {
+  const shelf = store && STORES[store].relics;
+  if (store) {
+    const own = 40 + Object.keys(STORES).indexOf(store) * 10;
+    return Array.from({ length: shelf?.many ?? 0 }, (_, i) => seeded(turn, own + i, level, i === shelf!.many - 1 ? shelf!.best : 'common', shelf!.slots[i % shelf!.slots.length]));
+  }
   return [seeded(turn, 0, level, 'common', 'weapon'), seeded(turn, 1, level, 'common'), seeded(turn, 2, level, 'common'), seeded(turn, 3, level, 'rare')];
 }
 
@@ -77,15 +96,15 @@ export function freshen(p: Pocket): void {
   if (p.purse.turn !== turn) p.purse = { pence: p.purse.pence, turn, gone: [] };
 }
 
-export const shelves = (p: Pocket): Item[] => relicsAt(turnAt(p.playTime), p.level).filter((item) => p.purse.turn !== turnAt(p.playTime) || !p.purse.gone.includes(item.id));
+export const shelves = (p: Pocket, store: StoreId | null = null): Item[] => relicsAt(turnAt(p.playTime), p.level, store).filter((item) => p.purse.turn !== turnAt(p.playTime) || !p.purse.gone.includes(item.id));
 
 const earn = (p: Pocket, pence: number): void => {
   p.purse.pence = Math.min(MOST_PENCE, p.purse.pence + pence);
 };
 
-export function buyRelic(p: Pocket, id: string): Item | Refusal {
+export function buyRelic(p: Pocket, id: string, store: StoreId | null = null): Item | Refusal {
   freshen(p);
-  const item = shelves(p).find((i) => i.id === id);
+  const item = shelves(p, store).find((i) => i.id === id);
   if (!item) return 'gone';
   if (p.purse.pence < relicPrice(item)) return 'money';
   if (!addGear(p.bag, item)) return 'room';
@@ -100,6 +119,15 @@ export function buyStack(p: Pocket, id: ConsumableId): true | Refusal {
   if (p.purse.pence < buy) return 'money';
   if (stackRoom(p.bag, id) < 1) return 'room';
   addStack(p.bag, id, 1);
+  p.purse.pence -= buy;
+  return true;
+}
+
+/** Eaten at the table (#284): paid, and gone at once; what it is worth is the hero's to take. */
+export function serve(p: Pocket, id: ConsumableId): true | Refusal {
+  const { buy } = PRICE[id];
+  if (!buy) return 'gone';
+  if (p.purse.pence < buy) return 'money';
   p.purse.pence -= buy;
   return true;
 }
@@ -159,5 +187,5 @@ export function spoils(kind: string, elite: boolean, roll: number): { pence: num
 export function sanitizePurse(raw: unknown): SavedPurse {
   const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<SavedPurse>;
   const whole = (v: unknown, or: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : or);
-  return { pence: Math.min(MOST_PENCE, whole(p.pence, FIRST_PENCE)), turn: whole(p.turn, 0), gone: Array.isArray(p.gone) ? p.gone.filter((g): g is string => typeof g === 'string').slice(0, 20) : [] };
+  return { pence: Math.min(MOST_PENCE, whole(p.pence, FIRST_PENCE)), turn: whole(p.turn, 0), gone: Array.isArray(p.gone) ? p.gone.filter((g): g is string => typeof g === 'string').slice(0, 80) : [] };
 }

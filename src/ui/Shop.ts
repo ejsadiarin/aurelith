@@ -7,13 +7,15 @@ import { iconFor, pictured } from './icons';
 import { itemScore, itemTraits, RARITY_META, SLOT_META } from '../game/content';
 import { CONSUMABLES, countOf, type BagEntry, type ConsumableId } from '../game/inventory';
 import { nameOfGain, offerFor, PRICE, refusalOf, relicPrice, shelves, TRADES, type Refusal } from '../game/market';
+import { STORES, type StoreId } from '../game/stores';
 import type { Pilgrim } from '../game/Pilgrim';
 import type { Item, Rarity } from '../game/types';
 
-export type ShopWish = { what: 'relic' | 'stack' | 'trade' | 'gift'; id: string } | { what: 'sell'; id: string; all: boolean };
+export type ShopWish = { what: 'relic' | 'stack' | 'trade' | 'gift' | 'serve'; id: string } | { what: 'sell'; id: string; all: boolean };
 
 const WHY: Record<Refusal, string> = { money: 'Too little sunpence', room: 'Backpack full', things: 'Not enough yet', gone: 'Gone for now' };
 const GOODS: readonly ConsumableId[] = ['draught'];
+const share = (n: number): string => `${Math.round(n * 100)}%`;
 const esc = (s: string): string => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const pence = (n: number): string => `<svg class="shop-coin" aria-hidden="true"><use href="#i-pence"></use></svg>${n.toLocaleString('en-US')}`;
 const picture = (id: ConsumableId): string => pictured(`item-${id}`, CONSUMABLES[id].icon);
@@ -26,25 +28,47 @@ export class ShopView {
       const { what, id, all } = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-what]:not([aria-disabled="true"])')?.dataset ?? {};
       if (!what || !id) return;
       if (what === 'sell') this.wish({ what, id, all: all === '1' });
-      else this.wish({ what: what as 'relic' | 'stack' | 'trade' | 'gift', id });
+      else this.wish({ what: what as 'relic' | 'stack' | 'trade' | 'gift' | 'serve', id });
     });
+  }
+
+  /** #284: which shop of Caldrath one stands in, and how often it was looked into; null: Lastlight's market. */
+  private store: StoreId | null = null;
+  private visits = 0;
+
+  enter(store: StoreId | null): void {
+    this.store = store;
+    this.visits++;
+    for (const e of this.body.querySelectorAll('.shop-list')) e.scrollTop = 0;
   }
 
   render(pilgrim: Pilgrim, gift: boolean): void {
     this.pilgrim = pilgrim;
+    const store = this.store && STORES[this.store];
+    const title = store ? store.name : 'Market of Lastlight';
+    const sheet = this.body.closest('.sheet')!;
+    sheet.setAttribute('aria-label', title);
+    sheet.querySelector('h2')!.textContent = title;
+    this.body.classList.toggle('is-store', store !== null);
     // The button pressed is made anew: the keyboard stays where it was.
     const { what, id, all } = (document.activeElement as HTMLElement | null)?.dataset ?? {};
     const scrolled = [...this.body.querySelectorAll('.shop-list')].map((e) => e.scrollTop);
     this.purse.innerHTML = `${pence(pilgrim.purse.pence)} <span>sunpence</span>`;
     const relics = shelves(pilgrim).map((item) => this.relic(item)).join('');
-    this.body.innerHTML = `
+    if (store) {
+      const wares = [...shelves(pilgrim, this.store).map((item) => this.relic(item)), ...store.goods.map((g) => this.good(g, store.served))].join('');
+      this.body.innerHTML = `
+      <section><p class="shop-says">${esc(store.says[this.visits % store.says.length])}</p><h3 class="column-label">${store.served ? 'On the card' : 'For sale'}</h3><div class="shop-list">${wares || '<p class="shop-empty">Sold out. Come back a little later.</p>'}</div></section>
+      ${store.served ? '' : `<section><h3 class="column-label">Your backpack</h3><div class="shop-list">${this.mine()}</div></section>`}`;
+      this.foot.textContent = store.served ? 'It is brought to your table and does you good at once.' : store.relics ? 'New pieces lie here every twenty minutes of your journey.' : 'Eat it from your backpack whenever you like.';
+    } else this.body.innerHTML = `
       <section><h3 class="column-label">For sale</h3><div class="shop-list">${relics}${GOODS.map((g) => this.good(g)).join('')}
         ${this.row({ picture: picture('apple'), name: 'Food for animals', line: 'Fish, ham and apples. A gift of the town.', what: 'gift', id: 'food', label: 'Take', off: gift ? '' : 'You carry enough' })}</div></section>
       <section><h3 class="column-label">In trade</h3><div class="shop-list">${TRADES.map((t) => this.trade(t)).join('')}</div></section>
       <section><h3 class="column-label">Your backpack</h3><div class="shop-list">${this.mine()}</div></section>`;
     this.body.querySelectorAll('.shop-list').forEach((e, i) => (e.scrollTop = scrolled[i] ?? 0));
     if (what && id) this.body.querySelector<HTMLElement>(`[data-what="${CSS.escape(what)}"][data-id="${CSS.escape(id)}"]${all ? '[data-all]' : ''}`)?.focus({ preventScroll: true });
-    this.foot.textContent = 'New relics lie here every twenty minutes of your journey. What you wear is never for sale.';
+    if (!store) this.foot.textContent = 'New relics lie here every twenty minutes of your journey. What you wear is never for sale.';
   }
 
   private row(r: { picture: string; name: string; line: string; more?: string; rarity?: Rarity; what: string; id: string; label: string; off?: string }): string {
@@ -72,10 +96,10 @@ export class ShopView {
     return this.row({ picture: pictured(iconFor(item), SLOT_META[item.slot].icon), name: item.name, line: this.kind(item), more: this.against(item), rarity: item.rarity, what: 'relic', id: item.id, label: pence(price), off: p.purse.pence < price ? WHY.money : p.bagFull ? WHY.room : '' });
   }
 
-  private good(id: ConsumableId): string {
+  private good(id: ConsumableId, served = false): string {
     const p = this.pilgrim!;
     const m = CONSUMABLES[id];
-    return this.row({ picture: picture(id), name: m.name, line: `Restores ${Math.round(m.heal * 100)}% Vitality and Focus. You carry ${countOf(p.bag, id)}.`, rarity: m.rarity, what: 'stack', id, label: pence(PRICE[id].buy), off: p.purse.pence < PRICE[id].buy ? WHY.money : '' });
+    return this.row({ picture: picture(id), name: m.name, line: `Restores ${m.heal === m.focus ? `${share(m.heal)} Vitality and Focus` : [m.heal && `${share(m.heal)} Vitality`, m.focus && `${share(m.focus)} Focus`].filter(Boolean).join(', ')}. ${served ? m.flavor : `You carry ${countOf(p.bag, id)}.`}`, rarity: m.rarity, what: served ? 'serve' : 'stack', id, label: pence(PRICE[id].buy), off: p.purse.pence < PRICE[id].buy ? WHY.money : '' });
   }
 
   private trade(t: (typeof TRADES)[number]): string {

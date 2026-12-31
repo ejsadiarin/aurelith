@@ -27,7 +27,7 @@ try {
   const low: Array<[string, number, number]> = [['school gate', ...near('school', 36, 0)], ['pond walk', ...near('school', 14, 8)], ['hall door', ...near('school', -40, 0)], ['Oath Wall', ...near('school', -21.7, -30.3)], ['arcade', ...near('school', 20, 52)], ['training hall', ...near('school', -40.5, 96)], ['riding hall', ...near('school', -46, -89)], ['drill ground', ...near('school', 10, 95)], ['library', ...near('school', 5, -95)], ['before the riding hall', ...near('school', -38.5, -89)], ['ring', ...near('school', -58, -88)], ['gallery of the riding hall', ...near('school', -69, -88)], ['stable aisle', ...near('school', -56, -108.3)], ['tack room', ...near('school', -46, -111)], ['dormitory arcade', ...near('school', 34, -103)], ['common room', ...near('school', 26, -107.5)], ['reading garden', ...near('school', -16.5, -114)], ['stadium field', ...near('lists', 8, 0)], ['stadium gate', ...near('lists', 0, 66)], ['stadium walk', ...near('lists', 68, 0)]];
   const inside = new Set(low.map(([name]) => name));
   if (process.env.ONLY) spots.length = 0; // ONLY=low: the squares below; lodge: these and only the ways through the academy's houses
-  if (!['royal', 'gateway', 'stair', 'ascent', 'lodge', 'shops', 'harbour'].includes(process.env.ONLY ?? '')) spots.push(...low);
+  if (!['terraces', 'royal', 'gateway', 'stair', 'ascent', 'lodge', 'shops', 'harbour'].includes(process.env.ONLY ?? '')) spots.push(...low);
   /** Walks from point to point; right when it gets to the last one, `end` metres high if given. */
   const follow = async (name: string, way: ReadonlyArray<readonly [number, number]>, place: (f: number, s: number) => [number, number], y: number, end?: number): Promise<void> => {
     const goal = way.map(([f, s]) => place(f, s));
@@ -54,6 +54,16 @@ try {
     console.log(`${ok ? '✓' : '✗'} ${name}   ${path.join('  ')}${k < goal.length ? `  stuck at ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}` : ''}`);
   };
   // Up to the castle: straight onto the landing, by the people's stair and the step at the gate, by the carriage road. Metres toward the gate and to the side.
+  // The stairs between the city's terraces, up and down, a ramp beside the great one, and the King's Road (#280): metres from the castle, degrees.
+  if (process.env.ONLY === 'terraces') {
+    const turn = (r: number, deg: number): [number, number] => onAxis(Math.cos((deg * Math.PI) / 180) * r, Math.sin((deg * Math.PI) / 180) * r);
+    for (const deg of [0, 45, 105, 270]) {
+      await follow(`up at ${deg}`, [[290, deg], [276, deg], [267, deg], [256, deg], [248, deg]], turn, 18, KINGDOM.capital.innerLevel);
+      await follow(`down at ${deg}`, [[248, deg], [258, deg], [267, deg], [278, deg], [290, deg]], turn, 26, KINGDOM.capital.level);
+    }
+    await follow('the ramp beside the great stair', [[288, 1.33], [276, 1.4], [267, 1.45], [257, 1.5]], turn, 18, KINGDOM.capital.innerLevel);
+    await follow("the King's Road", [[720, 0.2], [690, 0.2], [650, 0.2]], turn, 18, KINGDOM.capital.level);
+  }
   if (process.env.ONLY === 'stair') {
     const ways: Array<[string, Array<[number, number]>]> = [
       ['the great way', [[120, 0], [90, 1], [70, 1], [52, 0]]],

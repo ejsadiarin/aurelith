@@ -42,3 +42,8 @@
 }
 
 #panel-gear .bag-pence { margin-left: 14px; color: #ffe19a; font-variant-numeric: tabular-nums; }
+
+/* #284: a shop of Caldrath's: its keeper's word, its shelf, and one's own bag; at a table only the card. */
+#panel-shop .shop-body.is-store { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+#panel-shop .shop-body.is-store > section:only-child { grid-column: 1 / -1; width: min(620px, 100%); margin: 0 auto; }
+.shop-says { margin: 0 0 18px; font: italic 500 18px/1.45 var(--serif); color: #f0ddb0; }
