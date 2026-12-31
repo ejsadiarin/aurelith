@@ -24,7 +24,7 @@ const ASCENT_REACH: Reach = { tags: ['', '-lite'], to: [150, Infinity] };
 const TALL: Reach = { tags: [''], to: [1100] };
 
 export const reachOf = (name: string): Reach =>
-  name.startsWith('cd-tree') ? TREE : name === 'cd-fountain-great' ? GREAT : name === 'cd-ascent' ? ASCENT_REACH : /stall|armoury|feast|regalia/.test(name) ? STALL : name.startsWith('cd-bush') ? SMALL : name.startsWith('cd-wall') ? WALL : /academy|campus|stadium/.test(name) ? SCHOOL : name.startsWith('cd-knight') ? KNIGHT : /gate$|bridge$|giant|oath/.test(name) ? GATE : name === 'cd-lamp' ? LAMP : /cypress|crag|turret|column|standard|fountain|tent/.test(name) ? TALL : HOUSE;
+  name.startsWith('cd-tree') ? TREE : name === 'cd-fountain-great' || name === 'cd-court' ? GREAT : name === 'cd-ascent' ? ASCENT_REACH : /stall|armoury|feast|regalia/.test(name) ? STALL : name.startsWith('cd-bush') ? SMALL : name.startsWith('cd-wall') ? WALL : /academy|campus|stadium/.test(name) ? SCHOOL : name.startsWith('cd-knight') ? KNIGHT : /gate$|bridge$|giant|oath/.test(name) ? GATE : name === 'cd-lamp' ? LAMP : /cypress|crag|turret|column|standard|fountain|tent/.test(name) ? TALL : HOUSE;
 
 interface Bucket {
   mesh: THREE.InstancedMesh;
@@ -61,7 +61,7 @@ export class CityField {
     const versions = reach.tags.map((tag) => {
       // A block has no panes of its own: it borrows the light version's, so that the city is lit at night from afar.
       const glass = tag === '-block' ? `${name}-lite-glass` : `${name}${tag}-glass`;
-      return [`${name}${tag}`, glass, `${name}${tag}-water`].flatMap((part) => {
+      return [`${name}${tag}`, glass, `${name}${tag}-water`, `${name}${tag}-warm`].flatMap((part) => {
         const piece = this.pieces.get(part);
         return piece ? [this.bucket(`${name}${tag}>${part}`, part, piece, places.length)] : [];
       });

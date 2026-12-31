@@ -100,6 +100,9 @@ export function onAscent(x: number, z: number, spare = 0): boolean {
   return f > 60 - spare && f < 156 + spare && Math.abs(s) < ASCENT.side + spare;
 }
 
+/** The Knights' Court beside the stair's foot (#274): the middle of its house, metres from the castle and to the side; it looks to the gate. */
+export const COURT = { f: 150, s: 33, deck: 1.52 } as const;
+
 /** The hill's slopes, its carriage road and its long ramp left out: grass grows there though the capital is paved. */
 export function hillGreen(x: number, z: number): boolean {
   const r = Math.hypot(x - CAP.x, z - CAP.z);
@@ -533,6 +536,7 @@ export const LOT: Readonly<Record<string, { w: number; front: number; back: numb
   'cd-common-d': { w: 11.3, front: 4.2, back: 4.2 },
   'cd-craft': { w: 10.2, front: 4.4, back: 4.4 },
   'cd-tavern': { w: 16.6, front: 4.6, back: 4.6 },
+  'cd-court': { w: 23, front: 9.3, back: 7 },
   'cd-noble': { w: 17, front: 10.7, back: 5.1 },
   'cd-shop-smith': { w: 15, front: 2.3, back: 8.2 },
   'cd-shop-cafe': { w: 15, front: 2.3, back: 8.2 },
@@ -638,7 +642,8 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
         const near = Math.abs(lane - Math.round(lane)) * ((Math.PI * 2) / LANES) * rowR;
         if ((!noble || Math.round(lane) % 3 === 0) && near < 2.9 + wide) continue;
         if (inSchool(x, z, 7 + wide * 0.4) || stadiumAt(x, z, 20 + wide * 0.4) < 1 || SQUARES.some((q) => Math.hypot(x - q.at[0], z - q.at[1]) < q.r + (noble ? 9 : 6.5))) continue;
-        // Beside the great stair lie its gardens.
+        // Beside the great stair lie its gardens, and at its foot the Knights' Court.
+        if (noble && Math.hypot(f - COURT.f, side - COURT.s) < 14.5 + wide) continue;
         if (noble && f > 92 && f < 170 && Math.abs(side) < ASCENT.side + 0.6 + wide) continue;
         // The finished stretch of the King's Way has its houses set by hand (`CapitalScene`).
         if (f > 355 && Math.abs(side) < 25) continue;
@@ -648,6 +653,22 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
         const y = Math.max(g(x + ox * front, z + oz * front), g(x, z) - 0.8) + 0.12;
         city.push({ name, x, y, z, yaw: Math.atan2(ox, oz), size: 1 });
       }
+    }
+  }
+  // The Knights' Court, its forecourt on the ring street, a tree to each side, two guards before the door.
+  {
+    const toGate = Math.atan2(AXIS.x, AXIS.z);
+    const put = (name: string, f: number, s: number, size: number, turn = 0): void => {
+      const [x, z] = onAxis(COURT.f + f, COURT.s + s);
+      city.push({ name, x, y: g(x, z) + 0.1, z, yaw: toGate + turn, size });
+    };
+    put('cd-court', 0, 0, 1);
+    put('cd-tree-c', 7, -13.4, 1.05, 1);
+    put('cd-tree-a', 6, 13.9, 1.1, 2);
+    paving.push({ pts: [onAxis(COURT.f + 4, COURT.s), onAxis(COURT.f + 13.5, COURT.s)], half: 15 });
+    for (const s of [-2.5, 2.5]) {
+      const [x, z] = onAxis(COURT.f + 4.4, COURT.s + s);
+      figure(x, z, 'guard', g(...onAxis(COURT.f, COURT.s)) + 0.1 + COURT.deck, toGate);
     }
   }
   // Two walls, a gatehouse wherever a great street goes through.

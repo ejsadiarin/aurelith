@@ -4,7 +4,8 @@
 `cd-ascent`: the great stair in five flights with its carpet and gardens, in the castle's own frame (its x is minus `s`, its y minus `f`
 of `onAxis`); one walks on `-lite`, slopes instead of steps.
 `cd-court`: the guarded hall of the Knights' Court, eleven metres to each side of its middle.
-Parts as in caldrath_city.py: `-lite` from afar and to walk against, `-glass` what is lit by night. `-water` is drawn by
+Parts as in caldrath_city.py: `-lite` from afar and to walk against, `-glass` what is lit by night. `-warm` stone that
+stands in lamp light: it has a glow of its own by night. `-water` is drawn by
 src/world/kingdom/fallingWater.ts; its colour is not a colour: r how far down the curtain (0 lip, 1 foot), g the curtain's
 height in tens of metres, b 0 for falling water, 1 for a pool (there r runs from the curtain's foot to the rim), a the
 broad folds in one turn, by 64.
@@ -588,11 +589,11 @@ def round_pane(s, g, cx, y, foot, hw, tall, lite, glass=LIT, col=PALE, bars=True
             brick(s, I, cx - hw, cx + hw, y - 0.06, y, z - 0.03, z + 0.03, IRON)
 
 
-def great_door(s, g, y, foot, hw, tall, lite):
+def great_door(s, g, h, y, foot, hw, tall, lite):
     """Two leaves of glass in brass: rays that rise from the sill like a closed wing, the country's sign over them. It stays shut."""
     spring = foot + tall - hw
-    round_pane(s, g, 0, y, foot, hw, tall, lite, TEAL, BRASS, False)
-    bar = lambda a, b, w, c=BRASS, o=0.1: skew3(s, a, b, w, y - o, c)
+    round_pane(h, h, 0, y, foot, hw, tall, lite, TEAL, BRASS, False)
+    bar = lambda a, b, w, c=BRASS, o=0.1: skew3(h, a, b, w, y - o, c)
     if lite:
         bar((0, foot), (0, spring), 0.14)
         return
@@ -609,9 +610,9 @@ def great_door(s, g, y, foot, hw, tall, lite):
         # What one pulls at.
         spin(s, [(0.001, foot + 1.2), (0.045, foot + 1.24), (0.045, foot + 2.1), (0.001, foot + 2.14)], 6, GOLD, (sg * 0.24, y - 0.24, 0))
     brick(s, I, -hw, hw, y - 0.14, y, spring - 0.1, spring + 0.1, BRASS)
-    disc(s, 0, y - 0.05, spring + hw * 0.46, 0, hw * 0.4, 0.1, CRIMSON, 18)
-    disc(s, 0, y - 0.05, spring + hw * 0.46, hw * 0.4, hw * 0.48, 0.16, GOLD, 18)
-    cc.crest(s, I, 0, y - 0.18, spring + hw * 0.46, hw * 0.62)
+    disc(h, 0, y - 0.05, spring + hw * 0.46, 0, hw * 0.4, 0.1, CRIMSON, 18)
+    disc(h, 0, y - 0.05, spring + hw * 0.46, hw * 0.4, hw * 0.48, 0.16, GOLD, 18)
+    cc.crest(h, I, 0, y - 0.18, spring + hw * 0.46, hw * 0.62)
     for i in range(7):
         a = math.pi * (i + 0.5) / 7
         bar((math.cos(a) * hw * 0.5, spring + hw * 0.46 + math.sin(a) * hw * 0.5 - hw * 0.2), (math.cos(a) * hw, spring + math.sin(a) * hw), 0.06)
@@ -631,7 +632,7 @@ def skew3(s, a, b, wide, y, col):
 def crystal(s, g, x, y, top, lite):
     """The hanging light: three rings of long prisms, longest in the middle, on brass."""
     spin(s, [(0.03, top - 0.9), (0.03, top)], 4, BRASS, (x, y, 0))
-    for r, n, z, long in ((0.72, 12, top - 1.0, 0.9), (0.46, 8, top - 1.1, 1.5), (0.18, 5, top - 1.2, 2.3)):
+    for r, n, z, long in ((0.95, 14, top - 0.9, 1.1), (0.62, 10, top - 1.0, 1.8), (0.26, 6, top - 1.1, 2.7)):
         if lite:
             spin(g, [(r * 0.5, z - long), (r, z - long * 0.3), (r, z)], 5, LIT, (x, y, 0), smooth_=False)
             continue
@@ -648,14 +649,22 @@ def planter(s, x, y, z, long, seed, lite):
         brick(s, I, x - long / 2 - 0.1, x + long / 2 + 0.1, y0, y1, z + 0.6, z + 0.78, PALE)
     for x0, x1 in ((x - long / 2 - 0.1, x - long / 2 + 0.1), (x + long / 2 - 0.1, x + long / 2 + 0.1)):
         brick(s, I, x0, x1, y - 0.7, y + 0.7, z + 0.6, z + 0.78, PALE)
-    hedge(s, lambda u: (x - long / 2 + 0.12 + u, y, 0.0, 1.0), long - 0.24, z + 0.6, z + 1.12, 0.96, seed, lite, 34, VIOLET, 0.7)
+    hedge(s, lambda u: (x - long / 2 + 0.12 + u, y, 0.0, 1.0), long - 0.24, z + 0.6, z + 1.12, 0.96, seed, lite, 10, None, 0.7)
+    if lite:
+        return
+    # Heads of blossom, close together, over the green and down over the trough's edge.
+    rnd = np.random.default_rng(seed)
+    for _ in range(int(long * 38)):
+        u, v = rnd.uniform(-long / 2, long / 2), rnd.uniform(-0.72, 0.6)
+        h = z + 1.16 - max(0.0, abs(v) - 0.4) * 1.1 + rnd.uniform(-0.03, 0.1)
+        leaf(s, (x + u, y + v, h), (rnd.normal() * 0.4, -0.7 + rnd.normal() * 0.3, 1), rnd.uniform(0.08, 0.14), srgb(VIOLET[rnd.integers(4)]), rnd.uniform(0, 6))
 
 
 def court(lite):
     """The hall of the Knights' Court: an arcade to each side of a portal between four columns, slates with a dragon's back over it. Front to -y, the street at 0."""
     import caldrath_academy as ac
     ac.LITE = lite
-    s, g = Soup(), Soup()
+    s, g, h = Soup(), Soup(), Soup()
     n = 5 if lite else 12
     # The deck it stands on, with a moulded edge; ten steps, the carpet, cheeks with a lantern each.
     brick(s, I, -11.2, 11.2, -5.0, 6.8, -3.5, DECK, STONE)
@@ -687,14 +696,18 @@ def court(lite):
         planter(s, sg * 8.2, -6.1, 0.0, 4.6, 90 + sg, lite)
     # The house behind: ground floor in lamp light, a storey of tall windows over it.
     hole = [(0, 1.75, DECK + 4.0)]
-    hb.arch_wall(s, -4.5, 4.5, DECK, 11.0, 0, 0.8, hole, AMBER, n, False)
+    hb.arch_wall(h, -4.5, 4.5, DECK, 9.2, 0, 0.8, hole, AMBER, n, False)
+    quad(s, (-4.5, 0, 9.2), (4.5, 0, 9.2), (4.5, 0, 11), (-4.5, 0, 11), STONE, (0, -1, 0))
+    if lite:
+        # What one is stopped by: the shut door, the walls.
+        quad(s, (-10.6, 0.06, DECK), (10.6, 0.06, DECK), (10.6, 0.06, 9), (-10.6, 0.06, 9), STONE, (0, -1, 0))
     for sg in (-1, 1):
         a, b = sorted((sg * 4.5, sg * 10.6))
-        quad(s, (a, 0, DECK), (b, 0, DECK), (b, 0, 6.2), (a, 0, 6.2), AMBER, (0, -1, 0))
+        quad(h, (a, 0, DECK), (b, 0, DECK), (b, 0, 6.2), (a, 0, 6.2), AMBER, (0, -1, 0))
         quad(s, (a, 0, 6.2), (b, 0, 6.2), (b, 0, 11.0), (a, 0, 11.0), STONE, (0, -1, 0))
         quad(s, (sg * 10.6, 0, -3), (sg * 10.6, 6.5, -3), (sg * 10.6, 6.5, 11), (sg * 10.6, 0, 11), STONE, (sg, 0, 0))
         for x in (6.15, 9.0):
-            round_pane(s, g, sg * x, -0.02, DECK + 0.9, 0.62, 2.9, lite, col=PALE)
+            round_pane(h, g, sg * x, -0.02, DECK + 0.9, 0.62, 2.9, lite, col=PALE)
         for x in (5.9, 7.6, 9.3):
             round_pane(s, g, sg * x, -0.02, 8.0, 0.46, 2.2, lite)
         for x, y in ((10.6, 1.8), (10.6, 4.6)):
@@ -717,7 +730,7 @@ def court(lite):
         hb.arch_wall(q, -3.15, 0, DECK, 6.3, 0, 0.6, [(-1.6, 1.0, DECK + 2.7)], STONE, n, False)
         # Its own x runs into the house.
         s.merge(q, np.array([[0, -sg, 0, sg * 10.6], [1.0, 0, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]))
-        quad(s, (a, -3.2, 5.6), (b, -3.2, 5.6), (b, 0, 5.6), (a, 0, 5.6), AMBER, (0, 0, -1))
+        quad(h, (a, -3.2, 5.6), (b, -3.2, 5.6), (b, 0, 5.6), (a, 0, 5.6), AMBER, (0, 0, -1))
         quad(s, (a - 0.35, -4.3, 6.2), (b + 0.35, -4.3, 6.2), (b + 0.35, 0.1, 7.85), (a - 0.35, 0.1, 7.85), cc.SLATE, (0, -0.4, 1))
         quad(s, (a - 0.35, -4.3, 6.2), (b + 0.35, -4.3, 6.2), (b + 0.35, -3.6, 6.1), (a - 0.35, -3.6, 6.1), PALE, (0, 0, -1))
         for x, k in ((a - 0.3, -1), (b + 0.3, 1)):
@@ -743,12 +756,12 @@ def court(lite):
     # The portal: four columns as tall as the house, a gable with the white dragon, the crystal light in it.
     for sg in (-1, 1):
         for y in (-3.7, -0.35):
-            spin(s, [(0.62, DECK), (0.62, DECK + 0.25), (0.5, DECK + 0.4), (0.42, DECK + 0.55), (0.37, 8.5), (0.46, 8.7), (0.62, 9.05), (0.62, 9.2)], 8 if lite else 14, PALE, (sg * 3.55, y, 0), smooth_=not lite)
+            spin(h if y > -1 else s, [(0.62, DECK), (0.62, DECK + 0.25), (0.5, DECK + 0.4), (0.42, DECK + 0.55), (0.37, 8.5), (0.46, 8.7), (0.62, 9.05), (0.62, 9.2)], 8 if lite else 14, PALE, (sg * 3.55, y, 0), smooth_=not lite)
             if not lite:
                 spin(s, [(0.45, DECK + 0.6), (0.47, DECK + 0.7), (0.42, DECK + 0.8)], 14, GOLD, (sg * 3.55, y, 0))
                 spin(s, [(0.4, 8.42), (0.5, 8.52), (0.42, 8.62)], 14, GOLD, (sg * 3.55, y, 0))
     brick(s, I, -4.35, 4.35, -4.35, 0.2, 9.2, 10.1, STONE)
-    quad(s, (-4.35, -4.35, 9.2), (4.35, -4.35, 9.2), (4.35, 0.2, 9.2), (-4.35, 0.2, 9.2), AMBER, (0, 0, -1))
+    quad(h, (-4.35, -4.35, 9.2), (4.35, -4.35, 9.2), (4.35, 0.2, 9.2), (-4.35, 0.2, 9.2), AMBER, (0, 0, -1))
     brick(s, I, -4.55, 4.55, -4.55, 0.2, 9.95, 10.2, PALE)
     if not lite:
         brick(s, I, -4.4, 4.4, -4.42, -4.3, 9.42, 9.54, GOLD)
@@ -763,13 +776,13 @@ def court(lite):
         cc.crest(s, I, 0, -4.42, 11.55, 1.55)
         # Two orders of mouldings round the door, gold between them.
         for r, wide, out, c in ((1.75, 0.26, 0.34, PALE), (2.01, 0.1, 0.4, GOLD), (2.11, 0.3, 0.24, PALE)):
-            hb.arc(s, 0, DECK + 4.0, r, r + wide, -out, 0.02, c, n=16)
+            hb.arc(h, 0, DECK + 4.0, r, r + wide, -out, 0.02, c, n=16)
             for sg in (-1, 1):
-                brick(s, I, *sorted((sg * r, sg * (r + wide))), -out, 0.02, DECK, DECK + 4.0, c)
-    great_door(s, g, 0.7, DECK + 0.05, 1.72, 5.6, lite)
+                brick(h, I, *sorted((sg * r, sg * (r + wide))), -out, 0.02, DECK, DECK + 4.0, c)
+    great_door(s, g, h, 0.7, DECK + 0.05, 1.72, 5.6, lite)
     crystal(s, g, 0, -2.1, 9.2, lite)
     ac.LITE = False
-    return s, g
+    return s, g, None, h
 
 
 # ---------------------------------------------------------------- all of it
@@ -777,12 +790,15 @@ def court(lite):
 
 def pair(name, make_):
     for tag in ("", "-lite"):
-        s, g, *w = make_(bool(tag))
+        s, g, *more = make_(bool(tag))
+        w, h = [*more, None, None][:2]
         put(name + tag, s)
         if g.v:
             put(f"{name}{tag}-glass", g)
         if w:
-            put(f"{name}{tag}-water", w[0])
+            put(f"{name}{tag}-water", w)
+        if h:
+            put(f"{name}{tag}-warm", h)
 
 
 def main():

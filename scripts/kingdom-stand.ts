@@ -26,7 +26,7 @@ try {
   const low: Array<[string, number, number]> = [['school gate', ...near('school', 36, 0)], ['pond walk', ...near('school', 14, 8)], ['hall door', ...near('school', -40, 0)], ['Oath Wall', ...near('school', -21.7, -30.3)], ['arcade', ...near('school', 20, 52)], ['training hall', ...near('school', -40.5, 96)], ['riding hall', ...near('school', -46, -89)], ['drill ground', ...near('school', 10, 95)], ['library', ...near('school', 5, -95)], ['before the riding hall', ...near('school', -38.5, -89)], ['ring', ...near('school', -58, -88)], ['gallery of the riding hall', ...near('school', -69, -88)], ['stable aisle', ...near('school', -56, -108.3)], ['tack room', ...near('school', -46, -111)], ['dormitory arcade', ...near('school', 34, -103)], ['common room', ...near('school', 26, -107.5)], ['reading garden', ...near('school', -16.5, -114)], ['stadium field', ...near('lists', 8, 0)], ['stadium gate', ...near('lists', 0, 66)], ['stadium walk', ...near('lists', 68, 0)]];
   const inside = new Set(low.map(([name]) => name));
   if (process.env.ONLY) spots.length = 0; // ONLY=low: the squares below; lodge: these and only the ways through the academy's houses
-  if (!['royal', 'gateway', 'stair', 'lodge', 'shops'].includes(process.env.ONLY ?? '')) spots.push(...low);
+  if (!['royal', 'gateway', 'stair', 'ascent', 'lodge', 'shops'].includes(process.env.ONLY ?? '')) spots.push(...low);
   /** Walks from point to point; right when it gets to the last one, `end` metres high if given. */
   const follow = async (name: string, way: ReadonlyArray<readonly [number, number]>, place: (f: number, s: number) => [number, number], y: number, end?: number): Promise<void> => {
     const goal = way.map(([f, s]) => place(f, s));
@@ -38,7 +38,7 @@ try {
     const turn = async (): Promise<void> => void (await debug(page, `__a.view({ yaw: ${Math.atan2(p.x - goal[k][0], p.z - goal[k][1])}, pitch: 0.12 })`));
     await turn();
     await page.keyboard.down('KeyW');
-    for (let i = 0; i < 130 && k < goal.length; i++) {
+    for (let i = 0; i < 260 && k < goal.length; i++) {
       await page.waitForTimeout(120);
       p = await at();
       if (Math.hypot(p.x - goal[k][0], p.z - goal[k][1]) < (end === undefined ? 1.6 : 0.9)) {
@@ -109,6 +109,8 @@ try {
   if (process.env.ONLY === 'ascent') {
     await follow('up the great stair', [[163, 0], [137, 1], [118, 1], [100, 1], [82, 1], [65, 1], [52, 0]], onAxis, 25);
     await follow('down beside its carpet', [[66, -4], [82, -4], [100, -4], [119, -4], [137, -4], [162, -4]], onAxis, 59);
+    await follow("before the Knights' Court's shut door", [[166, 33], [160, 33], [155, 33], [152, 33]], onAxis, 25, 25.6);
+    await follow('through its arcade', [[152, 34.5], [152, 40], [152, 46]], onAxis, 26.2);
     await follow('from a rest into its gardens', [[137.6, 0], [137.6, 11], [125, 11.3], [137.6, 11], [137.6, -11]], onAxis, 32);
     const rests = ASCENT.line.flatMap(([f, y], i): Array<[string, number, number, number]> => (i % 2 === 1 && i < 9 ? [[`rest ${f}`, f - 2.5, 3.6, y]] : []));
     const gardens = ASCENT.gardens.map(([side, from, , y]): [string, number, number, number] => [`garden ${from} ${side}`, from - 2.4, side * 11.4, y]);
