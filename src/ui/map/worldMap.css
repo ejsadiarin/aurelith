@@ -196,6 +196,8 @@
 .wm-card small b { color: #e9cb82; font-weight: 600; }
 .wm-card small b.is-lit { color: #86e8d8; }
 
+.wm-card .wm-locked { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--gold-soft); color: #e9cb82; }
+
 .wm-tools {
   position: absolute;
   right: 18px;

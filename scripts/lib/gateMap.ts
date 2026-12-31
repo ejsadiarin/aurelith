@@ -69,7 +69,7 @@ export const GATES: readonly Gate[] = [
     // #265: the kingdom's page of the map: tab, edge sign, mark, pin.
     id: 'mapKingdom',
     script: 'map-kingdom:check',
-    triggers: ['src/ui/map/', 'src/world/kingdom/plan.ts'],
+    triggers: ['src/ui/map/', 'src/ui/Minimap.ts', 'src/game/travel.ts', 'src/world/atlas.ts', 'src/world/kingdom/plan.ts'],
     browser: true,
     parallel: true,
   },

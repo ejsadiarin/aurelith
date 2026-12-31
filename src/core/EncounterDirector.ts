@@ -56,7 +56,8 @@ import type { ShopWish } from '../ui/Shop';
 import type { SavedPurse } from '../game/types';
 import type { Find } from '../world/finds';
 import { barter, buyRelic, buyStack, sell, spoils, turnAt, type Refusal } from '../game/market';
-import type { Place } from '../ui/map/places';
+import { mayTravel } from '../game/travel';
+import type { AreaName, Place } from '../ui/map/places';
 
 const PET_LABEL: Partial<Record<CreatureKind, string>> = { cat: 'Pet the cat', dog: 'Pet the dog', fox: 'Pet the fox', horse: 'Stroke the horse', wolf: 'Pet the wolf', rabbit: 'Pet the rabbit', deer: 'Stroke the stag', doe: 'Stroke the deer' };
 
@@ -1005,9 +1006,9 @@ export class EncounterDirector extends TidalStance {
 
   private curtain: HTMLElement | null = null;
   /** #253: a town chosen on the map: the picture goes dark, the hero stands there, and it comes back. */
-  protected override travelTo(place: Place): void {
+  protected override travelTo(place: Place | AreaName): void {
     const to = place.travel;
-    if (!to || !this.pilgrim || this.pilgrim.dead || this.trainingRun || this.curtain) return;
+    if (!to || !this.pilgrim || this.pilgrim.dead || this.trainingRun || this.curtain || !mayTravel(to, { capital: this.pilgrim.capitalSeen })) return;
     if (this.inCombat) {
       this.ui.showTutorial(STRINGS.map.noTravel, 2600);
       return;
@@ -1019,8 +1020,11 @@ export class EncounterDirector extends TidalStance {
     // Laid out once before it is drawn, or it does not fade.
     void curtain.offsetWidth;
     curtain.classList.add('is-drawn');
-    window.setTimeout(() => {
-      if (this.pilgrim && !this.pilgrim.dead && this.mode === 'playing') {
+    // #265: Caldrath is raised behind the title; whoever leaves in the first seconds waits for it in the dark.
+    const raised = to.after === 'capital' ? this.raiseCaldrath() : Promise.resolve();
+    const dark = new Promise((resolve) => window.setTimeout(resolve, 320));
+    void Promise.allSettled([dark, raised]).then(([, land]) => {
+      if (land.status === 'fulfilled' && this.pilgrim && !this.pilgrim.dead && !this.trainingRun && !this.inCombat && this.mode === 'playing') {
         this.clearTarget();
         this.moveTarget = null;
         this.dash = null;
@@ -1042,7 +1046,7 @@ export class EncounterDirector extends TidalStance {
         window.setTimeout(() => curtain.remove(), 350);
         this.curtain = null;
       }, 650);
-    }, 320);
+    });
   }
 
   /** Set the hero down somewhere else in the valley, facing north. */

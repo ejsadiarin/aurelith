@@ -6,6 +6,7 @@
  * player's pin (#253). The kingdom has a page of its own (#265): the names over the chart, or the sign at its edge, turn to it.
  */
 import './worldMap.css';
+import { mayTravel } from '../../game/travel';
 import type { ShrineId } from '../../game/types';
 import { regionAt } from '../../world/regions';
 import { STRINGS } from '../strings';
@@ -24,11 +25,13 @@ export interface MapSnapshot {
   z: number;
   facing: number;
   lit: Readonly<Record<ShrineId, boolean>>;
+  /** #265: far towns the hero has walked into. */
+  been: { capital: boolean };
 }
 
 export interface MapHooks {
   /** #253: the hero is to be taken to a town. */
-  travel(place: Place): void;
+  travel(place: Place | AreaName): void;
   opened(): void;
   closed(): void;
 }
@@ -54,7 +57,7 @@ export class WorldMap {
   private cx = 0;
   private cz = 0;
   private scale = 0.9;
-  private snapshot: MapSnapshot = { x: 0, z: 0, facing: 0, lit: { verdant: false, tide: false, sun: false } };
+  private snapshot: MapSnapshot = { x: 0, z: 0, facing: 0, lit: { verdant: false, tide: false, sun: false }, been: { capital: false } };
   private chosen: Place | AreaName | null = null;
   /** Open ground that was clicked. */
   private spot: { x: number; z: number } | null = null;
@@ -96,7 +99,7 @@ export class WorldMap {
     if (this.visible) return;
     this.openedAt = performance.now();
     this.build();
-    this.snapshot = { ...snapshot, lit: { ...snapshot.lit } };
+    this.snapshot = { ...snapshot, lit: { ...snapshot.lit }, been: { ...snapshot.been } };
     this.visible = true;
     this.page = pageAt(snapshot.x, snapshot.z);
     this.begin();
@@ -143,6 +146,8 @@ export class WorldMap {
       this.scale = this.clampScale(0);
       this.cx = (x0 + x1) / 2;
       this.cz = (z0 + z1) / 2;
+      // Whoever leafs through to the kingdom sees at once whether, and how, they get there.
+      if (page === 'kingdom') this.chosen = MARKS.kingdom.areas[0];
     }
     this.clampCentre();
     this.showCard();
@@ -226,7 +231,7 @@ export class WorldMap {
     this.card.addEventListener('click', (event) => {
       const act = (event.target as HTMLElement).closest<HTMLElement>('[data-card]')?.dataset.card;
       if (act === 'pin') this.togglePin(this.wanted());
-      else if (act === 'travel' && this.chosen && 'travel' in this.chosen) {
+      else if (act === 'travel' && this.chosen?.travel && mayTravel(this.chosen.travel, this.snapshot.been)) {
         const place = this.chosen;
         this.close();
         this.hooks.travel(place);
@@ -429,7 +434,9 @@ export class WorldMap {
     const shrine = 'shrine' in chosen ? chosen.shrine : undefined;
     const state = shrine ? (this.snapshot.lit[shrine] ? t.lit : t.unlit) : '';
     const distance = 'icon' in chosen ? (far < 12 ? t.here : t.away(distanceText(far), bearing)) : '';
-    this.card.innerHTML = `<h3>${chosen.name}</h3><p>${chosen.line}</p>${state || distance ? `<small>${state ? `<b class="${state === t.lit ? 'is-lit' : ''}">${state}</b>` : ''}${distance}</small>` : ''}<div class="wm-acts">${'travel' in chosen && chosen.travel ? `<button type="button" data-card="travel" data-ui>${t.travel}</button>` : ''}<button type="button" data-card="pin" data-ui>${this.pinnedAt(chosen) ? t.unpin : t.pin}</button></div>`;
+    const travel = 'travel' in chosen ? chosen.travel : undefined;
+    const open = travel !== undefined && mayTravel(travel, this.snapshot.been);
+    this.card.innerHTML = `<h3>${chosen.name}</h3><p>${chosen.line}</p>${state || distance ? `<small>${state ? `<b class="${state === t.lit ? 'is-lit' : ''}">${state}</b>` : ''}${distance}</small>` : ''}${travel && !open ? `<p class="wm-locked">${t.walkFirst}</p>` : ''}<div class="wm-acts">${open ? `<button type="button" data-card="travel" data-ui>${t.travel}</button>` : ''}<button type="button" data-card="pin" data-ui>${this.pinnedAt(chosen) ? t.unpin : t.pin}</button></div>`;
   }
 
   /* Drawing ------------------------------------------------------------------ */

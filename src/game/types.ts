@@ -274,6 +274,8 @@ export interface SaveData {
   hour?: number;
   /** #265 (save v20): the player has met the white dragon in its hall. */
   dragonMet?: boolean;
+  /** #265 (save v21): the player has been inside Caldrath's walls; the map takes them there now. */
+  capitalSeen?: boolean;
   muted: boolean;
   savedAt: number;
   /** Terrain v2 (#18): replayable ground edits since the journey began. */

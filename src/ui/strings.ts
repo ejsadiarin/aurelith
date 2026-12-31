@@ -26,6 +26,8 @@ export const STRINGS = {
     backToMe: 'Back to me',
     hints: 'Drag to pan · Wheel to zoom · Click a place · Right click sets a pin',
     travel: 'Travel here',
+    walkFirst: 'Walk through the city gate once. After that you can travel here.',
+    capitalOpen: 'You can now travel to Caldrath from the map.',
     pin: 'Set a pin',
     unpin: 'Remove the pin',
     ground: 'Open ground',

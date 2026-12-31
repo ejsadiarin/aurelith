@@ -9,7 +9,7 @@ import { Creator } from './Creator';
 import { STRINGS } from './strings';
 import { hasPicture, iconFor, paintIcon, pictured } from './icons';
 import { PinBoard } from './map/pin';
-import type { Place } from './map/places';
+import type { AreaName, Place } from './map/places';
 import { WorldMap } from './map/WorldMap';
 import { PinSign } from './PinSign';
 import { MapBook } from './map/MapBook';
@@ -76,6 +76,8 @@ export interface QuestState {
   bossActive: boolean;
   bossDefeated: boolean;
   sandbox: boolean;
+  /** #265: the map may take the hero to Caldrath. */
+  capitalSeen: boolean;
 }
 
 export interface TargetInfo {
@@ -109,7 +111,7 @@ export interface UICallbacks {
   /** #137: the minimap was clicked. */
   onMapRequest: () => void;
   /** #253: a town chosen on the map. */
-  onTravel: (place: Place) => void;
+  onTravel: (place: Place | AreaName) => void;
   onPanelClosed: () => void;
   onReturnToTitle: () => void;
   onAutoEquipChanged: (value: boolean) => void;
@@ -206,7 +208,7 @@ export class UI {
   readonly pins = new PinBoard();
   readonly pinSign = new PinSign();
   readonly worldMap = new WorldMap(this.mapBook, { opened: () => this.callbacks.onPanelOpened('map'), closed: () => this.callbacks.onPanelClosed(), travel: (place) => this.callbacks.onTravel(place) }, this.pins);
-  private readonly mapSnapshot = { x: 0, z: 0, facing: 0, lit: { verdant: false, tide: false, sun: false } as Record<ShrineId, boolean> };
+  private readonly mapSnapshot = { x: 0, z: 0, facing: 0, lit: { verdant: false, tide: false, sun: false } as Record<ShrineId, boolean>, been: { capital: false } };
   private openPanelName: PanelName | null = null;
   private selectedSkill: SkillId | null = null;
   private quest: QuestState = {
@@ -216,6 +218,7 @@ export class UI {
     bossActive: false,
     bossDefeated: false,
     sandbox: false,
+    capitalSeen: false,
   };
   private toastTimers = new Map<HTMLElement, number>();
   private bannerTimer = 0;
@@ -868,6 +871,11 @@ export class UI {
   /** #137: the world's trees are known: the maps can be painted. */
   setMapTrees(trees: readonly WorldTree[]): void {
     this.mapBook.setTrees(trees);
+  }
+
+  /** #274: the kingdom stands: its land is surveyed for the maps, so that whoever arrives finds the small map drawn. */
+  surveyKingdom(): void {
+    void this.mapBook.ahead();
   }
 
   /** #137: open the world map over a paused game, or close it. */
@@ -2680,6 +2688,7 @@ export class UI {
     this.mapSnapshot.z = player.z;
     this.mapSnapshot.facing = facing;
     Object.assign(this.mapSnapshot.lit, this.quest.lit);
+    this.mapSnapshot.been.capital = this.quest.capitalSeen;
     this.minimap.update(
       {
         player,

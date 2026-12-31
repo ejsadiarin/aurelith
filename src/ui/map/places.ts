@@ -11,8 +11,9 @@ import { BELL } from '../../world/highbell';
 import plan from '../../world/plan.json';
 import { REGIONS, SITES, type RegionId } from '../../world/regions';
 import { CROWN_POS, SHRINE_POS, TREE_POS, WATERFALL_POS } from '../../world/Terrain';
-import { KINGDOM, onAxis, SQUARES, VILLAGES } from '../../world/kingdom/plan';
+import { AXIS, KINGDOM, onAxis, SQUARES, VILLAGES } from '../../world/kingdom/plan';
 import type { SheetId } from './sheets';
+import type { Travel } from '../../game/travel';
 import type { ShrineId } from '../../game/types';
 
 export type PlaceIcon =
@@ -62,8 +63,8 @@ export interface Place {
   /** Its name is written from this zoom on; `Infinity`: the region's name says it. */
   named: number;
   shrine?: ShrineId;
-  /** #253: the map takes the hero here: where they stand and which way they look (atan2(x, z)). */
-  travel?: { x: number; z: number; facing: number };
+  /** #253: the map takes the hero here. */
+  travel?: Travel;
 }
 
 /** Where the sea meets the land due south of x. */
@@ -108,6 +109,7 @@ export interface AreaName {
   /** Written between these zooms (px per metre). */
   from: number;
   to: number;
+  travel?: Travel;
 }
 
 const landLabel = (id: string): [number, number] => plan.lands.find((l) => l.id === id)!.label as [number, number];
@@ -154,13 +156,16 @@ const along = (f: number, s = 0): { x: number; z: number } => {
 };
 const { capital: CAP } = KINGDOM;
 
+/** #265: on the great street a few steps inside the city gate, looking up at the castle. */
+const INTO_CAPITAL: Travel = { ...along(CAP.r - 26), facing: Math.atan2(-AXIS.x, -AXIS.z), after: 'capital' };
+
 /** The kingdom's page. The castle's mark stands at the foot of what is drawn there. */
 export const KINGDOM_PLACES: readonly Place[] = [
   { id: 'castle', icon: 'castle', x: CAP.x, z: CAP.z + 59, rank: 100, from: 0, named: 0.4, name: 'Royal Castle', line: 'The seat of the crown, on its hill above every roof.' },
   { id: 'market', icon: 'market', ...square('market'), rank: 96, from: 0, named: 0.6, name: 'Great Market', line: 'Two rings of stalls round two fountains, on the way from the gate to the castle.' },
   { id: 'academy', icon: 'academy', ...square('school'), rank: 95, from: 0, named: 0.6, name: 'Knights’ Academy', line: 'Here a pupil becomes a knight. The oaths are carved on a wall in the park.' },
   { id: 'stadium', icon: 'stadium', ...square('lists'), rank: 94, from: 0, named: 0.6, name: 'Stadium', line: 'The year’s tournaments, and the Knights’ Festival.' },
-  { id: 'gate', icon: 'gate', ...along(CAP.r + 16), rank: 93, from: 0, named: 0.6, name: 'City Gate', line: 'Two stone knights as tall as towers stand before it.' },
+  { id: 'gate', icon: 'gate', ...along(CAP.r + 16), rank: 93, from: 0, named: 0.6, name: 'City Gate', line: 'Two stone knights as tall as towers stand before it.', travel: INTO_CAPITAL },
   { id: 'lookout', icon: 'lookout', ...along(KINGDOM.lookout.at), rank: 84, from: 0, named: 0.55, name: 'The Lookout', line: 'Where the King’s Road tops its hill and the whole city opens.' },
   ...VILLAGES.map((v, i): Place => ({ id: `village-${v.id}`, icon: TRADES[v.id][0], x: v.x, z: v.z, rank: 90 - i, from: 0, named: 0.3, name: v.name, line: TRADES[v.id][1] })),
   { id: 'ranks', icon: 'ranks', ...square('ranks'), rank: 62, from: 1.15, named: 1.15, name: 'Five Ranks', line: 'A column for each rank of knighthood, the highest nearest the castle.' },
@@ -170,7 +175,7 @@ export const KINGDOM_PLACES: readonly Place[] = [
 ];
 
 export const KINGDOM_AREAS: readonly AreaName[] = [
-  { id: 'kingdom', name: 'Caldrath', line: 'White walls, and an oath on every one.', x: CAP.x, z: CAP.z - CAP.r - 44, rank: 90, from: 0, to: 1.1 },
+  { id: 'kingdom', name: 'Caldrath', line: 'White walls, and an oath on every one.', x: CAP.x, z: CAP.z - CAP.r - 44, rank: 90, from: 0, to: 1.1, travel: INTO_CAPITAL },
   { id: 'kings-road', name: 'King’s Road', line: 'One straight road to the castle.', ...along(850, 42), rank: 60, from: 0.55, to: 3 },
   { id: 'sea', name: 'The Warm Sea', line: 'Clear shallows, islands, and the last of the old sun on the water.', x: -1330, z: 1110, rank: 45, from: 0, to: 1.6 },
 ];

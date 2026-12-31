@@ -1,3 +1,5 @@
+import { insideCapital } from '../game/travel';
+import { STRINGS } from '../ui/strings';
 import type { OwnHero } from '../game/looks';
 import type { Crowd } from '../world/kingdom/Crowd';
 import type { WhiteDragon } from '../world/kingdom/WhiteDragon';
@@ -159,6 +161,12 @@ export class Game extends SettingsLayer {
       if (dragon) {
         if (dragon.near) this.pilgrim.dragonMet = true;
         dragon.met = this.pilgrim.dragonMet;
+      }
+      if (!this.pilgrim.capitalSeen && !this.trainingRun && this.world.zone === 'valley' && insideCapital(this.playerPos.x, this.playerPos.z)) {
+        this.pilgrim.capitalSeen = true;
+        this.refreshQuest();
+        this.save();
+        this.ui.showTutorial(STRINGS.map.capitalOpen, 4200);
       }
     }
     this.applyDestructionFeedback();
@@ -404,6 +412,7 @@ export class Game extends SettingsLayer {
       sandbox: Boolean(this.pilgrim?.sandbox),
       bossActive: Boolean(this.enemies.activeBoss),
       bossDefeated: Boolean(this.pilgrim?.bossDefeated),
+      capitalSeen: Boolean(this.pilgrim?.capitalSeen),
     };
   }
 

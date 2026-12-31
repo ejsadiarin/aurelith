@@ -55,7 +55,7 @@ import {
 import { Pilgrim } from '../game/Pilgrim';
 import { HERO_CLASSES, type HeroClassDefinition } from '../game/classes';
 import type { ClassId, HeroId, SaveData, ShrineId, SkillId, SpellId } from '../game/types';
-import type { Place } from '../ui/map/places';
+import type { AreaName, Place } from '../ui/map/places';
 import { UI, type QuestState } from '../ui/UI';
 import { STRINGS } from '../ui/strings';
 import { PerfHud } from '../ui/PerfHud';
@@ -634,6 +634,7 @@ export class GameBase {
       this.renderer.setRenderTarget(previous);
       await Promise.all(built).catch(() => undefined);
       this.world.showCapital();
+      this.ui.surveyKingdom();
     })());
   }
 
@@ -1411,7 +1412,7 @@ export class GameBase {
     this.ui.toggleMap();
   }
   /** #253 */
-  protected travelTo(place: Place): void {
+  protected travelTo(place: Place | AreaName): void {
     void place;
   }
   /** `__aurelith.map`. */
@@ -1489,6 +1490,7 @@ export class GameBase {
       sandbox: false,
       bossActive: false,
       bossDefeated: false,
+      capitalSeen: false,
     };
   }
   /** #153: swimming: the arms are not free (`PlayerController`). */
