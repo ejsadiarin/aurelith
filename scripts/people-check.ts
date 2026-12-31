@@ -30,7 +30,8 @@ try {
   await d(`(() => { __a.mood.hour(11); __a.teleport(${mx}, ${mz}); })()`);
   await page.waitForFunction(() => ((window as unknown as { __aurelith: { citizens(): State | null } }).__aurelith.citizens()?.dressing.woman2 ?? 0) > 0, undefined, { timeout: 25_000 });
   await d('__a.pause(true)');
-  await step(12);
+  // Bodies are made one after another: a second or so until everybody near has theirs.
+  await step(120);
   const s = (await state())!;
   check(s.bodies >= 3 && s.drawn[0] + s.drawn[1] > 12, `the market is full: ${s.bodies} near, ${s.drawn[0] + s.drawn[1]} farther off`);
 
