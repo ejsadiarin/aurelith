@@ -347,7 +347,8 @@ export class AirPass extends Pass {
             if (uAir.x > 0.01) {
               vec3 g = glowAt(at, 3.6) * uAir.x;
               g /= 1.0 + 0.28 * max(g.r, max(g.g, g.b));
-              col += (col * 2.1 + 0.012) * g * takes;
+              // Pale stone gives lamplight back even where the moon does not reach.
+              col += (col * 2.1 + (base.a < 0.985 ? 0.05 : 0.012)) * g * takes;
             }
             float close = exp(-dist * 0.0035);
             if (uSky.x > 0.01) {
