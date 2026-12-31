@@ -298,7 +298,11 @@ export class EncounterDirector extends TidalStance {
     else if ((!target || target.kind === 'pet') && !this.inCombat && !this.flight.active) {
       // Between an animal and a person the nearer one has the key.
       const near = this.world.talk.nearest(this.playerPos.x, this.playerPos.z, 2.8);
-      if (near && near.distance < (target?.distance ?? Infinity)) target = { kind: 'talk', label: `Talk to ${this.world.talk.voice(near.id).name}`, distance: near.distance, folk: near.id };
+      if (near && near.distance < (target?.distance ?? Infinity)) {
+        target = { kind: 'talk', label: `Talk to ${this.world.talk.voice(near.id).name}`, distance: near.distance, folk: near.id };
+        // The animal's wish would read like the person's.
+        second = null;
+      }
     }
     this.setInteractPrompt(target, second);
     if (target?.kind === 'shrine') {

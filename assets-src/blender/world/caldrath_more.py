@@ -14,6 +14,7 @@ import numpy as np
 from mathutils import Vector
 
 import caldrath as cd
+import caldrath_bloom as bloom
 from caldrath import IRON, LEAD, PINK, PLASTER, POT, QUOIN, RED, SILL, SLATE, STONE, TIMBER, TIMBER_L, WARM, WHITE, bar, box, put, quad, shade, spin, srgb, stick, timber, turned
 from kit import Soup
 
@@ -204,6 +205,7 @@ def craft():
     cd.pot(s, x1 + 1.05, cy - 1.3, 0.75, 12, WHITE)
     cd.ivy(s, x0 + 0.45, -d - 0.06, 0, 0.55, 3.0, 61)
     put("cd-craft", s)
+    bloom.put("cd-craft-bloom", put, s)
     put("cd-craft-glass", w)
 
 
@@ -247,10 +249,16 @@ def hydrangea(s, x, y, z, r, seed):
     rnd = np.random.default_rng(seed)
     cushion(s, x, y, 0.0, r * 1.05, LEAF, z / r, 7)
     cushion(s, x, y, z - 0.35, r, LEAF, 1.0, 7)
-    for _ in range(5):
-        a, e = rnd.uniform(0, math.tau), rnd.uniform(0.2, 1.3)
-        p = (x + math.cos(a) * math.cos(e) * r, y + math.sin(a) * math.cos(e) * r, z - 0.2 + math.sin(e) * r * 0.75)
-        cushion(s, *p, rnd.uniform(0.12, 0.18), (*shade(WHITE, rnd.uniform(0.9, 1.0)), 0.0), 0.95, 5)
+    for i in range(64):
+        # Leaves all over it, white heads of three blossoms where the sky sees it.
+        a, e = i * 2.39996, math.asin(0.05 + 0.93 * ((i * 0.618) % 1))
+        o = np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)])
+        p = np.array([x, y, z - 0.3]) + o * [r * 1.02, r * 1.02, r * 0.85]
+        if i % 5 == 0:
+            for _ in range(3):
+                bloom.spray(s, p + o * 0.06 + rnd.normal(size=3) * 0.045, o + [0, 0, 0.4], rnd.uniform(0.11, 0.15), (*shade(WHITE, rnd.uniform(0.82, 1.0)), 0.06))
+        else:
+            bloom.spray(s, p - [0, 0, 0.35 * (i % 4 == 1)], o + [0, 0, 0.3], rnd.uniform(0.17, 0.25), (*srgb(bloom.GREENS[i % 3]), 0.04), bloom.LEAF)
 
 
 def tower(s, w, x, y, r, tall):
@@ -367,6 +375,7 @@ def noble():
     for i, (x, y, tall) in enumerate(((-7.25, -5.9, 5.8), (-7.3, -8.2, 4.2), (7.3, -8.6, 4.4), (7.35, -6.6, 3.6))):
         cypress(s, x, y, tall, 30 + i)
     put("cd-noble", s)
+    bloom.put("cd-noble-bloom", put, s)
     put("cd-noble-glass", w)
 
 
@@ -480,6 +489,7 @@ def village():
     cd.barrel(s, x1 - 0.15, -d - 0.4, 0.85)
     cd.ivy(s, x0 + 0.4, -d - 0.06, 0, 0.35, 1.8, 88)
     put("cd-village", s)
+    bloom.put("cd-village-bloom", put, s)
     put("cd-village-glass", w)
 
 

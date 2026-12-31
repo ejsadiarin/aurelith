@@ -13,10 +13,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import numpy as np
 
+import caldrath_bloom as bloom
 import highbell as hb
 import kit
 from build import beam as raw_beam, shade
-from highbell import arc, arch_wall, box, greens, ivy, mark, put, quad, spin
+from highbell import arc, arch_wall, box, mark, put, quad, spin
 from kit import Soup, srgb
 
 ARGS = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
@@ -83,21 +84,13 @@ def bar(s, x0, x1, y0, y1, z0, z1, col, _bevel=0):
     stick(s, (*c, min(z0, z1)), (*c, max(z0, z1)), abs(x1 - x0), abs(y1 - y0), col)
 
 
-def blooms(s, x0, x1, y, z, colour, seed, k=1.0):
-    """A full box of flowers: a low cushion of leaf with blossoms standing out of it."""
-    rnd = np.random.default_rng(seed)
-    n = max(2, int((x1 - x0) / 0.3))
-    for i in range(n):
-        x = x0 + (x1 - x0) * (i + 0.5) / n
-        g = srgb([0x3E6B2E, 0x4F8236, 0x67983E][rnd.integers(3)])
-        r = 0.2 * k * rnd.uniform(0.85, 1.2)
-        spin(s, [(0.01, -0.5 * r), (0.9 * r, -0.2 * r), (r, 0.3 * r), (0.6 * r, 0.8 * r), (0.01, r)], 6, (*g, 0.0), (x, y + rnd.uniform(-0.04, 0.04), z))
-        for _ in range(5):
-            p = np.array([x + rnd.normal() * 0.13 * k, y - rnd.uniform(0.02, 0.24) * k, z + rnd.uniform(0.0, 0.26) * k])
-            hb.houses.leaf(s, p, (rnd.normal() * 0.3, -1, 0.55), 0.095 * k * rnd.uniform(0.8, 1.25), (*colour, 0.0) if len(colour) == 3 else colour, rnd.uniform(0, 6))
-    for i in range(len(s.c)):
-        if s.c[i].shape[1] == 3:
-            s.c[i] = np.concatenate([s.c[i], np.zeros((len(s.c[i]), 1), np.float32)], 1)
+def blooms(s, x0, x1, y, z, colour, seed, k=1.0, a=0.12):
+    """A full box of flowers, in sprays (caldrath_bloom.py)."""
+    bloom.tuft(s, x0, x1, y, z, colour, seed, k, a)
+
+
+def ivy(s, x, y, z, w, h, seed):
+    bloom.climber(s, x, y, z, w, h, seed)
 
 
 def room(w, x0, x1, y, z0, z1):
@@ -567,6 +560,7 @@ def common(name, wide, deep, h1, h2, rise, seed, cross=True, shop=None):
     if not shop:
         bench(s, -side * wide * 0.24, f - 0.4)
     put(name, s)
+    bloom.put(f"{name}-bloom", put, s)
     put(f"{name}-glass", w)
 
 
@@ -684,6 +678,7 @@ def tavern():
     for i, a in enumerate((-0.95, 1.4)):
         pot(s, a, f - 0.5, 1.1, 40 + i, WHITE)
     put("cd-tavern", s)
+    bloom.put("cd-tavern-bloom", put, s)
     put("cd-tavern-glass", w)
 
 
@@ -720,8 +715,9 @@ def lamp():
     stick(s, (-0.55, 0, 2.55), (0.55, 0, 2.55), 0.04, 0.04, IRON)
     for sx in (-1, 1):
         spin(s, [(0.001, 1.98), (0.2, 2.02), (0.27, 2.2), (0.001, 2.2)], 10, IRON, (sx * 0.48, 0, 0))
-        blooms(s, sx * 0.48 - 0.2, sx * 0.48 + 0.2, 0.05, 2.26, PINK, 900 + sx, 1.2)
+        blooms(s, sx * 0.48 - 0.2, sx * 0.48 + 0.2, 0.05, 2.24, PINK, 900 + sx, 1.25, 0.24)
     put("cd-lamp", s)
+    bloom.put("cd-lamp-bloom", put, s)
     put("cd-lamp-glass", w)
 
 

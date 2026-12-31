@@ -4,6 +4,7 @@ import { masonry } from '../anime/masonry';
 import { waterMaterial } from '../anime/WaterPass';
 import { fountainSpray } from './spray';
 import type { Person } from './people';
+import { lawnsOf, type Lawns } from './lawns';
 import { ASCENT, AXIS, faceOf, FACE, FINISHED, KINGDOM, kingdomPlan, TONE, type Block, type Paving, type Royal, type Shape, type Stand } from './plan';
 
 const CELL = 128;
@@ -51,6 +52,7 @@ export class KingdomBlocks {
   readonly people: readonly Person[];
   private readonly ways: readonly Paving[];
   private readonly paving = masonry('ways');
+  private readonly lawns: Lawns;
   /** Moat and basins: clear water like the world's own, for `waterScene`. */
   readonly water: readonly THREE.Mesh[];
   private readonly material = masonry('castle');
@@ -64,6 +66,8 @@ export class KingdomBlocks {
     const shapes = { box: unit('box'), roof: unit('roof'), round: unit('round'), cone: unit('cone') };
     const cells = new Map<string, Block[]>();
     const plan = kingdomPlan(ground, royal);
+    this.lawns = lawnsOf(plan.paving, plan.city, ground);
+    plan.city.push(...this.lawns.stands);
     this.city = plan.city;
     this.people = plan.people;
     for (const b of plan.blocks) {
@@ -117,10 +121,10 @@ export class KingdomBlocks {
     const { ways: paving, ground } = this;
     const cells = new Map<string, number[]>();
     const { x: cx, z: cz } = KINGDOM.capital;
-    const along = ([x, z]: number[]): number => (x - cx) * AXIS.x + (z - cz) * AXIS.z;
-    const beside = ([x, z]: number[]): number => -(x - cx) * AXIS.z + (z - cz) * AXIS.x;
+    const along = ([x, z]: readonly number[]): number => (x - cx) * AXIS.x + (z - cz) * AXIS.z;
+    const beside = ([x, z]: readonly number[]): number => -(x - cx) * AXIS.z + (z - cz) * AXIS.x;
     /** The part of a convex piece on which `side` is not negative. */
-    const cut = (shape: number[][], side: (p: number[]) => number): number[][] =>
+    const cut = (shape: ReadonlyArray<readonly number[]>, side: (p: readonly number[]) => number): Array<readonly number[]> =>
       shape.flatMap((p, i) => {
         const q = shape[(i + 1) % shape.length];
         const [m, n] = [side(p), side(q)];
@@ -130,7 +134,7 @@ export class KingdomBlocks {
       });
     /** Paves round what has a floor of its own: two floors at one height show through each other in torn seams. */
     const quad = (a: number[], b: number[], c: number[], d: number[]): void => around([a, b, c, d], 0);
-    const around = (shape: number[][], k: number): void => {
+    const around = (shape: ReadonlyArray<readonly number[]>, k: number): void => {
       if (shape.length < 3) return;
       if (k === FLOORED.length) return lay(shape);
       const { from, to, half } = FLOORED[k];
@@ -142,7 +146,7 @@ export class KingdomBlocks {
       around(cut(middle, (p) => beside(p) - half), k + 1);
       around(cut(middle, (p) => -half - beside(p)), k + 1);
     };
-    const lay = (shape: number[][]): void => {
+    const lay = (shape: ReadonlyArray<readonly number[]>): void => {
       const [a] = shape;
       const key = `${Math.floor(a[0] / (CELL * 2))},${Math.floor(a[1] / (CELL * 2))}`;
       let out = cells.get(key);
@@ -198,6 +202,8 @@ export class KingdomBlocks {
         }
       }
     }
+    for (const piece of this.lawns.paved) around(piece, 0);
+    this.kerbs();
     const tone = new THREE.Color(0xb3a58c);
     for (const position of cells.values()) {
       const g = new THREE.BufferGeometry();
@@ -209,6 +215,41 @@ export class KingdomBlocks {
       mesh.receiveShadow = true;
       this.group.add(mesh);
     }
+  }
+
+  /** A low course of pale stone along the market's lawns. */
+  private kerbs(): void {
+    const { ground } = this;
+    const [wide, tall] = [0.26, 0.3];
+    const position: number[] = [];
+    const color: number[] = [];
+    const tone = new THREE.Color(0xd2c5ac);
+    for (const [a, b, na, nb] of this.lawns.kerbs) {
+      const ring = ([x, z]: readonly [number, number], [nx, nz]: readonly [number, number]): number[][] => {
+        const y = ground(x, z);
+        const [ix, iz] = [x - nx * wide, z - nz * wide];
+        return [[x, y - 0.1, z], [x, y + tall, z], [ix, y + tall, iz], [ix, y - 0.1, iz]];
+      };
+      const [p, q] = [ring(a, na), ring(b, nb)];
+      // Its faces look outward whichever way round the two ends come.
+      const turned = (b[0] - a[0]) * na[1] - (b[1] - a[1]) * na[0] > 0;
+      for (let k = 0; k < 3; k++) {
+        const face = [p[k], q[k], q[k + 1], p[k], q[k + 1], p[k + 1]];
+        for (const v of turned ? face.reverse() : face) {
+          position.push(...v);
+          color.push(tone.r, tone.g, tone.b, FACE.plain);
+        }
+      }
+    }
+    if (position.length === 0) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(color, 4));
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, this.material);
+    mesh.receiveShadow = true;
+    this.group.add(mesh);
   }
 
   dispose(): void {

@@ -103,14 +103,14 @@ def shield(s, M, x, y, z, w, h, lite=False):
     s.merge(q, M)
 
 
-def pane(s, w, cx, y, foot, hw, tall, glass=cc.SKYGLASS, lights=2):
+def pane(s, w, cx, y, foot, hw, tall, lights=2):
     """A pointed window in a pale frame with a sill, for a wall that faces -y."""
     rise = hw * 1.7
     spring = foot + tall - rise
     p = pointed(cx, hw, spring, rise, 3)
     v = np.concatenate([[(cx, y, foot + tall * 0.4)], [(cx - hw, y, foot)], [(a, y, b) for a, b in p], [(cx + hw, y, foot)]])
     m = len(v)
-    w.add(v, [[0, i, i + 1] for i in range(1, m - 1)] + [[0, m - 1, 1]], glass, n=np.tile([0, -1.0, 0], (m, 1)))
+    w.add(v, [[0, i, i + 1] for i in range(1, m - 1)] + [[0, m - 1, 1]], cc.leaded(v, cx, foot, hw, tall), n=np.tile([0, -1.0, 0], (m, 1)))
     moulding(s, cx, hw, foot, spring, rise, y, 0.3, 0.36, PALE, 3)
     brick(s, I, cx - 0.05, cx + 0.05, y - 0.14, y, foot, spring + rise * 0.5, PALE)
     brick(s, I, cx - hw - 0.45, cx + hw + 0.45, y - 0.55, y, foot - 0.35, foot, PALE)
@@ -297,7 +297,7 @@ def outer_wall(s, w, sy, m, lite):
             p = [(-0.7, 10.3), (0.7, 10.3), (0.7, 12.0), (0, 13.4), (-0.7, 12.0)]
             quad(q, (-1.0, 1.27, 10.0), (1.0, 1.27, 10.0), (1.0, 1.27, 12.3), (-1.0, 1.27, 12.3), PALE, (0, -1, 0))
             q.add(np.array([(-1.0, 1.27, 12.3), (1.0, 1.27, 12.3), (0, 1.27, 14.1)]), [[0, 1, 2]], PALE, n=np.tile([0, -1.0, 0], (3, 1)))
-            g.add(np.array([(x, 1.24, z) for x, z in p]), [[0, 1, 2], [0, 2, 4], [4, 2, 3]], cc.SKYGLASS, n=np.tile([0, -1.0, 0], (5, 1)))
+            g.add(np.array([(x, 1.24, z) for x, z in p]), [[0, 1, 2], [0, 2, 4], [4, 2, 3]], cc.leaded([(x, 1.24, z) for x, z in p], 0, 10.3, 0.7, 3.1), n=np.tile([0, -1.0, 0], (5, 1)))
             ledge(q, h + 0.02, -0.34, 0, mid - 0.35, mid + 0.25, PALE)
             quad(q, (-h, -0.37, mid - 0.2), (h, -0.37, mid - 0.2), (h, -0.37, mid + 0.08), (-h, -0.37, mid + 0.08), GOLD, (0, -1, 0))
             ledge(q, h + 0.03, -0.4, 0, TOP - 0.5, TOP + 0.1, PALE)

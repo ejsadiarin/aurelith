@@ -49,6 +49,48 @@ void paneRoom(vec3 pane, float house, float evening, vec3 toEye, vec3 n, out vec
 }
 `;
 
+/**
+ * Leaded windows of castle, academy and stadium (`leaded` in caldrath_castle.py; vertex alpha 0.5): red and green run across
+ * the window, blue is its own number. Small diamonds in lead, each its own tone, a coloured border, roundels up the middle;
+ * by night candlelight stands low behind them. The lattice is measured in metres of the world and fades before it shimmers.
+ */
+const LEADED_GLSL = /* glsl */ `
+void leadedPane(vec3 pane, vec3 at, vec3 n, float slant, float evening, out vec3 body, out vec3 light) {
+  float own = floor(pane.z * 64.0 + 0.5);
+  vec2 side = normalize(vec2(-n.z, n.x) + 1e-5);
+  vec2 q = vec2(dot(at.xz, side), at.y * 0.72) / 0.46;
+  vec2 d = vec2(q.x + q.y, q.x - q.y);
+  vec2 cell = floor(d);
+  vec2 edge = min(fract(d), 1.0 - fract(d));
+  float px = max(fwidth(q.x), fwidth(q.y)) * 1.4;
+  float fine = 1.0 - smoothstep(0.22, 0.6, px);
+  float lead = (1.0 - smoothstep(0.045, 0.045 + px, min(edge.x, edge.y))) * fine;
+  float a = roomHash(cell.x * 1.7 + cell.y * 7.3 + own), b = roomHash(cell.x * 3.1 - cell.y * 5.9 + own * 1.3);
+  // The border along both sides, with its own line of lead.
+  float in_ = min(pane.x, 1.0 - pane.x);
+  float wide = fwidth(pane.x);
+  float rim = 1.0 - smoothstep(0.13, 0.13 + wide, in_);
+  lead = max(lead, (1.0 - smoothstep(0.012, 0.012 + wide, abs(in_ - 0.13))) * (1.0 - smoothstep(0.04, 0.12, wide)));
+  float kind = roomHash(own + 0.7);
+  vec3 dye = kind < 0.34 ? vec3(0.85, 0.2, 0.16) : kind < 0.67 ? vec3(0.16, 0.42, 0.82) : vec3(0.2, 0.6, 0.38);
+  vec3 gold = vec3(0.95, 0.66, 0.2);
+  vec3 clear = mix(vec3(0.5, 0.7, 0.74), vec3(0.78, 0.84, 0.7), a);
+  vec3 glass = b < 0.08 ? gold : b < 0.13 ? dye : clear;
+  glass = mix(mix(vec3(0.62, 0.76, 0.72), glass, fine), mix(dye, gold, step(0.72, a) * fine), rim);
+  // By day the sky lies in it, every pane a little askew.
+  float tilt = mix(0.5, b, fine);
+  float up = clamp(pane.y * 0.7 + tilt * 0.5 + 0.25 * slant, 0.0, 1.0);
+  body = glass * mix(vec3(0.12, 0.17, 0.25), vec3(0.48, 0.66, 0.95), up * up);
+  // By night the hall behind: candles low, dark under the vault.
+  vec2 c = vec2((pane.x - 0.5) * 1.7, (pane.y - 0.26) * 1.55);
+  float glow = exp(-1.5 * dot(c, c));
+  light = mix(glass, vec3(1.0), 0.18) * mix(vec3(0.2, 0.06, 0.014), vec3(1.4, 0.68, 0.24), glow) * mix(1.0, 0.68 + 0.6 * a, fine) * (0.72 + 0.4 * roomHash(own + 4.1)) * evening;
+  body *= mix(1.0, 0.4, evening);
+  body = mix(body, vec3(0.012, 0.012, 0.016), lead);
+  light *= 1.0 - 0.94 * lead;
+}
+`;
+
 /** `paneRoom` in a material whose panes carry it. `rest`: what the others do. */
 function withRooms(material: THREE.MeshStandardMaterial, rest: string, key: string): void {
   material.onBeforeCompile = (shader) => {
@@ -80,7 +122,33 @@ function withRooms(material: THREE.MeshStandardMaterial, rest: string, key: stri
 /** The panes of the kingdom's other houses: cool and dim by day, lit from inside when evening comes (`CapitalScene.dusk`). */
 export function houseGlass(): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, emissive: 0xffa94f });
-  withRooms(material, '', 'aurelith-house-glass-1');
+  withRooms(
+    material,
+    /* glsl */ `else if (vColor.a > 0.4) {
+          vec3 body, light;
+          leadedPane(vColor.rgb, vAt, normalize(vFacing), 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), shopLight.x, body, light);
+          diffuseColor.rgb = body;
+          totalEmissiveRadiance = light;
+        }`,
+    'aurelith-house-glass-2',
+  );
+  const rooms = material.onBeforeCompile;
+  material.onBeforeCompile = (shader, renderer) => {
+    rooms.call(material, shader, renderer);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;\nvarying vec3 vFacing;').replace(
+      '#include <begin_vertex>',
+      /* glsl */ `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+        mat4 stands = modelMatrix * instanceMatrix;
+      #else
+        mat4 stands = modelMatrix;
+      #endif
+      vAt = (stands * vec4(position, 1.0)).xyz;
+      vFacing = mat3(stands) * normal;`,
+    );
+    // After `ROOM_GLSL`, whose hash it uses.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;\nvarying vec3 vFacing;').replace('void main() {', `${LEADED_GLSL}\nvoid main() {`);
+  };
   return material;
 }
 

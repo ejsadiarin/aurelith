@@ -31,7 +31,8 @@ SLATE = (*srgb(0x43609C), 0.25)
 GOLD = (*srgb(0xE3AE42), 0.0)
 FLOOR = (*srgb(0xD8CCB4), 0.75)
 WARM = (*srgb(0xFFB45C), 0.0)
-SKYGLASS = (*srgb(0x4E6C9C), 0.0)
+# Alpha 0.5: leaded panes.
+SKYGLASS = (*srgb(0x4E6C9C), 0.5)
 WOOD = (*srgb(0x5E3B26), 0.0)
 # The dragon that lives here is white: so are the castle's horns and claws.
 IVORY = (*srgb(0xFFFBF2), 0.0)
@@ -107,7 +108,14 @@ def moulding(s, cx, hw, foot, spring, rise, y, wide, out, col, n=9):
                 quad(s, (u[0], y - out, u[1]), (v[0], y - out, v[1]), (v[0], y, v[1]), (u[0], y, u[1]), tint(col, 0.9), d / ln)
 
 
-def lancet(s, w, cx, y, foot, hw, tall, glass=SKYGLASS, lights=2):
+def leaded(v, cx, foot, hw, tall, seed=0.0):
+    """Colours of a window's glass: how far across and up it a point lies, the window's own number, 0.5 for `leadedPane` (shopLight.ts)."""
+    v = np.asarray(v, float)
+    own = (cx * 0.37 + foot * 0.61 + v[0][1] * 0.13 + tall * 0.29 + seed) % 1.0
+    return np.stack([np.clip((v[:, 0] - cx) / hw / 2 + 0.5, 0, 1), np.clip((v[:, 2] - foot) / tall, 0, 1), np.full(len(v), own), np.full(len(v), SKYGLASS[3])], 1)
+
+
+def lancet(s, w, cx, y, foot, hw, tall, lights=2):
     """A tall pointed window with glass, a stone post between its lights and a small eye above them."""
     rise = hw * 1.7
     spring = foot + tall - rise
@@ -116,7 +124,7 @@ def lancet(s, w, cx, y, foot, hw, tall, glass=SKYGLASS, lights=2):
     c = np.array([(cx, y, foot + tall * 0.4)])
     v = np.concatenate([c, v])
     m = len(v)
-    w.add(v, [[0, i, i + 1] for i in range(1, m - 1)] + [[0, m - 1, 1]], glass, n=np.tile([0, -1.0, 0], (m, 1)))
+    w.add(v, [[0, i, i + 1] for i in range(1, m - 1)] + [[0, m - 1, 1]], leaded(v, cx, foot, hw, tall), n=np.tile([0, -1.0, 0], (m, 1)))
     moulding(s, cx, hw, foot, spring, rise, y, 0.42, 0.5, PALE, 7)
     if lights > 1:
         box(s, cx - 0.13, cx + 0.13, y - 0.22, y + 0.05, foot, spring + rise * 0.25, PALE, 0.03)

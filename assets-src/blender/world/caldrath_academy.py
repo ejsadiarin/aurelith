@@ -10,6 +10,7 @@ import math
 
 import numpy as np
 
+import caldrath_bloom as bloom
 import caldrath_castle as cc
 import highbell as hb
 from caldrath_castle import GOLD, IVORY, PALE, SLATE, STONE, STONE_S, WARM, WOOD, banner, box, brick, crest, horn, moulding, pointed, put, quad, shade, spin, srgb, tint, turned, wall
@@ -35,7 +36,7 @@ def both(s, w, q, g, M):
     w.merge(g, M)
 
 
-def near_lancet(s, w, cx, y, foot, hw, tall, glass=cc.SKYGLASS, lights=2):
+def near_lancet(s, w, cx, y, foot, hw, tall, lights=2):
     """The castle's window with fewer faces: glass, a pale rim, a post and bars, a sill."""
     n = 6 if hw > 1.2 else 4
     rise = hw * 1.7
@@ -43,7 +44,7 @@ def near_lancet(s, w, cx, y, foot, hw, tall, glass=cc.SKYGLASS, lights=2):
     p = pointed(cx, hw, spring, rise, n)
     v = np.concatenate([[(cx, y, foot + tall * 0.4), (cx - hw, y, foot)], [(q[0], y, q[1]) for q in p], [(cx + hw, y, foot)]])
     m = len(v)
-    w.add(v, [[0, i, i + 1] for i in range(1, m - 1)] + [[0, m - 1, 1]], glass, n=np.tile([0, -1.0, 0], (m, 1)))
+    w.add(v, [[0, i, i + 1] for i in range(1, m - 1)] + [[0, m - 1, 1]], cc.leaded(v, cx, foot, hw, tall), n=np.tile([0, -1.0, 0], (m, 1)))
     moulding(s, cx, hw, foot, spring, rise, y, min(0.42, 0.2 + hw * 0.18), 0.4, PALE, n)
     flat = lambda a, b, z0, z1, o: quad(s, (a, y - o, z0), (b, y - o, z0), (b, y - o, z1), (a, y - o, z1), PALE, (0, -1, 0))
     if lights > 1:
@@ -55,13 +56,13 @@ def near_lancet(s, w, cx, y, foot, hw, tall, glass=cc.SKYGLASS, lights=2):
     brick(s, I, cx - hw - 0.5, cx + hw + 0.5, y - 0.6, y, foot - 0.35, foot, PALE)
 
 
-def far_lancet(s, w, cx, y, foot, hw, tall, glass=cc.SKYGLASS, lights=2):
+def far_lancet(s, w, cx, y, foot, hw, tall, lights=2):
     """From across the city a window is its glass in a pale rim."""
     k = hw * 1.7
-    for o, m, c, d in ((s, 0.36, PALE, 0.04), (w, 0.0, glass, 0.08)):
+    for o, m, c, d in ((s, 0.36, PALE, 0.04), (w, 0.0, None, 0.08)):
         h = hw + m
         v = np.array([(cx - h, y - d, foot - m), (cx + h, y - d, foot - m), (cx + h, y - d, foot + tall - k), (cx, y - d, foot + tall + m * 1.4), (cx - h, y - d, foot + tall - k)])
-        o.add(v, [[0, 1, 2], [0, 2, 4], [4, 2, 3]], c, n=np.tile([0, -1.0, 0], (5, 1)))
+        o.add(v, [[0, 1, 2], [0, 2, 4], [4, 2, 3]], cc.leaded(v, cx, foot, hw, tall) if o is w else c, n=np.tile([0, -1.0, 0], (5, 1)))
 
 
 lancet = near_lancet
@@ -246,7 +247,7 @@ def ivy(s, M, x, z, wide, high, seed):
     if LITE:
         return
     q = Soup()
-    hb.ivy(q, x, -0.06, z, wide, high, seed)
+    bloom.climber(q, x, -0.06, z, wide * 1.3, high, seed, 0.03)
     s.merge(q, M)
 
 
@@ -797,6 +798,7 @@ def make():
                     part(s, w)
                     print("  ", part.__name__, s.tris() - n)
                 put(f"cd-academy{tag}", s)
+                bloom.put(f"cd-academy{tag}-bloom", put, s)
                 put(f"cd-academy{tag}-glass", w)
     flame()
     import caldrath_campus
