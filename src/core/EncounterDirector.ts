@@ -295,9 +295,10 @@ export class EncounterDirector extends TidalStance {
     if (!target) target = this.homeTarget();
     // #233: the folk of Lastlight have a word for whoever stops by.
     if (this.dialogue.open) target = null;
-    else if (!target && !this.inCombat && !this.flight.active) {
+    else if ((!target || target.kind === 'pet') && !this.inCombat && !this.flight.active) {
+      // Between an animal and a person the nearer one has the key.
       const near = this.world.talk.nearest(this.playerPos.x, this.playerPos.z, 2.8);
-      if (near) target = { kind: 'talk', label: `Talk to ${this.world.talk.voice(near.id).name}`, distance: near.distance, folk: near.id };
+      if (near && near.distance < (target?.distance ?? Infinity)) target = { kind: 'talk', label: `Talk to ${this.world.talk.voice(near.id).name}`, distance: near.distance, folk: near.id };
     }
     this.setInteractPrompt(target, second);
     if (target?.kind === 'shrine') {
