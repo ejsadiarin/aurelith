@@ -35,7 +35,7 @@ interface Sitting {
  * a hand on his belly, an arm hanging down before the seat.
  */
 export const LOUNGE: Sitting = {
-  hips: new THREE.Vector3(0.2, 1.62, 0.08),
+  hips: new THREE.Vector3(0.2, 1.62, 0.2),
   yaw: Math.PI / 2,
   seat: {
     turns: { pelvis: [-1.12, 0, 0], spine_02: [-0.05, 0, 0.05], neck_01: [-0.1, 0, 0.15], Head: [0, 0, 0.3] },
@@ -43,7 +43,7 @@ export const LOUNGE: Sitting = {
       thigh_l: ['calf_l', 0.1, 0.72, 0.66], calf_l: ['foot_l', 0.04, -0.1, 1], foot_l: ['ball_l', 0.2, 0.72, 0.6],
       thigh_r: ['calf_r', -0.1, 0.78, 0.6], calf_r: ['foot_r', -0.05, -0.2, 1], foot_r: ['ball_r', -0.25, 0.62, 0.7],
       upperarm_l: ['lowerarm_l', 0.4, 0.3, 0.87], lowerarm_l: ['hand_l', -0.9, 0.32, 0.3], hand_l: ['middle_01_l', -0.9, -0.4, 0.2],
-      upperarm_r: ['lowerarm_r', -0.85, -0.4, 0.12], lowerarm_r: ['hand_r', -0.12, -1, 0.05], hand_r: ['middle_01_r', -0.03, -1, 0.12],
+      upperarm_r: ['lowerarm_r', -0.46, -0.88, 0.1], lowerarm_r: ['hand_r', -0.16, -0.97, 0.18], hand_r: ['middle_01_r', -0.08, -0.97, 0.24],
     },
   },
 };
