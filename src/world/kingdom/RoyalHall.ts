@@ -6,6 +6,7 @@ import { mood } from '../anime/moods';
 import { addShelter } from '../anime/shelter';
 import { daylight } from '../anime/royal';
 import { waxed } from '../anime/AirPass';
+import { CourtShield, vaultAt } from './CourtShield';
 import { WhiteDragon } from './WhiteDragon';
 
 /** Metres from the gate's veil at which it begins to clear, and at which it is gone. */
@@ -26,6 +27,8 @@ export class RoyalHall {
   /** Everything in the castle's space that outlives the hall's own sight: the dragon. */
   readonly outside = new THREE.Group();
   dragon: WhiteDragon | null = null;
+  /** The roof of its court. */
+  readonly shield = new CourtShield();
   /** World time since the last frame: it stands still when the game does. */
   passed = 0;
   /** Where the player stands, in the world: the dragon watches them, not the camera. */
@@ -65,6 +68,15 @@ export class RoyalHall {
     if (shaft) shaft.renderOrder = 3;
     this.veilMesh = add('cd-royal-veil', this.veil, castle);
     if (this.veilMesh) this.veilMesh.renderOrder = 4;
+    this.shield.mesh.matrixAutoUpdate = false;
+    this.shield.mesh.matrix.copy(castle);
+    this.group.add(this.shield.mesh);
+  }
+
+  /** Height of the shield over a point of the world: there the rain stops. */
+  vault(x: number, z: number): number {
+    const p = this.within.set(x, 0, z).applyMatrix4(this.inverse);
+    return vaultAt(p.x, p.z) + this.outside.position.y;
   }
 
   /** The dragon moves in. */
@@ -92,6 +104,7 @@ export class RoyalHall {
     this.passed = 0;
     this.outside.visible = far < (this.dragon?.home ? SEEN : SEEN_FLYING);
     this.dragon?.update(dt, this.heroIn.copy(this.hero).applyMatrix4(this.inverse));
+    this.shield.update(dt, this.dragon?.passing ?? false);
     this.group.visible = far < SEEN && y > -30;
     waxed.value = (1 - THREE.MathUtils.smoothstep(z, 20, 30)) * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 15, 18)) * (z > -32 && y > -2 && y < 40 ? 1 : 0);
     if (!this.group.visible) return;

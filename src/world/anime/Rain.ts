@@ -276,7 +276,7 @@ export class Rain {
           // The heavier it rains the more of them; a crown lets few through.
           float much = M_RAIN * (p.y < cell.g && (cell.a < 7.5 || cell.a > 15.5) ? 0.16 : 1.0);
           float d = distance(p, cameraPosition);
-          float shown = step(pick, much) * step(cell.r + 0.04, p.y) * smoothstep(0.8, 4.0, d) * smoothstep(box.x * 0.5, box.x * 0.36, d);
+          float shown = step(pick, much) * (1.0 - moodRoofed(p)) * step(cell.r + 0.04, p.y) * smoothstep(0.8, 4.0, d) * smoothstep(box.x * 0.5, box.x * 0.36, d);
           vec3 dir = normalize(v);
           vec3 side = normalize(cross(dir, p - cameraPosition));
           // Few heavy drops, many fine ones.

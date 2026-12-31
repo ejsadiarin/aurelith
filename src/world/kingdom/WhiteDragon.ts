@@ -418,6 +418,12 @@ export class WhiteDragon {
     this.tend = this.attended ? 1 : 0;
   }
 
+  /** It is about to pass through the roof of its court, or in the middle of it. */
+  get passing(): boolean {
+    const { doing, at } = this;
+    return doing === 'crouch' || (doing === 'climb' && at.y < 56) || (doing === 'down' && at.y < 104 && at.y > 24);
+  }
+
   get home(): boolean {
     return this.doing === 'rest' || this.doing === 'crouch' || this.doing === 'fold';
   }

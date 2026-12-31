@@ -1007,7 +1007,8 @@ export class World {
   private readonly rain = new Rain({
     ground: (x, z) => this.terrainField.heightAt(x, z),
     water: (x, z) => this.waterTop(x, z),
-    roof: (x, z, fromY, depth) => this.valleyPhysics.surfaceBelow(x, z, fromY, depth),
+    // #282: over the dragon's court a vault of light keeps it out.
+    roof: (x, z, fromY, depth) => Math.max(this.valleyPhysics.surfaceBelow(x, z, fromY, depth), this.capital?.royal.vault(x, z) ?? -Infinity),
     crown: (x, z) => {
       for (const [tx, tz, r, up] of BIG_CROWNS) if (Math.hypot(x - tx, z - tz) < r) return this.terrainField.heightAt(tx, tz) + up;
       return this.scatterField?.crownOver(x, z) ?? -Infinity;
