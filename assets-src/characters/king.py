@@ -1,5 +1,5 @@
 """Darius Dragonheart, king of Caldrath (#276): one of the ten Black Knights, called the White Knight. Second model: about 37 to look at,
-short white spikes, a scar over his left eye, black steel edged with gold, a white cape, the golden crown of wings, the gloves of his house.
+white hair slicked back, a scar over his left eye, black steel edged with gold, a white cape, the golden crown of wings, the gloves of his house.
 
     python3 assets-src/characters/king.py .cache/king.vrm            # about 15 s; --bare leaves armour and cape out, to judge the figure
 
@@ -90,54 +90,28 @@ h.LOCKS.clear()
 at_ = h.at_
 
 
-def spike(name, wide, root, tip, lift, peak=0.36, bend=0.0):
-    """A lock that stands: from its root on the skull, bowed outward by `lift` (off, row, z), to a sharp tip."""
-    a, b, up = (np.array(q, float) for q in (root, tip, lift))
-    at_(name, wide, *[tuple(a + (b - a) * k + up * math.sin(math.pi * k**0.8) + np.array([bend, 0, 0]) * math.sin(math.pi * k)) for k in (0, 0.22, 0.48, 0.75, 1)], peak=peak)
-
-
-# Over the band: thrown up and back, narrow and sharp, every tip its own height. What lies behind the crown of the head runs down the skull: seen from
-# behind, a lock that points at one is a petal.
-for k_, (o_, w_, x_, y_) in enumerate([(-34, 8.5, -9, 15), (-24, 9, -4, 4), (-14, 9.5, -7, 8), (-4, 10, -1, -3), (6, 9.5, 5, 4), (16, 10, 2, -1), (26, 9, 8, 9), (35, 8, 7, 17)]):
-    d_ = (abs(o_) / 36) ** 2
-    spike(f"q{k_}", w_, (o_, 62 + 7 * d_, 557 + 7 * d_), (o_ * 1.1 + x_, y_ + 5, 588 + 6 * d_), (0, -4, -10), 0.38)
-for k_, (o_, w_, x_, y_) in enumerate([(-43, 9.5, -9, 27), (-31, 10, -9, 13), (-18, 10.5, -2, 8), (-6, 11, -5, 2), (8, 11, 5, 7), (20, 10.5, 1, 5), (32, 10, 9, 16), (43, 9.5, 8, 24)]):
-    d_ = (abs(o_) / 42) ** 2
-    spike(f"r{k_}", w_, (o_, 36 + 17 * d_, 577), (o_ * 1.06 + x_, y_ + 5, 632), (o_ * 0.10, -7, -3), 0.36)
-for k_, (o_, w_, x_, y_) in enumerate([(-46, 11, -7, 48), (-33, 12, -6, 33), (-17, 12.5, 2, 27), (0, 13, -5, 21), (16, 12.5, 4, 29), (32, 12, 4, 31), (46, 11, 8, 46)]):
-    d_ = (abs(o_) / 44) ** 2
-    spike(f"s{k_}", w_, (o_, 29 + 18 * d_, 606), (o_ * 1.04 + x_, y_, 676 - 10 * d_), (o_ * 0.12, -9, 5), 0.4)
-for k_, (o_, w_, x_, y_) in enumerate([(-38, 13, -4, 74), (-20, 14, -4, 70), (0, 14, 3, 66), (20, 14, 3, 72), (38, 13, 5, 75)]):
-    d_ = (abs(o_) / 36) ** 2
-    spike(f"t{k_}", w_, (o_ * 0.9, 34 + 9 * d_, 634), (o_ * 0.98 + x_ * 0.6, y_ - 14, 668 - 14 * d_), (o_ * 0.10, -4, 12), 0.45)
+# Slicked back (owner: no volume): long flat locks from the brow over the skull, close at the sides, sharp tips behind.
+for k_, o_ in enumerate((-35, -23, -11, 1, 13, 25, 36)):
+    d_, e_ = (abs(o_) / 35) ** 2, 7 * math.sin(k_ * 2.4 + 1)
+    j_ = 1.5 * (k_ % 2)  # every second lock lies on its neighbours
+    at_(f"up{k_}", 12.5, (o_ * 0.95, 65 + 7 * d_, 553 + 8 * d_), (o_ * 1.0, 53 + 7 * d_, 544 + 11 * d_), (o_ * 1.08, 35 + 11 * d_ - j_, 550 + 11 * d_), (o_ * 1.13, 23.5 + 14 * d_ - j_, 577 + 5 * d_), (o_ * 1.15, 24 + 16 * d_ - j_, 610),
+        (o_ * 1.15, 34.5 + 15 * d_ - j_, 641 + j_), (o_ * 1.12, 57 + 11 * d_, 661 - 4 * d_ + j_), (o_ * 1.08, 82 + e_, 668 - 5 * d_ + j_), (o_ * 1.06 + e_ * 0.3, 104 + e_, 674 - 5 * d_ + j_), peak=0.32)
 for sg, k_ in ((1, "L"), (-1, "R")):
-    e_ = 2.5 * sg
-    # Under the band: close at the temple, tips that flick back over the ear and out at the nape.
-    at_("over" + k_, 12, (sg * 45, 78, 570), (sg * 51, 78, 582), (sg * 55, 82, 598), (sg * 57.5, 88, 614), (sg * 63, 94 + e_, 631), peak=0.45)
-    at_("ovr" + k_, 10, (sg * 47, 90, 578), (sg * 51, 92, 590), (sg * 54, 96, 603), (sg * 56, 101, 616), (sg * 60, 108 - e_, 629), peak=0.45)
-    at_("behind" + k_, 14, (sg * 55, 74, 618), (sg * 55.5, 88, 628), (sg * 52, 104, 637), (sg * 50, 120, 645), (sg * 53, 136 + e_, 658), peak=0.45)
-    at_("hind" + k_, 14, (sg * 40, 72, 645), (sg * 41, 90, 650), (sg * 38, 110, 652), (sg * 34, 128, 655), (sg * 36, 146 - e_, 667), peak=0.45)
-    at_("nape" + k_, 13, (sg * 17, 72, 657), (sg * 19, 92, 662), (sg * 18, 114, 660), (sg * 15, 134, 658), (sg * 15 + 2, 154 + e_, 666), peak=0.45)
+    e_ = 3 * sg
+    at_("tma" + k_, 12, (sg * 41, 82, 566), (sg * 47, 68, 563.5), (sg * 52, 60, 575), (sg * 55.5, 60, 597), (sg * 57, 71, 621), (sg * 56, 90, 640), (sg * 54, 112 + e_, 654), peak=0.5)
+    at_("tmb" + k_, 11, (sg * 46.5, 93, 579), (sg * 51, 81, 580), (sg * 55, 75, 596), (sg * 57.5, 81, 616), (sg * 57.5, 98, 633), (sg * 56, 118 - e_, 646), peak=0.5)
+    at_("tmc" + k_, 9, (sg * 49, 101, 600), (sg * 54, 92, 607), (sg * 56.5, 97, 621), (sg * 55, 112, 633), (sg * 53, 130 + e_, 643), peak=0.5)
+    at_("tme" + k_, 10.5, (sg * 31, 71, 556), (sg * 40, 75, 560), (sg * 47, 82, 570), (sg * 52, 88, 586), (sg * 55, 93, 604), (sg * 55.5, 104, 623), (sg * 54, 121 - e_, 638), peak=0.45)  # along the hairline of the temple
+    at_("behind" + k_, 14, (sg * 50, 74, 630), (sg * 51.5, 90, 637), (sg * 49, 108, 643), (sg * 46, 124, 648), (sg * 47, 140 + e_, 657), peak=0.5)
+    at_("hind" + k_, 14, (sg * 34, 74, 650), (sg * 36, 92, 654), (sg * 34, 112, 655), (sg * 30, 131, 656), (sg * 31, 149 - e_, 665), peak=0.5)
+    at_("nape" + k_, 13, (sg * 14, 76, 659), (sg * 17, 95, 663), (sg * 17, 116, 661), (sg * 14, 136, 658), (sg * 14 + 2, 156 + e_, 664), peak=0.5)
     at_("burn" + k_, 6.5, (sg * 46, 82, 573), (sg * 49, 92, 582), (sg * 49.5, 103, 588), (sg * 48, 117, 592), peak=0.4)
-# What the crown's band lies on: flat locks from above it to well below, so that he has a whole head of hair without it too.
-for k_, (a_, w_, end_, up_) in enumerate([(58, 10, 92, 5), (76, 12, 100, 5), (95, 13, 104, 6), (114, 14, 112, 5), (134, 14, 120, 5), (155, 14, 126, 5), (177, 14, 122, 6)]):
-    for sg, s_ in ((1, "L"), (-1, "R")):
-        if a_ > 170 and sg < 0:
-            continue
-        o_ = 3 * sg * (-1) ** k_
-        h.LOCKS[f"mid{k_}{s_}"] = (w_, 0.5, "round", [(sg * (a_ - 9), 33, 0), (sg * (a_ - 5), 47, 1.5), (sg * a_, 63, 2), (sg * (a_ + 5), 80 + o_ * 0.4, 2.2), (sg * (a_ + 9), end_ + o_, up_)])
-# Only without the crown (material Bare_HAIR): tips that stand off just where its band would be.
-for k_, (a_, r_, w_, up_) in enumerate([(66, 58, 8.5, 17), (84, 72, 9.5, 19), (103, 62, 10, 21), (122, 78, 10.5, 20), (142, 66, 10.5, 21), (163, 82, 11, 19)]):
-    for sg, s_ in ((1, "L"), (-1, "R")):
-        o_ = 3 * sg * (-1) ** k_
-        h.LOCKS[f"wild{k_}{s_}"] = (w_, 0.42, "round", [(sg * (a_ - 16), r_ - 27, 0), (sg * (a_ - 9), r_ - 17 + o_, 4), (sg * (a_ - 2), r_ - 7 + o_, 9), (sg * (a_ + 5), r_ + o_, up_)])
-at_("back", 11, (0, 72, 660), (0, 92, 665), (1, 114, 663), (0, 132, 661), (-2, 148, 670), peak=0.45)
-# Three points that escaped the crown fall on the brow, away from the scar.
-at_("f_a", 7.5, (6, 57, 556), (1, 63, 547), (-6, 72, 543), (-11, 81, 543.5), (-13, 91, 546), peak=0.4)
-at_("f_b", 6.5, (-12, 58, 557), (-19, 64, 550), (-26, 73, 549), (-31, 83, 552), (-32, 93, 555), peak=0.4)
-at_("f_c", 6.5, (20, 58, 558), (27, 64, 552), (34, 71, 553), (39, 79, 558), (41, 87, 562), peak=0.4)
-h.FRINGE = [h.outline(k)[0] for k in ("f_a", "f_b", "f_c")] + [[(-60, 40), (60, 40), (50, 88), (41, 79), (25, 69), (0, 67), (-25, 69), (-41, 79), (-50, 88)]]
-h.SIDES = [h.outline("overL")[1]]
+at_("back", 11, (0, 74, 662), (0, 94, 666), (1, 116, 664), (0, 134, 661), (-2, 151, 667), peak=0.5)
+# One strand and its little brother have escaped, away from the scar.
+at_("f_a", 4.6, (-4, 61, 555), (-9, 53, 541), (-16, 64, 539), (-21, 79, 543), (-21, 93, 548), peak=0.4)
+at_("f_b", 3.0, (-8, 62, 555), (-16, 55, 543), (-24, 66, 543), (-29, 79, 549), peak=0.4)
+h.FRINGE = [h.outline(k)[0] for k in ("f_a", "f_b")] + [[(-60, 40), (60, 40), (50, 88), (41, 79), (25, 69), (0, 67), (-25, 69), (-41, 79), (-50, 88)]]
+h.SIDES = [h.outline("tmbL")[1]]
 
 
 # ---------------------------------------------------------------- his jaw
@@ -953,9 +927,6 @@ if __name__ == "__main__":
     moods()
     years()
     h.hair()
-    for p in h.model.parts:
-        if p["name"].startswith("lock_wild"):
-            p["material"] = "bare"
     chart("inside", 64, 64, lambda q: np.repeat(h.HAIR_LOW[None], len(q.uv), 0))
     h.collars(bv, bw, arm)
     if not BARE:
@@ -963,7 +934,7 @@ if __name__ == "__main__":
     col = colliders()
     named = lambda n, **k: dict(name=f"King_Painted_{n}", **k)
     cloth_ = lambda n, *q: named(n + "_CLOTH", shade=q, outline=True)
-    mats = dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named("Lash_FACE", blend="blend"), white=cloth_("White", 0.80, 0.80, 0.90), bare=named("Bare_HAIR", shade=(0.84, 0.83, 0.89), outline=True), crown=cloth_("RegalCrown", 0.80, 0.72, 0.66), robe=cloth_("RegalRobe", 0.80, 0.80, 0.90), mantle=cloth_("RegalMantle", 0.74, 0.64, 0.66),
+    mats = dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named("Lash_FACE", blend="blend"), white=cloth_("White", 0.80, 0.80, 0.90), crown=cloth_("RegalCrown", 0.80, 0.72, 0.66), robe=cloth_("RegalRobe", 0.80, 0.80, 0.90), mantle=cloth_("RegalMantle", 0.74, 0.64, 0.66),
                 cloth=cloth_("Cloth", 0.74, 0.74, 0.80), black=cloth_("Steel", 0.66, 0.67, 0.76), red=cloth_("Crimson", 0.72, 0.62, 0.68), ivory=cloth_("Gold", 0.80, 0.72, 0.66), warm=cloth_("Hide", 0.70, 0.70, 0.76),
                 skin=named("Skin_SKIN", shade=h.SHADE["skin"], outline=True), hair=named("HAIR", shade=(0.84, 0.83, 0.89), outline=True), under=named("Under_HAIR", shade=(0.80, 0.80, 0.86)), liner=named("Liner_CLOTH", shade=(0.74, 0.74, 0.80)))
     # One sheet of 4096 for all of him: what is large and quiet gives a little of its room.

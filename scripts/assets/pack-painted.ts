@@ -24,6 +24,8 @@ const WARDROBE: Record<string, Array<[RegExp, number, number]>> = {
   town: [[/Liner/, 5000, 0.006], [/HAIR/, 8700, 0.002], [/Skin_SKIN/, 4300, 0.001], [/_CLOTH/, 10500, 0.002]],
   // Elian from his sheets (elian.py): steel on his shoulders, skirts and a cape whose linings keep every triangle.
   elian: [[/Liner/, 4000, 0.006], [/HAIR/, 8300, 0.0025], [/Skin_SKIN/, 3600, 0.0015], [/Steel/, 1400, 0.0012], [/Gold/, 300, 0.002], [/_CLOTH/, 9000, 0.0025]],
+  // Darius (king.py): plate on plate. He is met, not played, but keeps to the same number.
+  king: [[/Liner/, 1500, 0.006], [/Painted_HAIR/, 9500, 0.003], [/Skin_SKIN/, 600, 0.002], [/RegalCrown/, 3000, 0.0012], [/RegalRobe/, 1500, 0.004], [/RegalMantle/, 2200, 0.003], [/Gold/, 900, 0.002], [/White/, 260, 0.003], [/Crimson/, 600, 0.004], [/Steel/, 11000, 0.0022], [/_CLOTH/, 5200, 0.003]],
   ritual: [[/Liner/, 4000, 0.006], [/HAIR/, 8200, 0.002], [/Skin_SKIN/, 4200, 0.001], [/_CLOTH/, 11000, 0.002]],
 };
 const BUDGET: Array<[RegExp, number, number]> = [
@@ -94,7 +96,7 @@ for (const mesh of json.meshes) {
       for (let i = 0; i < p.length / 3; i++) extra.set([normal[i * 3], normal[i * 3 + 1], normal[i * 3 + 2], uv[i * 2], uv[i * 2 + 1]], i * 5);
       // What is seen from nearest, the strands before her face, stays as it was made.
       const still = new Uint8Array(p.length / 3);
-      for (const [a0, a1, count] of primitive.extras?.keep ?? []) {
+      for (const [a0, a1, count] of (hero === 'king' ? [] : primitive.extras?.keep) ?? []) {
         if (count) {
           // A part with a number of its own is made simpler by itself first.
           const part = index.filter((_v, i) => index[i - (i % 3)] >= a0 && index[i - (i % 3)] < a1);
@@ -184,7 +186,7 @@ const small = (image: sharp.Sharp): Promise<Buffer> => image.removeAlpha().webp(
 const painted = ['ivory', 'lagoon', 'coral', 'midnight', 'warrior', 'ranger'].filter((name) => existsSync(`${from}.${name}.png`));
 const colours: Array<[string, () => Promise<Buffer>]> = painted.map((name) => [name, () => small(sharp(`${from}.${name}.png`).resize(2048, 2048))]);
 // Elian's navy lies outside the hues the dyes turn: his builder paints his other colours (DYES=1).
-if (!painted.length && !hero.startsWith('elian')) {
+if (!painted.length && !hero.startsWith('elian') && hero !== 'king') {
   const { data, info } = await sharp(picture).resize(2048, 2048).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   for (const [name, to] of Object.entries(DYES)) colours.push([name, () => small(sharp(dye(data, to), { raw: { width: info.width, height: info.height, channels: 4 } }))]);
 }
