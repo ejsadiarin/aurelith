@@ -52,7 +52,7 @@ const FIRST: readonly KingLine[] = [
 const THRONE: readonly (readonly KingLine[])[] = [
   [
     say('You again! Good. Everybody else in here wants something signed.'),
-    say('Do you know why I sit like this? The thing is made of stone. Try it for nine hours.'),
+    say('Do you know why I lie like this? The thing is made of stone. Try it for nine hours.'),
     say('Ten Black Knights in the whole world, and one of them has a numb leg.'),
   ],
   [
@@ -114,4 +114,30 @@ export function kingSays(place: KingPlace, talks: number): readonly KingLine[] {
 export function kingVoice(place: KingPlace, talks: number): Voice {
   const who = place === 'city' ? { name: 'Sir Darren', trade: 'A perfectly normal knight' } : { name: 'Darius Dragonheart', trade: 'King of Caldrath, the White Knight' };
   return { ...who, lines: kingSays(place, talks).map(({ text }) => text) };
+}
+
+// ---- Sebastian, who has served three kings and raised this one ----------------
+
+const aside = (...lines: string[]): readonly string[] => lines;
+
+const ADVICE: Record<KingPlace, readonly (readonly string[])[]> = {
+  throne: [
+    aside('Welcome to the royal hall. I am Sebastian, advisor to His Majesty.', 'The gentleman lying across the throne is His Majesty.', 'I have asked him to sit up. I have been asking since he was six.', 'Do not be misled. When it matters, there is no one in the world I would rather stand beside.'),
+    aside('His Majesty calls this posture "listening with the whole body".', 'I have written it into the protocol. It was easier than winning.'),
+    aside('You will find the honey bread in the left cabinet. His Majesty believes that I do not know about the left cabinet.', 'One allows a king his secrets. One also counts the loaves.'),
+  ],
+  dragon: [
+    aside('His Majesty is in a meeting of the highest importance. With the dragon. About her chin.', 'I have moved the ambassadors to four o\'clock.'),
+    aside('She let me polish one of her claws, once. I still have the cloth.', 'Please do not tell His Majesty. He would want to come along.'),
+  ],
+  city: [
+    aside('His Majesty is not here. Officially, he is resting. The crown on the seat is resting too.', 'Should you meet a very tall, very cheerful knight in the market, kindly remind him of the treaty. It has a hundred and twelve pages.'),
+    aside('He thinks that nobody knows him without the crown.', 'The whole city plays along. I sent them a letter.'),
+  ],
+};
+
+/** What the advisor says, by where his king is; `talks`: how often one has spoken with him this time in the world. */
+export function advisorVoice(place: KingPlace, talks: number): Voice {
+  const all = ADVICE[place];
+  return { name: 'Sebastian', trade: 'Advisor to the King', lines: all[talks % all.length] };
 }

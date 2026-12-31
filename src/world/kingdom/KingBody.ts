@@ -30,19 +30,20 @@ interface Sitting {
 }
 
 /**
- * The throne (`throne` in caldrath_hall.py): seat 1.48 high from z -0.5 to 0.48 and x ±0.56, armrests at x ±0.56…0.84, their tops 1.98, the step under
- * his feet 0.93. At ease he sits across it, the left leg over the armrest, leaning on his right hand.
+ * The throne (`throne` in caldrath_hall.py): seat 1.48 high from z -0.5 to 0.48 and x ±0.56, armrests at x ±0.56…0.84, their tops 1.98, the step
+ * under his feet 0.93. At ease he lies across it, face up (the owner's sketch): the head on one armrest, both knees over the other,
+ * a hand on his belly, an arm hanging down before the seat.
  */
 export const LOUNGE: Sitting = {
-  hips: new THREE.Vector3(0.05, 1.62, 0.06),
-  yaw: 0.55,
+  hips: new THREE.Vector3(0.2, 1.62, 0.08),
+  yaw: Math.PI / 2,
   seat: {
-    turns: { pelvis: [-0.25, 0, 0], spine_02: [0.08, 0, 0.05], neck_01: [0.1, -0.12, 0], Head: [0.05, -0.12, -0.12] },
+    turns: { pelvis: [-1.12, 0, 0], spine_02: [-0.05, 0, 0.05], neck_01: [-0.1, 0, 0.15], Head: [0, 0, 0.3] },
     limbs: {
-      thigh_l: ['calf_l', 0.21, 0.36, 0.23], calf_l: ['foot_l', 0.31, 0.14, 0.31], foot_l: ['ball_l', 0.2, 0.5, 0.6],
-      thigh_r: ['calf_r', -0.31, -0.08, 0.36], calf_r: ['foot_r', -0.04, -0.46, 0.03], foot_r: ['ball_r', -0.3, -0.35, 0.85],
-      upperarm_l: ['lowerarm_l', 0.55, -0.6, 0.5], lowerarm_l: ['hand_l', 0, 0.14, 0.28], hand_l: ['middle_01_l', 0, -0.4, 0.7],
-      upperarm_r: ['lowerarm_r', -0.3, -0.95, -0.2], lowerarm_r: ['hand_r', -0.12, -1, -0.02], hand_r: ['middle_01_r', -0.7, -0.15, 0.2],
+      thigh_l: ['calf_l', 0.1, 0.72, 0.66], calf_l: ['foot_l', 0.04, -0.1, 1], foot_l: ['ball_l', 0.2, 0.72, 0.6],
+      thigh_r: ['calf_r', -0.1, 0.78, 0.6], calf_r: ['foot_r', -0.05, -0.2, 1], foot_r: ['ball_r', -0.25, 0.62, 0.7],
+      upperarm_l: ['lowerarm_l', 0.4, 0.3, 0.87], lowerarm_l: ['hand_l', -0.9, 0.32, 0.3], hand_l: ['middle_01_l', -0.9, -0.4, 0.2],
+      upperarm_r: ['lowerarm_r', -0.85, -0.4, 0.12], lowerarm_r: ['hand_r', -0.12, -1, 0.05], hand_r: ['middle_01_r', -0.03, -1, 0.12],
     },
   },
 };
@@ -302,8 +303,8 @@ export class KingBody {
     const { root } = this.rig;
     seatBetween(LOUNGE.seat, UPRIGHT.seat, k, this.seat);
     this.rest.at.lerpVectors(LOUNGE.hips, UPRIGHT.hips, k);
-    // Swinging the leg back over the armrest he rises a little.
-    this.rest.at.y += 0.07 * Math.sin(Math.PI * k);
+    // Swinging both legs back over the armrest he rises a little.
+    this.rest.at.y += 0.16 * Math.sin(Math.PI * k);
     root.position.set(this.rest.at.x, 0.93, this.rest.at.z);
     this.castle.localToWorld(root.position);
     this.castle.localToWorld(this.rest.at);

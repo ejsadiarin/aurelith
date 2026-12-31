@@ -89,6 +89,7 @@ import { heightsAhead } from './terrain/heightsAhead';
 import { paws, type Paws } from './kingdom/paws';
 import type { Crowd } from './kingdom/Crowd';
 import type { Person } from './kingdom/people';
+import type { Advisor } from './kingdom/Advisor';
 import type { KingBody } from './kingdom/KingBody';
 import type { Voice } from './kingdom/voices';
 import type { WhiteDragon } from './kingdom/WhiteDragon';
@@ -183,8 +184,9 @@ const UNTOUCHED: Erasure = { step: () => false };
 
 /** From this number on somebody who talks is one of Caldrath's people. */
 const CITIZEN = 1000;
-/** And this one is their king. */
+/** And this one is their king, this one his advisor. */
 const KING = 999;
+const ADVISOR = 998;
 
 /** As bright as it was, a little more, in the colour of lamps; `k` of the way there. */
 function lamplit(c: THREE.Color, k: number): void {
@@ -777,6 +779,19 @@ export class World {
     return make(this.capital.royal.outside, (x, z) => kingdomFloor(x, z, this.terrainField.heightAt(x, z)) + 0.12, () => this.dragon, this.valleyPhysics);
   }
 
+  /** Sebastian beside the throne; as with the king, his programs are built before he is seen (`attend`). */
+  makeAdvisor(make: (castle: THREE.Object3D, physics: Physics) => Advisor): Advisor | null {
+    return this.capital && make(this.capital.royal.outside, this.valleyPhysics);
+  }
+
+  advisor: Advisor | null = null;
+
+  attend(advisor: Advisor): void {
+    this.advisor = advisor;
+    this.group.add(advisor.group);
+    this.valleyGroups.push(advisor.group);
+  }
+
   enthrone(king: KingBody): void {
     this.king = king;
     this.group.add(king.group);
@@ -787,22 +802,26 @@ export class World {
   readonly talk = {
     nearest: (x: number, z: number, reach: number): { id: number; distance: number } | null => {
       const king = this.king?.near(x, z, reach);
+      const aide = this.advisor?.near(x, z, reach);
+      if (aide && (!king || aide < king)) return { id: ADVISOR, distance: aide };
       if (king) return { id: KING, distance: king };
       const other = this.citizens?.nearest(x, z, reach);
       return other ? { id: other.id + CITIZEN, distance: other.distance } : this.townsfolk.nearest(x, z, reach);
     },
-    face: (id: number, out: THREE.Vector3): boolean => (id === KING ? (this.king?.face(out) ?? false) : id >= CITIZEN ? (this.citizens?.face(id - CITIZEN, out) ?? false) : this.townsfolk.face(id, out)),
-    greet: (id: number, x: number, z: number): void => (id === KING ? this.king?.greet(x, z) : id >= CITIZEN ? this.citizens?.greet(id - CITIZEN, x, z) : this.townsfolk.greet(id, x, z)),
-    voice: (id: number): Voice => (id === KING && this.king ? this.king.voice() : id >= CITIZEN && this.citizens ? this.citizens.voice(id - CITIZEN) : FOLK[id]),
+    face: (id: number, out: THREE.Vector3): boolean => (id === KING ? (this.king?.face(out) ?? false) : id === ADVISOR ? (this.advisor?.face(out) ?? false) : id >= CITIZEN ? (this.citizens?.face(id - CITIZEN, out) ?? false) : this.townsfolk.face(id, out)),
+    greet: (id: number, x: number, z: number): void => (id === KING ? this.king?.greet(x, z) : id === ADVISOR ? this.advisor?.greet(x, z) : id >= CITIZEN ? this.citizens?.greet(id - CITIZEN, x, z) : this.townsfolk.greet(id, x, z)),
+    voice: (id: number): Voice => (id === KING && this.king ? this.king.voice() : id === ADVISOR && this.advisor ? this.advisor.voice(this.king?.place ?? 'throne') : id >= CITIZEN && this.citizens ? this.citizens.voice(id - CITIZEN) : FOLK[id]),
     /** Which line of theirs is up; -1: they part. */
     said: (id: number, line: number): void => {
       if (id === KING) this.king?.said(line);
+      else if (id === ADVISOR) this.advisor?.said(line);
     },
     /** Everybody worth a look for whoever clicks. */
     each: (visit: (id: number) => void): void => {
       for (let id = 0; id < FOLK.length; id++) visit(id);
       if (this.citizens) for (const id of this.citizens.talkers()) visit(id + CITIZEN);
       if (this.king) visit(KING);
+      if (this.advisor) visit(ADVISOR);
     },
   };
 
@@ -1910,6 +1929,7 @@ export class World {
       this.townsfolk.update(dt, elapsed, focus, mood.rain);
       this.citizens?.update(dt, elapsed, mood.hour, focus);
       this.king?.update(dt, elapsed, focus);
+      this.advisor?.update(dt, elapsed, focus);
       this.creatures?.update(dt, focus, this.viewCamera?.position, mood.night);
       if (this.small) {
         const s = this.smallStir;

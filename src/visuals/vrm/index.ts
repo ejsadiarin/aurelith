@@ -33,9 +33,9 @@ export async function loadCreated(look: Look, assets: AssetLoader, anims: GLTF, 
 /** What the king does with his body: he sits, stands and fidgets. Every clip more is laid onto his bones while the player rides in. */
 const KING_CLIPS: ReadonlySet<string> = new Set(['Idle_Loop', 'Idle_Rest', 'Idle_Roll', 'Idle_FoldArms_Loop', 'Yes', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Sword_Idle', 'Idle_Shield_Loop']);
 
-/** #276: King Darius' body, driven like a hero's; null without his file. */
-export async function loadKing(assets: AssetLoader): Promise<VrmHeroRig | null> {
-  const [source, anims] = await Promise.all([assets.load<VrmSource>('vrm-king'), assets.load<GLTF>('hero-anims')]);
+/** #276: King Darius' body or his advisor's, driven like a hero's; null without the file. */
+export async function loadKing(assets: AssetLoader, who: 'king' | 'sebastian' = 'king'): Promise<VrmHeroRig | null> {
+  const [source, anims] = await Promise.all([assets.load<VrmSource>(`vrm-${who}`), assets.load<GLTF>('hero-anims')]);
   if (!source || !anims) return null;
   const vrm = await source.instance();
   // The file is unpacked; a frame between, before the bones take their clips.

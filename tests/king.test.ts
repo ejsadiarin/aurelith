@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { migrateSave, Pilgrim, SAVE_VERSION } from '../src/game/Pilgrim';
 import type { SaveData } from '../src/game/types';
 import { seatBetween, type Seat } from '../src/visuals/hero/RestPose';
-import { kingPlace, kingSays, kingVoice, kingWish, mayMove, UNSEEN } from '../src/world/kingdom/king';
+import { advisorVoice, kingPlace, kingSays, kingVoice, kingWish, mayMove, UNSEEN } from '../src/world/kingdom/king';
 import { IN_CITY, LOUNGE, UPRIGHT } from '../src/world/kingdom/KingBody';
 import { kingdomPlan, onAxis } from '../src/world/kingdom/plan';
 import { Terrain, VALLEY_LAYOUT } from '../src/world/Terrain';
@@ -85,5 +85,21 @@ describe('the save', () => {
     delete old.kingTalks;
     const save = migrateSave(old) as SaveData;
     expect([save.version, new Pilgrim(save).kingTalks]).toEqual([SAVE_VERSION, 0]);
+  });
+});
+
+describe('Sebastian, his advisor (#276)', () => {
+  it('has something to say wherever the king is, short enough for the box, and not the same twice in a row', () => {
+    for (const place of ['throne', 'dragon', 'city'] as const) {
+      const said = [0, 1, 2, 3].map((n) => advisorVoice(place, n));
+      for (const { name, lines } of said) {
+        expect(name).toBe('Sebastian');
+        for (const line of lines) expect(line.length).toBeLessThan(150);
+      }
+      for (let n = 1; n < said.length; n++) expect(said[n].lines).not.toEqual(said[n - 1].lines);
+    }
+  });
+  it('introduces himself and the king at the first meeting', () => {
+    expect(advisorVoice('throne', 0).lines.join(' ')).toMatch(/Sebastian.*His Majesty/);
   });
 });

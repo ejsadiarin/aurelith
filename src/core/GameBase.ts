@@ -674,20 +674,31 @@ export class GameBase {
       king.talks = ++this.pilgrim.kingTalks;
       this.save();
     };
-    // All of it, also what is hidden now.
+    await this.buildAhead(king.group);
+    this.world.enthrone(king);
+    // His advisor comes after him, when the frame has had room.
+    const [{ Advisor }, body] = await Promise.all([import('../world/kingdom/Advisor'), loadKing(this.assets, 'sebastian').catch(() => null)]);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const advisor = body && this.world.makeAdvisor((castle, physics) => new Advisor(body, castle, physics));
+    if (!advisor) return;
+    await this.buildAhead(advisor.group);
+    this.world.attend(advisor);
+  }
+
+  /** The programs of somebody who is not in the picture yet, also of what is hidden on them now. */
+  private async buildAhead(group: THREE.Group): Promise<void> {
     const hidden: THREE.Object3D[] = [];
-    king.group.traverse((o) => {
-      if (o.visible || o === king.group) return;
+    group.traverse((o) => {
+      if (o.visible || o === group) return;
       hidden.push(o);
       o.visible = true;
     });
     const previous = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.postFx.composer.inputBuffer);
-    const built = this.renderer.compileAsync(king.group, this.camera, this.scene);
+    const built = this.renderer.compileAsync(group, this.camera, this.scene);
     this.renderer.setRenderTarget(previous);
     for (const o of hidden) o.visible = false;
     await built.catch(() => undefined);
-    this.world.enthrone(king);
   }
 
   /** Preload an asset group (boot screen progress feeds from this). */

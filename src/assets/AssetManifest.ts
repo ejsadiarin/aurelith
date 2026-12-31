@@ -50,6 +50,7 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'vrm-seraphine', url: 'assets/models/vrm/seraphine.vrm', kind: 'vrm', group: 'lazy', bytes: 950_000 },
   { id: 'vrm-elian', url: 'assets/models/vrm/elian.vrm', kind: 'vrm', group: 'lazy', bytes: 820_000 },
   // #276: Darius Dragonheart (assets-src/characters/king.py) and his sword; fetched near Caldrath.
+  { id: 'vrm-sebastian', url: 'assets/models/vrm/sebastian.vrm', kind: 'vrm', group: 'lazy', bytes: 828524 },
   { id: 'vrm-king', url: 'assets/models/vrm/king.vrm', kind: 'vrm', group: 'lazy', bytes: 1_240_000 },
   { id: 'weapon-kingsword', url: 'assets/models/weapons/kingsword.glb', kind: 'gltf', group: 'lazy', bytes: 58_000 },
   // #149: the same two dressed for the sea; fetched when they are first worn.
