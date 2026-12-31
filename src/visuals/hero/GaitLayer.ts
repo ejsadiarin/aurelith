@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { spring, stepSpring } from '../anim/springs';
 import { clamp } from '../characters/ProceduralKit';
 import type { AnimGraph } from './AnimGraph';
+import { leanOn } from './SlopeGait';
 import { setWorld } from './WeaponPose';
 
 /** What a hero's own bearing makes of it. */
@@ -20,6 +21,8 @@ export interface GaitManner {
   hips: number;
   /** How far running arms are held off the body, radians. */
   wide: number;
+  /** #283: how much of a slope shows in the trunk and the arms. */
+  climb: number;
   /** The same at a walk, added to what the walk clip already does: below 0 calms the clip. */
   walk: { arms: number; shoulders: number; hips: number };
 }
@@ -27,8 +30,8 @@ export interface GaitManner {
 export const GAIT_MANNER: Record<'seraphine' | 'elian', GaitManner> = {
   // Light: the hips and wrists carry it. Broad: the shoulders do (#124).
   // At a walk the townsfolk's clip swings by itself (`STROLL` in `manner.ts`).
-  seraphine: { arms: 0.92, shoulders: 0.85, hips: 1.2, wide: 0.05, walk: { arms: 0, shoulders: 0, hips: 0 } },
-  elian: { arms: 0.8, shoulders: 1.15, hips: 0.7, wide: -0.04, walk: { arms: 0, shoulders: 0, hips: 0 } },
+  seraphine: { arms: 0.92, shoulders: 0.85, hips: 1.2, wide: 0.05, climb: 0.85, walk: { arms: 0, shoulders: 0, hips: 0 } },
+  elian: { arms: 0.8, shoulders: 1.15, hips: 0.7, wide: -0.04, climb: 1.1, walk: { arms: 0, shoulders: 0, hips: 0 } },
 };
 
 /** Seconds of running until the body starts to settle into it, and until it has. */
@@ -81,6 +84,8 @@ export class GaitLayer {
   private seconds = 0;
   /** An empty scabbard hangs at the left hip: that arm goes wide of it at a walk. */
   scabbard = false;
+  /** #283: rise of the way (`SlopeGait.grade`). */
+  grade = 0;
   private clock = 0;
 
   constructor(
@@ -107,7 +112,14 @@ export class GaitLayer {
     _inv.copy(_root).invert();
     const apart = clamp((this.forward('r') - this.forward('l')) / 2, -0.8, 0.8);
     const s = stepSpring(this.swing, apart, 5, 0.9, dt);
-    const { arms, shoulders, hips, walk } = this.manner;
+    const { shoulders, hips, walk, climb } = this.manner;
+    // Uphill the arms work and the trunk leans in, the eyes stay on the way; downhill both hold back.
+    const up = Math.max(-0.5, Math.min(0.7, this.grade)) * climb;
+    const arms = this.manner.arms * (1 + up * (up > 0 ? 0.55 : 0.3));
+    const lean = leanOn(this.grade) * climb * Math.min(1, run + stroll);
+    this.turn('spine_01', X, lean * 0.6);
+    this.turn('spine_02', X, lean * 0.4);
+    this.turn('neck_01', X, -lean * 0.55);
     const long = ease(this.seconds) * run;
     this.clock += dt;
     const breath = Math.sin(this.clock * 3.4) * long;

@@ -5,9 +5,10 @@ import type { MToonMaterial } from '@pixiv/three-vrm';
 import { hash01 } from '../../visuals/characters/ProceduralKit';
 import { ownMaterial, type AnimeKitData, type AnimeTemplate } from '../../visuals/hollow/AnimeKit';
 import { AnimeHollow } from '../../visuals/hollow/AnimeHollow';
+import { MARCH, SALUTE, SALUTE_LONG, WATCH } from '../../visuals/hollow/guardClips';
 import { dye, toneOf, toneOfRank, type Dye } from '../../visuals/hollow/dye';
 import { faceUniforms } from '../../visuals/vrm/drawnFace';
-import { momentOf, outNow, type Moment, type Person, type Who } from './people';
+import { MARCH_PACE, momentOf, outNow, type Moment, type Person, type Who } from './people';
 import { LAID } from './plan';
 import { voiceOf, type Voice } from './voices';
 
@@ -60,10 +61,20 @@ interface Cast {
   idle: Reel;
   walk: Reel;
   drill: Reel | null;
-  /** Metres one stride of the walk covers at size 1. */
+  /** #283: the ways to keep watch, and the march. */
+  watch: ReadonlyMap<string, Reel>;
+  /** Metres one stride of the walk covers at size 1, and of the march. */
   stride: number;
+  march: number;
   drawings: Array<{ mesh: THREE.InstancedMesh; frame: THREE.InstancedBufferAttribute; tone: THREE.InstancedBufferAttribute; used: number }>;
   bones: THREE.DataTexture;
+}
+
+interface Tempo {
+  late: number;
+  stopped: boolean;
+  /** The frame this was last set in. */
+  at: number;
 }
 
 interface Soul {
@@ -71,11 +82,13 @@ interface Soul {
   now: Moment;
   y: number;
   size: number;
-  late: number;
+  /** Seconds they are behind their round, and whether they stand still in it now; a company shares it. */
+  time: Tempo;
   /** Spoken to: seconds they still stay with whoever it is, and which way they look. */
   held: number;
-  /** The hero is in their way. */
-  waits: boolean;
+  /** #283: seconds into a salute (below 0: none), and until the next. */
+  salute: number;
+  greets: number;
   facing: number;
   far: number;
   /** On the street at this hour. */
@@ -83,6 +96,8 @@ interface Soul {
   body: AnimeHollow | null;
   tone: Dye;
 }
+
+const WATCHES = ['hand', 'sword', 'ease'] as const;
 
 /** What everybody of a rank wears alike. */
 const PLAIN: ReadonlySet<Who> = new Set(['guard', 'knight', 'pupil', 'pupilf']);
@@ -93,6 +108,7 @@ const _s = new THREE.Vector3();
 const _p = new THREE.Vector3();
 const _ball = new THREE.Sphere();
 const UP = new THREE.Vector3(0, 1, 0);
+const _eye = new THREE.Vector3();
 
 /**
  * Everybody in Caldrath (#266). Where they are says `people.ts`; the nearest dozen have bodies of their own
@@ -113,14 +129,22 @@ export class Crowd {
 
   constructor(people: readonly Person[], ground: (x: number, z: number) => number, private readonly kit: AnimeKitData) {
     this.group.name = 'crowd';
+    const companies = new Map<number, Tempo>();
+    const tempo = (id: number | undefined): Tempo => {
+      const own = (id !== undefined && companies.get(id)) || { late: 0, stopped: false, at: -1 };
+      if (id !== undefined) companies.set(id, own);
+      return own;
+    };
     this.souls = people.map((person) => ({
       person,
       now: { x: person.x, z: person.z, yaw: person.yaw, gone: 0, moving: false },
       y: person.y ?? ground(person.x, person.z) + PAVED,
-      size: 0.95 + hash01(person.seed * 3.17) * 0.1,
-      late: 0,
+      // Knights are picked alike: a rank in step has one stride.
+      size: person.rank ? 1 : 0.95 + hash01(person.seed * 3.17) * 0.1,
+      time: tempo(person.company),
       held: 0,
-      waits: false,
+      salute: -1,
+      greets: 0,
       facing: 0,
       far: Infinity,
       abroad: true,
@@ -151,14 +175,16 @@ export class Crowd {
     const { bones, boneInverses } = body.skeleton;
     const mixer = new THREE.AnimationMixer(model);
     const { moves } = template.spec;
-    const reels = [moves.idle, moves.walk, ...(moves.drill && template.clips.has(moves.drill) ? [moves.drill] : [])].map((name, i) => {
+    const names = [moves.idle, moves.walk, ...[moves.drill, ...(moves.watch ? [...Object.values(WATCH), MARCH] : [])].filter((name) => name !== undefined && template.clips.has(name))] as string[];
+    const reels = names.map((name) => {
       const clip = template.clips.get(name) as THREE.AnimationClip;
-      return { clip, frames: Math.min(110, Math.max(2, Math.round(clip.duration * (i ? FPS.walk : FPS.idle)))) };
+      const slow = name === moves.idle || clip.duration > 6;
+      return { clip, frames: Math.min(110, Math.max(2, Math.round(clip.duration * (slow ? FPS.idle : FPS.walk)))) };
     });
     const rows = reels.reduce((sum, r) => sum + r.frames, 0);
     const data = new Uint16Array(bones.length * 3 * rows * 4);
     let row = 0;
-    const [idle, walk, drill = null] = reels.map(({ clip, frames }): Reel => {
+    const rolled = new Map(reels.map(({ clip, frames }): [string, Reel] => {
       const from = row;
       const action = mixer.clipAction(clip).reset().play();
       for (let k = 0; k < frames; k++, row++) {
@@ -171,8 +197,8 @@ export class Crowd {
         }
       }
       action.stop();
-      return { row: from, frames, seconds: clip.duration };
-    });
+      return [clip.name, { row: from, frames, seconds: clip.duration }];
+    }));
     mixer.uncacheRoot(model);
     const texture = new THREE.DataTexture(data, bones.length * 3, rows, THREE.RGBAFormat, THREE.HalfFloatType);
     texture.needsUpdate = true;
@@ -217,7 +243,11 @@ export class Crowd {
       this.group.add(mesh);
       return { mesh, frame, tone, used: 0 };
     });
-    return { template, idle, walk, drill, stride: (template.gait.get(moves.walk) ?? 1) * walk.seconds, drawings, bones: texture };
+    const walk = rolled.get(moves.walk) as Reel;
+    return {
+      template, idle: rolled.get(moves.idle) as Reel, walk, drill: rolled.get(moves.drill ?? '') ?? null, watch: rolled, drawings, bones: texture,
+      stride: (template.gait.get(moves.walk) ?? 1) * walk.seconds, march: (template.gait.get(MARCH) ?? 1) * (rolled.get(MARCH)?.seconds ?? 1),
+    };
   }
 
   private castOf(who: Who): [Who, Cast] | null {
@@ -232,33 +262,65 @@ export class Crowd {
     this.clock = elapsed;
     this.hour = hour;
     this.hero.copy(hero);
+    for (const { time } of this.near) if (time.at !== elapsed) {
+      time.at = elapsed;
+      time.stopped = false;
+    }
     for (const soul of this.near) {
-      const { now, person, body } = soul;
-      if (!body) continue;
-      const walking = now.moving || soul.waits;
-      soul.waits = false;
-      if (soul.held > 0) {
-        soul.held -= dt;
-        soul.late += dt;
-        now.moving = false;
-        now.yaw = soul.facing;
-      } else if (walking) {
-        now.moving = true;
+      const { now, time } = soul;
+      const walking = now.moving || soul.time.late !== 0;
+      soul.held = Math.max(0, soul.held - dt);
+      if (soul.held > 0) time.stopped = true;
+      else if (walking && soul.person.walk) {
         const [dx, dz] = [hero.x - now.x, hero.z - now.z];
         const ahead = dx * Math.sin(now.yaw) + dz * Math.cos(now.yaw);
-        if (ahead > 0 && ahead < 1.3 && Math.abs(dx * Math.cos(now.yaw) - dz * Math.sin(now.yaw)) < 0.6 && Math.abs(hero.y - soul.y) < 2) {
-          soul.late += dt;
-          soul.waits = true;
-          now.moving = false;
-        }
+        if (ahead > 0 && ahead < 1.3 && Math.abs(dx * Math.cos(now.yaw) - dz * Math.sin(now.yaw)) < 0.6 && Math.abs(hero.y - soul.y) < 2) time.stopped = true;
       }
+    }
+    for (const soul of this.near) {
+      const { now, person, body, time } = soul;
+      if (time.stopped) {
+        // Once for a whole company.
+        if (time.at === elapsed) {
+          time.late += dt;
+          time.at = -1;
+        }
+        now.moving = false;
+      }
+      if (!body) continue;
+      if (soul.held > 0) now.yaw = soul.facing;
       body.root.position.set(now.x, soul.y, now.z);
       const { rotation } = body.root;
       rotation.y += Math.atan2(Math.sin(now.yaw - rotation.y), Math.cos(now.yaw - rotation.y)) * (1 - Math.exp(-9 * dt));
-      const { drill } = this.cast.get(body.variant as Who)?.template.spec.moves ?? {};
+      const cast = this.cast.get(body.variant as Who);
+      const { drill } = cast?.template.spec.moves ?? {};
       const clip = person.drills && soul.held <= 0 && drill ? body.clipLength(drill) : 0;
-      body.present(clip > 0 ? drill! : null, clip > 0 ? this.stroke(clip) : 0, 0.15);
+      if (person.watch) this.attend(soul, body, dt, hero);
+      else body.present(clip > 0 ? drill! : null, clip > 0 ? this.stroke(clip) : 0, 0.15);
+      if (person.march && now.moving && cast) body.step(this.phaseOf(soul, cast));
       body.update(dt, elapsed, { moving: now.moving, speed: now.moving ? (person.walk?.speed ?? 0) : 0, distance: soul.far });
+    }
+  }
+
+  /** #283: one on watch follows the hero with their eyes, and salutes who comes up to them. */
+  private attend(soul: Soul, body: AnimeHollow, dt: number, hero: THREE.Vector3): void {
+    const { now, person } = soul;
+    const [dx, dz] = [hero.x - now.x, hero.z - now.z];
+    const far = Math.abs(hero.y - soul.y) < 2 ? Math.hypot(dx, dz) : Infinity;
+    const ahead = (dx * Math.sin(now.yaw) + dz * Math.cos(now.yaw)) / Math.max(0.1, far);
+    body.regard = !now.moving && far < 5.5 && ahead > -0.2 ? _eye.set(hero.x, hero.y + 1.5, hero.z) : null;
+    soul.greets = Math.max(0, soul.greets - dt);
+    const salute = SALUTE[person.watch!];
+    if (soul.salute < 0) {
+      if (now.moving || soul.greets > 0 || far > 3.6 || ahead < 0.25 || !body.clipLength(salute)) return;
+      soul.salute = 0;
+      soul.greets = 50;
+    }
+    soul.salute += dt;
+    if (soul.salute < SALUTE_LONG && !now.moving) body.present(salute, soul.salute, 0.3);
+    else {
+      soul.salute = -1;
+      body.present(null);
     }
   }
 
@@ -314,8 +376,8 @@ export class Crowd {
       const { person, now } = soul;
       // Far ones are asked where they are only now and then: nobody can see it.
       if (soul.far > REACH.far + 60 && (person.seed + Math.floor(this.clock * 4)) % 16 !== 0) continue;
-      momentOf(person, this.clock - soul.late, now);
-      if (soul.held > 0 || soul.waits) now.moving = false;
+      momentOf(person, this.clock - soul.time.late, now);
+      if (soul.time.stopped) now.moving = false;
       if (soul.held > 0) now.yaw = soul.facing;
       const d = Math.hypot(now.x - eye.x, now.z - eye.z, soul.y - eye.y);
       soul.far = d;
@@ -353,7 +415,7 @@ export class Crowd {
       const drawing = cast.drawings[d < REACH.mid ? 0 : 1];
       const strikes = person.drills && soul.held <= 0 ? cast.drill : null;
       const phase = strikes ? this.stroke(strikes.seconds) / strikes.seconds : this.phaseOf(soul, cast);
-      const reel = strikes ?? (now.moving ? cast.walk : cast.idle);
+      const reel = strikes ?? this.reelOf(soul, cast);
       drawing.frame.array[drawing.used] = reel.row + (Math.floor(phase * reel.frames) % reel.frames);
       _m.compose(_p.set(now.x, soul.y, now.z), _q.setFromAxisAngle(UP, now.yaw), _s.setScalar(soul.size));
       _m.toArray(drawing.mesh.instanceMatrix.array, drawing.used * 16);
@@ -385,8 +447,14 @@ export class Crowd {
   /** Where in their clip: feet by the metres walked, breath by the time. */
   private phaseOf(soul: Soul, cast: Cast): number {
     const { now, person, size } = soul;
-    const p = now.moving ? now.gone / (cast.stride * size) : ((this.clock * cast.template.spec.pace) / cast.idle.seconds) + person.seed * 0.618;
+    // In step: by the time on the way, which a company has in common; the outer file's way is a little longer.
+    const p = now.moving ? (person.march && person.walk ? (now.gone / person.walk.speed) * (MARCH_PACE / cast.march) : now.gone / (cast.stride * size)) : ((this.clock * cast.template.spec.pace) / this.reelOf(soul, cast).seconds) + person.seed * 0.618;
     return p - Math.floor(p);
+  }
+
+  private reelOf({ now, person }: Soul, cast: Cast): Reel {
+    if (now.moving) return (person.march && cast.watch.get(MARCH)) || cast.walk;
+    return (person.watch && cast.watch.get(WATCH[person.watch])) || cast.idle;
   }
 
   /** One a frame gets a body of their own. */
@@ -410,6 +478,10 @@ export class Crowd {
     body.tone?.copy(soul.tone);
     body.root.visible = true;
     body.root.scale.setScalar((soul.size * cast.template.spec.height) / body.height);
+    const { clips } = cast.template;
+    const stands = soul.person.watch && WATCH[soul.person.watch];
+    body.stands = stands && clips.has(stands) ? stands : null;
+    body.walks = soul.person.march && clips.has(MARCH) ? MARCH : null;
     body.takeUp(soul.now.moving, soul.person.walk?.speed ?? 0, this.phaseOf(soul, cast));
     body.root.position.set(soul.now.x, soul.y, soul.now.z);
     body.root.rotation.y = soul.now.yaw;
@@ -422,7 +494,8 @@ export class Crowd {
     if (!body) return;
     body.root.visible = false;
     body.present(null);
-    soul.waits = false;
+    body.regard = null;
+    soul.salute = -1;
     soul.held = 0;
     const who = body.variant as Who;
     (this.pool.get(who) ?? this.pool.set(who, []).get(who)!).push(body);
@@ -445,7 +518,7 @@ export class Crowd {
       if (want === 'black') toneOfRank('black', soul.tone);
       taken.add(soul);
       const [px, pz] = [x + Math.cos(yaw) * gap * i - Math.sin(yaw) * back, z - Math.sin(yaw) * gap * i - Math.cos(yaw) * back];
-      Object.assign(soul.person, { x: px, z: pz, yaw, walk: undefined, hours: undefined, drills: undefined, y: undefined });
+      Object.assign(soul.person, { x: px, z: pz, yaw, walk: undefined, hours: undefined, drills: undefined, y: undefined, ...(WATCHES[i % 3] && soul.person.rank ? { watch: WATCHES[i % 3] } : {}) });
       soul.y = this.ground(px, pz) + PAVED;
       soul.far = 0;
       soul.abroad = true;

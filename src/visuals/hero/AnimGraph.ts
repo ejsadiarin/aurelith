@@ -341,6 +341,8 @@ export class AnimGraph {
 
   // --- Base state
   private state_: BaseState = 'loco';
+  /** #283: share of a flat step the feet take on the slope they are on (`FootIk.slope`). */
+  stepLength = 1;
   private stateTime = 0;
   /** The one-shot is the kneel, not the reach. */
   private kneeling = false;
@@ -1160,7 +1162,7 @@ export class AnimGraph {
       duration += w * gait.duration;
       for (let d = 0; d < GAIT_DIRECTIONS.length; d++) stride += w * this.heading[d] * gait.strides[d];
     }
-    this.phaseRate = gaitRate(this.speed, stride, duration, this.braking ? 0 : 0.35);
+    this.phaseRate = gaitRate(this.speed, stride * this.stepLength, duration, this.braking ? 0 : 0.35);
     this.phase = wrap01(this.phase + this.phaseRate * dt);
     this.dip *= Math.exp(-9 * dt);
     // The body comes upright over the braking leg as it slows.

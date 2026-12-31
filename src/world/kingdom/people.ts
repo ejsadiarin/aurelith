@@ -1,5 +1,6 @@
 import { mulberry32 } from '../noise';
 import type { Rank } from '../../visuals/hollow/dye';
+import type { Watch } from '../../visuals/hollow/guardClips';
 import type { Paving, Stand } from './plan';
 
 /**
@@ -36,6 +37,12 @@ export interface Person {
   sells?: true;
   /** #277: of a `ranked` knight. */
   rank?: Rank;
+  /** #283: how a knight on duty stands. */
+  watch?: Watch;
+  /** On their round in step, not strolling. */
+  march?: true;
+  /** Those who go together: they stop and set out as one. */
+  company?: number;
   seed: number;
 }
 
@@ -116,14 +123,42 @@ const TOWN: readonly Who[] = ['man', 'woman', 'man2', 'woman2'];
 const RICH: readonly Who[] = ['noble', 'noblef'];
 const ROAD: readonly Who[] = ['rover', 'roverf'];
 
+/** So many columns march on the great streets and round the rings. */
+const COLUMNS = { great: 4, ring: 3 };
+/** How fast a patrol marches, m/s. */
+export const MARCH_PACE = 1.25;
+
 /**
- * #277: who of `n` knights on their rounds has which rank: grey and blue are common, purple is met now and then, one single red one is
- * in the city. A black one never walks the streets: there are ten in the world (#170).
+ * #277, #283: who of `n` companies on their rounds has which rank: most are grey, fewer blue, purple is met now and then, one single red
+ * one is in the city. A black one never walks the streets: there are ten in the world (#170).
  */
 export function ranksOf(n: number): Rank[] {
-  const purple = Math.max(1, Math.round(n * 0.08));
-  const blue = Math.round(n * 0.34);
+  const purple = Math.max(1, Math.round(n * 0.07));
+  const blue = Math.round(n * 0.3);
   return Array.from({ length: n }, (_, i): Rank => (i < 1 ? 'red' : i < 1 + purple ? 'purple' : i < 1 + purple + blue ? 'blue' : 'grey'));
+}
+
+/**
+ * #283: whoever keeps watch in the kingdom is a knight of rank. Two at one gate or door stand alike; of every sixth pair one is
+ * its captain, in purple. Those who only train (`drills`) stay the plain guard they are.
+ */
+export function knighted(people: Person[]): Person[] {
+  let [pairs, last]: [number, Person | null] = [0, null];
+  for (const p of people) {
+    if (p.who !== 'guard' || p.drills) continue;
+    if (p.walk) {
+      Object.assign(p, { who: 'ranked', rank: 'grey', watch: 'hand', march: true } satisfies Partial<Person>);
+      continue;
+    }
+    const second: boolean = last !== null && Math.hypot(p.x - last.x, p.z - last.z) < 26;
+    if (!second) pairs++;
+    const k = (pairs * 7) % 12;
+    p.who = 'ranked';
+    p.rank = k % 6 === 1 && !second ? 'purple' : k % 3 === 0 ? 'blue' : 'grey';
+    p.watch = (['sword', 'hand', 'sword', 'ease'] as const)[pairs % 4];
+    last = second ? null : p;
+  }
+  return people;
 }
 
 /** Everybody on the capital's streets. `middle`: the castle; within `inner` metres of it live the nobles, round them runs the moat. */
@@ -149,6 +184,7 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squ
   /** Early birds, day people, and a few who love the evening. */
   const hours = (): readonly [number, number] => pick([[5.5, 19], [7, 21], [7, 20], [8, 23], [9, 24]] as const);
 
+  const columns = { great: 0, ring: 0 };
   // Along the streets, alone or two together, there and back.
   for (const p of paving) {
     if (!('pts' in p) || !p.stroll) continue;
@@ -171,6 +207,23 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squ
       }
       return out;
     };
+    // On the long streets a column of six in two files behind its captain, there and back.
+    const kind = p.half > 8 ? 'great' : 'ring';
+    if (p.half > 5 && fine.length > 45 && columns[kind] < COLUMNS[kind]) {
+      const file = Math.min(170, fine.length - 14);
+      const lead = lane(9, 9 + file - 8, p.half * 0.32);
+      const men = [1, 2, 3].flatMap((back) => [-0.6, 0.6].map((q) => lane(9 - back, 9 + file - 8 - back, p.half * 0.32 + q)));
+      if (lead && men.every(Boolean)) {
+        const company = 5000 + columns.great * 10 + columns.ring;
+        columns[kind]++;
+        const [pause, from] = [9, rnd() * 400];
+        [lead, ...(men as P2[][])].forEach((way, n) => {
+          const walk = walkOf(way, MARCH_PACE, pause, from);
+          if (n > 0) walk.speed *= walk.sums[walk.sums.length - 1] / lead.reduce((sum, q, k) => sum + (k ? Math.hypot(q[0] - lead[k - 1][0], q[1] - lead[k - 1][1]) : 0), 0);
+          people.push({ who: 'ranked', rank: n === 0 ? 'purple' : n < 3 ? 'blue' : 'grey', x: way[0][0], z: way[0][1], yaw: 0, walk, seed: seed(), march: true, watch: 'hand', company });
+        });
+      }
+    }
     for (let i = 6; i < fine.length - 26; i += Math.round(p.stroll / 1.5 * (0.7 + rnd() * 0.6))) {
       const to = Math.min(fine.length - 3, i + 24 + Math.floor(rnd() * 50));
       const side = (rnd() > 0.5 ? 1 : -1) * p.half * (0.2 + rnd() * 0.3);
@@ -181,9 +234,9 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squ
       const knightly = kind < 0.075;
       const abroad = !knightly && kind < 0.165;
       const two = watch || rnd() < (knightly ? 0.5 : 0.34);
-      const speed = watch || knightly ? 1.15 : 1 + rnd() * 0.4;
+      const speed = watch || knightly ? MARCH_PACE : 1 + rnd() * 0.4;
       const [pause, from, out] = [3 + rnd() * 12, rnd() * 400, hours()];
-      const crew: Who[] = watch ? ['guard', 'guard'] : knightly ? ['ranked', 'ranked'] : abroad ? [pick(ROAD), pick(ROAD)] : noble && rnd() < 0.7 ? [pick(RICH), pick(RICH)] : [pick(TOWN), pick(TOWN)];
+      const crew: Who[] = watch || knightly ? ['ranked', 'ranked'] : abroad ? [pick(ROAD), pick(ROAD)] : noble && rnd() < 0.7 ? [pick(RICH), pick(RICH)] : [pick(TOWN), pick(TOWN)];
       const ways = (two ? [side, side + (side > 0 ? -0.95 : 0.95)] : [side]).map((s) => lane(i, to, s));
       if (ways.some((w) => !w)) continue;
       ways.forEach((way, n) => {
@@ -191,7 +244,7 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squ
         const walk = walkOf(way!, speed, pause, from);
         // Two together keep step: the outer way is a little longer.
         if (n > 0) walk.speed *= walk.sums[walk.sums.length - 1] / (people[people.length - 1].walk!.sums.at(-1) ?? 1);
-        people.push({ who: crew[n], x, z, yaw: 0, walk, hours: watch || knightly ? undefined : out, seed: seed() });
+        people.push({ who: crew[n], x, z, yaw: 0, walk, hours: watch || knightly ? undefined : out, seed: seed(), ...(watch || knightly ? { march: true, watch: 'hand', company: from } : {}) });
       });
     }
   }
@@ -234,7 +287,7 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squ
     n++;
   }
   // Two on one round are of one rank.
-  const knights = people.filter((p) => p.who === 'ranked');
+  const knights = people.filter((p) => p.who === 'ranked' && !p.rank);
   const rounds = [...new Set(knights.map((p) => p.walk!.from))];
   const ranks = ranksOf(rounds.length);
   for (let i = ranks.length - 1; i > 0; i--) {
@@ -242,5 +295,7 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squ
     [ranks[i], ranks[k]] = [ranks[k], ranks[i]];
   }
   for (const p of knights) p.rank = ranks[rounds.indexOf(p.walk!.from)];
+  // A red one's companion is not another: there is one of them.
+  for (const p of knights.filter((q) => q.rank === 'red').slice(1)) p.rank = 'blue';
   return people;
 }

@@ -22,6 +22,8 @@ const _dir = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
 
 const _bone = new THREE.Vector3();
+const _turn = new THREE.Quaternion();
+const _up = new THREE.Vector3(0, 1, 0);
 
 export class AnimeHollow {
   readonly root = new THREE.Group();
@@ -44,6 +46,10 @@ export class AnimeHollow {
   private readonly size: number;
   private readonly hovers: boolean;
   private readonly offset: number;
+
+  /** #283: other clips to stand and walk in than the body's own (a knight on watch, on the march). */
+  stands: string | null = null;
+  walks: string | null = null;
 
   private base: THREE.AnimationAction | null = null;
   private baseName = '';
@@ -212,13 +218,14 @@ export class AnimeHollow {
     if (!this.oneShot || state === 'idle' || state === 'move') {
       const speed = Math.max(0, motion.speed);
       if (motion.moving && speed > 0.1 && !this.hovers) {
-        const walk = this.pace(moves.walk);
+        const strolls = this.walks ?? moves.walk;
+        const walk = this.pace(strolls);
         const run = this.pace(moves.run);
-        const name = motion.backward ? 'Walk_B_Loop' : speed < Math.sqrt(walk * run) * 1.02 ? moves.walk : moves.run;
+        const name = motion.backward ? 'Walk_B_Loop' : speed < Math.sqrt(walk * run) * 1.02 ? strolls : moves.run;
         this.setBase(name, 0.22);
         if (this.base) this.base.timeScale = speed / this.pace(name);
       } else {
-        this.setBase(moves.idle, 0.3);
+        this.setBase(this.stands ?? moves.idle, 0.3);
         if (this.base) this.base.timeScale = this.rate;
       }
     }
@@ -242,7 +249,9 @@ export class AnimeHollow {
     this.frame++;
     if (this.frame % every !== 0) return;
     this.dizzy.lift();
+    this.liftHead();
     this.mixer.update(this.pending);
+    this.turnHead(this.pending);
     this.dizzy.lay(this.pending, (motion.dizzy ?? 0) > 0.05, clock);
     if (this.wings.length > 0) this.beat(this.pending, state);
     this.pending = 0;
@@ -313,13 +322,54 @@ export class AnimeHollow {
     const { moves } = this.template.spec;
     this.oneShot?.stop();
     this.oneShot = null;
-    this.setBase(moving ? moves.walk : moves.idle, 0);
+    const walk = this.walks ?? moves.walk;
+    this.setBase(moving ? walk : (this.stands ?? moves.idle), 0);
     if (!this.base) return;
     this.base.stopFading().setEffectiveWeight(1).play();
     this.base.time = phase * this.base.getClip().duration;
-    this.base.timeScale = moving ? speed / this.pace(moves.walk) : this.rate;
+    this.base.timeScale = moving ? speed / this.pace(walk) : this.rate;
     this.pending = 0;
+    this.liftHead();
+    this.turned = 0;
+    this.regard = null;
     this.mixer.update(0);
+  }
+
+  /** #283: those who march in step are set to their place in it, not left to run. */
+  step(phase: number): void {
+    if (this.base && this.baseName === this.walks) this.base.time = (phase - Math.floor(phase)) * this.base.getClip().duration;
+  }
+
+  /** #283: the head turns to somebody (a point in the world), as far as a neck goes; null: back to its duty. */
+  regard: THREE.Vector3 | null = null;
+  private turned = 0;
+  private readonly heads: Array<{ bone: THREE.Object3D; was: THREE.Quaternion; share: number }> = [];
+
+  private turnHead(dt: number): void {
+    if (this.heads.length === 0) {
+      if (!this.regard) return;
+      for (const [name, share] of [['neck_01', 0.4], ['Head', 0.6]] as const) {
+        const bone = this.model.getObjectByName(name);
+        if (bone) this.heads.push({ bone, was: bone.quaternion.clone(), share });
+      }
+    }
+    let want = 0;
+    if (this.regard) {
+      this.root.worldToLocal(_dir.copy(this.regard));
+      want = THREE.MathUtils.clamp(Math.atan2(_dir.x, _dir.z), -1.15, 1.15);
+      if (_dir.z < -0.4) want = 0;
+    }
+    this.turned = damp(this.turned, want, 4, dt);
+    for (const head of this.heads) {
+      head.was.copy(head.bone.quaternion);
+      // The raw bones stand upright: about their own Y is about the neck.
+      head.bone.quaternion.premultiply(_turn.setFromAxisAngle(_up, this.turned * head.share));
+    }
+  }
+
+  /** The mixer writes a joint only when it changes: it gets its own back first. */
+  private liftHead(): void {
+    for (const head of this.heads) head.bone.quaternion.copy(head.was);
   }
 
   get clipPhase(): number {

@@ -177,6 +177,82 @@ function slope(deg: number): void {
   renderer.render(scene, camera);
 }
 
+/**
+ * #283: one hero on the way up (`deg` above 0), down, across (`side`) or on stairs of that steepness, seen from the side; the
+ * reading of two seconds: knee angles (180 straight; `stance`: least while that foot is planted), how far soles sink or float
+ * (cm) and slide (cm a stance, median), how high the hips are (cm), the longest leg (share of its length).
+ */
+function walkSlope(o: { deg: number; speed: number; side?: boolean; steps?: boolean }): Record<string, number> {
+  const slot = slots[0];
+  const { mage } = slot;
+  const k = Math.tan((o.deg * Math.PI) / 180);
+  slope(0);
+  mage.root.rotation.x = 0;
+  mage.root.position.set(0, 0, 0);
+  mage.setFacing(o.side ? 0 : Math.PI / 2, true);
+  slope(o.deg);
+  ground.scale.setScalar(8);
+  stairs?.removeFromParent();
+  stairs = null;
+  if (o.steps) {
+    const tread = 0.34;
+    groundAt = (x: number) => Math.floor(x / tread) * tread * k;
+    stairs = new THREE.InstancedMesh(new THREE.BoxGeometry(tread, 0.6, 6), ground.material, 240);
+    for (let i = 0; i < 240; i++) stairs.setMatrixAt(i, new THREE.Matrix4().makeTranslation((i - 39.5) * tread, (i - 40) * tread * k - 0.3, 0));
+    stairs.receiveShadow = true;
+    scene.add(stairs);
+    // The body itself climbs evenly, as the game's mover eases it.
+    bodyAt = (x: number) => x * k - (tread * k) / 2;
+    ground.visible = false;
+  } else {
+    bodyAt = null;
+    ground.visible = true;
+  }
+  mage.setGroundSampler((x, z) => groundAt(x, z));
+  // The whole body's own lean in the game (`PlayerController.updateMage`).
+  mage.root.rotation.x = o.side || o.speed === 0 ? 0 : THREE.MathUtils.clamp(Math.atan(k) * 0.3, -0.14, 0.14);
+  // Slower up, a little faster down (`LOCOMOTION.slope`).
+  o.speed *= 1 - (o.deg > 0 ? 0.25 : 0.08) * (o.side ? 0 : o.deg / 35);
+  drive({ speed: o.speed, travel: o.speed > 0 });
+  setFollow(o.side ? { x: 0, y: 0.9, z: 5 } : { x: 0, y: 0.9, z: 5 });
+  camera.fov = 30;
+  camera.updateProjectionMatrix();
+  for (let i = 0; i < 120; i++) advance(1 / 60);
+  const bones = mage.rig!.bones;
+  const at = (name: string): THREE.Vector3 => bones.get(name)!.getWorldPosition(new THREE.Vector3());
+  const out = { min: 180, max: 0, stance: 180, sink: 0, float: 0, slide: 0, hips: 0, stretch: 0 };
+  const slides: number[] = [];
+  const from: Array<THREE.Vector3 | null> = [null, null];
+  for (let i = 0; i < 120; i++) {
+    advance(1 / 60);
+    mage.root.updateMatrixWorld(true);
+    out.hips += (at('pelvis').y - mage.root.position.y) / 1.2;
+    for (const [n, side] of (['l', 'r'] as const).entries()) {
+      const [hip, knee, foot, ball] = [at(`thigh_${side}`), at(`calf_${side}`), at(`foot_${side}`), at(`ball_${side}`)];
+      const angle = (hip.clone().sub(knee).angleTo(foot.clone().sub(knee)) * 180) / Math.PI;
+      out.min = Math.min(out.min, angle);
+      out.max = Math.max(out.max, angle);
+      out.stretch = Math.max(out.stretch, hip.distanceTo(foot) / (hip.distanceTo(knee) + knee.distanceTo(foot)));
+      const clear = mage.rig!.footIk.ballClearances[n] * 100;
+      out.sink = Math.min(out.sink, clear);
+      const down = mage.rig!.footIk.planted[n];
+      if (down) {
+        out.stance = Math.min(out.stance, angle);
+        out.float = Math.max(out.float, clear);
+        from[n] ??= ball;
+      } else if (from[n]) from[n] = null;
+      if (down && from[n]) slides.push(Math.hypot(ball.x - from[n]!.x, ball.z - from[n]!.z) * 100);
+    }
+  }
+  slides.sort((a, b) => a - b);
+  out.slide = slides[Math.floor(slides.length * 0.9)] ?? 0;
+  for (const key in out) out[key as keyof typeof out] = Math.round(out[key as keyof typeof out] * 100) / 100;
+  return out;
+}
+
+let stairs: THREE.InstancedMesh | null = null;
+let bodyAt: ((x: number) => number) | null = null;
+
 /** Feet clearances (m) above the ground for each hero. */
 function feet(): unknown[] {
   return slots.map((slot) => (slot.mage.animState() as { feet?: unknown }).feet ?? null);
@@ -226,7 +302,7 @@ function advance(dt: number): void {
     const yaw = slot.mage.root.rotation.y;
     velocity.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(moveSpeed);
     if (travel) slot.mage.root.position.addScaledVector(velocity, dt);
-    slot.mage.root.position.y = groundAt(slot.mage.root.position.x, slot.mage.root.position.z);
+    slot.mage.root.position.y = bodyAt ? bodyAt(slot.mage.root.position.x) : groundAt(slot.mage.root.position.x, slot.mage.root.position.z);
     slot.mage.update(dt, elapsed, { ...motion, velocity });
   }
   updateMs = updateMs * 0.9 + (performance.now() - t0) * 0.1;
@@ -309,7 +385,7 @@ function tone(exposure: number): void {
   renderer.toneMappingExposure = exposure;
 }
 
-const lab = { lineup, tone, silhouette, ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, turn, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, feet, slots };
+const lab = { lineup, tone, silhouette, ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, turn, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, walkSlope, feet, slots };
 (window as unknown as { __lab: typeof lab }).__lab = lab;
 
 addEventListener('resize', () => {
