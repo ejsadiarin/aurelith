@@ -317,8 +317,31 @@ export class EncounterDirector extends TidalStance {
     voice: (id) => this.world.talk.voice(id),
     face: (id, out) => this.world.talk.face(id, out),
     said: (id, line) => this.world.talk.said(id, line),
-    show: (line) => this.ui.setDialogue(line, this.keyOf('interact')),
+    chose: (id, choice) => this.world.talk.chose(id, choice),
+    ready: (id) => this.world.talk.ready(id),
+    show: (view) => this.ui.talk.show(view, this.keyOf('interact')),
   });
+
+  protected override answerTalk(i: number, pick: boolean): void {
+    if (pick) this.dialogue.choose(i);
+    else this.dialogue.point(i);
+  }
+
+  /** #281: while somebody talks, the numbers, the arrows and Enter are for the answers; none of them reaches a skill. */
+  protected talkKey(code: string, repeat: boolean): boolean {
+    const { dialogue } = this;
+    if (!dialogue.open) return false;
+    const number = /^(?:Digit|Numpad)([0-9])$/.exec(code);
+    if (number) {
+      if (!repeat) dialogue.choose(Number(number[1]) - 1);
+      return true;
+    }
+    if (code === 'ArrowUp' || code === 'ArrowDown') dialogue.move(code === 'ArrowUp' ? -1 : 1);
+    else if (code === 'Enter' || code === 'NumpadEnter') {
+      if (!repeat) dialogue.confirm();
+    } else return code === 'ArrowLeft' || code === 'ArrowRight';
+    return true;
+  }
 
   private beginTalk(folk: number): void {
     this.moveTarget = null;
@@ -505,7 +528,7 @@ export class EncounterDirector extends TidalStance {
   protected interact(): void {
     if (!this.pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
     if (this.dialogue.open) {
-      this.dialogue.next();
+      this.dialogue.confirm();
       return;
     }
     const target = this.currentInteractTarget;

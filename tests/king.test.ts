@@ -3,6 +3,7 @@ import { migrateSave, Pilgrim, SAVE_VERSION } from '../src/game/Pilgrim';
 import type { SaveData } from '../src/game/types';
 import { seatBetween, type Seat } from '../src/visuals/hero/RestPose';
 import { advisorVoice, kingPlace, kingSays, kingVoice, kingWish, mayMove, UNSEEN } from '../src/world/kingdom/king';
+import { newMemory } from '../src/world/kingdom/kingMemory';
 import { IN_CITY, LOUNGE, UPRIGHT } from '../src/world/kingdom/KingBody';
 import { kingdomPlan, onAxis } from '../src/world/kingdom/plan';
 import { Terrain, VALLEY_LAYOUT } from '../src/world/Terrain';
@@ -58,8 +59,9 @@ describe('what he says', () => {
   });
   it('says something else at the next visit to a place, and goes by another name in the city', () => {
     for (const place of ['throne', 'dragon', 'city'] as const) expect(new Set([1, 4, 7].map((n) => kingSays(place, n))).size).toBe(3);
-    expect(kingVoice('city', 2).name).not.toContain('Darius');
-    expect(kingVoice('throne', 0).name).toBe('Darius Dragonheart');
+    const knows = { name: 'Elian', stones: 0, warden: false, family: 'katana' } as const;
+    expect(kingVoice('city', newMemory(2), knows).name).not.toContain('Darius');
+    expect(kingVoice('throne', newMemory(), knows).name).toBe('Darius Dragonheart');
   });
 });
 
@@ -77,14 +79,27 @@ describe('his seat', () => {
 });
 
 describe('the save', () => {
-  it('remembers the talks; older saves begin at the first', () => {
+  it('keeps what Darius remembers', () => {
     const hero = new Pilgrim();
-    hero.kingTalks = 4;
-    expect(new Pilgrim(hero.toSave()).kingTalks).toBe(4);
-    const old = { ...hero.toSave(), version: 21 } as SaveData;
-    delete old.kingTalks;
+    hero.king = { talks: 6, bond: 12, step: 1, heard: ['ford1', 'joke1'], told: { nick: 'Sparrow', food: 'soup' } };
+    const save = hero.toSave();
+    expect(new Pilgrim(save).king).toEqual(hero.king);
+    hero.king.heard.push('later');
+    expect(save.king!.heard).toHaveLength(2);
+  });
+  it('v22 only counted the talks: they are friends by now, and he does not say his first words again (#281)', () => {
+    const old = { ...new Pilgrim().toSave(), version: 22, kingTalks: 5 } as SaveData;
+    delete old.king;
     const save = migrateSave(old) as SaveData;
-    expect([save.version, new Pilgrim(save).kingTalks]).toEqual([SAVE_VERSION, 0]);
+    expect([save.version, save.kingTalks]).toEqual([SAVE_VERSION, undefined]);
+    expect(new Pilgrim(save).king).toMatchObject({ talks: 5, bond: 10, step: 0, heard: ['dragon0', 'city0', 'throne0', 'dragon1'] });
+  });
+  it('older saves begin at the first talk, and nonsense does no harm', () => {
+    const old = { ...new Pilgrim().toSave(), version: 21 } as SaveData;
+    delete old.king;
+    expect(new Pilgrim(migrateSave(old)!).king).toEqual(newMemory());
+    const bad = { ...new Pilgrim().toSave(), king: { talks: -3, bond: 'x', heard: [1, 'a', 'a'], told: { nick: 7 } } } as unknown as SaveData;
+    expect(new Pilgrim(bad).king).toEqual({ talks: 0, bond: 0, step: 0, heard: ['a'], told: {} });
   });
 });
 

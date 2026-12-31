@@ -13,6 +13,7 @@ import {
 } from './content';
 import { type Companion, sanitizeCompanions } from './companions';
 import { sanitizePurse } from './market';
+import { type KingMemory, newMemory, readMemory } from '../world/kingdom/kingMemory';
 import { lookName, type OwnHero, sanitizeOwn } from './looks';
 import { attireFor, type Dyes, firstDyes, sanitizeDyes } from './attire';
 import { FIRST_HOUR, wrapHour } from '../world/anime/hours';
@@ -86,10 +87,10 @@ export const BASE_MOVE_SPEED = 6.35;
  * v5 (#20) `world.felled`; v6 (#25) `loadout`; v7 (#26) `ultimate`; v8 (#58) `bag`
  * (the backpack replaces the gear-only `inventory`); v9 (#57) the loadout is 7 skills +
  * 3 buffs (a six-art loadout migrates, `sanitizeLoadout`); v10 (#80) no classes: the
- * `staff` slot is `weapon` plus `offhand`, mastery and two builds; v14 (#160) `second`; v19 (#236) `purse`; v20 (#265) `dragonMet`; v21 (#265) `capitalSeen`; v22 (#276) `kingTalks`. Older saves migrate.
+ * `staff` slot is `weapon` plus `offhand`, mastery and two builds; v14 (#160) `second`; v19 (#236) `purse`; v20 (#265) `dragonMet`; v21 (#265) `capitalSeen`; v22 (#276) `kingTalks`; v23 (#281) `king` in its place. Older saves migrate.
  */
-export const SAVE_VERSION = 22;
-const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
+export const SAVE_VERSION = 23;
+const LOADABLE_VERSIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23];
 export { BAG_CAPACITY };
 
 export interface AddItemResult {
@@ -183,8 +184,8 @@ export class Pilgrim {
   dragonMet = false;
   /** #265: has come through Caldrath's city gate; from then on the map takes the hero there. */
   capitalSeen = false;
-  /** #276: how often the hero has talked with Darius: the first time he sits on his throne. */
-  kingTalks = 0;
+  /** #276, #281: what Darius remembers of the hero. */
+  king: KingMemory = newMemory();
   /** #149: what the hero wears; looks only. */
   attire: Attire = 'traveller';
   /** #148: tamed animals. */
@@ -1229,7 +1230,7 @@ export class Pilgrim {
     this.hour = isFiniteNumber(save.hour) ? wrapHour(save.hour) : FIRST_HOUR;
     this.dragonMet = save.dragonMet === true;
     this.capitalSeen = save.capitalSeen === true;
-    this.kingTalks = isFiniteNumber(save.kingTalks) ? Math.max(0, Math.floor(save.kingTalks)) : 0;
+    this.king = readMemory(save.king, save.kingTalks);
 
     if (save.shrinesLit && typeof save.shrinesLit === 'object') {
       this.litShrines = {
@@ -1314,7 +1315,7 @@ export class Pilgrim {
       hour: Math.round(this.hour * 100) / 100,
       dragonMet: this.dragonMet,
       capitalSeen: this.capitalSeen,
-      kingTalks: this.kingTalks,
+      king: structuredClone(this.king),
       muted: this.muted,
       loadout: [...this.loadout],
       ultimate: this.ultimate,
@@ -1493,6 +1494,9 @@ export function migrateSave(save: SaveData): SaveData | null {
   if (save.version < 17 && save.heroId === 'elian' && rest.dyes?.traveller === 'weapon') rest.dyes = { ...rest.dyes, traveller: 'mage' };
   // v20 → v21 (#265): the white dragon lives in the castle; whoever met it has walked through the capital.
   if (save.version < 21) rest.capitalSeen = rest.dragonMet === true;
+  // v22 → v23 (#281): he remembers more than how often one came.
+  if (save.version < 23) rest.king = readMemory(undefined, rest.kingTalks);
+  delete rest.kingTalks;
   void _legacy;
   if (save.version === 1) {
     // v1 → v2: the world had no persistent edits yet.

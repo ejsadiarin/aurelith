@@ -1,4 +1,6 @@
 import type { Rank } from '../../visuals/hollow/dye';
+import type { Talk as TalkBack } from '../../game/talk';
+import { citizenTalk, type Circle } from './chatter';
 import type { Person, Who } from './people';
 
 /** What Caldrath's people say to a stranger (#266). Small talk of a proud, rich city; its story comes later (#174). */
@@ -6,6 +8,8 @@ export interface Voice {
   name: string;
   trade: string;
   lines: readonly string[];
+  /** #281: what one can say to them; without it they only say their lines. */
+  talk?: TalkBack;
 }
 
 const MEN = ['Aldric', 'Bennet', 'Corvin', 'Dorian', 'Edric', 'Faren', 'Garrick', 'Halden', 'Ivor', 'Jory', 'Leoric', 'Merrin', 'Osric', 'Perrin', 'Rowan', 'Ulric', 'Wystan'] as const;
@@ -78,10 +82,20 @@ const RANKED: Readonly<Record<Rank, readonly Talk[]>> = {
 const TALKS: Readonly<Record<Who, readonly Talk[]>> = { man: TOWN, man2: TOWN, woman: TOWN, woman2: TOWN, guard: GUARD, knight: KNIGHT, pupil: PUPIL, pupilf: PUPIL, noble: NOBLE, noblef: NOBLE, ranked: RANKED.grey, rover: ROVER, roverf: ROVER };
 const SHE: ReadonlySet<Who> = new Set(['woman', 'woman2', 'knight', 'pupilf', 'noblef', 'roverf']);
 
-/** The same person always has the same name and says the same. */
-export function voiceOf(p: Person): Voice {
+/** #281: which list of answers goes with them; whoever is not in it is one of the townspeople. */
+const CIRCLE: Partial<Record<Who, Circle>> = { guard: 'guard', knight: 'knight', pupil: 'pupil', pupilf: 'pupil', noble: 'noble', noblef: 'noble', rover: 'rover', roverf: 'rover', ranked: 'grey' };
+
+/** The same person always has the same name and trade; `visit`: how often one has talked with them before. */
+export function voiceOf(p: Person, visit = 0): Voice {
   const talks = p.rank ? RANKED[p.rank] : p.sells ? SELLER : TALKS[p.who];
   const names = SHE.has(p.who) ? WOMEN : MEN;
   const [trade, ...lines] = talks[(p.seed * 7) % talks.length];
-  return { name: names[(p.seed * 5) % names.length], trade, lines };
+  const circle = p.rank ?? (p.sells ? 'seller' : (CIRCLE[p.who] ?? 'town'));
+  return {
+    name: names[(p.seed * 5) % names.length], trade, lines,
+    // Asked for a name each frame, for a talk only when one begins.
+    get talk() {
+      return citizenTalk(circle, trade, lines, p.seed, visit);
+    },
+  };
 }

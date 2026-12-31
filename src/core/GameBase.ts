@@ -1,3 +1,5 @@
+import { HEROES } from '../game/heroes';
+import type { KingBeat } from '../world/kingdom/kingTurn';
 import { flushPatches } from '../world/patchTexture';
 import type { Trouble } from '../ui/UI';
 import type { ShopWish } from '../ui/Shop';
@@ -527,6 +529,7 @@ export class GameBase {
       onGesture: (gesture) => this.gesture(gesture),
       onFeeling: (feeling) => this.feel(feeling),
       onInteract: () => this.interact(),
+      onAnswer: (i, pick) => this.answerTalk(i, pick),
       onRespawn: () => this.respawn(),
       onVictoryContinue: () => this.continueAfterVictory(),
       onToggleMute: () => this.toggleMute(),
@@ -668,11 +671,14 @@ export class GameBase {
     await new Promise((resolve) => setTimeout(resolve, 60));
     const king = rig && this.world.makeKing((castle, ground, dragon, physics) => new KingBody(rig, sword, castle, ground, dragon, physics));
     if (!king || !this.pilgrim) return;
-    king.talks = this.pilgrim.kingTalks;
-    king.onTalked = () => {
-      if (!this.pilgrim) return;
-      king.talks = ++this.pilgrim.kingTalks;
-      this.save();
+    king.host = {
+      memory: () => this.pilgrim?.king ?? null,
+      knows: () => {
+        const { pilgrim } = this;
+        return { name: pilgrim?.own?.name || HEROES[pilgrim?.heroId ?? 'seraphine'].name, stones: Object.values(pilgrim?.litShrines ?? {}).filter(Boolean).length, warden: pilgrim?.bossDefeated ?? false, family: pilgrim?.family ?? 'katana' };
+      },
+      parted: () => this.save(),
+      beat: (beat, at) => this.kingBeat(beat, at),
     };
     await this.buildAhead(king.group);
     this.world.enthrone(king);
@@ -683,6 +689,13 @@ export class GameBase {
     if (!advisor) return;
     await this.buildAhead(advisor.group);
     this.world.attend(advisor);
+  }
+
+  /** #281: how it sounds when he turns grave: the world falls quiet, air is drawn in, and the flame breaks out. */
+  private kingBeat(beat: KingBeat, at: THREE.Vector3): void {
+    if (beat === 'hush') this.audio.duck(-26, 2.1, 1.6);
+    else if (beat === 'inhale') this.audio.cue('glide_breath', { at, gain: 0.9 });
+    else this.audio.cue('warden:fire', { at, gain: 0.75 });
   }
 
   /** The programs of somebody who is not in the picture yet, also of what is hidden on them now. */
@@ -1483,6 +1496,8 @@ export class GameBase {
   protected interact(): void {}
   /** #235: the view of a talk, over the ordinary camera (`EncounterDirector`). */
   protected talkView(_dt: number): void {}
+  /** #281: answer `i` is under the cursor, or taken. */
+  protected answerTalk(_i: number, _pick: boolean): void {}
   protected leaveTalk(): boolean {
     return false;
   }

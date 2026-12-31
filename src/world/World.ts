@@ -76,6 +76,8 @@ import { LASTLIGHT, lastlightPlacements } from './village/Lastlight';
 import { HOME, homeGrass, insideHome } from './village/home';
 import { HomeScene } from './village/HomeScene';
 import { damp } from '../visuals/characters/ProceduralKit';
+import type { Choice, Line } from '../game/talk';
+import { villagerTalk } from './kingdom/chatter';
 import { FOLK, TOWN, TOWN_START } from './town';
 import { inView } from '../core/frameMatrices';
 import { Steed } from './creatures/Steed';
@@ -826,6 +828,20 @@ export class World {
     this.valleyGroups.push(king.group);
   }
 
+  /** #281: how often one has talked with somebody this time in the world: they do not say the same again. */
+  private readonly visits = new Map<number, number>();
+
+  private villager(id: number): Voice {
+    const { name, trade, lines } = FOLK[id];
+    const visit = this.visits.get(id) ?? 0;
+    return {
+      name, trade, lines,
+      get talk() {
+        return villagerTalk(id, trade, lines, visit);
+      },
+    };
+  }
+
   /** Whoever can be spoken to: Lastlight's folk by their place in `FOLK`, Caldrath's people from `CITIZEN` on. */
   readonly talk = {
     nearest: (x: number, z: number, reach: number): { id: number; distance: number } | null => {
@@ -838,12 +854,18 @@ export class World {
     },
     face: (id: number, out: THREE.Vector3): boolean => (id === KING ? (this.king?.face(out) ?? false) : id === ADVISOR ? (this.advisor?.face(out) ?? false) : id >= CITIZEN ? (this.citizens?.face(id - CITIZEN, out) ?? false) : this.townsfolk.face(id, out)),
     greet: (id: number, x: number, z: number): void => (id === KING ? this.king?.greet(x, z) : id === ADVISOR ? this.advisor?.greet(x, z) : id >= CITIZEN ? this.citizens?.greet(id - CITIZEN, x, z) : this.townsfolk.greet(id, x, z)),
-    voice: (id: number): Voice => (id === KING && this.king ? this.king.voice() : id === ADVISOR && this.advisor ? this.advisor.voice(this.king?.place ?? 'throne') : id >= CITIZEN && this.citizens ? this.citizens.voice(id - CITIZEN) : FOLK[id]),
-    /** Which line of theirs is up; -1: they part. */
-    said: (id: number, line: number): void => {
+    voice: (id: number): Voice => (id === KING && this.king ? this.king.voice() : id === ADVISOR && this.advisor ? this.advisor.voice(this.king?.place ?? 'throne') : id >= CITIZEN && this.citizens ? this.citizens.voice(id - CITIZEN, this.visits.get(id)) : this.villager(id)),
+    /** Which line of theirs is up; null: they part. */
+    said: (id: number, line: Line | null): void => {
       if (id === KING) this.king?.said(line);
       else if (id === ADVISOR) this.advisor?.said(line);
+      else if (!line) this.visits.set(id, (this.visits.get(id) ?? 0) + 1);
     },
+    chose: (id: number, choice: Choice): void => {
+      if (id === KING) this.king?.hears(choice);
+    },
+    /** Whether they are so far that the line can be heard. */
+    ready: (id: number): boolean => id !== KING || (this.king?.ready ?? true),
     /** Everybody worth a look for whoever clicks. */
     each: (visit: (id: number) => void): void => {
       for (let id = 0; id < FOLK.length; id++) visit(id);

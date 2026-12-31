@@ -18,6 +18,7 @@ import type { WorldTree } from './map/woods';
 import { FAMILY, FOCUS_BONUS, SCHOOL_NAMES, WEAPON_FAMILIES, WEAPON_INFO, difficultyMark, type WeaponFamily, type Beside } from '../game/builds';
 import { SLOT_ACTIONS, type UltimateId } from '../game/loadout';
 import { LoadoutView } from './LoadoutView';
+import { TalkPanel } from './TalkPanel';
 import { SkillPicker, type PickSlot } from './SkillPicker';
 import { EmoteWheel } from './EmoteWheel';
 import type { Feeling, Gesture } from '../game/emotes';
@@ -102,6 +103,8 @@ export interface UICallbacks {
   onGesture: (gesture: Gesture) => void;
   onFeeling: (feeling: Feeling) => void;
   onInteract: () => void;
+  /** #281: answer `i` is under the cursor, or taken. */
+  onAnswer: (i: number, pick: boolean) => void;
   onRespawn: () => void;
   onVictoryContinue: () => void;
   onToggleMute: () => void;
@@ -301,7 +304,8 @@ export class UI {
   private readonly hotbarObjective = byId('hotbar-objective');
   private readonly interaction = byId('interaction-prompt');
   private readonly interactionText = byId('interaction-text');
-  private readonly dialogue = byId('dialogue');
+  /** #235, #281: what somebody says, and what one may answer. */
+  readonly talk = new TalkPanel(byId('dialogue'), (i, pick) => this.callbacks.onAnswer(i, pick));
   private readonly interactionSecond = byId('interaction-second');
   private readonly tutorial = byId('tutorial');
   private readonly tutorialText = byId('tutorial-text');
@@ -1933,21 +1937,6 @@ export class UI {
       setText(other.children[1] as HTMLElement, second.label);
     }
     flag(this.interaction, 'hidden', false);
-  }
-
-  /** #235: somebody speaks; null: the talk is over. */
-  setDialogue(line: { name: string; trade: string; text: string; last: boolean } | null, key = 'G'): void {
-    document.body.classList.toggle('talking', line !== null);
-    this.dialogue.classList.toggle('hidden', !line);
-    if (!line) return;
-    const part = (name: string): HTMLElement => this.dialogue.querySelector<HTMLElement>(`.dialogue-${name}`)!;
-    part('name').textContent = line.name;
-    part('trade').textContent = line.trade;
-    part('text').textContent = line.text;
-    part('next').textContent = `${key} or click · ${line.last ? 'goodbye' : 'go on'}`;
-    // The words come in anew with every line.
-    part('text').getAnimations().forEach((a) => a.cancel());
-    part('text').animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' });
   }
 
   showTutorial(text: string, duration = 4200): void {
