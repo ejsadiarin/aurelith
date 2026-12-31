@@ -267,7 +267,15 @@ export const GATES: readonly Gate[] = [
     // #281: answers in every talk, by key and mouse; the king turns before he says something grave.
     id: 'talk',
     script: 'talk:check',
-    triggers: ['src/world/kingdom/k', 'src/world/kingdom/K', 'src/world/kingdom/WhiteFlame.ts', 'src/world/kingdom/chatter.ts', 'src/world/kingdom/voices.ts', 'src/world/kingdom/sebastianTalk.ts', 'src/game/talk.ts', 'src/ui/TalkPanel.ts', 'src/ui/talk.css', 'src/core/Dialogue.ts', 'src/core/InputController.ts', 'src/core/EncounterDirector.ts'],
+    triggers: ['src/world/kingdom/king.ts', 'src/world/kingdom/kingMemory.ts', 'src/world/kingdom/kingShade.ts', 'src/world/kingdom/kingTalk.ts', 'src/world/kingdom/kingTopics.ts', 'src/world/kingdom/kingTurn.ts', 'src/world/kingdom/KingBody.ts', 'src/world/kingdom/WhiteFlame.ts', 'src/world/kingdom/chatter.ts', 'src/world/kingdom/voices.ts', 'src/world/kingdom/sebastianTalk.ts', 'src/game/talk.ts', 'src/ui/TalkPanel.ts', 'src/ui/talk.css', 'src/core/Dialogue.ts', 'src/core/InputController.ts', 'src/core/EncounterDirector.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
+    // #284: sitting on benches and at the café, a meal, the shelves of smith, baker and fruit stall.
+    id: 'seats',
+    script: 'seats:check',
+    triggers: ['src/world/kingdom/seats.ts', 'src/world/kingdom/seats.json', 'src/world/kingdom/plan.ts', 'src/game/stores.ts', 'src/ui/Shop.ts', 'src/core/EncounterDirector.ts', 'scripts/seats-check.ts'],
     browser: true,
     parallel: true,
   },
@@ -275,7 +283,7 @@ export const GATES: readonly Gate[] = [
     // #265: the white dragon greets and follows the hero.
     id: 'dragon',
     script: 'dragon:check',
-    triggers: ['src/world/kingdom/WhiteDragon.ts', 'src/world/kingdom/RoyalHall.ts', 'src/world/kingdom/KingBody.ts', 'scripts/dragon-watch.ts'],
+    triggers: ['src/world/kingdom/WhiteDragon.ts', 'src/world/kingdom/DragonBody.ts', 'src/world/kingdom/CourtShield.ts', 'src/world/kingdom/RoyalHall.ts', 'src/world/kingdom/KingBody.ts', 'scripts/dragon-watch.ts'],
     browser: true,
     parallel: true,
     env: { NOFILM: '1' },
