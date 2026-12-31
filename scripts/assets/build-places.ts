@@ -36,6 +36,10 @@ execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts',
 const CASTLE = resolve('.cache/assets-src/blender/caldrath-castle.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/caldrath_castle.py', '--', CASTLE], { stdio: ['ignore', 'ignore', 'inherit'] });
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', CASTLE, 'public/assets/world/caldrath-castle.glb'], { stdio: 'inherit' });
+// The rooms behind Caldrath's doors (#286); their numbers go to the game with them.
+const ROOMS = resolve('.cache/assets-src/blender/caldrath-rooms.glb');
+execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/caldrath_rooms.py', '--', ROOMS, 'src/world/kingdom/rooms.json'], { stdio: ['ignore', 'ignore', 'inherit'] });
+execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', ROOMS, 'public/assets/world/caldrath-rooms.glb'], { stdio: 'inherit' });
 // The house one can walk into (#236).
 const HOME = resolve('.cache/assets-src/blender/home.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/home.py', '--', HOME], { stdio: ['ignore', 'ignore', 'inherit'] });
