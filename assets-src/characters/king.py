@@ -34,6 +34,7 @@ PATCH = [
     ("top, low = np.array([(-11, -8.6), (-5.5, -10.4), (2.5, -12.6), (8.5, -13.1), (17, -9.6)]), np.array([(-11, -6.6), (-5.5, -8.0), (2.5, -10.0), (8.5, -11.2), (17, -9.4)])",
      "top, low = np.array([(-11.6, -11.2), (-5.5, -12.2), (2.5, -13.4), (9.5, -13.3), (17.4, -8.8)]), np.array([(-11.6, -8.0), (-5.5, -8.9), (2.5, -10.2), (9, -10.8), (17.4, -8.6)])"),
     ("4.5 * np.abs(2 * (ang / 7.3 % 1) - 1) ** 1.4 * smooth(ang, 66, 50) - 1.5", "1.6 * np.abs(2 * (ang / 5.1 % 1) - 1) ** 1.4 * smooth(ang, 66, 50) - 1.0"),
+    ("[0, 10, 20, 30, 40, 50, 60, 80, 100, 112, 124, 180], [66, 63.5, 64, 70, 80, 89, 95, 101, 106, 114, 128, 141]", "[0, 11, 22, 33, 42, 50, 57, 64, 74, 100, 112, 124, 180], [65, 63.5, 62, 62, 66, 72.5, 80, 89, 99, 104, 113, 126, 138]"),  # his open brow
     ("* (1 - smooth(x, 15.4, 16.8))", "* (1 - smooth(x, 15.4, 16.8)) * (1 - (q.sg > 0) * (1 - smooth(np.abs(x + 0.6 - 0.24 * (y + 10)), 0.8, 1.15)))"),  # the scar parts his left brow
     ("0.0015, brow, 16)", "0.0015, brow, 16, solo=True)"),
     ("lashes += [flick(", "lashes += [] and [flick("),  # plain lashes
@@ -73,7 +74,7 @@ h.FACEW = [[r, w + float(np.interp(r, [108, 124, 136, 146, 155, 162, 166.4], [0,
 h.EYE = (20.6, 110.8)
 
 h.SKIN, h.SKIN_LOW, h.NECK, h.ROSE = RGB(0xF8E2D1, 0xDDB2A0, 0xCE9C8C, 0xC79184)
-h.HAIR, h.HAIR_LIT, h.HAIR_LOW, h.GLOSS, h.STRAND, h.UNDER = RGB(0xE6E5EB, 0xFAF9FB, 0xA9A8BA, 0xFFFFFF, 0x5F5C6E, 0x93909F)
+h.HAIR, h.HAIR_LIT, h.HAIR_LOW, h.GLOSS, h.STRAND, h.UNDER = RGB(0xE9E9F0, 0xFCFCFD, 0xA6A7BD, 0xFFFFFF, 0x55566C, 0x8C8DA4)
 
 # ---------------------------------------------------------------- his colours
 
@@ -84,60 +85,115 @@ CLOTH, CLOTH_LIT, CLOTH_LOW = RGB(0x24232B, 0x393843, 0x15141B)
 CRIM, CRIM_LIT, CRIM_LOW, CRIM_DEEP = RGB(0x86192C, 0xA52C3D, 0x5C0F20, 0x3A0915)
 INK = h.INK
 
-# ---------------------------------------------------------------- hair: swept back from the brow, to the shoulders
+# ---------------------------------------------------------------- hair: combed back, close to the skull
 
 h.LOCKS.clear()
 at_ = h.at_
+# As the owner's pictures draw it: an open brow with high corners, close at the sides, low on top; uneven clumps that lie over each other and
+# come loose at their tips; a few long hairs that fall over the face.
+_arch = lambda r_: max(1 - max((88 - r_) / 61.0, 0) ** 2.3, 0) ** (1 / 2.3)
+h.SHELL = [[r_, max(48.6 * _arch(r_), 0.4), 600 - 51 * _arch(r_), 600 + 58 * _arch(r_)] for r_ in (27, 27.3, 28, 29.4, 31.5, 34.5, 38.5, 44, 51, 60, 70, 80, 88)]
+h.SHELL += [[98, 48.2, 549, 657], [108, 47, 549, 654], [118, 45, 549, 649.6], [128, 40.5, 552, 645], [138, 34.6, 560, 641], [148, 30, 572, 638], [158, 27, 583, 636], [168, 25, 590, 635]]
+h.up_ = lambda r: r - 1.0 * (1 - smooth(r, 26, 74))
+MID = np.array([0.0, 88, 600])
+_skin = np.concatenate([h.scalp(np.arange(-180, 180, 4.0), np.full(90, r_)) for r_ in np.arange(27, 160, 2.0)]) - MID
+_far = np.linalg.norm(_skin, axis=1)
 
 
-# Slicked back (owner: clean): from a hairline with a peak and two corners every lock climbs, bends over and runs to the back of the head, each one
-# to be seen; close at the sides, sharp tips behind.
-for k_, o_ in enumerate((-41, -32, -23, -14, -5, 4, 13, 22, 31, 40)):
-    d_, e_ = (abs(o_) / 40) ** 2, 7 * math.sin(k_ * 2.4 + 1)
-    j_ = 2.0 * (k_ % 2)  # every second lock lies on its neighbours
-    line_ = float(np.interp(abs(o_), [0, 6, 17, 29, 41], [68, 66, 60, 65, 80]))  # the peak in the middle, the corners beside it
-    lean_ = 5 * (1 - d_)  # all of it a little to his left, or it is a comb
-    at_(f"sw{k_}", 10.0, (o_ * 0.97, line_, 553.5 + 8.5 * d_), (o_ * 0.99 + lean_ * 0.2, line_ - 13, 544.5 + 10 * d_ - j_ * 0.5), (o_ * 1.05 + lean_ * 0.6, 29 + 15 * d_ - j_, 551 + 13 * d_), (o_ * 1.15 + lean_, 19 + 19 * d_ - j_, 577 + 6 * d_), (o_ * 1.20 + lean_, 21 + 20 * d_ - j_, 610),
-        (o_ * 1.18 + lean_ * 0.7, 33 + 18 * d_ - j_, 638 + j_), (o_ * 1.12 + lean_ * 0.4, 56 + 11 * d_, 658 - 4 * d_ + j_), (o_ * 1.08, 82 + e_, 665 - 5 * d_ + j_), (o_ * 1.06 + e_ * 0.3, 104 + e_, 672 - 5 * d_ + j_), peak=0.24)
-for sg, k_ in ((1, "L"), (-1, "R")):
-    e_ = 3 * sg
-    at_("tma" + k_, 12, (sg * 41, 82, 566), (sg * 47, 68, 563.5), (sg * 52, 60, 575), (sg * 55.5, 60, 597), (sg * 57, 71, 621), (sg * 56, 90, 640), (sg * 54, 112 + e_, 654), peak=0.5)
-    at_("tmb" + k_, 11, (sg * 46.5, 93, 579), (sg * 51, 81, 580), (sg * 55, 75, 596), (sg * 57.5, 81, 616), (sg * 57.5, 98, 633), (sg * 56, 118 - e_, 646), peak=0.5)
-    at_("tmc" + k_, 9, (sg * 49, 101, 600), (sg * 54, 92, 607), (sg * 56.5, 97, 621), (sg * 55, 112, 633), (sg * 53, 130 + e_, 643), peak=0.5)
-    at_("tme" + k_, 10.5, (sg * 31, 71, 556), (sg * 40, 75, 560), (sg * 47, 82, 570), (sg * 52, 88, 586), (sg * 55, 93, 604), (sg * 55.5, 104, 623), (sg * 54, 121 - e_, 638), peak=0.45)  # along the hairline of the temple
-    at_("behind" + k_, 14, (sg * 50, 74, 630), (sg * 51.5, 90, 637), (sg * 49, 108, 643), (sg * 46, 124, 648), (sg * 47, 140 + e_, 657), peak=0.5)
-    at_("hind" + k_, 14, (sg * 34, 74, 650), (sg * 36, 92, 654), (sg * 34, 112, 655), (sg * 30, 131, 656), (sg * 31, 149 - e_, 665), peak=0.5)
-    at_("nape" + k_, 13, (sg * 14, 76, 659), (sg * 17, 95, 663), (sg * 17, 116, 661), (sg * 14, 136, 658), (sg * 14 + 2, 156 + e_, 664), peak=0.5)
-    at_("burn" + k_, 6.5, (sg * 46, 82, 573), (sg * 49, 92, 582), (sg * 49.5, 103, 588), (sg * 48, 117, 592), peak=0.4)
-at_("back", 11, (0, 74, 662), (0, 94, 666), (1, 116, 664), (0, 134, 661), (-2, 151, 667), peak=0.5)
-# Thin strands that have escaped: one falls between the eyes, one beside it, a hair each at the temples. They start under the crown's band.
-at_("f_a", 3.0, (-3, 66, 554), (-5.5, 73, 549), (-9.5, 84, 546.5), (-10, 96, 547.5), (-5.5, 110, 551), peak=0.35)
-at_("f_b", 2.0, (-5, 66, 554), (-11, 72, 549.5), (-18, 80, 548), (-22.5, 91, 550), peak=0.35)
-at_("f_c", 1.8, (-1, 66, 554), (0.5, 73, 549), (0.5, 83, 547), (-3, 94, 548.5), peak=0.35)
-h.FRINGE = [h.outline(k)[0] for k in ("f_a", "f_b", "f_c")] + [[(-60, 40), (60, 40), (50, 88), (41, 79), (25, 69), (0, 67), (-25, 69), (-41, 79), (-50, 88)]]
+def combs(name, wide, a, b, lifts, sway=0.0, tip=(0, 0, 0), peak=0.4):
+    """A lock from `a` over the skull to `b` (off, row, z). `lifts`: px it stands off the hair at (share of its way, px); `sway`: px it bends aside; `tip`: where its point leaves to."""
+    a_, b_ = np.array(a, float) - MID, np.array(b, float) - MID
+    la, lb = np.linalg.norm(a_), np.linalg.norm(b_)
+    w = math.acos(np.clip(a_ @ b_ / la / lb, -1, 1))
+    side = np.cross(a_, b_)
+    side /= np.linalg.norm(side)
+    way = []
+    for t in np.linspace(0, 1, 9):
+        d = (math.sin((1 - t) * w) * a_ / la + math.sin(t * w) * b_ / lb) / math.sin(w) + side * sway / 60 * math.sin(math.pi * t)
+        d /= np.linalg.norm(d)
+        on = _far[np.argmax(_skin @ d / _far)] + float(np.interp(t, *zip(*lifts)))
+        k = float(smooth(t, 0, 0.16))
+        way.append(tuple(MID + d * (la * (1 - k) + on * k) + np.array(tip, float) * max(0, (t - 0.72) / 0.28) ** 1.6))
+    at_(name, wide, *way, peak=peak)
+
+
+LINE = [(0, 65, 554), (9, 63.5, 554.5), (18, 62, 556.5), (26, 62, 560.5), (32.5, 65, 566), (37, 71.5, 571.5), (40.5, 79, 576.5), (43.5, 88, 582)]  # from the middle of the brow to before the ear
+_rnd = np.random.default_rng(11)
+# What lies under: covers the skull, close.
+for k_, (o_, r_, z_) in enumerate(LINE):
+    for sg, s_ in ((1, "L"), (-1, "R")) if k_ else ((1, "L"),):
+        to = [(4, 74, 657), (10, 74, 657), (18, 76, 655), (26, 80, 651), (32, 88, 646), (34, 98, 643), (35, 107, 640), (36, 116, 636)][k_]
+        combs(f"up{k_}{s_}", 9.5 if k_ < 5 else 8.0, (sg * o_, r_, z_), (sg * to[0], to[1] + _rnd.uniform(-4, 4), to[2]), [(0, 0), (0.2, 1.6), (0.6, 1.0), (1, 0.6)], sway=_rnd.uniform(-2, 2))
+# What one sees: broad and narrow by turns, all of it leaning to his left, each ending where the others do not.
+for name, wide, a, b, lifts, sway, tip in (
+        ("sw0", 12.0, (-21, 62, 557.5), (-20, 62, 655), [(0, 0.6), (0.2, 5.0), (0.6, 4.2), (1, 3.0)], 5, (-3, 2, 5)),
+        ("sw1", 8.0, (-10, 63.5, 554), (4, 48, 647), [(0, 0.6), (0.2, 7.0), (0.6, 5.6), (1, 4.0)], 5, (4, -2, 6)),
+        ("sw2", 13.5, (1, 65, 553.5), (18, 66, 655), [(0, 0.8), (0.2, 6.2), (0.6, 5.0), (1, 2.6)], 3, (3, 4, 5)),
+        ("sw3", 7.0, (10, 63.5, 554), (34, 58, 636), [(0, 0.6), (0.2, 7.4), (0.6, 5.8), (1, 4.4)], 2, (5, -1, 5)),
+        ("sw4", 11.5, (20, 62, 557), (34, 76, 645), [(0, 0.6), (0.2, 5.0), (0.6, 4.2), (1, 2.6)], 1, (4, 4, 4)),
+        ("sw5", 9.0, (-29, 63, 562.5), (-37, 70, 640), [(0, 0.6), (0.2, 4.0), (0.6, 3.6), (1, 3.0)], 3, (-5, 0, 5)),
+        ("sw6", 8.0, (29, 62.5, 562.5), (43, 78, 630), [(0, 0.6), (0.2, 4.0), (0.6, 3.6), (1, 3.0)], -2, (5, 2, 5)),
+        ("tmaL", 8.5, (35, 68, 569), (43, 95, 632), [(0, 0.6), (0.2, 3.4), (0.6, 3.8), (1, 3.0)], -3, (4, 3, 5)),
+        ("tmaR", 8.5, (-35, 68, 569), (-43, 92, 633), [(0, 0.6), (0.2, 3.4), (0.6, 3.8), (1, 3.0)], 3, (-4, 1, 6)),
+        ("tmbL", 7.0, (39.5, 77, 575), (44, 101, 628), [(0, 0.2), (0.2, 0.9), (0.6, 1.0), (1, 1.2)], -4, (3, 5, 4)),
+        ("tmbR", 7.0, (-39.5, 77, 575), (-44, 100, 629), [(0, 0.2), (0.2, 0.9), (0.6, 1.0), (1, 1.2)], 4, (-3, 4, 5))):
+    combs(name, wide, a, b, lifts, sway, tip, peak=0.45)
+# The back of the head: short, laid on the skull, roots tucked under what is swept back; broad and narrow by turns, down to a clean nape.
+for name, wide, a0, a1, r0, r1, off__ in (("b0", 11, 146, 151, 88, 137, 0.6), ("b1", 12, 164, 166, 86, 144, 0.6), ("b2", 12, 182, 180, 86, 147, 0.6), ("b3", 12, 200, 197, 86, 143, 0.6), ("b4", 11, 216, 211, 88, 138, 0.6),
+                                          ("t0", 9, 140, 154, 54, 116, 2.4), ("t1", 13, 156, 171, 44, 127, 2.8), ("t2", 8.5, 174, 183, 42, 118, 3.4), ("t3", 14, 190, 197, 44, 130, 2.6), ("t4", 9, 212, 210, 52, 119, 2.8)):
+    way = lambda k: (a0 + (a1 - a0) * k, r0 + (r1 - r0) * k)
+    h.LOCKS["nape" + name] = (wide, 0.5, "round", [(*way(0), -3.0), (*way(0.2), off__ * 0.4), (*way(0.45), off__), (*way(0.75), off__ + 0.6), (*way(1), off__ + 2.6)])
+for sg, k_ in ((1, "L"), (-1, "R")):  # behind the ear
+    at_("behinda" + k_, 9, (sg * 47, 84, 618), (sg * 47.5, 97, 627), (sg * 45, 112, 634), (sg * 40, 127, 639), (sg * 37, 137, 642), peak=0.5)
+    at_("behindb" + k_, 9, (sg * 44, 78, 632), (sg * 45, 94, 638), (sg * 42, 111, 643), (sg * 37, 127, 645), (sg * 34, 140, 648), peak=0.5)
+    at_("burn" + k_, 4.6, (sg * 42.6, 82, 579), (sg * 45.6, 91, 585), (sg * 46.4, 101, 588.5), (sg * 45.4, 111, 589), peak=0.4)
+# Loose: one long hair over the brow and past the nose, a short one beside it, one down each temple, two that stand off the top. They leave the
+# hairline low enough to come out from under the crown.
+at_("f_a", 2.0, (5, 62, 555), (3.5, 63, 550.5), (-1, 70, 547.5), (-6.5, 81, 546), (-10, 95, 545.5), (-9.5, 110, 543.5), (-5, 125, 540.5), peak=0.3)
+at_("f_b", 1.5, (8, 62, 555), (10, 64, 551), (13, 71, 548.5), (13.5, 81, 547), (10.5, 92, 547.5), peak=0.3)
+at_("f_c", 1.7, (-29, 61, 563), (-36, 62, 561), (-42, 68, 561), (-45, 82, 564), (-44.5, 97, 567), (-41, 111, 569), peak=0.3)
+at_("f_d", 1.4, (32, 63, 566), (40, 65, 566), (45, 73, 568), (46.5, 87, 572), (45, 99, 575), peak=0.3)
+at_("w_a", 1.5, (-8, 40, 556), (-12, 31, 558), (-13, 23, 567), (-8, 18.5, 581), (2, 19, 598), peak=0.3)
+at_("w_b", 1.6, (14, 34, 566), (22, 26, 582), (32, 25.5, 604), (41, 34, 627), (45, 47, 645), peak=0.3)
+h.FRINGE = [h.outline(k)[0] for k in ("f_a", "f_b")] + [[(-60, 30), (60, 30), (50, 88), (42, 79), (38, 68), (33, 65), (26, 62), (18, 62), (0, 65), (-18, 62), (-26, 62), (-33, 65), (-38, 68), (-42, 79), (-50, 88)]]
 h.SIDES = [h.outline("tmbL")[1]]
 
 
 def combed():
-    """The strokes of the comb: on the locks that climb from the brow a shade along one edge and two long lines, from the hairline over the crown of the head."""
+    """White hair in two tones: the light half of each clump, one shaded half with a clean border, shade in tongues at the roots, few lines."""
     for name, q in h.model.charts.items():
-        if not name.startswith("lock_sw"):
+        if not name.startswith("lock_"):
             continue
-        k = int(name[7:])
+        key = name[5:]
+        fine = key[:2] in ("f_", "w_")
+        seed = sum((i + 3) * ord(ch) for i, ch in enumerate(key))
+        rnd = np.random.default_rng(seed)
+        phase, bite, much, deep = rnd.uniform(0, 6.3), rnd.uniform(0.04, 0.10), rnd.uniform(0.24, 0.42), rnd.uniform(0.06, 0.14)
+        seams = [(rnd.uniform(0.2, 0.8), rnd.uniform(0.0, 0.35), rnd.uniform(0.25, 0.5)) for _ in range(0 if key.startswith('nape') else 1 + (seed % 2))]
+        flip, under_ = key.endswith("R") or key in ("sw0", "sw5"), key.startswith(("up", "nape", "behind", "burn"))
 
-        def paint(p, was=q["paint"], k=k):
-            c, u, t_ = was(p), p.uv[:, 0], p.uv[:, 1]
-            on = 1 - smooth(t_, 0.50, 0.62)
-            c = mixed(c, mixed(h.HAIR, h.HAIR_LIT, 0.6 * smooth(t_, 0.10, 0.2)), on)  # what was drawn for a lock that hangs
-            side = u if k % 2 else 1 - u
-            c = mixed(c, h.HAIR_LOW, 0.95 * on * (1 - smooth(side - 0.10 * np.sin(t_ * 9 + k), *((0.30, 0.33) if k % 3 else (0.12, 0.15)))))
-            c = mixed(c, h.HAIR_LOW, 0.8 * on * (1 - smooth(t_, 0.02, 0.055 + 0.02 * np.sin(u * 14 + k))))
-            # Few and uneven, or it is a comb: one long line on most, a short second one on some, the seam only where two clumps part.
-            strokes = [(0.50 + 0.10 * math.sin(k * 2.1), 0.0, 0.40 + 0.08 * math.sin(k * 5), 0.020)] * (k % 3 != 1) + [(0.74, 0.02, 0.24, 0.016)] * (k % 4 == 0) + [(0.04, 0.0, 0.6, 0.040)] * (k % 2 == 0)
-            for at__, a, b, wide in strokes:
-                w_ = wide * np.clip(4 * (t_ - a) / (b - a) * (1 - (t_ - a) / (b - a)) + 0.25 * (t_ < a + 0.05), 0, 1) ** 0.6
-                c = mixed(c, h.STRAND, 0.85 * (np.abs(u - at__ - 0.03 * np.sin(t_ * 7 + k)) < w_) * (t_ >= a) * (t_ <= b))
-            return c
+        def paint(p, key=key, phase=phase, bite=bite, much=much, deep=deep, seams=seams, flip=flip, under_=under_, fine=fine):
+            u, t = p.uv[:, 0], p.uv[:, 1]
+            u = 1 - u if flip else u
+            low, back = mixed(h.HAIR_LOW, h.HAIR, 0.12), smooth(zed(p.p), 610, 640)
+            c = np.repeat((h.HAIR if fine else h.HAIR_LIT)[None], len(u), 0)
+            if fine:
+                return mixed(c, h.HAIR_LOW, 0.5 * smooth(u, 0.5, 0.6))
+            wave = 0.05 * np.sin(t * 9 + phase) + 0.03 * np.sin(t * 21 + phase * 2)
+            shade = smooth(u, 1 - much + wave - 0.02, 1 - much + wave + 0.02)
+            c = mixed(c, h.HAIR, 0.9 * smooth(u, 0.98 - much * 1.7 + wave, 1.0 - much * 1.7 + wave))
+            c = mixed(c, low, 0.95 * shade)
+            # Roots: tongues of shade that run up into the light.
+            tongue = -1.0 if key.startswith(('nape', 'behind')) else deep + bite * np.abs(np.sin(u * 9 + phase)) ** 0.7 + bite * 0.6 * np.sin(u * 23 + phase)
+            c = mixed(c, low, 0.95 * (1 - smooth(t - tongue, -0.012, 0.012)))
+            c = mixed(c, h.UNDER, 0.8 * (1 - smooth(t - 0.4 * tongue, -0.012, 0.012)))
+            c = mixed(c, low, (0.55 if under_ else 0.0) * np.ones(len(u)))
+            c = mixed(c, low, 0.45 * back * smooth(row(p.p), 92, 132))
+            for at__, a, long_ in seams:
+                k = np.clip((t - a) / long_, 0, 1)
+                w_ = 0.022 * np.clip(4 * k * (1 - k), 0, 1) ** 0.6
+                c = mixed(c, h.STRAND, 0.8 * (np.abs(u - at__ - 0.05 * np.sin(t * 5 + phase)) < w_))
+            return mixed(c, h.STRAND, 0.9 * smooth(np.abs(2 * p.uv[:, 0] - 1), 0.93, 0.97) * smooth(t, 0.08, 0.2))
 
         q["paint"] = paint
 
@@ -172,6 +228,10 @@ def jaw():
     n = face["n"]
     under_ = (1 - smooth((normals(face["v"], f) * n).sum(1), 0.15, 0.75)) * smooth(row(face["v"]), 136, 144)
     face["v"] = face["v"] - n * (under_ * 1.5 * S)[:, None]
+    # What was moved point by point wavers: the corner and the edge that runs up to the ear are drawn smooth again.
+    v = face["v"]
+    corner = smooth(row(v), 126, 136) * (1 - smooth(row(v), 158, 163)) * smooth(np.abs(off(v)), 20, 27) * smooth(zed(v), 560, 575)
+    face["v"] = ease(v, f, corner, 10)
     print("jaw, how far it still is off:", float(np.abs(now - curve(JAWLINE, rows)[:, 0]).max().round(2)), "px")
 
 
@@ -840,7 +900,7 @@ TIPS = [(0, 33), (15, 13), (31, 30), (49, 27), (68, 23.5), (88, 20.5), (109, 18)
 def crown_():
     """The golden crown: a band of dragon's scales, and on it two spread wings that meet behind; every finger of a wing is a point of the crown.
     Between them before the brow stands a pointed shield with the dragon; under it the white stone."""
-    path = lambda a: 63 + 10 * (1 - np.cos(np.radians(a))) / 2 * np.ones_like(a)
+    path = lambda a: 60 + 13 * (1 - np.cos(np.radians(a))) / 2 * np.ones_like(a)
     at = lambda a, lift, dr=0.0: (lambda q: XYZ(*h.tall(np.atleast_2d(q)).T))(h.scalp(a, path(np.asarray(a, float)) + dr, lift))
     stands = lambda a: np.interp(a, [0, 18, 36, 52, 90, 125, 150, 180], [4.0, 4.6, 10.0, 9.2, 8.6, 11.5, 15.5, 13.0])  # over the locks it holds
     head = lambda p: Weights(rig, len(p)).add("Bip_C_Head", 1.0).done()
