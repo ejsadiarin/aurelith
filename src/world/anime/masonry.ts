@@ -240,6 +240,46 @@ ${WAYS_COLOR}
         maC = mix(maC * 0.86, mix(fine, maC * 0.24, gap), near) * (0.68 + 0.64 * clump);
         maTilt = vec3(leaf_.x - 0.5, leaf_.y - 0.5, fract(leaf_.x * 7.3) - 0.5) * 0.9 * near;
       } else
+      // Carved stone that has stood in the weather for ages (0.1, caldrath_statues.py): pitted, streaked, lichen on what lies open to the sky, grime at the foot, fine cracks.
+      if (vMaA > 0.085) {
+        vec2 q = maWall + vec2(vMaP.z, vMaP.x) * 0.31;
+        float up = maN.y, px = max(length(fwidth(q)), 0.0004), near = 1.0 - smoothstep(0.03, 0.12, px);
+        float broad = maFbm(q * 0.55 + 2.0), fine = maFbm(q * 3.1 + 11.0), grain = maNoise(q * 24.0) * 0.6 + maNoise(q * 57.0) * 0.4;
+        maC *= 0.8 + 0.36 * broad;
+        maC *= 1.0 + (fine - 0.5) * 0.3;
+        // Rain has washed pale tracks and left dark ones between them.
+        float track = maNoise(vec2(maWall.x * 3.4, maWall.y * 0.22 + 7.0));
+        maC *= mix(vec3(1.0), vec3(0.56, 0.56, 0.58), smoothstep(0.52, 0.82, track) * (0.75 - 0.6 * max(up, 0.0)));
+        maC = mix(maC, maC * vec3(1.16, 1.13, 1.06), smoothstep(0.4, 0.15, track) * 0.6);
+        // Pits, and edges rubbed bright.
+        maC *= 1.0 - 0.42 * near * smoothstep(0.66, 0.82, maNoise(q * 9.0 + 3.0)) * smoothstep(0.42, 0.66, fine);
+        float bend = clamp(length(fwidth(maN)) / px * 0.035, 0.0, 1.0);
+        maC *= 1.0 + 0.2 * bend * near;
+        // A crack or two.
+        float vein = abs(maNoise(q * 1.15 + 23.0 + 0.25 * fine) - 0.5);
+        maC *= 1.0 - 0.6 * near * (1.0 - smoothstep(0.004, 0.012 + px, vein)) * smoothstep(0.5, 0.64, maNoise(q * 0.6 + 51.0));
+        // Lichen: ochre and grey-green rosettes where the sky falls on it.
+        float grow = smoothstep(0.57, 0.68, maFbm(q * 1.7 + 31.0) + 0.17 * up - 0.03);
+        maC = mix(maC, mix(vec3(0.42, 0.4, 0.17), vec3(0.4, 0.45, 0.34), step(0.5, maNoise(q * 0.8 + 9.0))) * (0.7 + 0.6 * grain), grow * 0.62);
+        // Damp and moss from below.
+        float low = 1.0 - smoothstep(0.2, 3.4, vMaP.y + 1.5 * (broad - 0.5));
+        maC = mix(maC, maC * vec3(0.55, 0.6, 0.46), low * 0.65);
+        maTilt = vec3(grain - 0.5, fine - 0.5, maNoise(q * 31.0 + 5.0) - 0.5) * 0.34 * near;
+        maRough = 0.95;
+      } else
+      // Bark (0.075, caldrath_trees.py): plates torn apart lengthwise, moss toward the ground and on what lies.
+      if (vMaA > 0.068) {
+        float ang = atan(maN.z, maN.x) * 0.55;
+        vec2 q = vec2(ang * 5.0 + 0.5 * maNoise(vMaP.xy * 1.3), vMaP.y * 1.15 + maNoise(vMaP.xz * 2.0));
+        float near = exp(-maFar * 0.035);
+        float rift = abs(maNoise(q * vec2(2.4, 1.0)) - 0.5) * 2.0, split = abs(maNoise(q * vec2(5.3, 2.1) + 13.0) - 0.5) * 2.0;
+        float deep = (1.0 - smoothstep(0.0, 0.3, rift)) * 0.75 + (1.0 - smoothstep(0.0, 0.22, split)) * 0.4;
+        maC *= (0.72 + 0.6 * maNoise(q * vec2(1.1, 0.4) + 5.0)) * (1.0 - 0.58 * min(deep, 1.0) * near) * (0.9 + 0.2 * maNoise(q * 9.0));
+        float moss = smoothstep(0.5, 0.72, maFbm(vMaP.xz * 1.6 + vMaP.y * 0.7) + 0.2 * exp(-max(vMaP.y, 0.0) * 1.1) + 0.12 * maN.y - 0.06);
+        maC = mix(maC, vec3(0.15, 0.2, 0.06) * (0.7 + 0.6 * split), moss * 0.6);
+        maTilt = vec3(rift - 0.5, 0.0, split - 0.5) * 0.7 * near;
+        maRough = 0.96;
+      } else
       // Plaster (0.06): cream, ochre, soft rose or grey-blue, a house at a time, brushed on by hand and washed by rain.
       if (vMaA > 0.03) {
         float pick = vMaOwn * 5.0;
@@ -308,6 +348,6 @@ export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStan
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb * mix(1.0, maFires(vMaP, vMaN), maFlood);' + (ways ? '\n  totalEmissiveRadiance += vec3(0.13, 0.08, 0.034) * maGlint;' : ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n  normal = normalize(normal + ${ways ? '(viewMatrix * vec4(maTilt, 0.0)).xyz' : 'maTilt'});`);
   };
-  material.customProgramCacheKey = () => `aurelith-masonry-14${ways ? '-ways' : ''}`;
+  material.customProgramCacheKey = () => `aurelith-masonry-16${ways ? '-ways' : ''}`;
   return material;
 }

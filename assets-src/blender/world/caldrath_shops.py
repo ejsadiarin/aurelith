@@ -1642,6 +1642,30 @@ def yard_bench():
     put_shop("cd-yard-bench", s, Soup())
 
 
+def yard_seat():
+    """A stone bench with a dragon's claws for feet, its back a low wave, a cushion somebody left."""
+    s = Soup()
+    if LITE:
+        bx(s, -0.95, 0.95, -0.25, 0.25, 0.0, 0.46, STEP, 0, True)
+        return put_shop("cd-yard-seat", s, Soup())
+    raw_box(s, -1.0, 1.0, -0.27, 0.27, 0.4, 0.5, STEP, 0.035)
+    raw_box(s, -0.94, 0.94, -0.22, 0.22, 0.34, 0.41, (*shade(STEP[:3], 0.86), 0.0), 0.02)
+    for sg in (-1, 1):
+        raw_box(s, sg * 0.72 - 0.11, sg * 0.72 + 0.11, -0.2, 0.2, 0.05, 0.36, (*shade(STEP[:3], 0.93), 0.0), 0.04)
+        raw_box(s, sg * 0.72 - 0.15, sg * 0.72 + 0.15, -0.25, 0.25, 0.0, 0.08, (*shade(STEP[:3], 0.88), 0.0), 0.03)
+        for y in (-0.24, 0.24):
+            for k in (-0.08, 0.0, 0.08):
+                castle.horn(s, (sg * 0.72 + k, y * 0.82, 0.07), (0, 1 if y > 0 else -1), 0.12, 0.028, IVORY, 0.6, 2)
+        # Arms that end in a scroll.
+        raw_box(s, sg * 0.94 - 0.055, sg * 0.94 + 0.055, -0.22, 0.24, 0.5, 0.7, STEP, 0.04)
+        raw_spin(s, [(0.001, -0.065), (0.075, -0.06), (0.075, 0.06), (0.001, 0.065)], 9, STEP, (sg * 0.94, -0.2, 0.7))
+    q = Soup()
+    raw_box(q, -0.62, -0.2, -0.2, 0.2, 0.5, 0.58, c(0x9A3B44), 0.035)
+    raw_box(q, -0.6, -0.22, -0.18, 0.18, 0.575, 0.585, c(0xB9525A), 0.004)
+    s.merge(q)
+    put_shop("cd-yard-seat", s, Soup())
+
+
 def yard_wares():
     """What the shops have not yet carried in: crates of fruit, barrels, sacks, a roll of cloth."""
     s = Soup()
@@ -1667,6 +1691,7 @@ def yard_wares():
 def yards():
     tree_bed()
     yard_bench()
+    yard_seat()
     yard_wares()
 
 

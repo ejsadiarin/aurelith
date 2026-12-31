@@ -338,6 +338,13 @@ def plinth(s, lite):
         s.merge(q, turned(45 * k))
 
 
+def weather(s):
+    """Bare stone wears (alpha 0.1, masonry.ts); gilt, dark slits and painted cloth do not."""
+    for c in s.c:
+        hi, lo = c[:, :3].max(1), c[:, :3].min(1)
+        c[(c[:, 3] < 0.01) & (hi > 0.3) & (lo > hi * 0.55), 3] = 0.1
+
+
 def carve(s):
     """Light can't reach into folds and under arms: worked out once, kept in the colours."""
     from mathutils import Vector
@@ -440,6 +447,7 @@ def stand(name, n, giant=False, rank=0, mirror=False, lite=False):
     up[2, 3] = UP
     s.merge(figure(giant, n, rank), up)
     s.c = [np.array(c, np.float32) for c in s.c]
+    weather(s)
     carve(s)
     if mirror:
         s.v = [v * [-1, 1, 1] for v in s.v]

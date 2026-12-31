@@ -91,6 +91,32 @@ void leadedPane(vec3 pane, vec3 at, vec3 n, float slant, float evening, out vec3
 }
 `;
 
+/** A lantern's pane (`lamp_panes` in caldrath.py, alpha 0.15): by day smoked glass with the sky on it and a cold candle behind, in the evening its flame. */
+const LAMP_GLSL = /* glsl */ `
+void lampPane(vec3 pane, vec3 toEye, vec3 n, float evening, float flicker, out vec3 body, out vec3 light) {
+  vec2 q = vec2(pane.x * 2.0 - 1.0, pane.y);
+  vec3 up = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+  vec3 side = normalize(cross(up, n));
+  float facing = max(dot(toEye, n), 0.3);
+  vec2 deep = q - vec2(dot(toEye, side), dot(toEye, up) * 0.4) / facing * 0.55;
+  float soft = fwidth(deep.x) + 0.02;
+  // Wax with a run of drops, its wick, a brass dish.
+  float wax = smoothstep(soft, -soft, abs(deep.x) - 0.2 - 0.03 * sin(deep.y * 23.0)) * smoothstep(soft, -soft, deep.y - 0.4);
+  float wick = smoothstep(soft, -soft, abs(deep.x) - 0.025) * smoothstep(soft, -soft, abs(deep.y - 0.45) - 0.06);
+  float dish = smoothstep(soft, -soft, abs(deep.x) - 0.5) * smoothstep(soft, -soft, deep.y - 0.07);
+  float smoke = smoothstep(0.55, 1.0, q.y) * 0.5 + 0.35 * smoothstep(0.72, 1.0, abs(q.x));
+  float slant = 1.0 - facing;
+  body = mix(vec3(0.055, 0.065, 0.075), vec3(0.72, 0.64, 0.48), wax);
+  body = mix(mix(body, vec3(0.42, 0.28, 0.1), dish), vec3(0.03), wick) * (1.0 - smoke);
+  // The sky slides over it; a streak where the glass was drawn.
+  float sheen = 0.2 + 0.55 * slant * slant + 0.4 * smoothstep(0.1, 0.0, abs(q.x * 0.7 + q.y - 0.75 - 0.5 * slant));
+  body = mix(body, vec3(0.42, 0.56, 0.72), sheen * (1.0 - 0.75 * evening));
+  vec2 f = vec2(deep.x * 1.9, (deep.y - 0.58) * 2.1);
+  float flame = exp(-9.0 * dot(f, f)), halo = exp(-1.1 * dot(f, f));
+  light = (vec3(1.0, 0.44, 0.1) * (0.34 + 0.75 * halo) + vec3(1.5, 1.05, 0.5) * flame) * (1.0 - 0.45 * smoke) * evening * flicker;
+}
+`;
+
 /** `paneRoom` in a material whose panes carry it. `rest`: what the others do. */
 function withRooms(material: THREE.MeshStandardMaterial, rest: string, key: string): void {
   material.onBeforeCompile = (shader) => {
@@ -104,10 +130,15 @@ function withRooms(material: THREE.MeshStandardMaterial, rest: string, key: stri
         vHouse = 0.0;
       #endif`,
     );
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec2 shopLight;\nflat varying float vHouse;\n${ROOM_GLSL}`).replace(
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec2 shopLight;\nflat varying float vHouse;\n${ROOM_GLSL}${LAMP_GLSL}`).replace(
       '#include <emissivemap_fragment>',
       /* glsl */ `#include <emissivemap_fragment>
-        if (vColor.a > 0.25 && vColor.a < 0.4) {
+        if (vColor.a > 0.1 && vColor.a < 0.2) {
+          vec3 body, light;
+          lampPane(vColor.rgb, normalize(vViewPosition), normalize(vNormal), shopLight.x, shopLight.y, body, light);
+          diffuseColor.rgb = body;
+          totalEmissiveRadiance = light;
+        } else if (vColor.a > 0.25 && vColor.a < 0.4) {
           vec3 body, light;
           paneRoom(vColor.rgb, vHouse, shopLight.x, normalize(vViewPosition), normalize(vNormal), body, light);
           diffuseColor.rgb = body;
@@ -130,7 +161,7 @@ export function houseGlass(): THREE.MeshStandardMaterial {
           diffuseColor.rgb = body;
           totalEmissiveRadiance = light;
         }`,
-    'aurelith-house-glass-2',
+    'aurelith-house-glass-3',
   );
   const rooms = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
@@ -171,7 +202,7 @@ export function shopGlass(): THREE.MeshStandardMaterial {
         } else {
           totalEmissiveRadiance = vColor.rgb * (0.12 + shopLight.x * (0.1 + 2.6 * (vColor.a - 0.7)));
         }`,
-    'aurelith-shop-glass-2',
+    'aurelith-shop-glass-3',
   );
   return material;
 }

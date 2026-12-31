@@ -11,7 +11,7 @@ interface Reach {
 
 const HOUSE: Reach = { tags: ['', '-lite', '-block'], to: [58, 230, Infinity] };
 const TREE: Reach = { tags: ['', '-lite'], to: [70, Infinity] };
-const STALL: Reach = { tags: ['', '-lite'], to: [48, 420] };
+const STALL: Reach = { tags: ['', '-lite'], to: [38, 420] };
 const SMALL: Reach = { tags: [''], to: [260] };
 const LAMP: Reach = { tags: [''], to: [210] };
 const WALL: Reach = { tags: ['', '-lite'], to: [190, Infinity] };

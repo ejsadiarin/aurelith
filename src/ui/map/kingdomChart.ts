@@ -102,7 +102,7 @@ export function chartOf(plan: KingdomPlan): KingdomChart {
     else if (name === 'cd-citygate' || name === 'cd-ringgate') gates.push(x, z, yaw, name === 'cd-citygate' ? 1 : 0);
     else if (name === 'cd-bridge') bridges.push(x, z, yaw, size);
     else if (name.startsWith('cd-tree-') || name.startsWith('cd-cypress')) {
-      const kind = name === 'cd-tree-c' ? CROWN_KIND.blossom : name === 'cd-tree-a' ? CROWN_KIND.green : CROWN_KIND.deep;
+      const kind = /tree-[ch]/.test(name) ? CROWN_KIND.blossom : /tree-[aeg]/.test(name) ? CROWN_KIND.green : CROWN_KIND.deep;
       if (fromCastle(x, z) > CAP.r + 14) woods.push(x, z, size * 0.8, name.startsWith('cd-cypress') ? 3 : kind);
       else trees.push(x, z, 2.9 * size, kind);
     }

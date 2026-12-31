@@ -14,6 +14,7 @@ import bpy
 import numpy as np
 
 import caldrath_bloom as bloom
+import caldrath_goods as goods
 import highbell as hb
 import kit
 from build import beam as raw_beam, shade
@@ -154,11 +155,34 @@ def door(s, w, x, y, wide=1.15, tall=2.15, steps=True):
         box(s, x - hw - 0.35, x + hw + 0.35, y - 0.75, y, -0.3, 0.09, SILL, 0.05)
 
 
+def lamp_panes(w, x, y, r0, z0, r1, z1, n=6, turn=0.0):
+    """The glass of a lantern, side by side: across and up in red and green, so that `lampPane` (shopLight.ts) can set a candle behind it. Alpha 0.15."""
+    for i in range(n):
+        a, b = turn + i * math.tau / n, turn + (i + 1) * math.tau / n
+        v = np.array([(x + math.cos(t) * r, y + math.sin(t) * r, z) for t, r, z in ((a, r0, z0), (b, r0, z0), (b, r1, z1), (a, r1, z1))])
+        m = (a + b) / 2
+        own = (i * 0.37 + z0 * 0.61) % 1.0
+        w.add(v, [[0, 1, 2, 3]], np.array([(0, 0, own, 0.15), (1, 0, own, 0.15), (1, 1, own, 0.15), (0, 1, own, 0.15)]), n=np.tile([math.cos(m), math.sin(m), -0.1], (4, 1)))
+
+
 def lantern(s, w, x, y, z):
-    timber(s, (x, y, z + 0.5), (x, y - 0.42, z + 0.5), 0.05, IRON)
-    spin(s, [(0.001, 0.46), (0.17, 0.32), (0.13, 0.3)], 6, IRON, (x, y - 0.4, z))
-    spin(w, [(0.11, 0.3), (0.09, 0.02), (0.001, 0.0)], 6, WARM, (x, y - 0.4, z), smooth_=False)
-    spin(s, [(0.1, 0.02), (0.11, -0.03), (0.001, -0.06)], 6, IRON, (x, y - 0.4, z))
+    c = y - 0.42
+    # The arm with its scroll and the plate on the wall.
+    bar(s, x - 0.06, x + 0.06, y - 0.03, y, z + 0.28, z + 0.62, IRON)
+    timber(s, (x, y, z + 0.56), (x, c, z + 0.56), 0.035, IRON)
+    p = [(y - 0.03, z + 0.32), (y - 0.13, z + 0.36), (y - 0.24, z + 0.46), (y - 0.3, z + 0.54)]
+    for (y0, z0), (y1, z1) in zip(p, p[1:]):
+        stick(s, (x, y0, z0), (x, y1, z1), 0.022, 0.022, IRON)
+    spin(s, [(0.001, 0.56), (0.022, 0.53), (0.012, 0.49)], 6, BRASS, (x, c, z))
+    # Cap in two tiers, brass between, a cage of six ribs, a drop below.
+    spin(s, [(0.012, 0.5), (0.05, 0.47), (0.06, 0.42)], 6, IRON, (x, c, z), smooth_=False)
+    spin(s, [(0.06, 0.42), (0.075, 0.405), (0.06, 0.39)], 6, BRASS, (x, c, z), smooth_=False)
+    spin(s, [(0.06, 0.39), (0.17, 0.31), (0.165, 0.29), (0.12, 0.29)], 6, IRON, (x, c, z), smooth_=False)
+    lamp_panes(w, x, c, 0.085, z + 0.03, 0.12, z + 0.29)
+    for i in range(6):
+        a = i * math.tau / 6
+        stick(s, (x + math.cos(a) * 0.088, c + math.sin(a) * 0.088, z + 0.02), (x + math.cos(a) * 0.123, c + math.sin(a) * 0.123, z + 0.3), 0.014, 0.014, IRON)
+    spin(s, [(0.092, 0.035), (0.1, 0.015), (0.085, -0.01), (0.04, -0.03), (0.018, -0.06), (0.001, -0.075)], 6, IRON, (x, c, z), smooth_=False)
 
 
 def quoins(s, x, y, z0, z1, sx, sy):
@@ -444,51 +468,74 @@ def shopfront(s, w, h, x0, x1, f, trade, seed):
         bar(s, x - 0.008, x + 0.008, out + 0.3, out + 0.316, 2.12, top, IRON)
         spin(w, [(0.001, 1.92), (0.075, 1.98), (0.08, 2.06), (0.03, 2.13)], 7, WARM, (x, out + 0.31, 0))
     # What is sold.
+    P = goods.pose
     if trade == "fruit":
         for i in range(m * 2):
             x = x0 + 0.42 + (long - 0.84) * i / (m * 2 - 1)
-            spin(h, [(0.2, 0.88), (0.29, 1.02), (0.27, 1.03), (0.19, 0.93)], 9, (*srgb(0xB98A52), 0.0), (x, out + 0.26, 0))
-            heap(h, x, out + 0.26, 0.98, 0.2, 0.2, 0.075, FRUIT[i % 5], 9, rnd)
+            goods.basket(h, x, out + 0.27, 0.88, 0.19)
+            make, r, k, kw = ((goods.apple, 0.05, 11, {}), (goods.batard, 0.05, 0, {}), (goods.pear, 0.05, 9, {}), (goods.mango, 0.055, 8, {}), (goods.orange, 0.046, 11, {}))[i % 5]
+            if k:
+                goods.pile(h, make, x, out + 0.27, 0.98, 0.12, 0.12, r, k, rnd, lie=0.0 if i % 5 in (0, 4) else 1.2, **kw)
+            else:
+                for q_ in range(5):
+                    goods.batard(h, P(x + 0.03 * (q_ - 2), out + 0.27, 1.06, 0.3 * q_, 0, math.pi / 2 - 0.12 * (q_ - 2)), rnd)
         for z in (1.36, 1.82):
-            x = x0 + 0.3
+            x, k = x0 + 0.3, int(z * 10)
             while x < x1 - 0.25:
-                if rnd.random() < 0.6:
-                    # A loaf on its side.
-                    long_ = rnd.uniform(0.13, 0.18)
-                    c = srgb((0xC98A44, 0xD9A05A, 0xA96C34)[rnd.integers(3)])
-                    q = Soup()
-                    spin(q, [(0.001, -long_), (0.07, -long_ * 0.7), (0.09, 0), (0.07, long_ * 0.7), (0.001, long_)], 7, (*c, 0.0))
-                    h.merge(q, np.array([[0, 0, 1, x], [0, 1, 0, f - 0.17], [-1, 0, 0, z + 0.08], [0, 0, 0, 1.0]]))
+                what = (k * 7 + 3) % 5
+                if what == 0:
+                    goods.wheel(h, P(x, f - 0.17, z, 3.8), rnd, True, (0xE5B844, 0xC9502F)[k % 2])
+                elif what == 1:
+                    goods.boule(h, P(x, f - 0.17, z, k, k=1.15), rnd)
+                elif what == 2:
+                    goods.batard(h, P(x, f - 0.17, z + 0.005, 0.2, k=1.05), rnd)
+                    goods.batard(h, P(x + 0.02, f - 0.15, z + 0.085, -0.15), rnd)
+                elif what == 3:
+                    jar(h, x, f - 0.18, z, 0.75, (0xB4683F, 0x4C7C94)[k % 2], 0xE9C65C)
                 else:
-                    # A cheese.
-                    spin(h, [(0.13, 0), (0.14, 0.05), (0.13, 0.11), (0.001, 0.11)], 9, (*srgb((0xE9C65C, 0xE2B04A)[rnd.integers(2)]), 0.0), (x, f - 0.17, z))
-                x += rnd.uniform(0.36, 0.46)
+                    goods.pie(h, P(x, f - 0.17, z + 0.02, 0, 0.35, k=1.2), rnd)
+                x += rnd.uniform(0.34, 0.42)
+                k += 1
+        for i in range(m * 3):
+            x = x0 + 0.3 + (long - 0.6) * i / (m * 3 - 1)
+            (goods.ham if i % 3 == 1 else goods.sausages)(h, P(x, f - 0.42, top - 0.02, i, k=0.8 if i % 3 == 1 else 0.75), rnd)
     else:
         for i in range(m * 2):
             x = x0 + 0.4 + (long - 0.8) * i / (m * 2 - 1)
             if i % 2:
-                # Folded cloth in a pile.
+                z = 0.88
                 for k in range(4):
-                    bar(h, x - 0.21 + k * 0.01, x + 0.2 - k * 0.012, out + 0.08, out + 0.44, 0.89 + k * 0.07, 0.95 + k * 0.07, (*srgb(CLOTHS[(i + k) % 6]), 0.0))
+                    z += goods.folded(h, x + 0.01 * k, out + 0.1, z, i + k, 0.42)
             else:
                 jar(h, x, out + 0.26, 0.88, 1.15, (0x4C7C94, 0xB4683F, 0xE6DCC8)[i // 2 % 3], (0xE6DCC8, 0xE9C65C, 0x4C6F8C)[i // 2 % 3])
         for z in (1.36, 1.82):
-            x = x0 + 0.28
+            x, k = x0 + 0.28, int(z * 10)
             while x < x1 - 0.22:
-                if rnd.random() < 0.7:
-                    jar(h, x, f - 0.18, z, rnd.uniform(0.7, 0.92), (0xB4683F, 0x4C7C94, 0xE6DCC8, 0x5F7F56)[rnd.integers(4)], (0xE9C65C, 0xF0E6D0)[rnd.integers(2)])
-                else:
+                if k % 4 == 1:
                     q = Soup()
-                    spin(q, [(0.001, 0), (0.09, 0.005), (0.17, 0.035)], 12, (*srgb((0x4C7C94, 0xE6DCC8)[rnd.integers(2)]), 0.0))
+                    spin(q, [(0.001, 0), (0.09, 0.005), (0.1, 0.012), (0.15, 0.03), (0.17, 0.035)], 14, (*srgb((0x4C7C94, 0xE6DCC8)[k % 2]), 0.0))
+                    spin(q, [(0.115, 0.022), (0.135, 0.03)], 14, (*srgb(0xE9C65C), 0.0))
                     h.merge(q, np.array([[1, 0, 0, x], [0, 0.26, -0.966, f - 0.05], [0, 0.966, 0.26, z + 0.17], [0, 0, 0, 1.0]]))
+                elif k % 4 == 3:
+                    for q_ in range(3):
+                        goods.bolt(h, P(x - 0.1 + 0.1 * q_ + 0.05 * (q_ == 2) - 0.05 * (q_ == 2), f - 0.3, z + 0.055 + 0.085 * (q_ == 2), tip=-math.pi / 2, k=0.52), k + q_, 0.5)
+                else:
+                    jar(h, x, f - 0.18, z, rnd.uniform(0.7, 0.92), (0xB4683F, 0x4C7C94, 0xE6DCC8, 0x5F7F56)[rnd.integers(4)], (0xE9C65C, 0xF0E6D0)[rnd.integers(2)])
                 x += rnd.uniform(0.32, 0.42)
+                k += 1
+        for i in range(m * 2):
+            goods.draped(h, x0 + 0.45 + (long - 0.9) * i / (m * 2 - 1), f - 0.4, top - 0.02, top - 0.4 - 0.08 * (i % 2), i, 0.34)
     # On the street before it: crates that lean toward whoever walks by.
     for i, x in enumerate((x0 + 0.55, x0 + 1.35) if trade == "fruit" else (x1 - 0.6,)):
         q = Soup()
         for a, b, c, d in ((-0.36, 0.36, -0.28, -0.25), (-0.36, 0.36, 0.25, 0.28), (-0.36, -0.33, -0.28, 0.28), (0.33, 0.36, -0.28, 0.28)):
             bar(q, a, b, c, d, 0, 0.2, (*shade(TIMBER_L[:3], 0.5), 0.0))
         quad(q, (-0.35, -0.27, 0.05), (0.35, -0.27, 0.05), (0.35, 0.27, 0.05), (-0.35, 0.27, 0.05), TIMBER, (0, 0, 1))
-        heap(q, 0, 0, 0.08, 0.27, 0.19, 0.07, FRUIT[(i * 2 + 1) % 5] if trade == "fruit" else CLOTHS[:4], 14, rnd)
+        if trade == "fruit":
+            goods.pile(q, (goods.mango, goods.apple)[i % 2], 0, 0, 0.06, 0.25, 0.17, 0.05, 17, rnd, lie=1.2 * (i % 2 == 0))
+        else:
+            for k in range(5):
+                goods.bolt(q, goods.pose(-0.24 + 0.12 * k, -0.2, 0.12, tip=-math.pi / 2, k=0.6), k, 0.62)
         a = math.radians(24)
         h.merge(q, np.array([[1, 0, 0, x], [0, math.cos(a), -math.sin(a), out - 0.42], [0, math.sin(a), math.cos(a), 0.36], [0, 0, 0, 1.0]]))
         bar(h, x - 0.32, x + 0.32, out - 0.6, out - 0.2, 0, 0.26, (*shade(TIMBER[:3], 0.45), 0.0))
@@ -705,13 +752,32 @@ def street():
 def lamp():
     """A street lamp of the capital: a stone foot, an iron post, a slate cap."""
     s, w = Soup(), Soup()
-    spin(s, [(0.42, -0.3), (0.42, 0.28), (0.34, 0.36), (0.26, 0.62), (0.2, 0.7)], 8, QUOIN, smooth_=False)
-    spin(s, [(0.1, 0.7), (0.075, 1.0), (0.12, 1.08), (0.065, 1.2), (0.055, 3.0), (0.12, 3.06), (0.06, 3.14), (0.2, 3.3)], 10, IRON)
-    spin(w, [(0.17, 3.3), (0.25, 3.85), (0.001, 3.86)], 6, WARM, smooth_=False)
+    spin(s, [(0.42, -0.3), (0.42, 0.24), (0.4, 0.28), (0.34, 0.3), (0.33, 0.36), (0.26, 0.4), (0.25, 0.62), (0.27, 0.66), (0.2, 0.7)], 8, QUOIN, smooth_=False)
+    # Fluted at its foot, rings of brass, a slim shaft.
+    spin(s, [(0.15, 0.7), (0.15, 0.76), (0.1, 0.8), (0.085, 1.0), (0.12, 1.08), (0.065, 1.2), (0.05, 2.9), (0.075, 2.98), (0.12, 3.06), (0.06, 3.14), (0.2, 3.3), (0.2, 3.33)], 12, IRON)
+    for i in range(8):
+        a = (i + 0.5) * math.tau / 8
+        stick(s, (math.cos(a) * 0.115, math.sin(a) * 0.115, 0.78), (math.cos(a) * 0.075, math.sin(a) * 0.075, 1.04), 0.022, 0.022, IRON)
+    for z, r in ((1.12, 0.1), (3.0, 0.105), (3.3, 0.21)):
+        spin(s, [(r * 0.8, z - 0.02), (r, z), (r * 0.8, z + 0.02)], 12, BRASS)
+    lamp_panes(w, 0, 0, 0.17, 3.33, 0.25, 3.84)
     for i in range(6):
         a = i * math.tau / 6
-        stick(s, (math.cos(a) * 0.19, math.sin(a) * 0.19, 3.3), (math.cos(a) * 0.27, math.sin(a) * 0.27, 3.86), 0.03, 0.03, IRON)
-    spin(s, [(0.38, 3.84), (0.2, 4.08), (0.07, 4.3), (0.09, 4.38), (0.001, 4.62)], 6, RIDGE, smooth_=False)
+        stick(s, (math.cos(a) * 0.175, math.sin(a) * 0.175, 3.32), (math.cos(a) * 0.257, math.sin(a) * 0.257, 3.86), 0.026, 0.026, IRON)
+        b = a + math.tau / 12
+        # A small horn at every corner of the cap: the country's sign.
+        stick(s, (math.cos(a) * 0.36, math.sin(a) * 0.36, 3.87), (math.cos(a) * 0.43, math.sin(a) * 0.43, 3.97), 0.03, 0.03, IRON)
+    spin(s, [(0.27, 3.82), (0.38, 3.85), (0.37, 3.9), (0.2, 4.08), (0.13, 4.13)], 6, RIDGE, smooth_=False)
+    spin(s, [(0.13, 4.13), (0.13, 4.19), (0.07, 4.3)], 6, BRASS, smooth_=False)
+    spin(s, [(0.07, 4.3), (0.09, 4.38), (0.02, 4.46), (0.001, 4.66)], 6, RIDGE, smooth_=False)
+    # Scrolls that carry the baskets.
+    for sx in (-1, 1):
+        p = [(0.05, 2.2), (0.16, 2.22), (0.29, 2.33), (0.37, 2.5)]
+        for (x0, z0), (x1, z1) in zip(p, p[1:]):
+            stick(s, (sx * x0, 0, z0), (sx * x1, 0, z1), 0.025, 0.025, IRON)
+        for k in range(3):
+            a = k * math.tau / 3
+            stick(s, (sx * 0.48, 0, 2.54), (sx * 0.48 + math.cos(a) * 0.25, math.sin(a) * 0.25, 2.2), 0.008, 0.008, IRON)
     stick(s, (-0.55, 0, 2.55), (0.55, 0, 2.55), 0.04, 0.04, IRON)
     for sx in (-1, 1):
         spin(s, [(0.001, 1.98), (0.2, 2.02), (0.27, 2.2), (0.001, 2.2)], 10, IRON, (sx * 0.48, 0, 0))

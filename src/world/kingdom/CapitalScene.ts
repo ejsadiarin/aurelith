@@ -14,7 +14,7 @@ import { ASCENT, AXIS, CARRIAGE, FINISHED, HILL_FOOT, KINGDOM, lineDistance, onA
 
 /** Houses by the street, in order from the castle outward: piece, its width, how deep it is. */
 const NORTH = [['cd-common-a', 7, 7.6], ['cd-tavern', 15.7, 9], ['cd-craft', 9.4, 8.5]] as const;
-const SOUTH = [['cd-common-b', 9, 8], ['cd-common-a', 7, 7.6], ['cd-common-b', 9, 8]] as const;
+const SOUTH = [['cd-common-b', 9, 8], ['cd-common-e', 7, 7.6], ['cd-common-h', 9, 8]] as const;
 
 /** Between the last ring street and the city's gate. */
 const LAST = [['cd-common-d', 10.4, 8.2]] as const;
@@ -34,9 +34,9 @@ const HALF = Math.PI / 2;
 const STEM = new THREE.CylinderGeometry(0.2, 0.26, 3, 6).translate(0, 1.4, 0);
 
 /** The lantern beside a common house's door (caldrath.py `common`): to the side, before the middle; metres. */
-const DOOR_LAMPS: Readonly<Record<string, readonly [number, number]>> = { 'cd-common-a': [-0.46, 4.1], 'cd-common-b': [0.92, 4.3], 'cd-common-c': [0.69, 4.5], 'cd-common-d': [-1.24, 4.4] };
+const DOOR_LAMPS: Readonly<Record<string, readonly [number, number]>> = { 'cd-common-a': [-0.46, 4.1], 'cd-common-b': [0.92, 4.3], 'cd-common-c': [0.69, 4.5], 'cd-common-d': [-1.24, 4.4], 'cd-common-e': [0.42, 4.1], 'cd-common-f': [-0.75, 4.9], 'cd-common-g': [-0.95, 3.8], 'cd-common-h': [-1.2, 4.3] };
 /** Under the board of the open shops in two of them (`shopfront`): the same, and how far its lamps reach. */
-const SHOP_LAMPS: Readonly<Record<string, readonly [number, number]>> = { 'cd-common-b': [-1.9, 4.1], 'cd-common-d': [2.05, 4.2] };
+const SHOP_LAMPS: Readonly<Record<string, readonly [number, number]>> = { 'cd-common-b': [-1.9, 4.1], 'cd-common-d': [2.05, 4.2], 'cd-common-g': [3.2, 3.6] };
 
 /** Caldrath's real houses and streets, from assets-src/blender/world/caldrath.py. Every kind is one instanced draw. Solid. */
 export class CapitalScene {

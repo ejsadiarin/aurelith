@@ -542,6 +542,10 @@ export const LOT: Readonly<Record<string, { w: number; front: number; back: numb
   'cd-common-b': { w: 9.9, front: 4.1, back: 4.1 },
   'cd-common-c': { w: 8.9, front: 4.3, back: 4.3 },
   'cd-common-d': { w: 11.3, front: 4.2, back: 4.2 },
+  'cd-common-e': { w: 7.9, front: 3.9, back: 3.9 },
+  'cd-common-f': { w: 8.9, front: 4.3, back: 4.3 },
+  'cd-common-g': { w: 11.3, front: 4.2, back: 4.2 },
+  'cd-common-h': { w: 9.9, front: 4.1, back: 4.1 },
   'cd-craft': { w: 10.2, front: 4.4, back: 4.4 },
   'cd-tavern': { w: 16.6, front: 4.6, back: 4.6 },
   'cd-court': { w: 23, front: 9.3, back: 7 },
@@ -725,6 +729,14 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
   for (const s of [-1, 1]) {
     const [x, z] = onAxis(330, s * 14);
     city.push({ name: 'cd-fountain-great', x, y: g(x, z) + 0.1, z, yaw: Math.atan2(AXIS.x, AXIS.z), size: 1 });
+    // Benches round it that look at the water; open toward the middle of the square, where the great way runs.
+    for (let i = 0; i < 10; i++) {
+      const a = ((i + 0.5) / 10) * Math.PI * 2;
+      const [f, q] = [Math.cos(a) * 11.4, Math.sin(a) * 11.4];
+      if (Math.abs(s * 14 + q) < 9.4 || Math.hypot(f, s * 14 + q) > 20.2) continue;
+      const [bx, bz] = onAxis(330 + f, s * 14 + q);
+      city.push({ name: 'cd-yard-seat', x: bx, y: g(bx, bz) + 0.12, z: bz, yaw: Math.atan2(x - bx, z - bz), size: 1 });
+    }
   }
   fountain(nobles.x, nobles.z, 9);
   fountain(crafts.x, crafts.z, 8);
@@ -803,7 +815,57 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
     }
   }
   shops(city, g, paving);
+  variety(city);
   if (royal !== 'built') ROYAL[royal](add, tower);
+}
+
+/** One chance for a spot, the same for ever, without touching the row `rnd` deals. */
+const chance = (x: number, z: number, k = 0): number => {
+  const v = Math.sin(x * 12.9898 + z * 78.233 + k * 37.719) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/** Houses that share a lot's size: which of them stands there is a matter of the spot. */
+const TWINS: Readonly<Record<string, string>> = { 'cd-common-a': 'cd-common-e', 'cd-common-b': 'cd-common-h', 'cd-common-c': 'cd-common-f', 'cd-common-d': 'cd-common-g' };
+
+/**
+ * No two alike beside each other (#274): after everything has its place, houses of one lot take turns, stalls sell six kinds
+ * of things, and every tree has a habit that fits its spot: tall ones in the lanes, arching ones along the great streets,
+ * an old oak where nothing is near. Nothing moves.
+ */
+function variety(city: Stand[]): void {
+  let last = '';
+  const lots = city.filter((s) => s.name in LOT);
+  for (const s of city) {
+    const pick = chance(s.x, s.z);
+    if (TWINS[s.name]) {
+      const twin = TWINS[s.name];
+      if (pick < 0.5 || last === s.name) s.name = twin;
+      last = s.name;
+    } else if (s.name.startsWith('cd-stall')) {
+      if (pick < 0.5) s.name = { a: 'cd-stall-d', b: 'cd-stall-e', c: 'cd-stall-f' }[s.name.at(-1) as 'a' | 'b' | 'c'];
+    } else if (s.name === 'cd-tree-c') {
+      if (pick < 0.36) s.name = 'cd-tree-h';
+    } else if (s.name.startsWith('cd-tree') && s.size < 1.4) {
+      const [along, beside] = crossAt(s.x, s.z);
+      const room = Math.min(...lots.map((l) => Math.hypot(l.x - s.x, l.z - s.z) - LOT[l.name].w / 2));
+      if (along > 0 && Math.abs(beside - KINGDOM.roadHalf + 1.6) < 1.2 && pick < 0.6) {
+        // It leans over the street: its -y is the model's front, +z in the game.
+        const [f, side] = [(s.x - CAP.x) * AXIS.x + (s.z - CAP.z) * AXIS.z, -(s.x - CAP.x) * AXIS.z + (s.z - CAP.z) * AXIS.x];
+        const [tx, tz] = Math.abs(f) > Math.abs(side) ? [AXIS.z * Math.sign(side), -AXIS.x * Math.sign(side)] : [-AXIS.x * Math.sign(f), -AXIS.z * Math.sign(f)];
+        s.name = 'cd-tree-e';
+        s.yaw = Math.atan2(tx, tz);
+        s.size = 0.9 + pick * 0.35;
+      } else if (room > 5.6 && pick > 0.5) {
+        s.name = 'cd-tree-f';
+        s.size = 0.72 + (pick - 0.5) * 0.7;
+      } else if (pick < 0.3) {
+        s.name = 'cd-tree-d';
+        s.size = 0.72 + pick * 1.3;
+      } else if (pick < 0.4) s.name = 'cd-tree-g';
+      else s.size *= 0.8 + chance(s.x, s.z, 1) * 0.55;
+    }
+  }
 }
 
 /** Sets the market's shops last, so that nothing else in the capital moves: whatever they would touch is taken out, and what would hide a front. */

@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
-import { KINGDOM, SHOPS } from '../src/world/kingdom/plan';
+import { KINGDOM, kingdomPlan, SHOPS } from '../src/world/kingdom/plan';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 const royal = process.env.ROYAL ?? 'built';
@@ -35,7 +35,29 @@ const shop = (trade: string, u: number, v: number, y: number): P => {
   const [f, s] = [Math.sin(a), side * Math.cos(a)];
   return on(330 + f * (47 - v) - s * u, s * (47 - v) + f * u, y);
 };
+const planned = kingdomPlan(() => KINGDOM.capital.level, 'built').city;
+/** Before the thing of that name nearest to the great market: metres before it, to its side, up; looking at it `at` metres up. */
+const before = (name: string, far_: number, side: number, up: number, at_: number, skip = 0): [P, P] => {
+  const [mx, , mz] = on(330, 0, 0);
+  const [s] = planned.filter((q) => q.name === name).sort((a, b) => Math.hypot(a.x - mx, a.z - mz) - Math.hypot(b.x - mx, b.z - mz)).slice(skip);
+  if (!s) throw new Error(`no ${name}`);
+  const [fx, fz] = [Math.sin(s.yaw), Math.cos(s.yaw)];
+  const y = Math.hypot(s.x - c.x, s.z - c.z) < 262 ? KINGDOM.capital.innerLevel : KINGDOM.capital.level;
+  return [[s.x + fx * far_ + fz * side, y + up, s.z + fz * far_ - fx * side], [s.x, y + at_, s.z]];
+};
 const POSES: Array<[string, P, P]> = [
+  ...(['a', 'b', 'c', 'd', 'e', 'f'] as const).map((k): [string, P, P] => [`40-stall-${k}`, ...before(`cd-stall-${k}`, 2.9, 0.5, 2.0, 1.25)]),
+  ...(['a', 'c', 'd', 'e', 'f', 'g', 'h'] as const).map((k): [string, P, P] => [`41-tree-${k}`, ...before(`cd-tree-${k}`, k === 'f' ? 17 : 12, 3, 3, k === 'c' || k === 'h' || k === 'g' ? 3 : 5)]),
+  ...(['e', 'f', 'g', 'h'] as const).map((k): [string, P, P] => [`42-house-${k}`, ...before(`cd-common-${k}`, 15, 5, 4, 4.5)]),
+  ['44-cherry-1', ...before('cd-tree-c', 9, 2, 2.2, 3, 1)],
+  ['44-cherry-2', ...before('cd-tree-c', 9, -3, 2.2, 3, 3)],
+  ['44-cherry-3', ...before('cd-tree-h', 9, 2, 2.2, 3, 1)],
+  ['44-cherry-4', ...before('cd-tree-h', 9, -2, 2.2, 3, 2)],
+  ['44-arch-1', on(296, 0, 24), on(262, 6, 26)],
+  ['44-lamp', ...before('cd-lamp', 2.6, 0.6, 3.3, 3.2)],
+  ['44-seat', ...before('cd-yard-seat', 3.4, 1.2, 1.7, 0.5)],
+  ['43-seats', on(330, 0, 19.2), on(330, -14, 17)],
+  ['43-street', on(300, 60, 24), on(262, 82, 22)],
   ['01-bridge', [-496, 11, 564], [-760, 22, 558]],
   ['02-hall', [-773, 10, 562], [-868, 20, 559]],
   ['03-first-view', on(673, 0, 57.4), on(0, 0, 88)],

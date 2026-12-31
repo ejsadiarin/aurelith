@@ -10,6 +10,7 @@ import numpy as np
 
 import caldrath as cd
 import caldrath_bloom as bloom
+import caldrath_goods as goods
 import caldrath_more as more
 from caldrath import AWNING_L, PLASTER, POT, QUOIN, SLATE, STONE, TIMBER, TIMBER_L, box, put, quad, shade, spin, srgb
 from kit import Soup
@@ -143,7 +144,8 @@ def crown(s, lumps, leaves, seed, cols, size, kind, twigs=0):
         bloom.spray(s, p, n, size * rnd.uniform(0.75, 1.2) if edge else size * rnd.uniform(0.6, 1.25), (*col, 0.0), bloom.TWIG if edge and kind == bloom.LEAF else kind)
 
 
-BARK = (*srgb(0x6A4C38), 0.0)
+# 0.075: bark (masonry.ts).
+BARK = (*srgb(0x76604E), 0.075)
 
 
 def limb(s, pts, r0, r1, sides):
@@ -248,7 +250,7 @@ def stall(name, cloth, trade, seed):
             _stick(s, (-1.55, -0.55, 0.45), (1.55, -0.55, 0.45), 0.9, 0.86, TIMBER_L)
             for i in range(4):
                 x = -1.2 + i * 0.8
-                c = srgb(GOODS[trade][i % len(GOODS[trade])][0])
+                c = srgb(GOODS[trade][i])
                 quad(h, (x - 0.33, -1.0, 0.95), (x + 0.33, -1.0, 0.95), (x + 0.33, -0.2, 1.16), (x - 0.33, -0.2, 1.16), (*shade(c, 0.9), 0.0), (0, -0.3, 1))
             put(name + tag, s)
             put(f"{name}{tag}-warm", h)
@@ -296,9 +298,18 @@ def stall(name, cloth, trade, seed):
             q = Soup()
             crate(q, 0.62, 0.5, 0.34)
             s.merge(q, cd.turned(math.degrees(turn), 2.15, -0.5, z0))
-        _spin(s, [(0.24, 0), (0.33, 0.14), (0.31, 0.38), (0.25, 0.52), (0.29, 0.58), (0.24, 0.57), (0.22, 0.48)], 11, (*srgb(0xCDB68A), 0.0), (2.1, 0.4, 0))
-        cd.heap(s, 2.1, 0.4, 0.42, 0.17, 0.17, 0.06, GOODS[trade][1], 12, rnd)
+        # An open sack or a tub of what is sold.
+        _spin(s, [(0.24, 0), (0.33, 0.14), (0.31, 0.38), (0.25, 0.52), (0.29, 0.58), (0.24, 0.57), (0.22, 0.48), (0.001, 0.46)], 11, (*srgb(0xCDB68A), 0.0), (2.1, 0.4, 0))
+        more_ = {"fruit": (goods.apple, 0.05, 0), "greens": (goods.onion, 0.045, 0.5), "bread": (goods.boule, 0.07, 0.4), "meat": (goods.onion, 0.045, 0.5)}.get(trade)
+        if more_:
+            goods.pile(h, more_[0], 2.1, 0.4, 0.45, 0.17, 0.17, more_[1], 13 if more_[1] < 0.06 else 6, rnd, lie=more_[2])
+        elif trade == "cloth":
+            for k in range(4):
+                goods.bolt(h, goods.pose(2.1 + 0.1 * math.cos(k * 1.6), 0.4 + 0.1 * math.sin(k * 1.6), 0.3, k, 0.1 * math.sin(k), 0.1 * math.cos(k), 0.9), k, 0.8)
+        else:
+            goods.posy(h, 2.1, 0.4, 0.45, "sunflower", srgb(0xF2B82A), 760, 9, 0.24, 0.6, 0.1)
         put(name, s)
+        bloom.put(f"{name}-bloom", put, h)
         put(f"{name}-warm", h)
         put(f"{name}-glass", w)
 
@@ -318,74 +329,162 @@ def crate(s, wide, deep, tall, col=TIMBER_L):
             cd.bar(s, sx * (x - 0.02) - 0.022, sx * (x - 0.02) + 0.022, sy * (y - 0.02) - 0.022, sy * (y - 0.02) + 0.022, 0, tall, TIMBER)
 
 
-# What the three kinds of stall sell; every row one basket's colours.
+# What the stalls sell; the first colour of each is the light version's.
 GOODS = {
-    "fruit": ((0xC9402F, 0xB5342A), (0xE2A336, 0xEDB548), (0x7BA23F, 0x93B84E), (0xD86F35, 0xE58440), (0x6E3F72, 0x84508A)),
-    "bread": ((0xD9A764, 0xC98F4A), (0xB98248, 0xA8713A), (0xE9C65C, 0xDDB24A), (0xC79A5C, 0xDDB478)),
-    "cloth": ((0x7E4F9A, 0x9468B0), (0xE7DCC8, 0xF2EADA), (0x4F86A8, 0x6A9EBC), (0xC75D7C, 0xD67A94)),
+    "fruit": (0xC9402F, 0xE2A336, 0x7BA23F, 0x6E3F72),
+    "greens": (0xD9771F, 0x86B05A, 0xE07A24, 0x2F5B2C),
+    "bread": (0xC98F4A, 0xA8713A, 0xD69A4C, 0x9A5522),
+    "meat": (0x7E3B1C, 0xE5B844, 0xB05A3A, 0xEFE2CC),
+    "cloth": (0x7E4F9A, 0xE7DCC8, 0x3F7FA6, 0xC75D7C),
+    "flowers": (0xE8709A, 0xF2C230, 0x8A6FE0, 0xF6F0E4),
 }
 
 
 def wares(s, h, trade, rnd):
-    """Two rows on the counter, the back one raised; more hangs from the beam above."""
+    """Two rows on the counter, the back one raised; more hangs from the beam above. Each thing has its own shape (caldrath_goods.py)."""
     cd.bar(h, -1.6, 1.6, -0.5, -0.12, 0.93, 1.12, (*shade(TIMBER_L[:3], 0.55), 0.0))
-    rows = GOODS[trade]
-    if trade == "cloth":
-        for i in range(9):
-            # Rolls that lie side by side, their ends to the buyer.
+    P = goods.pose
+    tilt = math.radians(17)
+    front = [(-1.2 + i * 0.8, P(-1.2 + i * 0.8, -0.78, 1.0, tip=tilt)) for i in range(4)]
+
+    def crates(fill):
+        for i, (x, M) in enumerate(front):
             q = Soup()
-            c = rows[i % 4][i // 4 % 2]
-            _spin(q, [(0.001, 0.0), (0.05, 0.002), (0.052, 0.01), (0.105, 0.0), (0.11, 0.02), (0.11, 0.66), (0.001, 0.66)], 10, (*srgb(c), 0.0))
-            h.merge(q, np.array([[1, 0, 0, -1.4 + i * 0.35], [0, 0, 1, -0.98 + 0.03 * (i % 3)], [0, -1, 0, 1.05 + 0.1 * (i % 2)], [0, 0, 0, 1.0]]))
-        for i in range(6):
-            for k in range(4):
-                x = -1.3 + i * 0.52
-                cd.bar(h, x - 0.19, x + 0.18, -0.46, -0.14, 1.13 + k * 0.065, 1.185 + k * 0.065, (*srgb(rows[(i + k) % 4][k % 2]), 0.0))
+            crate(q, 0.7, 0.44, 0.15)
+            fill(q, i)
+            h.merge(q, M)
+            goods.label(h, x + 0.2, -1.05, 1.0)
+
+    if trade == "fruit":
+        def fill(q, i):
+            make, r, n, kw = ((goods.apple, 0.05, 19, {}), (goods.mango, 0.055, 14, {}), (goods.pear, 0.05, 15, {}), (goods.orange, 0.046, 20, {}))[i]
+            goods.pile(q, make, 0, 0, 0.07, 0.27, 0.15, r, n, rnd, lie=0.0 if i in (0, 3) else 1.35, **kw)
+        crates(fill)
+        for x, k in ((-1.15, 0), (-0.75, 1), (0.7, 2)):
+            goods.basket(h, x, -0.31, 1.12, 0.17)
+            if k == 1:
+                goods.pile(h, goods.orange, x, -0.31, 1.22, 0.11, 0.11, 0.04, 11, rnd, lie=1.2, lemon=True)
+            else:
+                goods.pile(h, goods.apple, x, -0.31, 1.22, 0.11, 0.11, 0.046, 10, rnd, green=k == 2)
+        goods.melon(h, P(-0.3, -0.3, 1.24, 0.4), rnd)
+        goods.melon(h, P(-0.02, -0.28, 1.24, 1.2, 0.3), rnd)
+        goods.melon(h, P(0.28, -0.36, 1.245, 0.15), rnd, cut=True)
         for i in range(5):
-            # Lengths of cloth over the beam.
-            a = -1.25 + i * 0.62
-            c = srgb(rows[(i + 1) % 4][0])
-            for k in range(4):
-                x0, x1 = a - 0.2 + k * 0.1, a - 0.1 + k * 0.1
-                z = 1.62 + 0.09 * (i % 2)
-                y = 1.2 - 0.025 * (k % 2)
-                for sg in (-1, 1):
-                    quad(h, (x0, y, z), (x1, 1.175 + 0.025 * (k % 2), z), (x1, 1.2, 2.2), (x0, 1.2, 2.2), (*shade(c, 1.0 if k % 2 else 0.82), 0.0), (0, sg, 0))
-        return
-    for i in range(4):
-        q = Soup()
-        crate(q, 0.7, 0.44, 0.16)
-        x = -1.2 + i * 0.8
-        if trade == "fruit":
-            cd.heap(q, 0, 0, 0.08, 0.27, 0.15, 0.072, rows[i], 17, rnd)
-        else:
-            for k in range(5):
-                loaf(q, -0.24 + k * 0.12, rnd.uniform(-0.03, 0.03), 0.13 + 0.05 * (k % 2), rows[i % 2][k % 2], rnd.uniform(0.15, 0.19), 90)
-        a = math.radians(17)
-        h.merge(q, np.array([[1, 0, 0, x], [0, math.cos(a), -math.sin(a), -0.78], [0, math.sin(a), math.cos(a), 1.0], [0, 0, 0, 1.0]]))
-        # The row behind it.
-        if trade == "fruit":
-            _spin(h, [(0.19, 0), (0.28, 0.14), (0.26, 0.15), (0.18, 0.04)], 10, (*srgb(0xB98A52), 0.0), (x + 0.1, -0.31, 1.12))
-            cd.heap(h, x + 0.1, -0.31, 1.2, 0.19, 0.19, (0.1, 0.075, 0.13, 0.07)[i], rows[(i + 2) % 5], (8, 11, 5, 12)[i], rnd)
-        else:
-            for k in range(3 - i % 2):
-                _spin(h, [(0.17, 0), (0.185, 0.06), (0.17, 0.12), (0.001, 0.125)], 12, (*srgb(rows[2][k % 2]), 0.0), (x + 0.05 * k, -0.31, 1.12 + 0.125 * k))
-    for i in range(7):
-        # Strings of garlic and onions, or rings of bread, on the front beam.
-        x = -1.45 + i * 0.48
-        if abs(abs(x) - 0.85) < 0.14:
-            continue
-        cd.bar(s, x - 0.006, x + 0.006, -1.42, -1.408, 1.9, 2.14, (*srgb(0xBFA878), 0.0))
-        for k in range(4):
-            c = (0xEFE6D2, 0xC46A3A)[i % 2] if trade == "fruit" else 0xC07F3E
-            _spin(h, [(0.004, 0.085), (0.012, 0.05), (0.042, 0.02), (0.05, -0.008), (0.034, -0.038), (0.001, -0.046)] if trade == "fruit" else [(0.03, 0.025), (0.055, 0.0), (0.03, -0.025)], 8, (*shade(srgb(c), 1.0 - 0.07 * (k % 2)), 0.0), (x + (0.034 * (-1) ** k if trade == "fruit" else 0), -1.415, 1.92 - k * 0.066))
-
-
-def loaf(s, x, y, z, col, long, deg):
-    q = Soup()
-    _spin(q, [(0.001, -long), (0.055, -long * 0.75), (0.075, 0), (0.055, long * 0.75), (0.001, long)], 7, (*srgb(col), 0.0))
-    a = math.radians(deg)
-    s.merge(q, np.array([[1, 0, math.cos(a), x], [0, 0, math.sin(a), y], [0, 1, 0, z], [0, 0, 0, 1.0]]) if deg != 90 else np.array([[1, 0, 0, x], [0, 0, 1, y], [0, -1, 0, z], [0, 0, 0, 1.0]]))
+            goods.grapes(h, P(1.02 + 0.13 * i, -0.34 + 0.05 * (i % 2), 1.19 + 0.03 * (i % 2), i * 1.3, 1.25), rnd, (0x5E2F6E, 0x9DB84A)[i % 2])
+        for x, c in ((-1.3, 0x5E2F6E), (-0.42, 0x9DB84A), (0.42, 0x5E2F6E), (1.3, 0x9DB84A)):
+            cd.bar(s, x - 0.005, x + 0.005, -1.42, -1.41, 1.98, 2.14, (*srgb(0xBFA878), 0.0))
+            for k in range(2):
+                goods.grapes(h, P(x + 0.05 * (k * 2 - 1), -1.415, 1.92 - 0.06 * k, k * 2), rnd, c)
+    elif trade == "greens":
+        def fill(q, i):
+            if i == 0:
+                for a, b in ((-0.2, 0.02), (0.06, -0.06), (0.22, 0.08)):
+                    goods.cabbage(q, P(a, b, 0.13, a * 9, k=1.15), rnd)
+            elif i == 1:
+                for k in range(4):
+                    goods.carrots(q, P(-0.24 + k * 0.16, 0.13, 0.1 + 0.02 * (k % 2), math.pi, k=1.25), rnd)
+            elif i == 2:
+                goods.pile(q, goods.onion, 0, 0, 0.07, 0.27, 0.15, 0.045, 18, rnd, lie=0.5)
+            else:
+                for k in range(4):
+                    goods.carrots(q, P(-0.24 + k * 0.16, 0.13, 0.1 + 0.02 * (k % 2), math.pi, k=1.2), rnd, c=0xF0E6D2)
+        crates(fill)
+        for x, k, y in ((-1.3, 1.1, -0.3), (-0.98, 0.8, -0.38), (-0.68, 0.95, -0.27), (1.28, 1.05, -0.3)):
+            goods.pumpkin(h, P(x, y, 1.12 + 0.075 * k, x * 3), rnd, k)
+        for x in (-0.3, 0.02):
+            goods.melon(h, P(x, -0.3, 1.24, x * 5), rnd)
+        for x in (0.42, 0.68, 0.94):
+            goods.cabbage(h, P(x, -0.3, 1.2, x * 7, k=1.15), rnd)
+        for i, x in enumerate((-1.42, -1.1, -0.45, 0.45, 1.1, 1.42)):
+            cd.bar(s, x - 0.006, x + 0.006, -1.42, -1.408, 1.9, 2.14, (*srgb(0xBFA878), 0.0))
+            for k in range(6):
+                goods.onion(h, P(x + 0.036 * (-1) ** k, -1.415 + 0.02 * (k % 3 - 1), 1.93 - k * 0.05, k, 0, 0.5 * (-1) ** k, 0.95), rnd, (0xC0703A, 0xEFE6D2)[i % 2])
+    elif trade == "bread":
+        def fill(q, i):
+            if i in (0, 2):
+                for k in range(6):
+                    goods.batard(q, P(-0.27 + (k % 5) * 0.135 + (0.07 if k > 4 else 0), 0, 0.07 + 0.085 * (k > 4), math.pi / 2 + rnd.normal() * 0.08, k=1.1), rnd)
+            elif i == 1:
+                for k in range(8):
+                    goods.boule(q, P(-0.24 + (k % 4) * 0.16, -0.09 + 0.17 * (k // 4), 0.07, k, k=0.82), rnd)
+            else:
+                for k in range(9):
+                    goods.pretzel(q, P(-0.24 + (k % 5) * 0.12, -0.06 + 0.1 * (k // 5), 0.11 + 0.012 * k, rnd.normal() * 0.3, -1.15, k=1.05), rnd)
+        crates(fill)
+        for x in (-1.25, -0.95):
+            goods.pie(h, P(x, -0.31, 1.12, k=1.3), rnd)
+        for i in range(3):
+            goods.boule(h, P(-0.55 + 0.24 * i, -0.3, 1.12, i, k=1.2), rnd)
+        goods.boule(h, P(-0.43, -0.3, 1.22, 1, k=1.1), rnd)
+        # Long ones stand in a tall basket.
+        goods.basket(h, 0.42, -0.3, 1.12, 0.15, 0.24)
+        for i in range(8):
+            a = i * 2.4
+            goods.batard(h, P(0.42 + 0.075 * math.cos(a), -0.3 + 0.06 * math.sin(a), 1.4, 0, 0.12 * math.sin(a), math.pi / 2 + 0.14 * math.cos(a), 1.25), rnd)
+        goods.eggs(h, P(0.85, -0.3, 1.12, k=1.25), rnd)
+        goods.pie(h, P(1.2, -0.31, 1.12, k=1.35), rnd)
+        cd.bar(s, -1.5, -1.0, -1.43, -1.4, 1.98, 2.0, TIMBER)
+        for i in range(8):
+            x = -1.45 + i * 0.41
+            if abs(abs(x) - 0.85) > 0.12:
+                cd.bar(s, x - 0.004, x + 0.004, -1.42, -1.412, 1.95, 2.14, (*srgb(0xBFA878), 0.0))
+                goods.pretzel(h, P(x, -1.42, 1.88, 0, 0, 0, 1.25), rnd)
+    elif trade == "meat":
+        def fill(q, i):
+            if i == 0:
+                for k in range(4):
+                    goods.roast(q, P(-0.23 + k * 0.15, -0.02 + 0.05 * (k % 2), 0.13, 0.35 * (k % 2), -1.35, k=0.95), rnd)
+            elif i == 1:
+                for k in range(3):
+                    goods.wheel(q, P(-0.2 + k * 0.2, 0, 0.04, 3.6 + k, 0.0, k=0.85), rnd, True, (0xE5B844, 0xC9502F, 0xE8DFC6)[k])
+            elif i == 2:
+                for k in range(3):
+                    goods.sausages(q, P(0, -0.12 + 0.12 * k, 0.12, 0, 1.45, k=1.7), rnd)
+            else:
+                goods.eggs(q, P(-0.17, 0, 0.03, k=1.15), rnd)
+                goods.eggs(q, P(0.17, 0, 0.03, 1, k=1.15), rnd)
+        crates(fill)
+        # The great joint in the middle on its board.
+        cd.bar(h, -0.32, 0.32, -0.46, -0.16, 1.12, 1.15, TIMBER_L)
+        goods.roast(h, P(-0.05, -0.3, 1.27, 0, 0, math.pi / 2, 1.35), rnd, 1.05)
+        for i, x in enumerate((-1.25, -0.8)):
+            for k in range(3 - i):
+                goods.wheel(h, P(x, -0.31, 1.12 + 0.085 * k, 3.9 + k, k=1.12), rnd, k == 2 - i, (0xE5B844, 0xC9502F)[i])
+        for x in (0.7, 1.2):
+            goods.ham(h, P(x, -0.26, 1.24, x, -1.45, k=0.95), rnd)
+        for i, x in enumerate((-1.4, -1.08, -0.45, 0.0, 0.45, 1.08, 1.4)):
+            cd.bar(s, x - 0.006, x + 0.006, -1.42, -1.408, 2.0, 2.14, cd.IRON)
+            if i % 2:
+                goods.sausages(h, P(x, -1.415, 2.02, 0, 0, 0, 0.9), rnd)
+            else:
+                goods.ham(h, P(x, -1.415, 2.02, i, k=1.05), rnd)
+    elif trade == "cloth":
+        for i in range(8):
+            # Rolls that lie side by side, their ends to the buyer, the next row in the gaps.
+            goods.bolt(h, P(-1.36 + i * 0.39, -0.98 + 0.03 * (i % 3), 1.04, tip=-math.pi / 2), i, 0.44)
+        for i in range(7):
+            goods.bolt(h, P(-1.165 + i * 0.39, -0.95, 1.2, tip=-math.pi / 2), i + 3, 0.4)
+        for i in range(6):
+            z = 1.12
+            for k in range(3 + i % 2):
+                z += goods.folded(h, -1.3 + i * 0.52 + 0.01 * k, -0.47, z, i + k * 2, 0.4)
+        for i in range(6):
+            goods.draped(h, -1.4 + i * 0.56, 1.2, 2.2, 1.42 - 0.16 * (i % 2), i, 0.5)
+    else:
+        kinds = ("tulip", "daisy", "rose", "sunflower", "spike", "tulip", "rose", "daisy")
+        cols = (0xE2475A, 0xF6F0E4, 0xE8709A, 0xF2B82A, 0x8A6FE0, 0xF0A23A, 0xF3E6D8, 0xE9A6C8)
+        for i in range(6):
+            x = -1.32 + i * 0.53
+            _spin(h, [(0.09, 0.0), (0.13, 0.2), (0.135, 0.21), (0.11, 0.2), (0.001, 0.17)], 10, (*srgb((0x8FA0A8, 0xB4683F)[i % 2]), 0.0), (x, -0.78, 0.94))
+            goods.posy(h, x, -0.78, 1.1, kinds[i], srgb(cols[i]), 700 + i, 11, 0.17, 0.26, 0.062 if kinds[i] != "sunflower" else 0.085, 0.0)
+            _spin(h, [(0.08, 0.0), (0.12, 0.2), (0.125, 0.21), (0.1, 0.2), (0.001, 0.17)], 10, (*srgb((0xC98A54, 0x7FA0C0)[i % 2]), 0.0), (x + 0.2 * (i < 5), -0.3, 1.12))
+            goods.posy(h, x + 0.2 * (i < 5), -0.3, 1.28, kinds[(i + 3) % 8], srgb(cols[(i + 3) % 8]), 720 + i, 11, 0.17, 0.34, 0.062, 0.0)
+        for i, x in enumerate((-1.35, -0.45, 0.45, 1.35)):
+            # Bunches hung upside down to dry.
+            cd.bar(s, x - 0.005, x + 0.005, -1.42, -1.41, 2.0, 2.14, (*srgb(0xBFA878), 0.0))
+            q = Soup()
+            goods.posy(q, 0, 0, 0, kinds[4 if i % 2 else 2], srgb((0xB08CC8, 0xD9899A)[i % 2]), 740 + i, 8, 0.09, 0.2, 0.04, 0.0, False)
+            h.merge(q, P(x, -1.415, 2.03, tip=math.pi))
 
 
 def inlay():
@@ -442,9 +541,15 @@ def make():
             plain_box(s, x - 1.9, x + 1.9, -5.4, -4, 0, 6.8, PLASTER)
 
     block("cd-noble", -6.5, 6.0, -4.6, 5.0, 3.6, 6.8, 4.6, more_=turret)
-    tree("cd-tree-a", 21, [0x234A26, 0x336629, 0x4C8232, 0x76A544], 7.8, 2.6)
-    tree("cd-tree-b", 22, [0x2A4F27, 0x406E2D, 0x638C38, 0x93B250], 6.6, 2.25, 0.3, 0.85)
-    tree("cd-tree-c", 23, [0xCB86A4, 0xE6A3BB, 0xF6C6D1, 0xFFEBEA], 6.2, 2.5, 0.4, 0.75)
+    import caldrath_houses
+    import caldrath_trees
+
+    caldrath_houses.make()
+
+    caldrath_trees.make()
     stall("cd-stall-a", (*srgb(0x9C2F3C), 0.0), "fruit", 1)
     stall("cd-stall-b", (*srgb(0x35598F), 0.0), "bread", 2)
     stall("cd-stall-c", (*srgb(0xC68A2E), 0.0), "cloth", 3)
+    stall("cd-stall-d", (*srgb(0x4B7A45), 0.0), "greens", 4)
+    stall("cd-stall-e", (*srgb(0xA5512C), 0.0), "meat", 5)
+    stall("cd-stall-f", (*srgb(0x9A4F86), 0.0), "flowers", 6)
