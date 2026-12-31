@@ -253,6 +253,9 @@ const KINDS = {
   hall: { block: new THREE.Vector2(2.4, 1.04), calm: 1, slab: new THREE.Vector3(1.9, 1.3, 0.17) },
 } as const;
 
+/** Seconds, for what hangs in the wind; `updateAir` keeps it. */
+export const breeze = { value: 0 };
+
 /** All kinds but `ways` share one program: they differ in their uniforms. */
 /** `flood`: a castle lit from its foot by fires, as strong as `emissive` says; its own middle is x = z = 0, its floor y = 0. */
 export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStandardMaterial {
@@ -265,11 +268,12 @@ export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStan
     shader.uniforms.maBlock = { value: KINDS[kind].block };
     shader.uniforms.maCalm = { value: KINDS[kind].calm };
     shader.uniforms.maSlab = { value: KINDS[kind].slab };
+    shader.uniforms.maBreeze = breeze;
     shader.uniforms.maFlood = { value: flood ? 1 : 0 };
     if (ways) Object.assign(shader.uniforms, waysUniforms());
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;\nvarying float vMaOwn;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;\n  vMaOwn = 0.0;\n#ifdef USE_INSTANCING\n  vMaOwn = fract(sin(dot(floor(instanceMatrix[3].xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);\n  // Laid slabs count from the world, turned pieces too: they run on from bay to bay and from a street into its square.\n  if (abs(vMaA - 0.75) < 0.1) vMaP.xz = (instanceMatrix * vec4(position, 1.0)).xz;\n#endif');
+      .replace('#include <common>', '#include <common>\nuniform float maBreeze;\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;\nvarying float vMaOwn;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;\n  vMaOwn = 0.0;\n  // Banners (a trace of alpha, caldrath_castle.py): waves run down the cloth, each hangs in a wind of its own.\n  if (color.a > 0.012 && color.a < 0.028) {\n    float w = dot(position.xz, vec2(0.23, 0.31));\n    transformed += normal * (0.11 * sin(position.y * 0.8 + w + maBreeze * 1.5) + 0.03 * sin(position.y * 1.7 - w * 1.7 + maBreeze * 2.9)) * (0.6 + 0.4 * sin(maBreeze * 0.37 + w * 2.0));\n  }\n#ifdef USE_INSTANCING\n  vMaOwn = fract(sin(dot(floor(instanceMatrix[3].xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);\n  // Laid slabs count from the world, turned pieces too: they run on from bay to bay and from a street into its square.\n  if (abs(vMaA - 0.75) < 0.1) vMaP.xz = (instanceMatrix * vec4(position, 1.0)).xz;\n#endif');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${PARS}${ways ? WAYS_PARS : ''}`)
       // How much the floor mirrors, for `AirPass`: 1 is dull.
@@ -279,6 +283,6 @@ export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStan
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb * mix(1.0, maFires(vMaP, vMaN), maFlood);' + (ways ? '\n  totalEmissiveRadiance += vec3(0.05, 0.03, 0.012) * maGlint;' : ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n  normal = normalize(normal + ${ways ? '(viewMatrix * vec4(maTilt, 0.0)).xyz' : 'maTilt'});`);
   };
-  material.customProgramCacheKey = () => `aurelith-masonry-12${ways ? '-ways' : ''}`;
+  material.customProgramCacheKey = () => `aurelith-masonry-13${ways ? '-ways' : ''}`;
   return material;
 }

@@ -1,3 +1,4 @@
+import { breeze } from './masonry';
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
 import { MOOD_GLSL } from './light';
@@ -238,6 +239,7 @@ export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
   const { x, z, r } = KINGDOM.capital;
   polished.near = Math.hypot(hero.x - x, hero.z - z) < r + 40;
   glowMap.update(dt, time, hero, now.steps);
+  breeze.value = time;
 }
 
 const _clear = new THREE.Color();

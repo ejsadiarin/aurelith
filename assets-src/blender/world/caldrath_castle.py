@@ -284,12 +284,16 @@ def banner(s, M, x, z, wide, long, y=0.0):
     """A long red cloth with a gold hem and the white dragon on it, hung on a wall that faces -y."""
     q = Soup()
     f = (0, -1, 0)
+    cloth = lambda c: (*c[:3], 0.02)  # masonry.ts lets it stir in the wind
     for k, c, o in ((1.0, GOLD, 0.0), (0.84, CRIMSON, 0.04)):
         h = wide / 2 * k
         low = z - long + (1 - k) * 2
-        v = np.array([(x - h, y - o, z), (x + h, y - o, z), (x + h, y - o, low), (x, y - o, low - wide * 0.55 * k), (x - h, y - o, low)])
-        q.add(v, [[0, 4, 1], [4, 2, 1], [4, 3, 2]], c, n=np.tile([0, -1.0, 0], (5, 1)))
-    crest(q, np.eye(4), x, y - 0.08, z - long * 0.46, min(wide * 0.92, long * 0.6))
+        # In rows of about a metre, so that it can bend.
+        n = max(2, round((z - low) / 0.8))
+        v = np.array([p for i in range(n + 1) for p in ((x - h, y - o, z + (low - z) * i / n), (x + h, y - o, z + (low - z) * i / n))] + [(x, y - o, low - wide * 0.55 * k)])
+        tri = [t for i in range(0, 2 * n, 2) for t in ([i, i + 2, i + 1], [i + 2, i + 3, i + 1])] + [[2 * n, 2 * n + 2, 2 * n + 1]]
+        q.add(v, tri, cloth(c), n=np.tile([0, -1.0, 0], (len(v), 1)))
+    crest(q, np.eye(4), x, y - 0.17, z - long * 0.46, min(wide * 0.92, long * 0.6), cloth(IVORY))
     brick(q, np.eye(4), x - wide * 0.6, x + wide * 0.6, y - 0.22, y + 0.3, z - 0.1, z + 0.2, GOLD)
     s.merge(q, M)
 
