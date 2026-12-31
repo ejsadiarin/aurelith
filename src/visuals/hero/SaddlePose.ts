@@ -20,7 +20,7 @@ export interface Saddle {
 const _a = new THREE.Vector3();
 const _dir = new THREE.Vector3();
 /** How the left forearm rises over a katana's hilt; more as the back bends at a gallop. */
-const OVER_HILT = 0.14;
+const OVER_HILT = 0.24;
 
 /**
  * #239: a hero in the saddle. Thighs along the horse's sides, heels down, hands

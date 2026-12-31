@@ -327,7 +327,7 @@ export const ACTION_ANIMS: Record<Exclude<ActionId, 'basic'>, ActionAnim> = {
   thunder_charged: full('Sword_Dash', 0.3, 0.2, 0.14, 0.38, { rootLock: true, ...LUNGE }),
   // #87 evades: the magic flicker (a short guard pose under the afterimage),
   // and for blades and bow a roll, two low smoke dashes and a vault.
-  roll: full('Roll', 0.05, 0.02, 0.3, 0.12, { blend: 0.07, keys: [[0, 0.07], [0.07, 0.24], [0.33, 0.86], [0.44, 1.0]], tail: { seconds: 0.12, to: 1.15 } }),
+  roll: full('Roll', 0.05, 0.02, 0.3, 0.12, { blend: 0.07, keys: [[0, 0.07], [0.07, 0.24], [0.33, 0.86], [0.44, 1.0]], tail: { seconds: 0.2, to: 1.12 } }),
   blink: upper('Sword_Block', 0.1, 0.02, 0.08, 0.16, { speed: 1.6 }),
   dash_low: full('Sword_Dash', 0.2, 0.02, 0.14, 0.14, { blend: 0.05, keys: [[0, 0.2], [0.06, 0.34], [0.16, 0.4], [0.3, 0.46]], tail: { seconds: 0.25, to: 0.52 } }),
   dash_guard: full('Shield_Dash', 0, 0.02, 0.14, 0.14, { blend: 0.05, keys: [[0, 0.02], [0.08, 0.15], [0.18, 0.3], [0.3, 0.42]], tail: { seconds: 0.25, to: 0.55 } }),
