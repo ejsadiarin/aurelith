@@ -189,6 +189,8 @@ try {
   // HOUR=20 for an evening
   const hour = process.env.HOUR;
   if (hour) await debug(page, `__a.mood.hour(${Number(hour)})`);
+  // RAIN=1: a good while into it, everything wet
+  if (process.env.RAIN) await debug(page, "__a.weather.set(1, true)");
   const only = process.env.ONLY?.split(',');
   for (const [name, eye, look] of POSES) {
     const [x, z] = name.startsWith('2') ? on(name.startsWith('20') ? 396 : 380, name.startsWith('20') ? 1 : name.startsWith('21') ? -8.3 : 9, 0).filter((_, i) => i !== 1) : [eye[0] - (look[0] - eye[0]) * 0.12, eye[2] - (look[2] - eye[2]) * 0.12];

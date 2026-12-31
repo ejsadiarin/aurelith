@@ -276,9 +276,9 @@ export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStan
       .replace('#include <opaque_fragment>', ways ? '#include <opaque_fragment>\n  gl_FragColor.a = 1.0 - 0.8 * maGloss;' : '#include <opaque_fragment>')
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = maRough;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb * mix(1.0, maFires(vMaP, vMaN), maFlood);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb * mix(1.0, maFires(vMaP, vMaN), maFlood);' + (ways ? '\n  totalEmissiveRadiance += vec3(0.05, 0.03, 0.012) * maGlint;' : ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n  normal = normalize(normal + ${ways ? '(viewMatrix * vec4(maTilt, 0.0)).xyz' : 'maTilt'});`);
   };
-  material.customProgramCacheKey = () => `aurelith-masonry-11${ways ? '-ways' : ''}`;
+  material.customProgramCacheKey = () => `aurelith-masonry-12${ways ? '-ways' : ''}`;
   return material;
 }

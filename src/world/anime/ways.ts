@@ -17,6 +17,8 @@ export const WAYS_PARS = /* glsl */ `
 uniform vec4 maCity;
 uniform vec4 maSquare[MA_SQUARES];
 float maGloss = 0.0;
+/** What brass gives back of any light there is: by night it would be lost in the stone. */
+float maGlint = 0.0;
 /** The nearer of two borders, rounded where they meet. */
 float maMeet(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
 /** Slabs in uneven rows: xy the way to the nearer edges in metres, zw their number. */
@@ -32,6 +34,15 @@ vec4 maRound(vec2 q, vec2 size, float salt) {
   float n = 2.0 * max(3.0, floor(3.14159265 * (ring.x + 0.5) * size.y / size.x));
   vec2 cell = maPairs(mod((atan(q.y, q.x) / 6.2831853 + 0.5) * n + maHash(vec2(ring.x, 3.0)) * 2.0, n), ring.x);
   return vec4(cell.y * 6.2831853 * r / n, ring.y * size.y, cell.x, ring.x + salt * 31.0);
+}
+/** Dust that never lines up: maHash repeats itself every few metres when it is asked this finely. */
+float maDust(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec4 x = fract(vec4(i.x, i.x + 1.0, i.x, i.x + 1.0) * 0.1031), y = fract(vec4(i.y, i.y, i.y + 1.0, i.y + 1.0) * 0.1031);
+  vec4 d = x * (y + 33.33) + y * (x + 33.33) + x * (x + 33.33);
+  vec4 h = fract((x + y + 2.0 * d) * (x + d));
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 /** Noise with its slope: x the value, yz how it rises. */
 vec3 maSlope(vec2 p) {
@@ -73,7 +84,7 @@ export const WAYS_COLOR = /* glsl */ `
       // Counted from the castle: two thousand metres from the world's middle the grain would break into stripes.
       vec2 q = vMaP.xz - maCity.xy;
       float px = max(length(fwidth(q)), 0.0004);
-      float near = 1.0 - smoothstep(0.25, 0.9, px);
+      float near = 1.0 - smoothstep(0.16, 0.6, px);
       // What is finer than a hand is only there close by.
       float close_ = 1.0 - smoothstep(0.012, 0.05, px);
       vec2 mw = vec2(dot(q, maCity.zw), dot(q, vec2(-maCity.w, maCity.z)));
@@ -83,7 +94,7 @@ export const WAYS_COLOR = /* glsl */ `
       // Joints wander, close up and break open again.
       vec2 wobble = (vec2(chip, maNoise(q * 6.1 + 57.0)) - 0.5) * 0.034;
       float gape = maNoise(q * 1.7 + 71.0);
-      float open = 0.003 + 0.019 * smoothstep(0.25, 0.85, gape) + 0.012 * smoothstep(0.66, 0.92, chip);
+      float open = 0.0025 + 0.0085 * smoothstep(0.3, 0.85, gape) + 0.011 * smoothstep(0.7, 0.95, chip);
       // The four great streets: how far along, how far beside the middle.
       bool front = abs(mw.x) > abs(mw.y);
       vec2 way = front ? mw : vec2(mw.y, -mw.x);
@@ -130,7 +141,7 @@ export const WAYS_COLOR = /* glsl */ `
         vec2 qx = dFdx(q), qy = dFdy(q);
         float det = qx.x * qy.y - qx.y * qy.x;
         out_ = abs(det) > 1e-9 ? vec2(out_.x * qy.y - out_.y * qx.y, out_.y * qx.x - out_.x * qy.x) / det : vec2(0.0);
-        fall = clamp(out_, -1.0, 1.0) * maWorn(edge, 0.0, 0.085) * 1.25;
+        fall = clamp(out_, -1.0, 1.0) * maWorn(edge, 0.0, 0.1) * 1.7;
         stone = vec3(1.1, 1.1, 1.12);
         spread = 0.1;
         gloss = 0.42;
@@ -183,7 +194,9 @@ export const WAYS_COLOR = /* glsl */ `
           id = slab.zw;
           float wide = polished ? 0.022 : 0.045;
           float o_ = polished ? 0.008 : open;
-          seam = max(maLine(slab.x, o_ * (0.4 + 1.2 * maHash(id + 0.4)), px), maLine(slab.y, o_, px));
+          // A long joint closes to a hair every few stones: it must not run like a rail.
+          float shut = polished ? 1.0 : 0.22 + 0.78 * smoothstep(0.34, 0.6, maNoise(vec2((road < 0.0 ? way.x : q.x) * 0.55, floor(slab.w + 0.5 * sign(slab.y)) * 3.7)));
+          seam = max(maLine(slab.x, o_ * (0.4 + 1.2 * maHash(id + 0.4)), px), maLine(slab.y, o_ * shut, px) * (0.45 + 0.55 * shut));
           if (!polished) seam = max(seam, 0.8 * maBroken(id, slab.xy, chip, px));
           vec2 worn = vec2(maWorn(slab.x, o_, wide), maWorn(slab.y, o_, wide)) * sign(slab.xy);
           if (rings || polished) worn.y = maWorn(slab.y, o_, wide) * sign(slab.y);
@@ -195,8 +208,17 @@ export const WAYS_COLOR = /* glsl */ `
               vec2 c = vec2((fract(way.x / step_) - 0.5) * step_, way.y);
               vec2 a = abs(c) - vec2(0.36, 0.5);
               float box_ = max(a.x, a.y);
+              if (box_ >= 0.0 && box_ < 0.19) {
+                // Four stones cut for it frame it: it is laid, not stuck on.
+                bool ends = a.x > a.y;
+                seam = max(maLine(box_ - 0.19, 0.008, px), max(maLine(box_, 0.007, px), maLine((a.x - a.y) * 0.7071, 0.006, px)));
+                id = vec2(floor(way.x / step_) * 4.0 + (ends ? 0.0 : 1.0) + (ends ? step(0.0, c.x) : step(0.0, c.y)) * 2.0, 78.0);
+                fall = (ends ? vec2(sign(c.x), 0.0) : vec2(0.0, sign(c.y))) * maWorn(box_ - 0.19, 0.008, 0.035);
+                stone = vec3(0.95, 0.97, 1.0);
+                rough = 0.5;
+              }
               if (box_ < 0.0) {
-                seam = maLine(box_, 0.014, px);
+                seam = maLine(box_, 0.009, px);
                 cut = max(maLine(box_ + 0.08, 0.009, px), max(maLine(length(vec2(c.y, c.x - 0.12)) - 0.31, 0.01, px) * step(length(vec2(c.y, c.x + 0.12)), 0.33), maLine(length(vec2(c.y, c.x + 0.12)) - 0.31, 0.01, px) * step(length(vec2(c.y, c.x - 0.12)), 0.33)));
                 cut = max(cut, 1.0 - smoothstep(0.045, 0.045 + px, length(c)));
                 stone = vec3(1.0, 1.0, 1.02);
@@ -215,8 +237,8 @@ export const WAYS_COLOR = /* glsl */ `
           }
           if (polished) {
             // A second fine groove runs beside many joints for a way, and ends.
-            float beside = maLine(abs(slab.y) - 0.085, 0.006, px) * step(0.42, maNoise(vec2(slab.z * 3.1 + slab.x * 0.55, slab.w)));
-            beside = max(beside, maLine(abs(slab.x) - 0.085, 0.006, px) * step(0.5, maNoise(vec2(slab.w * 3.7 + slab.y * 0.7, slab.z))));
+            float beside = maLine(abs(slab.y) - 0.085, 0.007, px) * step(0.085, abs(slab.x)) * smoothstep(0.2, 0.36, maNoise(vec2(slab.z * 3.1 + slab.x * 0.55, slab.w)));
+            beside = max(beside, maLine(abs(slab.x) - 0.085, 0.007, px) * step(0.085, abs(slab.y)) * smoothstep(0.3, 0.46, maNoise(vec2(slab.w * 3.7 + slab.y * 0.7, slab.z))));
             cut = max(cut, beside);
             // Let into the ring road: circles and curls, partly fine engraving, partly brass; feet have worn it thin.
             float many = floor(sq.z * 0.3);
@@ -256,8 +278,8 @@ export const WAYS_COLOR = /* glsl */ `
       float hacked = (0.25 + 0.75 * a) * rough;
       vec2 tool = stroke.yz * vec2(6.0, 21.0) * 0.0042 * hacked;
       tool = vec2(cos(dress) * tool.x + sin(dress) * tool.y, -sin(dress) * tool.x + cos(dress) * tool.y);
-      float grit = maNoise(q * 43.0);
-      float pits = smoothstep(0.74, 1.0, maNoise(q * 23.0 + 8.0) * 0.75 + grit * 0.25) * hacked * close_;
+      float grit = maDust(q * 47.0);
+      float pits = smoothstep(0.74, 1.0, maDust(q * 19.0 + 8.0) * 0.8 + grit * 0.2) * hacked * close_;
       float crack = 0.0;
       if (b > 0.86 && edge >= 0.0 && rough > 0.3) crack = maLine(grain.y - floor(grain.y) - 0.5 + (maNoise(grain * vec2(2.3, 0.4)) - 0.5) * 0.36 + (chip - 0.5) * 0.05, 0.0035, px) * close_;
       // In the world's directions from here on.
@@ -278,24 +300,34 @@ export const WAYS_COLOR = /* glsl */ `
       maC = mix(maC, maC * vec3(1.05, 0.96, 0.85), step(b, 0.16) * 0.6 * near);
       // Low light of the sky lies on one shoulder and leaves the other dark, by night too, when no sun shows the form.
       float side = dot(slope, vec2(-0.78, 0.62));
-      maC *= 1.0 + (0.42 * max(side, 0.0) - 0.36 * max(-side, 0.0)) * near;
+      maC *= 1.0 + (0.62 * max(side, 0.0) - 0.36 * max(-side, 0.0)) * near;
       // Chisel, grit and pits in the colour as well, so that shade does not wipe them out.
       maC *= 1.0 + ((stroke.x - 0.5) * 0.2 * hacked + (grit - 0.5) * 0.13 * rough) * close_;
-      maC *= 1.0 + (lump.x - 0.5) * 0.16 * near;
+      maC *= 1.0 + (lump.x - 0.5) * 0.16 * near * rough;
+      if (rough < 0.3) {
+        // A polished slab: brushed one way for years, a few long scratches.
+        float brush = maNoise(grain * vec2(0.9, 13.0) + id) * 0.6 + maNoise(grain * vec2(2.2, 37.0) - id) * 0.4;
+        maC *= 1.0 + (brush - 0.5) * 0.08 * near;
+        float lane = grain.y * 1.7 + (maNoise(grain * vec2(0.5, 0.2)) - 0.5) * 0.8;
+        maC *= 1.0 + 0.16 * maLine((fract(lane) - 0.5) / 1.7, 0.0035, px) * close_ * step(0.6, maNoise(vec2(grain.x * 0.8, floor(lane) * 5.3)));
+      }
+      // The raised band throws a soft shadow on what lies beside it.
+      if (edge > 0.0) maC *= 1.0 - 0.3 * (1.0 - smoothstep(0.0, 0.13, edge)) * near;
       maC *= 1.0 - 0.55 * pits;
       // Trodden pale in the middle, dirt washed towards the edges, stains.
-      maC *= 0.82 + 0.36 * wear;
+      maC *= mix(0.94, 0.82, smoothstep(0.2, 0.5, rough)) + mix(0.12, 0.36, smoothstep(0.2, 0.5, rough)) * wear;
       float stain = smoothstep(0.56, 0.78, maNoise(q * 0.9 + 21.0) * 0.6 + maNoise(q * 2.7 + 4.0) * 0.4);
-      maC = mix(maC, maC * vec3(0.76, 0.77, 0.8), stain * 0.6);
+      maC = mix(maC, maC * vec3(0.76, 0.77, 0.8), stain * 0.6 * smoothstep(0.1, 0.6, rough));
       // The joint: earth, dark where it gapes, here and there green.
-      float deep = seam * (0.5 + 0.35 * smoothstep(0.2, 0.7, gape));
+      float deep = seam * (0.42 + 0.22 * smoothstep(0.2, 0.7, gape));
       maC *= 1.0 - deep;
-      maC = mix(maC, vec3(0.12, 0.13, 0.075), seam * near * smoothstep(0.6, 0.85, maNoise(q * 0.45 + 3.0)) * (gloss > 0.6 ? 0.1 : 0.55));
+      maC = mix(maC, vec3(0.17, 0.17, 0.11), seam * near * smoothstep(0.6, 0.85, maNoise(q * 0.45 + 3.0)) * (gloss > 0.6 ? 0.1 : 0.55));
       maC *= 1.0 - 0.38 * cut - 0.45 * crack;
       // Old brass: brown where nobody treads, bright where feet polish it, notched across.
       float polishd = smoothstep(0.35, 0.7, maNoise(q * 1.9 + 44.0));
       float notch = 0.8 + 0.2 * step(0.5, fract(dot(q, vec2(9.0, 7.0))));
       maC = mix(maC, mix(vec3(0.23, 0.15, 0.07), vec3(0.74, 0.5, 0.19), polishd) * mix(1.0, notch, close_), brass * 0.85);
+      maGlint = brass * (0.4 + 0.6 * polishd) * near;
       maRough = mix(mix(0.8, 0.62, gloss) + 0.1 * (stroke.x - 0.5), 0.42, brass);
       maGloss = clamp(gloss * (0.75 + 0.5 * a * near) * (0.72 + 0.56 * lump.x) * (1.0 - 0.85 * seam) * (1.0 - 0.6 * length(slope)) * (1.0 - 0.5 * cut) * (1.0 - 0.4 * stain) + 0.25 * brass, 0.0, 1.0);
 `;

@@ -220,6 +220,8 @@ const now = Object.fromEntries(KEYS.map((k) => [k, 0])) as unknown as Air;
 
 /** Once a frame, after the mood. */
 export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
+  // The capital burns more lamps in one square than a village has: each keeps a small pool of its own, no fog over all.
+  const thin = 1 - 0.55 * THREE.MathUtils.smoothstep(KINGDOM.capital.r + 90 - Math.hypot(hero.x - KINGDOM.capital.x, hero.z - KINGDOM.capital.z), 0, 90);
   for (const k of KEYS) {
     let sum = 0;
     const [dawn, , gold, night] = mood.shares;
@@ -231,7 +233,7 @@ export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
       sum += (own + (low - own) * (dawn + gold) + (dark - own) * night) * mood.weights[id];
     }
     // #139: under rain clouds no beams and no cloud shadows; round every lamp the wet air glows, by night less than it does dry: rain washes it clear.
-    now[k] = k === 'clouds' || k === 'shafts' ? sum * mood.shine * (1 - mood.rain) : k === 'mist' ? sum * (1 + (0.7 - 1.05 * mood.shares[3]) * mood.rain) : sum;
+    now[k] = k === 'clouds' || k === 'shafts' ? sum * mood.shine * (1 - mood.rain) : k === 'mist' ? sum * (1 + (0.7 - 1.05 * mood.shares[3]) * mood.rain) * thin : sum;
   }
   const { x, z, r } = KINGDOM.capital;
   polished.near = Math.hypot(hero.x - x, hero.z - z) < r + 40;
@@ -369,13 +371,13 @@ export class AirPass extends Pass {
             float reach = 0.066 * (1.25 - shine * 0.6);
             // Blue night lies on stone as grey: measured on the night reference, a third of the blue goes and warmth comes back.
             float dark = smoothstep(0.3, 1.0, uPolish) * smoothstep(0.0, 0.05, 1.0 - dull) * smoothstep(1.0, 2.2, col.b / max(col.r, 1e-4));
-            col = mix(col, dot(col, vec3(0.3, 0.5, 0.2)) * vec3(0.92, 1.0, 1.75), 0.62 * dark);
+            col = mix(col, dot(col, vec3(0.3, 0.5, 0.2)) * vec3(0.95, 1.0, 1.55), 0.78 * dark);
             vec4 sum = vec4(0.0);
             float all = 0.0;
             for (int i = -7; i <= 7; i++) {
               float o = float(i) / 7.0;
               float w = exp(-o * o * 2.2);
-              vec4 l = texture2D(uMirror, vUv + vec2((i & 1) == 0 ? 0.0022 : -0.0022, o * reach));
+              vec4 l = texture2D(uMirror, vUv + vec2((float(((i + 7) * 7) % 15) - 7.0) * 0.00115, o * reach));
               sum += vec4(l.rgb * l.a, l.a) * w;
               all += w;
             }
@@ -494,7 +496,7 @@ export class AirPass extends Pass {
               // A lit window over blue stone would turn red: its light keeps its gold.
               float lit = smoothstep(0.55, 1.0, bright);
               if (hit.r > hit.b) hit.g = mix(hit.g, max(hit.g, hit.r * 0.66), lit);
-              seen = hit * (1.0 + 1.6 * lit) + glowAt(at + r * hi, 3.6) * uAir.x * hit;
+              seen = hit * (1.0 + 2.4 * lit) + glowAt(at + r * hi, 3.6) * uAir.x * hit;
               vec2 rim = smoothstep(vec2(0.0), vec2(0.08), min(uv, 1.0 - uv));
               sure = mix(0.6, 1.0, rim.x * rim.y);
               break;
