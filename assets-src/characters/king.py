@@ -32,7 +32,7 @@ PATCH = [
     ("RGB(0x0B0E1C, 0x2B3A8C, 0x3F6FC2, 0x62AEE6, 0xB4E4FA)", "RGB(0x24160F, 0x7E5426, 0xB5843C, 0xDDB769, 0xF9EBBE)"),  # pale gold eyes
     ("np.repeat(RGB(0x15141B)[0][None], len(x), 0)", "mixed(mixed(np.repeat(RGB(0xB3AEB6)[0][None], len(x), 0), RGB(0x7F7986)[0], smooth(y - (t_ + l_) / 2, 0.2, 0.7)), RGB(0xD8D5DA)[0], 0 * x)"),
     ("top, low = np.array([(-11, -8.6), (-5.5, -10.4), (2.5, -12.6), (8.5, -13.1), (17, -9.6)]), np.array([(-11, -6.6), (-5.5, -8.0), (2.5, -10.0), (8.5, -11.2), (17, -9.4)])",
-     "top, low = np.array([(-11.6, -9.2), (-5.5, -10.6), (2.5, -12.5), (9.5, -13.0), (17.4, -8.2)]), np.array([(-11.6, -5.7), (-5.5, -7.0), (2.5, -8.9), (9, -10.2), (17.4, -8.0)])"),
+     "top, low = np.array([(-11.6, -11.2), (-5.5, -12.2), (2.5, -13.4), (9.5, -13.3), (17.4, -8.8)]), np.array([(-11.6, -8.0), (-5.5, -8.9), (2.5, -10.2), (9, -10.8), (17.4, -8.6)])"),
     ("4.5 * np.abs(2 * (ang / 7.3 % 1) - 1) ** 1.4 * smooth(ang, 66, 50) - 1.5", "1.6 * np.abs(2 * (ang / 5.1 % 1) - 1) ** 1.4 * smooth(ang, 66, 50) - 1.0"),
     ("* (1 - smooth(x, 15.4, 16.8))", "* (1 - smooth(x, 15.4, 16.8)) * (1 - (q.sg > 0) * (1 - smooth(np.abs(x + 0.6 - 0.24 * (y + 10)), 0.8, 1.15)))"),  # the scar parts his left brow
     ("0.0015, brow, 16)", "0.0015, brow, 16, solo=True)"),
@@ -136,6 +136,7 @@ JAWLINE = [[118, 39.6], [126, 38.2], [134, 36.2], [140, 33.9], [146, 30.6], [151
 
 def jaw():
     """The builder warps by rows of four pixels, and the edge wavers. Here it is measured again, finely, along every edge of the skin, and laid on JAWLINE."""
+    h.model.parts[:] = [p for p in h.model.parts if not p["name"].startswith("jawink")]  # broken into ticks beside white hair it read as wrinkles
     face = next(p for p in h.model.parts if p["name"] == "face")
     f = face["f"]
     e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
@@ -148,9 +149,36 @@ def jaw():
         r, a = row(q), np.abs(off(q))
         now = np.array([a[np.abs(r - k) < 0.45].max() for k in rows])
         k = np.clip(curve(JAWLINE, rows)[:, 0] / now, 0.8, 1.25)
-        k = 1 + (np.interp(row(v), rows, k) - 1) * smooth(row(v), 118, 126) * (1 - smooth(row(v), 164.8, 166.2)) * (1 - smooth(zed(v), 604, 612))
-        face["v"] = v * np.stack([k, np.ones_like(k), np.ones_like(k)], 1)
+        for p in h.model.parts:  # the ink along its edge and the skin that closes the head behind it go with it
+            if p["name"].startswith(("face", "jaw", "lobe", "gap")):
+                v = p["v"]
+                m = 1 + (np.interp(row(v), rows, k) - 1) * smooth(row(v), 118, 126) * (1 - smooth(row(v), 164.8, 166.2)) * (1 - smooth(zed(v), 604, 612))
+                p["v"] = v * np.stack([m, np.ones_like(m), np.ones_like(m)], 1)
+    # Where the skin folds under the jaw its outline would shine through the cheek as flecks: those places lie a little deeper.
+    n = face["n"]
+    under_ = (1 - smooth((normals(face["v"], f) * n).sum(1), 0.15, 0.75)) * smooth(row(face["v"]), 136, 144)
+    face["v"] = face["v"] - n * (under_ * 1.5 * S)[:, None]
     print("jaw, how far it still is off:", float(np.abs(now - curve(JAWLINE, rows)[:, 0]).max().round(2)), "px")
+
+
+def moods():
+    """Two faces are his alone. At ease (`relaxed`) a grin to one side, a brow up; in earnest (`angry`) nothing moves but the brows and the lids: a shut mouth
+    is colder than bared teeth. Put together, region by region, from the shapes the base body has: 1 fun, 3 anger, 4 joy, 5 surprise, 11 lids shut."""
+    for p in h.model.parts:
+        m = p.get("morph")
+        if m is None:
+            continue
+        o, r, name = off(p["v"]), row(p["v"]), p["name"]
+        brow = np.ones(len(r)) if name.startswith("brow") else np.zeros(len(r)) if name != "face" else 1 - smooth(r, 99, 104)
+        mouth = smooth(r, 124, 132)
+        eyes = np.clip(1 - brow - mouth, 0, 1)
+        left = smooth(o, -14, 14)
+        mix = lambda *q: sum(m[i] * (k * np.ones(len(r)))[:, None] for i, k in q)
+        easy = mix((4, mouth * (0.30 + 0.62 * smooth(o, -20, 20))), (5, brow * (1 - left) * 1.25), (3, brow * left * 0.30), (1, eyes * 0.35))
+        cold = mix((3, brow * 1.15), (3, eyes * 0.7), (11, eyes * 0.16))
+        m = m.copy()
+        m[1], m[3] = easy, cold
+        p["morph"] = m
 
 
 # ---------------------------------------------------------------- the years and the wound in his face
@@ -159,22 +187,14 @@ SCAR = [[(-4.2, -27.5), (-2.6, -21), (-0.6, -13.5), (0.2, -8)], [(1.0, 8.6), (2.
 
 
 def years():
-    """What says forty and not twenty: a firm fold beside the mouth, a trace under the eye, the shade of a shaven beard. And the scar over his left eye."""
+    """The scar over his left eye. No folds and no lines beside it: with white hair every one of them adds ten years (owner)."""
     was = h.model.charts["face"]["paint"]
 
     def paint(q):
         c = was(q)
         o, r = off(q.p), row(q.p)
-        a = np.abs(o)
-        ex, er = a - h.EYE[0], r - h.EYE[1]
-        soft, dark = RGB(0xD79F8E, 0xA8695C)
-        c = mixed(c, dark, 0.5 * pen([(3.0, 99.5), (3.6, 102.5), (3.2, 105)], a, r, 0.26, 0.2))  # between the brows
-        c = mixed(c, soft, 0.6 * pen([(-6, 7.4), (0, 8.6), (7.5, 7.2)], ex, er, 0.28, 0.25))  # under the eye
-        c = mixed(c, dark, 0.32 * pen([(8.6, 134), (12, 138.5), (14, 144)], a, r, 0.3, 0.25))  # from the nose to the mouth's corner
-        # The cheek is flatter: one shade under its bone.
-        c = mixed(c, h.SKIN_LOW, 0.28 * smooth(inside([(36, 122), (31, 128), (25, 138), (26, 147), (31, 138), (36, 127)], a, r), -2.2, 2.2))
         # The scar: a drawn cut, healed pale, its lower side in shade.
-        x, y = o - h.EYE[0], er
+        x, y = o - h.EYE[0], r - h.EYE[1]
         for way in SCAR:
             c = mixed(c, RGB(0xB5685C)[0], 0.95 * pen([(u + 0.35, v) for u, v in way], x, y, 1.25, 0.25))
             c = mixed(c, RGB(0xFBE3D8)[0], 0.95 * pen([(u - 0.25, v) for u, v in way], x, y, 0.62, 0.2))
@@ -498,7 +518,7 @@ def trunk(w):
     n = normals(p, f)
 
     def neck(q):
-        c = steel(q, None, 7.0, 1.0)
+        c = steel(q, None, 7.0, 0.35)
         for e, m in ((q.k * 21, 1), ((2.0 - q.k) * 26, 1)):
             c = mixed(c, PLATE_LOW, 0.9 * line(e - 4.2, 0.6))
             c = mixed(c, mixed(GOLD, GOLD_LOW, 0.7 * smooth(np.abs(q.n[:, 0]), 0.8, 0.85)), 1 - smooth(e, 3.2, 3.6))
@@ -918,6 +938,7 @@ if __name__ == "__main__":
     bv, bw, arm = h.seaside()
     h.face()
     jaw()
+    moods()
     years()
     h.hair()
     chart("inside", 64, 64, lambda q: np.repeat(h.HAIR_LOW[None], len(q.uv), 0))

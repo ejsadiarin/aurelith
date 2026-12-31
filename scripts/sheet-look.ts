@@ -3,6 +3,7 @@
  * → .shots/look/<name>-<view>.png; scripts/sheet-look.py lays them out. LAB_URL: a vite that is up.
  * A model that brings its drawing's stance (<file>.pose.json, from kit.py) stands in it; STANCE=game: as the game has her stand; POSE: the stance file of a packed one.
  * SKIN: a skin colour of the creator, for its base bodies; COLOUR, UNDER: colours of their hair (c2602f); FACE: eyes,nose,mouth (keen,straight,full); MOOD: expressions (happy=1,aa=0.4). HERO: whose rig wears the file (seraphine). TALL: his or her height, m.
+ * WEAPON: a family in hand, drawn (longsword); BLADE: a .glb that is shown in that weapon's place.
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { closeBrowser, launchChromium } from './lib/harness';
@@ -12,6 +13,7 @@ mkdirSync('.shots/look', { recursive: true });
 /** turn (0 the front, + her left), middle (m), height of the picture (m), width against height */
 const VIEWS: Record<string, [number, number, number, number]> = {
   front: [0, 0.86, 1.8, 0.5], left: [90, 0.86, 1.8, 0.4], back: [180, 0.86, 1.8, 0.5], right: [-90, 0.86, 1.8, 0.4], front34: [35, 0.86, 1.8, 0.5], back34: [145, 0.86, 1.8, 0.5],
+  wide: [15, 0.92, 1.95, 1.15], wide34: [-40, 0.92, 1.95, 1.15],
   face: [0, 1.54, 0.42, 1.05], face34: [35, 1.54, 0.42, 1.05], faceleft: [90, 1.54, 0.42, 1.05], faceback: [180, 1.54, 0.42, 1.05], face34r: [-35, 1.54, 0.42, 1.05],
   body: [0, 1.2, 0.72, 0.8], bodyleft: [90, 1.2, 0.72, 0.8], body34: [35, 1.2, 0.72, 0.8], bodyback: [180, 1.2, 0.72, 0.8],
   hips: [0, 0.93, 0.62, 1], hips45: [45, 0.93, 0.62, 1], hipsleft: [90, 0.93, 0.62, 1], hips135: [135, 0.93, 0.62, 1], hipsback: [180, 0.93, 0.62, 1],
@@ -38,6 +40,7 @@ await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).
   const page = await browser.newPage({ viewport: { width: 800, height: 1100 } });
   page.on('console', (m) => /no bone/.test(m.text()) && console.log(m.text()));
   page.on('pageerror', (e) => console.log(String(e).slice(0, 300)));
+  if (process.env.BLADE) await page.route(`**/weapons/${process.env.WEAPON}.glb*`, (route) => route.fulfill({ body: readFileSync(process.env.BLADE!), contentType: 'model/gltf-binary' }));
   await page.goto(`${process.env.LAB_URL ?? 'http://localhost:5181'}/hero-lab.html?hero=${file ? (process.env.HERO ?? 'seraphine') : who}${file ? `&vrm=${who}` : ''}&bg=%23c4c8ce&hud=0`);
   await page.waitForFunction('window.__lab?.ready', null, { timeout: 40_000 });
   await page.evaluate(`(async () => {
@@ -50,7 +53,7 @@ await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).
     __lab.tone(${process.env.TONE ?? 1.05});
     __lab.turn(0);
     ${process.env.BEND ? `r.vrm.scene.traverse((o) => { for (const x of [o.material].flat()) if (x?.uniforms?.uFaceBend) x.uniforms.uFaceBend.value = ${process.env.BEND}; });` : ''}
-    m.setWeapon('runehands'); m.setStance('rest', true);
+    m.setWeapon('${process.env.WEAPON ?? 'runehands'}'); m.setStance('${process.env.WEAPON ? 'ready' : 'rest'}', true);
     __lab.step(3);
     let top = r.root; while (top.parent) top = top.parent;
     top.traverse((o) => {

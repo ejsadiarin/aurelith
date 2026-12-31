@@ -139,6 +139,47 @@ def longsword():
     return w
 
 
+def kingsword():
+    """The blade of Darius Dragonheart (#276): white steel round a line of light, a slim guard whose ends are small folded wings, a white stone between them.
+    The node `float` holds the white flames that lick from its edges."""
+    w = Weapon("kingsword", grip=0x23222B, accent=0x8E1F32, glow=0xF2F7FF)
+    side = curve([(0.034, 0.118), (0.047, 0.19), (0.040, 0.30), (0.037, 0.62), (0.040, 0.93), (0.031, 1.06), (0.0, 1.19)], 7)
+    cut = 29  # from here on it runs out to the point
+    for m in (1, -1):
+        out = [(p.x * m, p.y) for p in side[:cut + 1]]
+        inn = [(m * 0.0075, p.y) for p in side[:cut + 1]]
+        w.loft(out, inn, 0.0125, [(0, 0, 0, "steel"), (0.34, 0, 0.6, "ivory"), (0.74, 0, 1, "gold"), (0.88, 0, 1, "gold"), (1, 0, 0.55, None)])
+    tip = side[cut:]
+    w.loft(tip, both(tip)[1], [(0, 0.0125), (0.6, 0.0095), (1, 0.0015)], [
+        (0, 0, 0, "steel"), (0.155, 0, 0.6, "ivory"), (0.42, 0, 1, "ivory"), (0.58, 0, 1, "ivory"), (0.845, 0, 0.6, "steel"), (1, 0, 0, None)])
+    w.loft(*both([(0.0074, 0.11), (0.0074, 0.6), (0.0072, side[cut].y + 0.004), (0.0008, side[cut].y + 0.075)]), 0.0088, ridge("glow"))
+    # The guard: slim, it bends toward the blade and ends in a small folded wing (owner: no big wings here, the blade leads).
+    for m in (1, -1):
+        up = curve([(0.0, 0.124), (0.040 * m, 0.121), (0.080 * m, 0.130), (0.112 * m, 0.156)], 6)
+        dn = curve([(0.0, 0.098), (0.040 * m, 0.103), (0.084 * m, 0.111), (0.112 * m, 0.156)], 6)
+        w.loft(up, dn, [(0, 0.012), (0.6, 0.009), (1, 0.0016)], ridge("gold"))
+        for (x, y), (tx, ty) in (((0.066, 0.112), (0.108, 0.128)), ((0.052, 0.109), (0.090, 0.106))):
+            feather(w, (x * m, y), (tx * m, ty), 0.0105, m * -0.005, 0.0062, ridge("gold"), n=6, hook=m * 0.004)
+    w.star((0, 0.112, 0), 0.066, 0.046, 0.032, 0.0245, "gold")
+    w.stud((0, 0.112, 0), 0.0145, 0.022, 0.019, 0.008, sides=6, rim=1.32)
+    # A grip for two hands, bound in gold; the pommel holds the second stone in three claws.
+    w.lathe([(0.0150, -0.165), (0.0175, -0.06), (0.0160, 0.084)], 12, "grip", sz=0.88)
+    w.wrap(-0.160, 0.078, 0.0168, 9, "gold", 0.003, 0.0014, sz=0.88, cross=False, steps=10)
+    w.lathe([(0.0142, -0.190), (0.0205, -0.182), (0.0205, -0.172), (0.0165, -0.163)], 12, "gold")
+    w.gem((0, -0.208, 0), 0.0145, 0.019, sides=6, squash=0.9)
+    for m in (1, -1):
+        feather(w, (0.014 * m, -0.182), (0.004 * m, -0.246), 0.011, m * 0.016, 0.009, ridge("gold"), n=7)
+    w.node = "float"
+    # Tongues that hug the edge and leave it at their tips, long and short by turns.
+    for i, (m, y, tall, off_) in enumerate([(1, 0.24, 0.20, 0.030), (-1, 0.29, 0.25, 0.036), (1, 0.38, 0.27, 0.040), (-1, 0.47, 0.19, 0.026), (1, 0.57, 0.20, 0.028), (-1, 0.60, 0.27, 0.038), (1, 0.70, 0.27, 0.036),
+                                            (-1, 0.80, 0.22, 0.026), (1, 0.90, 0.24, 0.024), (-1, 0.96, 0.25, 0.020)]):
+        edge = lambda q: ramp([(0.1, 0.034), (0.19, 0.047), (0.3, 0.040), (0.62, 0.037), (0.93, 0.040), (1.06, 0.031), (1.19, 0.0), (1.4, 0.0)], q)
+        a = curve([((edge(y) - 0.004) * m, y), ((edge(y + tall * 0.3) + off_ * 0.34) * m, y + tall * 0.3), ((edge(y + tall * 0.6) + off_ * 0.42) * m, y + tall * 0.62), ((edge(y + tall) + off_) * m, y + tall)], 6)
+        b = curve([((edge(y) - 0.010) * m, y + 0.02), ((edge(y + tall * 0.3) - 0.004) * m, y + tall * 0.36), ((edge(y + tall * 0.6) + off_ * 0.10) * m, y + tall * 0.68), ((edge(y + tall) + off_) * m, y + tall)], 6)
+        w.loft(a, b, [(0, 0.003), (0.4, 0.007), (1, 0.0008)], [(0, 0, 0.1, "glow"), (0.5, 0, 1, "glow"), (1, 0, 0.2, None)])
+    return w
+
+
 def twinblades():
     """Swift wind: a wing for a blade, one clean edge and one of parted pinions."""
     w = Weapon("twinblades", grip=0x2F6B52, accent=0x7FD18A, glow=0x6FEB6A)
@@ -616,13 +657,14 @@ def quiver():
     return w
 
 
-WEAPONS = {f.__name__: f for f in (katana, longsword, twinblades, greataxe, spear, staff, wand, runehands, bow, shield, quiver)}
+WEAPONS = {f.__name__: f for f in (katana, longsword, kingsword, twinblades, greataxe, spear, staff, wand, runehands, bow, shield, quiver)}
 
 # Review shots: yaw, roll, then (suffix, centre, framed height, pixels).
 BIG = (900, 900)
 VIEWS = {
     "katana": dict(yaw=22, roll=38, shots=[("", (0.01, 0.27), 1.2, BIG), ("-near", (0.01, 0.12), 0.46, BIG)]),
     "longsword": dict(yaw=22, roll=38, shots=[("", (0, 0.41), 1.06, BIG), ("-near", (0, 0.16), 0.44, BIG)]),
+    "kingsword": dict(yaw=22, roll=38, shots=[("", (0, 0.47), 1.3, BIG), ("-near", (0, 0.13), 0.5, BIG)]),
     "twinblades": dict(yaw=22, roll=38, shots=[("", (0.01, 0.32), 1.1, BIG), ("-near", (0, 0.2), 0.5, BIG)]),
     "greataxe": dict(yaw=22, roll=38, shots=[("", (-0.03, 0.42), 1.5, BIG), ("-near", (-0.05, 0.9), 0.78, BIG)]),
     "spear": dict(yaw=22, roll=40, shots=[("", (0, 0.42), 1.9, BIG), ("-near", (0, 1.26), 0.7, BIG)]),
