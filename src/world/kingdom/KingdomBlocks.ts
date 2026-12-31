@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import type { MeshShape, Physics } from '../../physics/Physics';
 import { masonry } from '../anime/masonry';
+import { waterMaterial } from '../anime/WaterPass';
+import { fountainSpray } from './spray';
 import type { Person } from './people';
 import { ASCENT, AXIS, faceOf, FACE, FINISHED, KINGDOM, kingdomPlan, TONE, type Block, type Paving, type Royal, type Shape, type Stand } from './plan';
 
@@ -21,6 +23,25 @@ function unit(shape: Shape): THREE.BufferGeometry {
   return g;
 }
 
+/** A round sheet, or a ring that drifts slowly about its middle; its points lie in the world's own measure, as `waterScene` wants them. */
+function sheet({ x, y, z, r, inner }: { x: number; y: number; z: number; r: number; inner: number }): THREE.BufferGeometry {
+  const n = inner ? 160 : 36;
+  const pos: number[] = [];
+  const flow: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [(i / n) * Math.PI * 2, ((i + 1) / n) * Math.PI * 2];
+    for (const [t, k] of [[a, inner], [b, r], [a, r], ...(inner ? [[a, inner], [b, inner], [b, r]] : [])]) {
+      pos.push(x + Math.cos(t) * k, y, z + Math.sin(t) * k);
+      flow.push(-Math.sin(t), Math.cos(t), inner ? 0.16 : 0.05, inner ? 1.1 : 0.8);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 4));
+  g.computeBoundingSphere();
+  return g;
+}
+
 /** The kingdom in grey blocks (#264): one solid mesh for every 90 m of it. Only a plan to walk through. */
 export class KingdomBlocks {
   readonly group = new THREE.Group();
@@ -30,7 +51,8 @@ export class KingdomBlocks {
   readonly people: readonly Person[];
   private readonly ways: readonly Paving[];
   private readonly paving = masonry('ways');
-  private readonly water = new THREE.MeshStandardMaterial({ color: 0x3f9fc4, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 });
+  /** Moat and basins: clear water like the world's own, for `waterScene`. */
+  readonly water: readonly THREE.Mesh[];
   private readonly material = masonry('castle');
 
   constructor(physics: Physics, private readonly ground: (x: number, z: number) => number, royal: Royal) {
@@ -83,12 +105,11 @@ export class KingdomBlocks {
     }
     for (const s of Object.values(shapes)) s.dispose();
     this.ways = plan.paving;
-    for (const p of plan.pools) {
-      const g = new THREE.RingGeometry(p.inner, p.r, p.inner ? 160 : 28).rotateX(-Math.PI / 2);
-      const mesh = new THREE.Mesh(g, this.water);
-      mesh.position.set(p.x, p.y, p.z);
-      this.group.add(mesh);
-    }
+    const clear = waterMaterial();
+    const sheets = plan.pools.map((p) => new THREE.Mesh(sheet(p), clear));
+    const spray = fountainSpray(plan.city);
+    this.water = spray ? [...sheets, spray] : sheets;
+    for (const mesh of sheets) mesh.name = 'kingdom-water';
   }
 
   /** Slabs laid on the land, a hand above it: only to look at. A step of its own, so that the title can draw in between. */
@@ -194,6 +215,10 @@ export class KingdomBlocks {
     this.group.traverse((o) => void (o instanceof THREE.Mesh && o.geometry.dispose()));
     this.material.dispose();
     this.paving.dispose();
-    this.water.dispose();
+    for (const mesh of this.water) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      (mesh.material as THREE.Material).dispose();
+    }
   }
 }

@@ -346,6 +346,13 @@ export class AirPass extends Pass {
             float takes = 1.0 - smoothstep(0.55, 1.25, bright);
             if (uAir.x > 0.01) {
               vec3 g = glowAt(at, 3.6) * uAir.x;
+              // A fountain's light comes through moving water: it swims over the stones in webs.
+              float cool = smoothstep(1.1, 2.2, g.b / max(g.r, 1e-3)) * exp(-dist * 0.02);
+              if (cool > 0.01) {
+                vec2 q = at.xz * 0.85 + at.y * 0.6;
+                float web = 1.0 - abs(vnoise(q + vec2(t * 0.31, t * 0.17)) - vnoise(q * 1.23 + vec2(4.0 - t * 0.23, t * 0.29))) * 3.2;
+                g *= mix(1.0, 0.72 + 1.15 * pow(max(web, 0.0), 3.0), cool);
+              }
               g /= 1.0 + 0.28 * max(g.r, max(g.g, g.b));
               // Pale stone gives lamplight back even where the moon does not reach.
               col += (col * 2.1 + (base.a < 0.985 ? 0.034 : 0.012)) * g * takes;
@@ -377,10 +384,12 @@ export class AirPass extends Pass {
             col = mix(col, dot(col, vec3(0.3, 0.5, 0.2)) * vec3(0.95, 1.0, 1.55), 0.78 * dark);
             vec4 sum = vec4(0.0);
             float all = 0.0;
-            for (int i = -7; i <= 7; i++) {
-              float o = float(i) / 7.0;
+            for (int i = 0; i < 18; i++) {
+              // A sunflower's seeds: no rows, so no window's bars are drawn twice.
+              float o = sqrt((float(i) + 0.5) / 18.0);
+              float turn = float(i) * 2.3999632;
               float w = exp(-o * o * 2.2);
-              vec4 l = texture2D(uMirror, vUv + vec2((float(((i + 7) * 7) % 15) - 7.0) * 0.0019, o * reach));
+              vec4 l = texture2D(uMirror, vUv + vec2(cos(turn) * 0.013, sin(turn) * reach) * o);
               sum += vec4(l.rgb * l.a, l.a) * w;
               all += w;
             }

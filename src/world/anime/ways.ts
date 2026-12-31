@@ -282,6 +282,8 @@ export const WAYS_COLOR = /* glsl */ `
       float pits = smoothstep(0.74, 1.0, maDust(q * 19.0 + 8.0) * 0.8 + grit * 0.2) * hacked * close_;
       float crack = 0.0;
       if (b > 0.86 && edge >= 0.0 && rough > 0.3) crack = maLine(grain.y - floor(grain.y) - 0.5 + (maNoise(grain * vec2(2.3, 0.4)) - 0.5) * 0.36 + (chip - 0.5) * 0.05, 0.0035, px) * close_;
+      // What a fountain throws over its rim keeps the stones round it wet.
+      float wet = sq.w > 0.5 && sq.z > 0.0 ? smoothstep(10.6, 8.4, length(vec2(m.x, abs(m.y) - 14.0))) * smoothstep(0.34, 0.56, maNoise(q * 0.8 + 63.0) + 0.12 * lump.x) : 0.0;
       // In the world's directions from here on.
       vec2 slope = edge < 0.0 || east == vec2(1.0, 0.0) ? fall : east * fall.x + vec2(-east.y, east.x) * fall.y;
       vec2 lie = slope * 0.62 * near - (tool * close_ + lump.yz * 0.05 * rough * near + rag.yz * 0.02 * rough * close_);
@@ -326,6 +328,8 @@ export const WAYS_COLOR = /* glsl */ `
       maC *= 1.0 - deep;
       maC = mix(maC, vec3(0.17, 0.17, 0.11), seam * near * smoothstep(0.6, 0.85, maNoise(q * 0.45 + 3.0)) * (gloss > 0.6 ? 0.1 : 0.55));
       maC *= 1.0 - 0.38 * cut - 0.45 * crack;
+      maC *= 1.0 - 0.34 * wet;
+      gloss = mix(gloss, 1.0, wet);
       // Old brass: brown where nobody treads, bright where feet polish it, notched across.
       float polishd = smoothstep(0.35, 0.7, maNoise(q * 1.9 + 44.0));
       float notch = 0.8 + 0.2 * step(0.5, fract(dot(q, vec2(9.0, 7.0))));

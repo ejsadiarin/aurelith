@@ -708,11 +708,13 @@ export class World {
       if (ball && ball.center.x + mesh.position.x + ball.radius < KINGDOM.hall.from) this.kingdom.add(mesh);
     }
     this.gateway = kingdom.group;
+    this.cityWater = kingdom.water;
     return kingdom.group;
   }
 
   /** What of it lies at Highbell and is seen from the coast. */
   private gateway: THREE.Group | null = null;
+  private cityWater: readonly THREE.Mesh[] = [];
   private kingdomStands = false;
 
   /** #265: the capital's finished streets. */
@@ -727,6 +729,7 @@ export class World {
   /** Its programs are built: into the picture with it. */
   showCapital(): void {
     if (this.gateway) this.group.add(this.gateway);
+    for (const mesh of this.cityWater) waterScene.add(mesh);
     this.kingdomStands = true;
     if (!this.raised) return;
     this.capital = this.raised;
@@ -1998,6 +2001,7 @@ export class World {
     if (!this.kingdomStands) return;
     const { x, y, z } = this.seenAt;
     const near = kingdomSeen(x, y, z);
+    for (const mesh of this.cityWater) mesh.visible = near && this.zoneId === 'valley';
     for (const group of [this.capital?.group, this.kingdom]) {
       if (!group) continue;
       if (near && !group.parent) this.group.add(group);

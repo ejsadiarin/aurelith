@@ -155,9 +155,9 @@ def lamp(s, w, x, y, z, k=1.0, turn=0.0):
 
 def scales(s, r0, r1, z, n, drop, turn=0.0, lite=False, curl=0.16, col=MARBLE):
     """A ring of dragon scales that lean out over the water, a ridge down each, their edges gilded, the tips curled up."""
-    us = np.array([-1, 0, 1.0]) if lite else np.array([-1, -0.84, -0.45, 0, 0.45, 0.84, 1])
-    ts = np.linspace(0, 1, 4 if lite else 8)
-    wide = math.pi / n * 1.16
+    us = np.array([-1, 0, 1.0]) if lite else np.array([-1, -0.86, -0.6, -0.3, 0, 0.3, 0.6, 0.86, 1])
+    ts = np.linspace(0, 1, 4 if lite else 13)
+    wide = math.pi / n * 1.26
     for i in range(n):
         mid = turn + i * math.tau / n
         rows, cols = [], []
@@ -166,7 +166,7 @@ def scales(s, r0, r1, z, n, drop, turn=0.0, lite=False, curl=0.16, col=MARBLE):
             row = []
             for u in us:
                 r = r0 + (r1 - r0) * t
-                h = z + 0.16 * math.sin(math.pi * min(1.0, t * 1.5)) - drop * t ** 2.1 + curl * max(0.0, t - 0.8) ** 1.2 * 6 - 0.34 * abs(u) ** 1.8 * (0.35 + t) * (r1 - r0) * 0.3
+                h = z + 0.16 * math.sin(math.pi * min(1.0, t * 1.5)) - drop * t ** 2.1 + curl * 0.95 * (max(0.0, t - 0.5) / 0.5) ** 2.4 - 0.2 * abs(u) ** 2.2 * (0.35 + t) * (r1 - r0) * 0.3
                 a = mid + u * half
                 row.append((math.cos(a) * r, math.sin(a) * r, h))
                 k = 1.05 - 0.12 * abs(u) + 0.05 * (abs(u) < 0.1)
