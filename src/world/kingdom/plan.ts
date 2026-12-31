@@ -291,11 +291,17 @@ const SCHOOL_TREES: ReadonlyArray<readonly [number, number, 'a' | 'b' | 'c']> = 
 const SCHOOL_FOLK: readonly P2[] = [[20, -1.5], [24, 3], [-16.2, 28.2], [-25, 32], [-26, 28], [-24, 25], [-16, -25], [-18, -21], [-40, -6], [-39, 9], [9, -45], [-14, 46], [3, -95], [22, -97]];
 
 /**
- * Where its lamps and fires light the ground by night (caldrath_lodge.py), two warm rounds each, 6 m to either side of
- * the place: middle (f, q), height, whether the two lie along f. They lie under the floor: so it is bright, and little mist
- * hangs at the eyes. The riding hall's door and ring, the stables, the dormitory.
+ * Where its lamps and fires light the ground by night (caldrath_lodge.py): f, q, height over the floor, reach, power. Small and
+ * low indoors: a wide one fills a room with mist.
  */
-const SCHOOL_LAMPS: ReadonlyArray<readonly [number, number, number, boolean]> = [[-40, -89, -1.2, false], [-57, -89, -0.9, true], [-55, -108.8, -1.2, true], [27, -106, -0.6, true]];
+const SCHOOL_LAMPS: ReadonlyArray<readonly [number, number, number, number, number]> = [
+  // The riding hall's door, its ring under the two wheels of candles.
+  [-42.6, -85.4, 1.6, 6.2, 1.8], [-42.6, -92.6, 1.6, 6.2, 1.8], [-52.5, -89, 0.2, 9, 1.9], [-63.5, -89, 0.2, 9, 1.9],
+  // Along the stables.
+  [-48, -107.6, 0.2, 5, 1.5], [-55, -107.6, 0.2, 5, 1.5], [-62, -107.6, 0.2, 5, 1.5],
+  // The dormitory's arcade; its common room: the wheel of candles, the hearth.
+  [14, -103, 0.7, 5, 1.7], [22, -103, 0.7, 5, 1.7], [30, -103, 0.7, 5, 1.7], [38, -103, 0.7, 5, 1.7], [27, -108.6, 0.4, 7, 1.7], [24.5, -111.4, 0.5, 4.6, 2.6],
+];
 
 /** Metres from the middle of the academy's park: toward the castle, and to the side. */
 function atSchool(x: number, z: number): [number, number] {
@@ -356,6 +362,8 @@ export interface Stand {
   z: number;
   yaw: number;
   size: number;
+  /** Of a `cd-light` only: no model, just light on the ground by night, `size` its reach. */
+  power?: number;
 }
 
 export interface KingdomPlan {
@@ -779,10 +787,9 @@ function academy(cx: number, cz: number, g: Ground, city: Stand[], paving: Pavin
     for (const f of [22, -28]) statue(...to(f, side * 7.5), 5, yaw - (side * Math.PI) / 2, 'cd-knight-1');
     for (const [f, q] of [[28, 6.4], [15, 7.4], [-26, 6.2], [-37, 6.2]]) put('cd-lamp', f, side * q, 0, 0.9);
   }
-  // `CapitalScene.lights` gives whatever is called a gate two lights, 9 m before it and 6 m to each side; no model has this name, so nothing is drawn.
-  for (const [f, q, h, long] of SCHOOL_LAMPS) {
-    const [x, z] = long ? to(f, q + 9) : to(f - 9, q);
-    city.push({ name: 'cd-light-gate', x, y: y + h - 2, z, yaw: long ? yaw + Math.PI / 2 : yaw, size: 1 });
+  for (const [f, q, h, reach, power] of SCHOOL_LAMPS) {
+    const [x, z] = to(f, q);
+    city.push({ name: 'cd-light', x, y: y + h, z, yaw: 0, size: reach, power });
   }
   SCHOOL_TREES.forEach(([f, q, kind], i) => put(`cd-tree-${kind}`, f, q, i * 1.7, kind === 'c' ? 1 : 1.1 + ((i * 7) % 4) * 0.12));
   // Pupils: at drill on the sand, and here and there in the park, in the ivory and pine green of their uniform.

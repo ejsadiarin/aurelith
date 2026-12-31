@@ -81,7 +81,7 @@ export class CapitalScene {
     this.group.add(this.royal.group, this.royal.outside);
     this.stand('cd-wallstair', capital.x, capital.hillLevel + 0.16, capital.z, along);
     this.hill(ground);
-    for (const { name, x, y, z, yaw, size } of city) this.stand(name, x, y, z, yaw, size);
+    for (const { name, x, y, z, yaw, size } of city) if (name !== 'cd-light') this.stand(name, x, y, z, yaw, size);
     this.lights(city);
     for (const [name, at] of this.stands) {
       if (ALONE.test(name)) this.draw(name, at);
@@ -170,8 +170,9 @@ export class CapitalScene {
       p.setFromMatrixPosition(m);
       glow(p.x, p.y + 1, p.z, 9.5, 1.25);
     }
-    for (const { name, x, y, z, yaw } of city) {
+    for (const { name, x, y, z, yaw, size, power } of city) {
       const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
+      if (name === 'cd-light') glow(x, y, z, size, power ?? 1);
       if (name === 'cd-tavern') glow(x + fx * 5.5, y + 1.4, z + fz * 5.5, 10, 2.2);
       else if (name.startsWith('cd-shop')) for (const [side, up, ahead, reach, power] of SHOP_LIGHTS[name.slice(8)] ?? []) glow(x + fx * ahead + fz * side, y + up, z + fz * ahead - fx * side, reach, power);
       else if (/^cd-stall/.test(name)) glow(x + fx * 0.9, y + 1.3, z + fz * 0.9, 7.5, 1.7);
