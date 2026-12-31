@@ -1884,9 +1884,10 @@ export class World {
     this.hemi.color.copy(mood.shade).multiplyScalar(1 + 0.9 * mood.night);
     this.hemi.groundColor.copy(mood.shade).multiplyScalar(0.55);
     // #236: under a roof with a fire the hero stands in lamplight, not in the blue of the night.
-    this.roomLight = damp(this.roomLight, this.home && this.zoneId === 'valley' && insideHome(focus.x, focus.z) ? 1 : 0, 3, dt);
+    this.roomLight = damp(this.roomLight, this.zoneId === 'valley' && ((this.home && insideHome(focus.x, focus.z)) || this.capital?.royal.holds(focus)) ? 1 : 0, 3, dt);
     if (this.roomLight > 0.01) {
-      const k = this.roomLight * (0.3 + 0.6 * mood.night);
+      // #276: so it is in the royal hall, but by day that is lit through its windows.
+      const k = this.roomLight * ((this.home && insideHome(focus.x, focus.z) ? 0.3 : 0) + 0.6 * mood.night);
       lamplit(this.sun.color, k);
       lamplit(this.hemi.color, k);
       lamplit(this.hemi.groundColor, k);

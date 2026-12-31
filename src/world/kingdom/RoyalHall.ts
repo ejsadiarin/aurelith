@@ -81,6 +81,14 @@ export class RoyalHall {
     return (this.dragon = dragon);
   }
 
+  /** Whether somebody stands inside: between the gate and the far wall, on the hall's floor. */
+  holds(at: THREE.Vector3): boolean {
+    const { x, y, z } = this.within.copy(at).applyMatrix4(this.inverse);
+    return Math.abs(x) < 16 && z < 23.6 && z > -31 && y > -1.5 && y < 28;
+  }
+
+  private readonly within = new THREE.Vector3();
+
   /** Before every frame, with the eye's place in the world. */
   update(eye: THREE.Vector3): void {
     this.eye.copy(eye).applyMatrix4(this.inverse);
