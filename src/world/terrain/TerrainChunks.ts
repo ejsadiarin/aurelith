@@ -23,6 +23,8 @@ const SPLIT = [0, 42, 110, 236, 480];
 /** Skirt drop per level (m): covers the worst LOD seam error. */
 const SKIRT = [0.6, 1.4, 3.2, 7, 14];
 const POOL = 280;
+/** Half of the world before the kingdom was added to its west, metres. */
+const OLD_EDGE = 1536;
 
 interface ChunkNode {
   key: number;
@@ -111,7 +113,8 @@ export class TerrainChunks {
    * `budgetMs` per frame (the parent keeps showing until its children are
    * ready); `force` builds everything now (boot, teleports, captures).
    */
-  select(camera: THREE.Vector3, groundY: number, budgetMs = 4, force = false, frustum?: THREE.Frustum): void {
+  /** `west`: is the kingdom's land wanted (#274)? Beyond the old world's edge nothing else is worth a draw. */
+  select(camera: THREE.Vector3, groundY: number, budgetMs = 4, force = false, frustum?: THREE.Frustum, west = true): void {
     this.frame++;
     this.camX = camera.x;
     this.camZ = camera.z;
@@ -121,7 +124,7 @@ export class TerrainChunks {
     this.queue.length = 0;
     this.nextDrawn.length = 0;
     for (let iz = 0; iz < this.roots; iz++) {
-      for (let ix = 0; ix < this.roots; ix++) this.visit(this.rootLevel, ix, iz);
+      for (let ix = 0; ix < this.roots; ix++) if (this.within(ix, iz) || (west && ix * this.nodeMeters(this.rootLevel) < this.store.half)) this.visit(this.rootLevel, ix, iz);
     }
     // Hide what dropped out of the selection.
     for (const node of this.drawn) {
@@ -147,6 +150,13 @@ export class TerrainChunks {
       if (!node.ready || node.dirty) this.build(node, true);
     }
     this.stats.cached = this.nodes.size;
+  }
+
+  /** Does this root touch the ±`OLD_EDGE` everybody knows? */
+  private within(ix: number, iz: number): boolean {
+    const size = this.nodeMeters(this.rootLevel);
+    const [x, z] = [ix * size - this.store.half, iz * size - this.store.half];
+    return x < OLD_EDGE && x + size > -OLD_EDGE && z < OLD_EDGE && z + size > -OLD_EDGE;
   }
 
   private distanceTo(level: number, ix: number, iz: number): number {

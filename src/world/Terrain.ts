@@ -1,6 +1,6 @@
 import { courtGround } from './court';
 import { bellGround } from './highbell';
-import { kingdomGround } from './kingdom/plan';
+import { kingdomGround, kingdomSeen } from './kingdom/plan';
 import { YARD_PATHS } from './village/yards';
 import * as THREE from 'three';
 import { rand } from '../core/rng';
@@ -1437,7 +1437,7 @@ export class Terrain {
     const jump = Math.hypot(camera.x - this.lastView.x, camera.z - this.lastView.z) > 40;
     this.lastView.copy(camera);
     render.window?.update(camera.x, camera.z, force || jump);
-    render.chunks.select(camera, this.heightAt(camera.x, camera.z), budgetMs, force || jump, frustum);
+    render.chunks.select(camera, this.heightAt(camera.x, camera.z), budgetMs, force || jump, frustum, kingdomSeen(camera.x, camera.y, camera.z));
   }
 
   private readonly lastView = new THREE.Vector3(Infinity, 0, Infinity);

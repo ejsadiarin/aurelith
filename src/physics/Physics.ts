@@ -308,7 +308,11 @@ export class Physics {
     this.focusX = x;
     this.focusZ = z;
     if (!this.terrain) return;
-    if (this.later.size > 0) this.raiseWaiting(x, z, TERRAIN_STREAM_RADIUS * 1.4, true);
+    // Hundreds may wait for years: they are looked through now and then, at once only when one was added. The reach has 40 % to spare.
+    if (this.later.size > 0 && (++this.breath % 4 === 0 || this.later.size > this.waited)) {
+      this.raiseWaiting(x, z, TERRAIN_STREAM_RADIUS * 1.4, true);
+      this.waited = this.later.size;
+    }
     const dx = x - this.streamedX;
     const dz = z - this.streamedZ;
     if (dx * dx + dz * dz < 64) return;
@@ -499,6 +503,9 @@ export class Physics {
     return this.later.size;
   }
 
+  /** How many waited when they were last looked through. */
+  private waited = 0;
+
   /** Those within reach of (x, z) now, and one of the others. */
   private raiseWaiting(x: number, z: number, radius: number, one: boolean): void {
     // A set visits what is added while it is gone through: a shape within reach is cut and its pieces follow at once.
@@ -508,7 +515,7 @@ export class Physics {
       w.make();
     }
     // Then what comes next into reach, a piece every few steps. The far lands wait until somebody goes there.
-    if (!one || ++this.breath % 4 !== 0) return;
+    if (!one) return;
     for (const w of this.later) {
       if (Math.hypot(w.x - x, w.z - z) - w.r > SOON) continue;
       this.later.delete(w);

@@ -84,7 +84,7 @@ import { HighbellScene } from './anime/HighbellScene';
 import { BELL, bellGrass, bellPaved } from './highbell';
 import { CapitalScene } from './kingdom/CapitalScene';
 import { KingdomBlocks } from './kingdom/KingdomBlocks';
-import { KINGDOM, kingdomFloor, type Royal, type Stand } from './kingdom/plan';
+import { KINGDOM, kingdomFloor, kingdomSeen, type Royal, type Stand } from './kingdom/plan';
 import { paws } from './kingdom/paws';
 import type { Crowd } from './kingdom/Crowd';
 import type { Person } from './kingdom/people';
@@ -782,6 +782,11 @@ export class World {
     this.city = kingdom.city;
     this.people = kingdom.people;
     this.group.add(kingdom.group);
+    this.kingdom.name = 'kingdom';
+    for (const mesh of [...kingdom.group.children]) {
+      const ball = mesh instanceof THREE.Mesh && mesh.geometry.boundingSphere;
+      if (ball && ball.center.x + mesh.position.x + ball.radius < KINGDOM.hall.from) this.kingdom.add(mesh);
+    }
     this.valleyGroups.push(this.highbell.group);
     const t = this.terrainField;
     this.verge = new Verge({ ground: (x, z) => t.heightAt(x, z), road: (x, z) => t.pathEdge(x, z), water: (x, z) => t.waterMask(x, z, 0.3), wind: this.flora.windUniforms, focus: this.vergeEye });
@@ -1964,6 +1969,23 @@ export class World {
   private readonly seenFrom = new THREE.Matrix4();
   private readonly seenAt = new THREE.Vector3();
 
+  /**
+   * #274: behind its mountains the kingdom is not merely unseen but out of the scene: nobody walks its hundreds of meshes, moves
+   * its dragon or sorts its houses for a hero at the coast. From high up one sees over them.
+   */
+  private showKingdom(): void {
+    const { x, y, z } = this.seenAt;
+    const near = kingdomSeen(x, y, z);
+    for (const group of [this.capital?.group, this.kingdom]) {
+      if (!group) continue;
+      if (near && !group.parent) this.group.add(group);
+      else if (!near && group.parent) group.removeFromParent();
+    }
+  }
+
+  /** Its paving, roads and blocks behind the hall; what lies at Highbell stays. */
+  private readonly kingdom = new THREE.Group();
+
   /** #240: right before a frame is drawn: trees and rocks nobody sees are left out. */
   cullScatter(camera: THREE.Camera): void {
     if (!this.scatterField || !this.scatterGroup.visible) return;
@@ -1972,8 +1994,10 @@ export class World {
     this.sun.updateMatrixWorld();
     this.sun.shadow.updateMatrices(this.sun);
     this.scatterField.cull(this.seen, this.sun.shadow.getFrustum());
-    if (!this.capital) return;
-    this.capital.field.cull(camera.getWorldPosition(this.seenAt), this.seen, this.sun.shadow.getFrustum());
+    camera.getWorldPosition(this.seenAt);
+    this.showKingdom();
+    if (!this.capital?.group.parent) return;
+    this.capital.field.cull(this.seenAt, this.seen, this.sun.shadow.getFrustum());
     this.capital.royal.update(this.seenAt);
     this.citizens?.cull(this.seenAt, this.seen, this.sun.shadow.getFrustum());
   }

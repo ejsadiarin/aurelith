@@ -27,6 +27,14 @@ export const AXIS = { x: (VIEW.x - CAP.x) / LEN, z: (VIEW.z - CAP.z) / LEN };
 /** A point `f` metres from the castle toward the gate, `s` to the side. */
 export const onAxis = (f: number, s = 0): [number, number] => [CAP.x + AXIS.x * f - AXIS.z * s, CAP.z + AXIS.z * f + AXIS.x * s];
 
+/**
+ * May the kingdom be seen from here? It lies behind its mountains: nobody at the coast sees it, but from high up one looks over
+ * them. `reach`: metres from the castle.
+ */
+export function kingdomSeen(x: number, y: number, z: number, reach = 1250): boolean {
+  return Math.hypot(x - CAP.x, z - CAP.z) < (y > 75 ? 3000 : reach);
+}
+
 /** Working names of what each lives by; their real names are the owner's. */
 export const VILLAGES = [
   { id: 'mill', name: 'Mill village', x: -1190, z: 392, r: 78, level: 11 },

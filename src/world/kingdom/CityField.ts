@@ -31,6 +31,13 @@ interface Bucket {
   used: number;
 }
 
+/** Things that stand together, seen or unseen as one. */
+interface Quarter {
+  ball: THREE.Sphere;
+  things: Thing[];
+}
+const QUARTER = 70;
+
 interface Thing {
   at: THREE.Matrix4;
   ball: THREE.Sphere;
@@ -46,7 +53,7 @@ interface Thing {
  */
 export class CityField {
   readonly group = new THREE.Group();
-  private readonly things: Thing[] = [];
+  private readonly quarters = new Map<string, Quarter>();
   private readonly buckets = new Map<string, Bucket>();
 
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly material: (part: string) => THREE.Material) {
@@ -67,7 +74,16 @@ export class CityField {
       });
     });
     const ball = whole.geometry.boundingSphere!;
-    for (const at of places) this.things.push({ at, ball: ball.clone().applyMatrix4(at), versions, to: reach.to });
+    for (const at of places) {
+      const thing: Thing = { at, ball: ball.clone().applyMatrix4(at), versions, to: reach.to };
+      const { x, z } = thing.ball.center;
+      const key = `${Math.floor(x / QUARTER)},${Math.floor(z / QUARTER)}`;
+      const quarter = this.quarters.get(key);
+      if (quarter) {
+        quarter.things.push(thing);
+        quarter.ball.union(thing.ball);
+      } else this.quarters.set(key, { ball: thing.ball.clone(), things: [thing] });
+    }
   }
 
   private bucket(key: string, part: string, piece: Piece, most: number): Bucket {
@@ -88,14 +104,19 @@ export class CityField {
 
   cull(eye: THREE.Vector3, seen: THREE.Frustum, shade: THREE.Frustum): void {
     for (const b of this.buckets.values()) b.used = 0;
-    for (const thing of this.things) {
-      const { ball, to } = thing;
-      if (!seen.intersectsSphere(ball) && !shade.intersectsSphere(ball)) continue;
-      const d = eye.distanceTo(ball.center);
-      let k = 0;
-      while (k < to.length && d > to[k]) k++;
-      if (k === to.length) continue;
-      for (const b of thing.versions[k]) thing.at.toArray(b.mesh.instanceMatrix.array, b.used++ * 16);
+    for (const quarter of this.quarters.values()) {
+      const inView = seen.intersectsSphere(quarter.ball);
+      const inShade = shade.intersectsSphere(quarter.ball);
+      if (!inView && !inShade) continue;
+      for (const thing of quarter.things) {
+        const { ball, to } = thing;
+        if (!(inView && seen.intersectsSphere(ball)) && !(inShade && shade.intersectsSphere(ball))) continue;
+        const d = eye.distanceTo(ball.center);
+        let k = 0;
+        while (k < to.length && d > to[k]) k++;
+        if (k === to.length) continue;
+        for (const b of thing.versions[k]) thing.at.toArray(b.mesh.instanceMatrix.array, b.used++ * 16);
+      }
     }
     for (const { mesh, used } of this.buckets.values()) {
       mesh.count = used;
