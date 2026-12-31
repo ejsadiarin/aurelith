@@ -6,6 +6,7 @@ import { hash01 } from '../../visuals/characters/ProceduralKit';
 import { ownMaterial, type AnimeKitData, type AnimeTemplate } from '../../visuals/hollow/AnimeKit';
 import { AnimeHollow } from '../../visuals/hollow/AnimeHollow';
 import { MARCH, SALUTE, SALUTE_LONG, WATCH } from '../../visuals/hollow/guardClips';
+import { clipBones, ROOM_POSE, roomClips } from '../../visuals/hollow/roomClips';
 import { dye, toneOf, toneOfRank, type Dye } from '../../visuals/hollow/dye';
 import { faceUniforms } from '../../visuals/vrm/drawnFace';
 import { MARCH_PACE, momentOf, outNow, type Moment, type Person, type Who } from './people';
@@ -95,6 +96,8 @@ interface Soul {
   abroad: boolean;
   body: AnimeHollow | null;
   tone: Dye;
+  /** #286: what the body of theirs has in its hand. */
+  inHand: THREE.Object3D | null;
 }
 
 const WATCHES = ['hand', 'sword', 'ease'] as const;
@@ -149,6 +152,7 @@ export class Crowd {
       far: Infinity,
       abroad: true,
       body: null,
+      inHand: null,
       tone: person.rank ? toneOfRank(person.rank, new THREE.Vector4()) : toneOf(person.seed, PLAIN.has(person.who), new THREE.Vector4()),
     }));
     this.ground = ground;
@@ -162,6 +166,11 @@ export class Crowd {
     if (!template || this.cast.has(who)) return;
     await MeshoptSimplifier.ready;
     const from = performance.now();
+    // #286: those who sit about in rooms.
+    if (this.souls.some(({ person }) => person.pose && (person.who === who || INSTEAD[person.who] === who))) {
+      const { idle } = template.spec.moves;
+      roomClips(template.scene, clipBones(template.scene, template.clips.get(idle)), template.clips, idle, template.scale);
+    }
     this.cast.set(who, this.bake(who, template));
     this.took.set(who, Math.round(performance.now() - from));
     // Whoever was played by another gets their own body now.
@@ -175,7 +184,7 @@ export class Crowd {
     const { bones, boneInverses } = body.skeleton;
     const mixer = new THREE.AnimationMixer(model);
     const { moves } = template.spec;
-    const names = [moves.idle, moves.walk, ...[moves.drill, ...(moves.watch ? [...Object.values(WATCH), MARCH] : [])].filter((name) => name !== undefined && template.clips.has(name))] as string[];
+    const names = [moves.idle, moves.walk, ...[moves.drill, ...(moves.watch ? [...Object.values(WATCH), MARCH] : []), ...Object.values(ROOM_POSE)].filter((name) => name !== undefined && template.clips.has(name))] as string[];
     const reels = names.map((name) => {
       const clip = template.clips.get(name) as THREE.AnimationClip;
       const slow = name === moves.idle || clip.duration > 6;
@@ -288,7 +297,9 @@ export class Crowd {
         now.moving = false;
       }
       if (!body) continue;
-      if (soul.held > 0) now.yaw = soul.facing;
+      // Whoever sits only turns the head.
+      if (soul.held > 0 && !person.pose) now.yaw = soul.facing;
+      if (person.pose) body.regard = soul.held > 0 ? _eye.set(hero.x, hero.y + 1.5, hero.z) : null;
       body.root.position.set(now.x, soul.y, now.z);
       const { rotation } = body.root;
       rotation.y += Math.atan2(Math.sin(now.yaw - rotation.y), Math.cos(now.yaw - rotation.y)) * (1 - Math.exp(-9 * dt));
@@ -328,6 +339,8 @@ export class Crowd {
   nearest(x: number, z: number, reach: number): { id: number; distance: number } | null {
     let best: { id: number; distance: number } | null = null;
     for (const soul of this.near) {
+      // Not through a wall.
+      if ((soul.person.room ?? null) !== this.within) continue;
       const distance = Math.hypot(soul.now.x - x, soul.now.z - z);
       if (distance < (best?.distance ?? reach)) best = { id: this.souls.indexOf(soul), distance };
     }
@@ -345,10 +358,36 @@ export class Crowd {
     return true;
   }
 
-  /** Whoever with a body of their own stands within `reach` of a spot. */
+  /** Whoever with a body of their own stands within `reach` of a spot, or sits there in the room one is in. */
   standing(x: number, z: number, reach: number): Moment | null {
     for (const { now } of this.near) if (Math.hypot(now.x - x, now.z - z) < reach) return now;
+    if (this.within !== null) for (const { now, person, abroad } of this.souls) if (person.room === this.within && abroad && Math.hypot(now.x - x, now.z - z) < reach) return now;
     return null;
+  }
+
+  /** #286: which rooms are in the picture, and the one the hero is in. */
+  roomShown: (room: number) => boolean = () => false;
+  within: number | null = null;
+  /** What hands hold: by its name, drawn with `stuff`. */
+  readonly things = new Map<string, THREE.BufferGeometry>();
+  stuff: THREE.Material | null = null;
+
+  /** Puts what they hold into their right hand: its grip in the palm, its top toward the thumb. */
+  private give(soul: Soul, body: AnimeHollow): void {
+    const g = soul.person.holds && this.things.get(soul.person.holds);
+    const hand = body.root.getObjectByName('hand_r');
+    const [middle, index, pinky] = ['middle_01_r', 'index_01_r', 'pinky_01_r'].map((n) => hand?.getObjectByName(n));
+    if (!g || !this.stuff || !hand || !middle || !index || !pinky) return;
+    const thing = new THREE.Mesh(g, this.stuff);
+    const up = index.position.clone().sub(pinky.position).normalize();
+    const palm = middle.position.clone().normalize().cross(up).normalize();
+    thing.quaternion.setFromRotationMatrix(_m.makeBasis(palm, up, palm.clone().cross(up)));
+    thing.position.copy(middle.position).multiplyScalar(0.95);
+    hand.updateWorldMatrix(true, false);
+    thing.scale.setScalar(1 / hand.getWorldScale(_s).x);
+    thing.position.addScaledVector(palm, -0.045 * thing.scale.x);
+    hand.add(thing);
+    soul.inHand = thing;
   }
 
   /** Those near enough to be spoken to. */
@@ -374,20 +413,28 @@ export class Crowd {
     let best = Infinity;
     for (const soul of this.souls) {
       const { person, now } = soul;
+      if (person.room !== undefined && !this.roomShown(person.room)) {
+        // Behind a shut door people come and go as they like.
+        soul.abroad = outNow(person, this.hour);
+        soul.far = 0;
+        if (soul.body) this.release(soul);
+        continue;
+      }
       // Far ones are asked where they are only now and then: nobody can see it.
       if (soul.far > REACH.far + 60 && (person.seed + Math.floor(this.clock * 4)) % 16 !== 0) continue;
       momentOf(person, this.clock - soul.time.late, now);
       if (soul.time.stopped) now.moving = false;
-      if (soul.held > 0) now.yaw = soul.facing;
+      if (soul.held > 0 && !person.pose) now.yaw = soul.facing;
       const d = Math.hypot(now.x - eye.x, now.z - eye.z, soul.y - eye.y);
       soul.far = d;
       // Whoever stands by the hero has a body too, however far off the camera is.
-      const close = Math.min(d, Math.hypot(now.x - this.hero.x, now.z - this.hero.z, soul.y - this.hero.y) + 6);
+      // In a room its people come first: nobody sees the street.
+      const close = Math.min(d, Math.hypot(now.x - this.hero.x, now.z - this.hero.z, soul.y - this.hero.y) + 6) + (this.within !== null && person.room !== this.within ? 9 : 0);
       if (d > REACH.far) {
         if (soul.body) this.release(soul);
         continue;
       }
-      if (person.walk) soul.y = this.ground(now.x, now.z) + PAVED;
+      if (person.walk && person.room === undefined) soul.y = this.ground(now.x, now.z) + PAVED;
       _ball.center.set(now.x, soul.y + 1, now.z);
       _ball.radius = 1.4;
       const visible = seen.intersectsSphere(_ball);
@@ -454,7 +501,7 @@ export class Crowd {
 
   private reelOf({ now, person }: Soul, cast: Cast): Reel {
     if (now.moving) return (person.march && cast.watch.get(MARCH)) || cast.walk;
-    return (person.watch && cast.watch.get(WATCH[person.watch])) || cast.idle;
+    return (person.pose && cast.watch.get(ROOM_POSE[person.pose])) || (person.watch && cast.watch.get(WATCH[person.watch])) || cast.idle;
   }
 
   /** One a frame gets a body of their own. */
@@ -479,13 +526,14 @@ export class Crowd {
     body.root.visible = true;
     body.root.scale.setScalar((soul.size * cast.template.spec.height) / body.height);
     const { clips } = cast.template;
-    const stands = soul.person.watch && WATCH[soul.person.watch];
+    const stands = (soul.person.pose && ROOM_POSE[soul.person.pose]) || (soul.person.watch && WATCH[soul.person.watch]);
     body.stands = stands && clips.has(stands) ? stands : null;
     body.walks = soul.person.march && clips.has(MARCH) ? MARCH : null;
     body.takeUp(soul.now.moving, soul.person.walk?.speed ?? 0, this.phaseOf(soul, cast));
     body.root.position.set(soul.now.x, soul.y, soul.now.z);
     body.root.rotation.y = soul.now.yaw;
     soul.body = body;
+    this.give(soul, body);
     this.near.push(soul);
   }
 
@@ -493,6 +541,8 @@ export class Crowd {
     const { body } = soul;
     if (!body) return;
     body.root.visible = false;
+    soul.inHand?.removeFromParent();
+    soul.inHand = null;
     body.present(null);
     body.regard = null;
     soul.salute = -1;
@@ -527,7 +577,7 @@ export class Crowd {
   }
 
   /** For checks: who is near, how many are drawn, and the triangles of the light drawings. */
-  state(): { people: number; bodies: number; drawn: number[]; triangles: Record<string, number[]>; near: Array<{ who: Who; x: number; z: number; far: number; moving: boolean; yaw: number }>; walker: { x: number; z: number; yaw: number } | null; dressing: Record<string, number> } {
+  state(): { inside: number; people: number; bodies: number; drawn: number[]; triangles: Record<string, number[]>; near: Array<{ who: Who; x: number; z: number; far: number; moving: boolean; yaw: number }>; walker: { x: number; z: number; yaw: number } | null; dressing: Record<string, number> } {
     const drawn = [0, 0];
     const walker = this.souls.filter((s) => s.now.moving && s.abroad).sort((a, b) => a.far - b.far)[0]?.now;
     const triangles: Record<string, number[]> = {};
@@ -535,7 +585,7 @@ export class Crowd {
       triangles[who] = drawings.map((d) => (d.mesh.geometry.index?.count ?? 0) / 3);
       drawings.forEach((d, i) => (drawn[i] += d.used));
     }
-    return { people: this.souls.length, bodies: this.near.length, drawn, triangles, near: this.near.map(({ person, now, far }) => ({ who: person.who, x: now.x, z: now.z, far, moving: now.moving, yaw: now.yaw })), walker: walker ? { x: walker.x, z: walker.z, yaw: walker.yaw } : null, dressing: Object.fromEntries(this.took) };
+    return { inside: this.souls.filter((s) => s.person.room !== undefined && s.person.room === this.within && s.abroad).length, people: this.souls.length, bodies: this.near.length, drawn, triangles, near: this.near.map(({ person, now, far }) => ({ who: person.who, x: now.x, z: now.z, far, moving: now.moving, yaw: now.yaw })), walker: walker ? { x: walker.x, z: walker.z, yaw: walker.yaw } : null, dressing: Object.fromEntries(this.took) };
   }
 
   dispose(): void {

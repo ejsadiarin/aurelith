@@ -53,7 +53,8 @@ const _e = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 
-class Drill extends BonePose {
+/** A body to be posed, bone by bone, for a clip. */
+export class Drill extends BonePose {
   private readonly model: THREE.Object3D;
   private readonly soles: number;
   private readonly bind = new Map<string, [THREE.Quaternion, THREE.Vector3]>();

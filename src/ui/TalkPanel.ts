@@ -58,7 +58,7 @@ export class TalkPanel {
   private row(choice: Choice, i: number): HTMLElement {
     const row = document.createElement('button');
     row.type = 'button';
-    row.className = `talk-choice tone-${choice.tone}${choice.bye ? ' is-bye' : ''}`;
+    row.className = `talk-choice tone-${choice.tone}${choice.bye && !choice.store ? ' is-bye' : ''}`;
     row.setAttribute('role', 'option');
     row.style.setProperty('--i', String(i));
     const key = document.createElement('kbd');

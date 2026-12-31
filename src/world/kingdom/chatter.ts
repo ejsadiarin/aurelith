@@ -1,5 +1,7 @@
 import type { Rank } from '../../visuals/hollow/dye';
 import { ask, line, rota, shuffled, type Choice, type Talk } from '../../game/talk';
+import type { Role } from './people';
+import { ROOM_CHOICES } from './roomVoices';
 
 /**
  * What one can say to Caldrath's people and to the folk of Lastlight, and what they answer (#281). Each kind of person has
@@ -248,6 +250,15 @@ function talk(lines: readonly string[], pool: readonly Choice[], byes: keyof typ
 export function citizenTalk(circle: Circle, trade: string, lines: readonly string[], seed: number, visit: number): Talk {
   const own = circle === 'town' ? (TRADES[trade] ?? []) : [];
   return talk(lines, [...shuffled(own, seed), ...shuffled(CIRCLES[circle], seed)], MANNER[circle], seed, visit);
+}
+
+/** #286: those behind a door. Who keeps a shop always offers to show it, whatever else there is to say. */
+export function roomTalk(role: Role, lines: readonly string[], seed: number, visit: number): Talk {
+  const own = ROOM_CHOICES[role];
+  const wares = own.filter((c) => c.store);
+  const more = shuffled(CIRCLES.town, seed).filter((c) => !own.some((o) => o.id === c.id)).slice(0, wares.length > 0 ? 2 : 4);
+  const said = talk(lines, [...shuffled(own.filter((c) => !c.store), seed), ...more], 'plain', seed, visit);
+  return { ...said, topics: (asked) => [...wares, ...said.topics(asked)] };
 }
 
 /** Lastlight's folk are eight, each with words of their own. */

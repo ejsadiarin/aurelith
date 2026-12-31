@@ -3,6 +3,8 @@
  * A talk opens with a few lines and comes to its topics; each choice has an answer, which leads on to choices of its own
  * (`then`), back to the topics, or to the end (`bye`).
  */
+import type { StoreId } from './stores';
+
 export type Tone = 'curious' | 'joking' | 'kind' | 'blunt';
 
 export interface Line {
@@ -20,6 +22,8 @@ export interface Choice {
   answer: readonly Line[];
   then?: readonly Choice[];
   bye?: true;
+  /** They show what they have (#286): the talk ends and their shop opens. Goes with `bye`. */
+  store?: StoreId;
 }
 
 export interface Talk {

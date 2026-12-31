@@ -1,6 +1,7 @@
 import { mulberry32 } from '../noise';
 import type { Rank } from '../../visuals/hollow/dye';
 import type { Watch } from '../../visuals/hollow/guardClips';
+import type { RoomPose } from '../../visuals/hollow/roomClips';
 import type { Paving, Stand } from './plan';
 
 /**
@@ -29,7 +30,7 @@ export interface Person {
   y?: number;
   yaw: number;
   walk?: Walk;
-  /** On the street from one hour to another; without: always. */
+  /** On the street from one hour to another (past 24: into the next day); without: always. */
   hours?: readonly [number, number];
   /** Practises a stroke all day, everybody in the yard at once. */
   drills?: true;
@@ -43,8 +44,18 @@ export interface Person {
   march?: true;
   /** Those who go together: they stop and set out as one. */
   company?: number;
+  /** #286: in the room of this number (`rooms.ts`): seen only while that is; `y` is the floor they are on. */
+  room?: number;
+  /** What they do there, sitting or at a counter, and what is in their right hand (`cd-hold-…`). */
+  pose?: RoomPose;
+  holds?: string;
+  /** What they are there; their words go with it (`roomVoices.ts`). */
+  role?: Role;
   seed: number;
 }
+
+/** Who one meets behind a door. */
+export type Role = 'innkeeper' | 'maid' | 'cafekeeper' | 'baker' | 'florist' | 'tailor' | 'jeweller' | 'drinker' | 'guest' | 'buyer';
 
 export interface Moment {
   x: number;
@@ -114,7 +125,7 @@ export function momentOf(p: Person, t: number, out: Moment): Moment {
   return out;
 }
 
-export const outNow = (p: Person, hour: number): boolean => !p.hours || (hour >= p.hours[0] && hour < p.hours[1]);
+export const outNow = (p: Person, hour: number): boolean => !p.hours || (hour >= p.hours[0] && hour < p.hours[1]) || hour + 24 < p.hours[1];
 
 /** What one walks round: lamps, trees, stalls, statues. Metres from its middle. */
 const roomOf = (name: string): number => (/lamp/.test(name) ? 0.7 : /tree|standard/.test(name) ? 0.9 : /stall/.test(name) ? 2.3 : /yard/.test(name) ? 2.2 : /fountain-great/.test(name) ? 8.7 : /fountain/.test(name) ? 7.2 : /column|knight/.test(name) ? 2.4 : 0);

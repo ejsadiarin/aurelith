@@ -1,7 +1,8 @@
 import type { Rank } from '../../visuals/hollow/dye';
 import type { Talk as TalkBack } from '../../game/talk';
-import { citizenTalk, type Circle } from './chatter';
+import { citizenTalk, roomTalk, type Circle } from './chatter';
 import type { Person, Who } from './people';
+import { ROOM_WORDS } from './roomVoices';
 
 /** What Caldrath's people say to a stranger (#266). Small talk of a proud, rich city; its story comes later (#174). */
 export interface Voice {
@@ -87,7 +88,7 @@ const CIRCLE: Partial<Record<Who, Circle>> = { guard: 'guard', knight: 'knight',
 
 /** The same person always has the same name and trade; `visit`: how often one has talked with them before. */
 export function voiceOf(p: Person, visit = 0): Voice {
-  const talks = p.rank ? RANKED[p.rank] : p.sells ? SELLER : TALKS[p.who];
+  const talks = p.role ? ROOM_WORDS[p.role] : p.rank ? RANKED[p.rank] : p.sells ? SELLER : TALKS[p.who];
   const names = SHE.has(p.who) ? WOMEN : MEN;
   const [trade, ...lines] = talks[(p.seed * 7) % talks.length];
   const circle = p.rank ?? (p.sells ? 'seller' : (CIRCLE[p.who] ?? 'town'));
@@ -95,7 +96,7 @@ export function voiceOf(p: Person, visit = 0): Voice {
     name: names[(p.seed * 5) % names.length], trade, lines,
     // Asked for a name each frame, for a talk only when one begins.
     get talk() {
-      return citizenTalk(circle, trade, lines, p.seed, visit);
+      return p.role ? roomTalk(p.role, lines, p.seed, visit) : citizenTalk(circle, trade, lines, p.seed, visit);
     },
   };
 }
