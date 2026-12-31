@@ -509,6 +509,8 @@ def ascent(lite):
     for sg in (-1, 1):
         x = sg * (STEPS + 0.35)
         at = lambda f: (x, -f, high(f))
+        # Piers stand back until their caps are flush with the balustrade: whoever slides along it would hang on their edges.
+        flush = lambda k: sg * (STEPS + 0.1 + 0.52 * k)
         for (f0, y0), (f1, y1) in zip(LINE, LINE[1:]):
             if y0 != y1:
                 m = mid(f0, f1)
@@ -527,9 +529,9 @@ def ascent(lite):
                     rail(s, at(p), at(q), lite)
             for f in (c + 1.45, c - 1.45):
                 if min(abs(f - f0), abs(f - f1)) > 0.9:
-                    pier(s, g, x, -f, high(f), False, lite, 0.8)
+                    pier(s, g, flush(0.8), -f, high(f), False, lite, 0.8)
         for f, _ in LINE[1:]:
-            pier(s, g, x, -max(f, 62.8), high(f), True, lite)
+            pier(s, g, flush(1.0), -max(f, 62.8), high(f), True, lite)
         for f0, f1 in rests[:-1]:
             colours(s, g, sg * (RAIL + 0.55), -f0 + 0.6, high(f0), lite)
         # At the foot a dragon on each side.

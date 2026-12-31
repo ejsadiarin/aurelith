@@ -38,7 +38,7 @@ try {
     const turn = async (): Promise<void> => void (await debug(page, `__a.view({ yaw: ${Math.atan2(p.x - goal[k][0], p.z - goal[k][1])}, pitch: 0.12 })`));
     await turn();
     await page.keyboard.down('KeyW');
-    for (let i = 0; i < 260 && k < goal.length; i++) {
+    for (let i = 0; i < 130 && k < goal.length; i++) {
       await page.waitForTimeout(120);
       p = await at();
       if (Math.hypot(p.x - goal[k][0], p.z - goal[k][1]) < (end === undefined ? 1.6 : 0.9)) {
