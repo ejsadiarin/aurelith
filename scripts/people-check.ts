@@ -34,11 +34,17 @@ try {
   const s = (await state())!;
   check(s.bodies >= 3 && s.drawn[0] + s.drawn[1] > 12, `the market is full: ${s.bodies} near, ${s.drawn[0] + s.drawn[1]} farther off`);
 
-  // Up to somebody who stands, and a word with them.
-  const still = s.near.find((p) => !p.moving);
-  if (still) {
+  // Up to somebody who stands, and a word with them. Beside a dog the key pets the dog: then on to the next.
+  const standing = s.near.filter((p) => !p.moving);
+  let offered = '';
+  for (const still of standing) {
     await d(`(() => { __a.teleport(${still.x + Math.sin(still.yaw) * 1.7}, ${still.z + Math.cos(still.yaw) * 1.7}); __a.view({ yaw: ${still.yaw}, pitch: 0.2 }); })()`);
     await step(20);
+    offered = await d<string>("(() => { const q = document.querySelector('#interaction-prompt'); return q && !q.classList.contains('hidden') ? (document.querySelector('#interaction-text')?.textContent ?? '') : ''; })()");
+    if (offered.startsWith('Talk')) break;
+  }
+  if (standing.length > 0) {
+    check(offered.startsWith('Talk'), `somebody on the market can be spoken to: ${offered || 'no prompt'}`);
     await page.keyboard.press('KeyG');
     await step(50);
     const said = await d<string | null>(`(() => { const q = document.querySelector('#dialogue'); return q && !q.classList.contains('hidden') ? q.textContent.replace(/\\s+/g, ' ').trim() : null; })()`);
