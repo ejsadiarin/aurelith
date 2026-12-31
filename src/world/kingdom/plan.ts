@@ -1,4 +1,5 @@
 import { clamp, lerp, mulberry32, noise2, smoothstep } from '../noise';
+import { HARBOUR, HARBOUR_LOT, harbourDeck, harbourGround, harbourPaved, harbourTown } from './harbour';
 import { townsfolk, type Person, type Who } from './people';
 
 /**
@@ -39,7 +40,7 @@ export function kingdomSeen(x: number, y: number, z: number, reach = 1250): bool
 export const VILLAGES = [
   { id: 'mill', name: 'Mill village', x: -1190, z: 392, r: 78, level: 11 },
   { id: 'horses', name: 'Horse village', x: -1260, z: 745, r: 74, level: 9 },
-  { id: 'harbour', name: 'Harbour town', x: -1690, z: 968, r: 92, level: 4 },
+  { id: 'harbour', name: 'Harbour town', x: HARBOUR.x, z: HARBOUR.z, r: 92, level: 4 },
   { id: 'smiths', name: "Smiths' village", x: -1560, z: -10, r: 78, level: 20 },
   { id: 'quarry', name: 'Quarry town', x: -2190, z: -120, r: 86, level: 38 },
   { id: 'vines', name: 'Vineyard village', x: -2380, z: 850, r: 76, level: 16 },
@@ -91,8 +92,10 @@ export const ASCENT = {
   gardens: [[1, 149.4, 140.1, 27.6], [-1, 149.4, 140.1, 27.6], [1, 140.1, 121.2, 31.35], [-1, 140.1, 121.2, 31.35], [1, 121.2, 102.3, 38.35], [-1, 121.2, 102.35, 38.35], [1, 102.3, 84.7, 45.35], [1, 84.7, 72, 51.9]],
 } as const;
 
-/** Where people stand: on the great stair its own height, else the land's. */
+/** Where people stand: on the great stair its own height, on the harbour's quay and piers theirs (a hand lower, as land under paving is), else the land's. */
 export function kingdomFloor(x: number, z: number, h: number): number {
+  const deck = harbourDeck(x, z);
+  if (deck !== null) return deck - 0.1;
   const [f, s] = [(x - CAP.x) * AXIS.x + (z - CAP.z) * AXIS.z, -(x - CAP.x) * AXIS.z + (z - CAP.z) * AXIS.x];
   const { line, half } = ASCENT;
   if (Math.abs(s) > half || f > line[0][0] || f < 62) return h;
@@ -176,7 +179,9 @@ function lookoutAt(f: number): number {
 /** The land as the kingdom wants it. `brook`: metres from the brook, which stays as the first bridge's river. */
 export function kingdomGround(x: number, z: number, h: number, brook: number): number {
   const { hall, view, land, roadHalf } = KINGDOM;
-  if (x > -760 || x < land.x0 || z < land.z0 || z > land.z1) return h;
+  // The harbour's basin reaches out past the kingdom's land.
+  if (z > land.z1) return harbourGround(x, z, h);
+  if (x > -760 || x < land.x0 || z < land.z0) return h;
   const wild = h;
   if (x < -858) {
     const r = Math.hypot(x - CAP.x, z - CAP.z);
@@ -193,6 +198,7 @@ export function kingdomGround(x: number, z: number, h: number, brook: number): n
       const d = Math.hypot(x - v.x, z - v.z);
       if (d < v.r + 70) h = lerp(v.level, h, smoothstep(v.r, v.r + 70, d));
     }
+    h = harbourGround(x, z, h);
     if (r < CAP.r + 130) {
       let g = ringLevel(r) + riseAt(x, z);
       if (r > CAP.hill && r < 112) g = onCarriage(x, z, g);
@@ -220,6 +226,7 @@ export function kingdomGround(x: number, z: number, h: number, brook: number): n
 /** Built over: no plant, no grass. */
 export function kingdomPaved(x: number, z: number, spare = 0): boolean {
   const { hall, land, roadHalf } = KINGDOM;
+  if (harbourPaved(x, z, spare)) return true;
   if (x > -760 || x < land.x0 || z < land.z0 || z > land.z1) return false;
   if (x > hall.to - 6 && Math.abs(z - hall.z) < hall.half + 4 + spare) return true;
   if (x > -858) return false;
@@ -502,7 +509,10 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
 
   capital(g, add, tower, figure, statue, city, paving, pools, rnd, royal);
   const inCity = city.filter((s) => s.name in LOT).length;
-  for (const v of VILLAGES) village(v, g, add, tower, figure, house, paving, rnd);
+  for (const v of VILLAGES) {
+    if (v.id === 'harbour') harbourTown(g, (name) => LOT[name], city, paving, people);
+    else village(v, g, add, tower, figure, house, paving, rnd);
+  }
   const houses = inCity + blocks.filter((b) => b.shape === 'roof' && b.w > 6).length;
   for (const pts of ROADS_K) paving.push({ pts, half: 2.8 });
   countryside(g, add, city, rnd);
@@ -556,6 +566,7 @@ export const LOT: Readonly<Record<string, { w: number; front: number; back: numb
   'cd-shop-tailor': { w: 11.6, front: 2.3, back: 8.2 },
   'cd-shop-flowers': { w: 11.6, front: 2.3, back: 8.2 },
   'cd-shop-jeweller': { w: 11.6, front: 2.3, back: 8.2 },
+  ...HARBOUR_LOT,
 };
 /** The shops round the great market (#274, caldrath_shops.py): to which side, and how many degrees toward the gate from there. Between them the ring streets run in. */
 export const SHOPS = [
@@ -1001,13 +1012,11 @@ const tuple = ([x, z]: [number, number], g: Ground): [number, number, number] =>
 
 /** Each place by its trade: streets (dx, dz) and on which sides of them houses stand. Sketches; the capital comes first. */
 const arc = (r: number, a0: number, a1: number, oz: number): P2[] => Array.from({ length: 13 }, (_, i): P2 => [Math.cos(a0 + ((a1 - a0) * i) / 12) * r, oz + Math.sin(a0 + ((a1 - a0) * i) / 12) * r]);
-const SHAPES: Record<(typeof VILLAGES)[number]['id'], Array<{ pts: P2[]; sides: number[] }>> = {
+const SHAPES: Record<Exclude<(typeof VILLAGES)[number]['id'], 'harbour'>, Array<{ pts: P2[]; sides: number[] }>> = {
   // Two banks of houses that reach toward the brook.
   mill: [{ pts: [[-82, -30], [0, -10], [92, 4]], sides: [-1, 1] }, { pts: [[-58, 26], [20, 40], [84, 46]], sides: [-1, 1] }, { pts: [[0, -10], [20, 40]], sides: [] }],
   // Long stables round an open green.
   horses: [{ pts: [[-80, -28], [80, -28]], sides: [-1] }, { pts: [[80, -28], [80, 28]], sides: [-1] }, { pts: [[80, 28], [-80, 28]], sides: [-1] }, { pts: [[-80, 28], [-80, -28]], sides: [] }],
-  // A quay along the water, lanes down to it.
-  harbour: [{ pts: [[-92, 44], [-40, 62], [20, 64], [84, 40]], sides: [-1] }, { pts: [[-60, -50], [-40, 62]], sides: [-1, 1] }, { pts: [[0, -70], [20, 64]], sides: [-1, 1] }, { pts: [[62, -46], [70, 46]], sides: [-1, 1] }],
   // A road that forks round two fire courts.
   smiths: [{ pts: [[84, 34], [22, 6]], sides: [-1, 1] }, { pts: [[22, 6], [-80, -44]], sides: [-1, 1] }, { pts: [[22, 6], [-84, 44]], sides: [-1, 1] }],
   // Steps up the cut rock.
@@ -1018,7 +1027,7 @@ const SHAPES: Record<(typeof VILLAGES)[number]['id'], Array<{ pts: P2[]; sides: 
   front: [{ pts: [[88, 0], [-76, 0]], sides: [] }],
 };
 
-function village(v: (typeof VILLAGES)[number], g: Ground, add: Add, tower: Tower, figure: Figure, house: House, paving: Paving[], rnd: () => number): void {
+function village(v: Exclude<(typeof VILLAGES)[number], { id: 'harbour' }>, g: Ground, add: Add, tower: Tower, figure: Figure, house: House, paving: Paving[], rnd: () => number): void {
   const streets = SHAPES[v.id].map(({ pts, sides }) => ({ pts: pts.map(([x, z]): P2 => [v.x + x, v.z + z]), sides }));
   for (const { pts } of streets) paving.push({ pts, half: 2.8 });
   if (v.id === 'front') {
@@ -1059,10 +1068,6 @@ function village(v: (typeof VILLAGES)[number], g: Ground, add: Add, tower: Tower
       }
       for (let run = 4; run < len; run += 14) figure(ax + tx * run + rnd() * 2, az + tz * run + rnd() * 2);
     }
-  }
-  if (v.id === 'harbour') {
-    for (const dx of [-46, 6, 56]) add('box', v.x + dx, -4, v.z + 104, 6, 6.2, 74, 0, TONE.stone2);
-    tower(v.x + 92, g(v.x + 92, v.z + 60), v.z + 60, 4.6, 34, TONE.royal, TONE.nobleRoof);
   }
   if (v.id === 'smiths') for (const [dx, dz] of [[-30, -4], [-46, 2], [-40, -12]]) add('round', v.x + dx, g(v.x + dx, v.z + dz), v.z + dz, 2.6, 19, 2.6, 0, TONE.stone3);
   if (v.id === 'mill') add('round', v.x + 88, g(v.x + 88, v.z + 20) - 1, v.z + 20, 8, 16, 8, 0, TONE.stone);
