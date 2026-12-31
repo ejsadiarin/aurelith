@@ -9,6 +9,7 @@ import math
 import numpy as np
 
 import caldrath as cd
+import caldrath_bloom as bloom
 import caldrath_more as more
 from caldrath import AWNING_L, PLASTER, POT, QUOIN, SLATE, STONE, TIMBER, TIMBER_L, box, put, quad, shade, spin, srgb
 from kit import Soup
@@ -110,8 +111,8 @@ def block(name, x0, x1, y0, y1, h, z1, rise, across=False, more_=None):
 # ---------------------------------------------------------------- trees
 
 
-def crown(s, lumps, leaves, seed, cols, size, drop=0.35):
-    """Leaves round the lumps, shaded as one crown: light where the sky sees them, deep underneath and between the lumps."""
+def crown(s, lumps, leaves, seed, cols, size, kind):
+    """Sprays (caldrath_bloom.py) round the lumps, shaded as one crown: light where the sky sees them, deep underneath and between the lumps."""
     rnd = np.random.default_rng(seed)
     at = np.array([l[:3] for l in lumps])
     rs = np.array([l[3] for l in lumps])
@@ -124,29 +125,20 @@ def crown(s, lumps, leaves, seed, cols, size, drop=0.35):
         o = rnd.normal(size=3)
         o[2] = o[2] * 0.9 + 0.18
         o /= np.linalg.norm(o)
-        p = at[i] + o * np.array([1, 1, 0.86]) * rs[i] * rnd.uniform(0.9, 1.1)
+        p = at[i] + o * np.array([1, 1, 0.86]) * rs[i] * rnd.uniform(0.86, 1.2)
         # Inside another lump nobody sees it.
         d = np.linalg.norm((p - at) / np.array([1, 1, 0.86]), axis=1) / rs
         if (np.delete(d, i) < 0.86).any():
             continue
         made += 1
-        # The leaf lies on the crown and hangs a little.
-        side = np.cross(o, [0, 0, 1.0]) + rnd.normal(size=3) * 0.5
-        side /= np.linalg.norm(side)
-        tip = np.cross(side, o)
-        tip = tip * (1 if tip[2] < 0 else -1) + o * rnd.uniform(0.15, 0.8) + np.array([0, 0, -drop * rnd.random()]) + rnd.normal(size=3) * 0.25
-        tip /= np.linalg.norm(tip)
-        k = size * rnd.uniform(0.7, 1.3)
         up = (p[2] - low) / (high - low)
         # Where two lumps meet lies shade.
         near = np.sort(d)[1] if len(d) > 1 else 2.0
         tone = np.clip(0.08 + 0.78 * up + 0.22 * o[2] + 0.28 * (min(near, 1.5) - 1.15) + rnd.normal() * 0.09, 0, 0.999) * (len(cols) - 1)
         a, b = srgb(cols[int(tone)]), srgb(cols[min(len(cols) - 1, int(tone) + 1)])
         col = np.array(a[:3]) * (1 - tone % 1) + np.array(b[:3]) * (tone % 1)
-        c = np.array([[*(col * m), 0.0] for m in (0.86, 1.0, 1.1, 1.0)])
         n = (p - mid) / np.linalg.norm(p - mid) * 0.75 + o * 0.35 + np.array([0, 0, 0.3])
-        v = np.array([p - tip * k * 0.5, p + side * k * 0.42 + tip * k * 0.1, p + tip * k, p - side * k * 0.42 + tip * k * 0.1])
-        s.add(v, [[0, 1, 2], [0, 2, 3]], c, n=np.tile(n / np.linalg.norm(n), (4, 1)))
+        bloom.spray(s, p, n, size * rnd.uniform(0.65, 1.25), (*col, 0.0), kind)
 
 
 def tree(name, seed, cols, tall=7.4, wide=2.5):
@@ -169,8 +161,9 @@ def tree(name, seed, cols, tall=7.4, wide=2.5):
             k = r * (0.93 if tag else 0.84)
             deep = shade(srgb(cols[1 if tag else 0]), 0.95 if tag else 0.8)
             _spin(s, [(0.01, -0.8 * k), (0.72 * k, -0.45 * k), (k, 0.05 * k), (0.7 * k, 0.58 * k), (0.01, 0.84 * k)], 5 if tag else 7, (*deep[:3], 0.0), (x, y, z))
-        crown(s, lumps, 90 if tag else 1050, seed, cols, 0.72 if tag else 0.3)
+        crown(s, lumps, 60 if tag else 420, seed, cols, 0.85 if tag else 0.42, bloom.BLOSSOM if name.endswith("-c") else bloom.LEAF)
         put(name + tag, s)
+        bloom.put(f"{name}{tag}-bloom", put, s)
 
 
 # ---------------------------------------------------------------- the market
@@ -257,8 +250,8 @@ def make():
             plain_box(s, x - 1.9, x + 1.9, -5.4, -4, 0, 6.8, PLASTER)
 
     block("cd-noble", -6.5, 6.0, -4.6, 5.0, 3.6, 6.8, 4.6, more_=turret)
-    tree("cd-tree-a", 21, [0x2C5A2C, 0x3F7A34, 0x62993C, 0x93BE4E])
-    tree("cd-tree-b", 22, [0x35602E, 0x4F8536, 0x7CA743, 0xB0CB5C], 6.4, 2.2)
+    tree("cd-tree-a", 21, [0x234A26, 0x336629, 0x4C8232, 0x76A544])
+    tree("cd-tree-b", 22, [0x2A4F27, 0x406E2D, 0x638C38, 0x93B250], 6.4, 2.2)
     tree("cd-tree-c", 23, [0xCB86A4, 0xE6A3BB, 0xF6C6D1, 0xFFEBEA], 6.0, 2.3)
     stall("cd-stall-a", (*srgb(0x9C2F3C), 0.0), [0xC9402F, 0xE2A336, 0x7BA23F, 0xD86F35], 1)
     stall("cd-stall-b", (*srgb(0x35598F), 0.0), [0xD9B27A, 0xB98248, 0xE8D2A0, 0xC79A5C], 2)

@@ -804,6 +804,8 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
 /** Sets the market's shops last, so that nothing else in the capital moves: whatever they would touch is taken out, and what would hide a front. */
 function shops(city: Stand[], g: Ground, paving: Paving[]): void {
   const [mx, mz] = onAxis(330);
+  // The square's stones run on round every shop to the ring streets behind: no lawn in between.
+  paving.push({ x: mx, z: mz, r: SHOP_LINE + 12, hole: 43.5 });
   for (const { trade, side, turn } of SHOPS) {
     const name = `cd-shop-${trade}`;
     const { w, front, back } = LOT[name];
@@ -830,14 +832,25 @@ function shops(city: Stand[], g: Ground, paving: Paving[]): void {
     };
     for (let i = city.length - 1; i >= 0; i--) if (!city[i].name.startsWith('cd-shop') && touches(city[i])) city.splice(i, 1);
     city.push({ name, x, y: g(x, z) + 0.12, z, yaw: Math.atan2(nx, nz), size: 1 });
+    /** Something small beside the shop, looking the way its front does. */
+    const yard = (what: string, u: number, v: number, turned = 0): void => {
+      const [px, pz] = [x + nz * u + nx * v, z - nx * u + nz * v];
+      city.push({ name: `cd-yard-${what}`, x: px, y: g(px, pz) + 0.12, z: pz, yaw: Math.atan2(nx, nz) + turned, size: 1 });
+    };
     // The square's stones run on to its kerb and round its sides.
     const beside = (u: number): P2 => [x + nz * u - nx * 2, z - nx * u - nz * 2];
     paving.push({ pts: [beside(-w / 2 - 1.8), beside(w / 2 + 1.8)], half: 7.4 });
     // A blossom tree where the row ends at a street, on the side toward the gate.
-    if (trade === 'baker' || trade === 'tailor') continue;
+    if (trade === 'baker' || trade === 'tailor') {
+      yard('wares', side * (w / 2 + 1.9), -1.2);
+      continue;
+    }
     const u = -side * (w / 2 + 1.7);
     const [tx, tz] = [x + nz * u - nx * 0.8, z - nx * u - nz * 0.8];
     city.push({ name: 'cd-tree-c', x: tx, y: g(tx, tz), z: tz, yaw: turn, size: 0.95 });
+    yard('bed', u, -0.8);
+    yard('bench', u - side * 4.2, -1.6);
+    if (trade === 'smith' || trade === 'cafe') yard('wares', side * (w / 2 + 2), -2.6);
   }
 }
 const raised = ([x, z]: [number, number], y: number): [number, number, number] => [x, y, z];

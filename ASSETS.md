@@ -121,7 +121,7 @@ credited per author here and on the title screen.
 - `public/assets/world/home.glb`: own work, `assets-src/blender/world/home.py` (`scripts/assets/build-places.ts`). 2026-12-30, #236.
 - `public/assets/world/highbell.glb`: own work, `assets-src/blender/world/{highbell,highbell_gateway}.py`. 2026-12-31, #239, #264.
 - `public/assets/world/caldrath.glb`: own work, `assets-src/blender/world/caldrath.py` with `_more` and `_city` (houses, trees, stalls, street, floor inlay). 2026-12-31, #265, #274.
-- `public/assets/world/caldrath-market.glb`: own work, `assets-src/blender/world/caldrath_shops.py` (the great market's six shops). 2026-12-31, #274.
+- `public/assets/world/caldrath-market.glb`: own work, `assets-src/blender/world/caldrath_shops.py` (the great market's six shops, benches, crates and flower beds between them). 2026-12-31, #274.
 - `public/assets/world/caldrath-castle.glb`: own work, `assets-src/blender/world/caldrath_castle.py` with `_hall`, `_stair`, `_statues`, `_academy`, `_campus`, `_lodge`, `_stadium`. 2026-12-31, #265, #272.
 - `public/assets/world/caldrath-dragon.glb`: own work, `assets-src/blender/world/caldrath_dragon.py`. 2026-12-31, #265.
 - `public/assets/world/cove.glb`: own work, `assets-src/blender/world/cove.py` (`scripts/assets/build-places.ts`). 2026-12-24, #153.

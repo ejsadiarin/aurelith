@@ -6,7 +6,8 @@ and the wares before it (to y = -2.3). Every shop comes as `cd-shop-<trade>`, `-
 
 The `-glass` piece has a material of its own (`CapitalScene`), told by vertex alpha: 0 a pane like every other in the
 city, 0.5 fire (burns by day too), from 0.7 to 1 what stands in a lit window: its own colour, the more alpha the more
-light it gives in the evening.
+light it gives in the evening. `-bloom`: blossoms and leaves as sprays (caldrath_bloom.py). `-solid`, never drawn: boxes
+round what stands about and is not in the light version, so that nobody walks through a chair (`hard`).
 """
 import math
 import os
@@ -19,6 +20,7 @@ from mathutils import Vector
 from mathutils.geometry import tessellate_polygon
 
 import caldrath as cd
+import caldrath_bloom as bloom
 import caldrath_castle as castle
 import caldrath_city as city
 import caldrath_more as more
@@ -30,6 +32,7 @@ ARGS = cd.ARGS
 hb = cd.hb
 raw_spin, quad = hb.spin, hb.quad
 LITE = False
+HARD = Soup()
 
 
 def c(h, a=0.0):
@@ -115,6 +118,24 @@ def bx(s, x0, x1, y0, y1, z0, z1, col, bevel=0.03, keep=False):
         raw_stick(s, (cx, cy, min(z0, z1)), (cx, cy, max(z0, z1)), abs(x1 - x0), abs(y1 - y0), col)
 
 
+def hard(x, y, z, wide, deep, tall, deg=0.0):
+    """Only to walk against."""
+    if LITE:
+        q = Soup()
+        raw_stick(q, (0, 0, 0), (0, 0, tall), wide, deep, OAK)
+        HARD.merge(q, at(x, y, z, deg))
+
+
+def put_shop(name, s, w):
+    cd.put(name, s)
+    if w.v:
+        cd.put(f"{name}-glass", w)
+    tag = "-lite" if LITE else ""
+    bloom.put(f"{name}{tag}-bloom", hb.put, s, w)
+    if LITE and HARD.v:
+        hb.put(f"{name}-solid", HARD)
+
+
 def st(s, a, b, wide, tall, col):
     if not LITE:
         raw_stick(s, a, b, wide, tall, col)
@@ -194,27 +215,35 @@ def apron(s, x0, x1, deep=2.2, gap=None):
         raw_box(s, a + 0.008, b - 0.008, y, y + 0.33, -0.5, 0.17 + rnd.uniform(-0.008, 0.012), (*shade(STEP[:3], rnd.uniform(0.88, 1.06)), 0.0), 0.035)
 
 
-def bed(s, x0, x1, y0, y1, z, colour, seed, many=1.0, high=0.2):
-    """A full bed of small blossoms over a low cushion of leaves."""
+GREENS = (0x3F6E2F, 0x548838, 0x6FA046)
+
+
+def bed(s, x0, x1, y0, y1, z, colour, seed, many=1.0, high=0.2, spill=True):
+    """A full bed: a low cushion, leaves over it, blossoms over the leaves, some hanging over the front's edge."""
     if LITE:
         return bx(s, x0, x1, y0, y1, z - 0.1, z + high * 0.8, (*shade(colour, 0.75), 0.0), 0, True)
     rnd = np.random.default_rng(900 + seed)
     wide, deep = x1 - x0, y1 - y0
-    m, q = max(2, round(wide / 0.28)), 3
+    m, q = max(2, round(wide / 0.35)), 2
     top = lambda u, v: z + high * (1 - abs(2 * v - 1) ** 2.4) * (0.72 + 0.28 * math.sin(u * wide * 9 + seed) * math.sin(v * 5 + u * 7)) * min(1.0, 5 * min(u, 1 - u) * wide + 0.25)
-    v = [(x0 + wide * i / m, y0 + deep * j / q, top(i / m, j / q) - 0.03) for i in range(m + 1) for j in range(q + 1)]
+    v = [(x0 + wide * i / m, y0 + deep * j / q, top(i / m, j / q) - 0.05) for i in range(m + 1) for j in range(q + 1)]
     f = [[i * (q + 1) + j, (i + 1) * (q + 1) + j, (i + 1) * (q + 1) + j + 1, i * (q + 1) + j + 1] for i in range(m) for j in range(q)]
-    g = [(*srgb((0x2E5526, 0x3B6A2D, 0x487C35)[rnd.integers(3)]), 0.0) for _ in v]
-    s.add(np.array(v), f, np.array(g), n=np.array([(0, (p[1] - (y0 + y1) / 2) / deep * 1.6, 1.0) for p in v]))
-    for i in range(int(wide * deep * 110 * many)):
-        u, k = rnd.random(), rnd.random()
-        p = np.array([x0 + wide * u, y0 - 0.02 + (deep + 0.04) * k, top(u, k) + rnd.uniform(0.0, 0.05)])
-        n = np.array([rnd.normal() * 0.35, (k - 0.6) * 1.8, 0.75])
-        blossom = rnd.random() > 0.24
-        tone = shade(colour, rnd.uniform(0.72, 1.2)) if blossom else srgb((0x4F8236, 0x6BA043)[rnd.integers(2)])
-        if blossom and rnd.random() < 0.18:
+    s.add(np.array(v), f, (*srgb(0x2C5226), 0.0), n=np.array([(0, (p[1] - (y0 + y1) / 2) / deep * 1.6, 1.0) for p in v]))
+    leaves, blossoms = max(4, round(wide * deep * 38 * many)), max(6, round(wide * deep * 95 * many))
+    for i in range(leaves + blossoms):
+        # Evenly along the bed, so that no hole shows its cushion.
+        k = i - leaves
+        u, e = ((i + rnd.random()) / leaves if k < 0 else (k + rnd.random()) / blossoms), rnd.random()
+        over = spill and rnd.random() < 0.16
+        p = np.array([x0 + wide * u, y0 - 0.03 if over else y0 + 0.03 + (deep - 0.06) * e, z - rnd.uniform(0.0, 0.07) if over else top(u, e) + (0.0 if k < 0 else rnd.uniform(0.0, 0.07))])
+        n = np.array([(u - 0.5) * 0.7 + rnd.normal() * 0.15, -0.9 if over else (e - 0.6) * 1.5, 0.9])
+        if k < 0:
+            bloom.spray(s, p, n, rnd.uniform(0.13, 0.19), (*shade(srgb(GREENS[rnd.integers(3)]), rnd.uniform(0.8, 1.1)), 0.0), bloom.LEAF)
+            continue
+        tone = shade(colour, rnd.uniform(0.78, 1.2))
+        if rnd.random() < 0.22:
             tone = tuple(0.45 * a + 0.55 * b for a, b in zip(colour, SNOW))
-        petal(s, p, n, rnd.uniform(0.06, 0.1) if blossom else 0.1, tone, rnd.uniform(0, 6))
+        bloom.spray(s, p, n, rnd.uniform(0.11, 0.16), (*tone, 0.0))
 
 
 def petal(s, p, n, size, col, spin, a=0.0):
@@ -225,51 +254,48 @@ def petal(s, p, n, size, col, spin, a=0.0):
 
 
 def bouquet(s, x, y, z, r, colour, seed, n=16, a=0.0):
-    """A ball of leaves with blossoms standing out of it."""
+    """A ball of leaves with blossoms standing out of it. `a`: how much lamplight it stands in."""
     if LITE:
         return
     rnd = np.random.default_rng(seed)
-    raw_spin(s, [(0.001, -0.7 * r), (0.8 * r, -0.2 * r), (0.72 * r, 0.4 * r), (0.001, 0.8 * r)], 5, (*[0.88 * u + 0.12 * v for u, v in zip(srgb(0x3B6A2D), colour)], a), (x, y, z))
-    for i in range(n):
-        o = rnd.normal(size=3) + np.array([0, -0.5, 0.6])
-        o /= np.linalg.norm(o)
-        tone = shade(colour, rnd.uniform(0.75, 1.2)) if i % 4 else srgb(0x5B9038)
-        petal(s, np.array([x, y, z]) + o * r, o, r * rnd.uniform(0.36, 0.52), tone, rnd.uniform(0, 6), a)
+    n = max(3, round(n * 0.55))
+    for i in range(n + n // 2):
+        k = i - n // 2
+        b, up = i * 2.4 + seed, (i + 0.5) / (n + n // 2) if k < 0 else (k + 0.5) / n
+        o = np.array([math.cos(b) * math.sqrt(1 - (up * 1.4 - 0.45) ** 2), math.sin(b) * math.sqrt(1 - (up * 1.4 - 0.45) ** 2), up * 1.4 - 0.45])
+        if k < 0:
+            bloom.spray(s, np.array([x, y, z - 0.25 * r]) + o * r * 0.5, o + [0, 0, 0.3], r * 0.8, (*shade(srgb(GREENS[i % 3]), 0.85), a * 0.8), bloom.LEAF)
+        else:
+            bloom.spray(s, np.array([x, y, z]) + o * r * 0.72, o + [0, 0, 0.3], r * rnd.uniform(0.46, 0.62), (*shade(colour, rnd.uniform(0.78, 1.2)), a))
 
 
-def raceme(s, x, y, z, long, seed, cols=(0x7E5CD0, 0xA98CEC, 0xDCCDFB), a=0.0, n=8):
+def raceme(s, x, y, z, long, seed, cols=(0x7E5CD0, 0xA98CEC, 0xDCCDFB), a=0.12, n=7):
     """One hanging spray of wisteria: full above, a point below, the open blossoms palest."""
-    if LITE:
-        v = np.array([(x - 0.13, y, z), (x + 0.13, y, z), (x, y, z - long)])
-        for sg in (-1, 1):
-            s.add(v + [0, 0.004 * sg, 0], [[0, 1, 2]], (*srgb(cols[1]), a), n=np.tile([0, float(sg), 0.3], (3, 1)))
-        return
     rnd = np.random.default_rng(seed)
-    # Its shade inside, so that a spray hangs as one body.
-    raw_spin(s, [(0.075, -0.02), (0.001, -0.85 * long)], 3, (*shade(srgb(cols[1]), 0.8), a), (x, y, z), turn=seed)
+    n = 2 if LITE else n
     for i in range(n):
-        t = (i + 0.4) / n
-        w = 0.17 * (1 - t) ** 0.6 + 0.012
+        t = (i + 0.35) / n
+        w = 0.05 * (1 - t)
         b = rnd.uniform(0, math.tau)
-        p = (x + math.cos(b) * w, y + math.sin(b) * w, z - long * t)
         c0, c1 = srgb(cols[1 if t < 0.5 else 0]), srgb(cols[2 if rnd.random() < 0.6 else 1])
-        k = 1 - t
-        petal(s, p, (math.cos(b), math.sin(b), 0.35), 0.135 * (1 - 0.42 * t), [u * (1 - k * 0.8) + v * k * 0.8 for u, v in zip(c0, c1)], rnd.uniform(0, 6), a)
+        k = (1 - t) * 0.8
+        o = np.array([math.cos(b), math.sin(b), 0.35])
+        bloom.spray(s, np.array([x, y, z - long * t]) + o * [w, w, 0], o, (0.24 if LITE else 0.165) * (1 - 0.62 * t), (*[u * (1 - k) + v * k for u, v in zip(c0, c1)], a))
 
 
 def vine(s, x0, y0, z0, x1, y1, z1, seed, many=20, wide=0.22, drop=0.0, lamps=None):
-    """Leaves along a beam or a post; `drop`: how many sprays hang from it; `lamps`: the piece that shines."""
+    """Leaves along a beam or a post; `drop`: how many sprays hang from it; `lamps`: some hang between them."""
     rnd = np.random.default_rng(seed)
     a, b = np.array([x0, y0, z0]), np.array([x1, y1, z1])
     if not LITE:
-        for i in range(many):
-            p = a + (b - a) * rnd.random() + rnd.normal(size=3) * wide * 0.45
-            petal(s, p, (rnd.normal() * 0.6, -0.9 + rnd.normal() * 0.5, 0.7), rnd.uniform(0.11, 0.17), srgb((0x3E6B2E, 0x55893A, 0x76A548)[rnd.integers(3)]), rnd.uniform(0, 6))
+        for i in range(many * 2):
+            p = a + (b - a) * ((i + rnd.random()) / many / 2) + rnd.normal(size=3) * wide * 0.4
+            bloom.spray(s, p, (rnd.normal() * 0.6, -0.9 + rnd.normal() * 0.5, 0.7), rnd.uniform(0.09, 0.17), (*srgb((0x2F5626, 0x3E6B2E, 0x55893A, 0x6C9A44)[rnd.integers(4)]), 0.05), bloom.LEAF)
     for i in range(int(drop)):
         p = a + (b - a) * (i + rnd.uniform(0.2, 0.8)) / drop
         # Every other one hangs in the light of the lamps between them.
         by = lamps is not None and i % 2 == 0
-        raceme(lamps if by else s, p[0] + rnd.normal() * 0.08, p[1] + rnd.normal() * 0.1, p[2] - 0.02, rnd.uniform(0.55, 1.1), seed * 50 + i, a=0.75 if by else 0.0)
+        raceme(s, p[0] + rnd.normal() * 0.08, p[1] + rnd.normal() * 0.1, p[2] - 0.02, rnd.uniform(0.55, 1.1), seed * 50 + i, a=0.42 if by else 0.1)
 
 
 def planter(s, x, y, wide, deep=0.62, tall=0.58, flower=VIOLET, seed=0, z=0.17):
@@ -592,6 +618,7 @@ def shield(s, m, k, col, trim=GILT, sign=True):
 
 def armour(s, x, y, z, deg=0.0, col=STEEL, cloth=c(0x9C2F3C)):
     """A harness on its stand: helmet with horns, breastplate, pauldrons, a skirt of plates."""
+    hard(x, y, z, 0.8, 0.5, 1.95, deg)
     if LITE:
         return
     q = Soup()
@@ -655,6 +682,7 @@ def wheel(s, x, y, z, r, lean=0.0):
 
 
 def grindstone(s, x, y, z):
+    hard(x, y, z, 0.6, 0.9, 1.0)
     if LITE:
         return
     q = Soup()
@@ -834,6 +862,12 @@ def smith():
     armour(s, 1.35, -1.0, 0.17, -14)
     armour(s, x1 - 0.55, -1.15, 0.17, 18, STEEL_D, c(0x2F4A86))
     grindstone(s, -6.4, -1.15, 0.17)
+    # What one would walk through: barrels, wheels, the anvil, the work bench.
+    hard(-5.35, -0.75, 0.17, 0.7, 0.7, 1.1)
+    hard(x0 + 0.62, -0.4, 0.17, 1.6, 0.4, 1.25)
+    hard(-4.35, 2.2, F, 1.0, 0.6, 1.0, 24)
+    hard(-0.65, 5.2, F, 0.75, 0.75, 1.0)
+    hard(0.85, 5.6, F, 1.7, 0.8, 0.94)
     if not LITE:
         cd.barrel(s, -5.35, -0.75, 1.0)
         for i in range(3):
@@ -844,8 +878,7 @@ def smith():
     planter(s, -0.55, -1.75, 1.5, 0.5, 0.5, VIOLET, 5)
     for x, z in ((mid - 0.16, 2.3), (x0 + 0.3, 2.3), (x1 - 0.1, 2.15)):
         lamp(s, w, x, -0.02, z)
-    cd.put("cd-shop-smith", s)
-    cd.put("cd-shop-smith-glass", w)
+    put_shop("cd-shop-smith", s, w)
 
 
 # ---------------------------------------------------------------- a shop of eleven metres
@@ -915,15 +948,19 @@ def crate(s, x, y, z, a=0.6, b=0.45, h=0.32, deg=0.0, col=TIMBER_L):
         return
     q = Soup()
     for sg in (-1, 1):
-        for zz in (0.08, h - 0.07):
+        n = max(2, round(h / 0.15))
+        for zz in [0.08 + (h - 0.15) * i / (n - 1) for i in range(n)]:
             raw_stick(q, (-a / 2, sg * b / 2, zz), (a / 2, sg * b / 2, zz), 0.03, 0.11, col)
             raw_stick(q, (sg * a / 2, -b / 2, zz), (sg * a / 2, b / 2, zz), 0.03, 0.11, col)
+    if h > 0.4:
+        raw_stick(q, (0, 0, 0.02), (0, 0, h * 0.55), a - 0.05, b - 0.05, OAK)
     quad(q, (-a / 2, -b / 2, h * 0.55), (a / 2, -b / 2, h * 0.55), (a / 2, b / 2, h * 0.55), (-a / 2, b / 2, h * 0.55), OAK_L, (0, 0, 1))
     s.merge(q, at(x, y, z, deg))
 
 
 def board(s, w, x, y, z, deg=10):
     """A chalk board on two legs."""
+    hard(x, y + 0.1, z, 0.6, 0.35, 1.05, deg)
     if LITE:
         return
     q = Soup()
@@ -1023,13 +1060,14 @@ def baker():
         crate(s, 2.9, -0.95, 0.17, deg=8)
         for i in range(6):
             loaf(w, 2.72 + 0.18 * (i % 3), -1.05 + 0.2 * (i // 3), 0.38, 0.75, (0xD0893A, 0xF0BE70), 1.0, 0.74)
+    for x, y, wide, tall in ((4.4, -1.0, 1.1, 0.85), (2.0, -0.95, 0.65, 1.0), (2.9, -0.95, 0.65, 0.5)):
+        hard(x, y, 0.17, wide, 0.65, tall)
     board(s, w, 1.25, -1.55, 0.17, 12)
     planter(s, -1.75, -1.75, 1.0, 0.5, 0.5, srgb(0xE8574C), 11)
     planter(s, 4.75, -1.85, 1.4, 0.5, 0.5, VIOLET, 12)
     for x in (-0.95, 0.95):
         lamp(s, w, x, -0.12, 2.15, 0.9)
-    cd.put("cd-shop-baker", s)
-    cd.put("cd-shop-baker-glass", w)
+    put_shop("cd-shop-baker", s, w)
 
 
 # ---------------------------------------------------------------- the tailor
@@ -1120,22 +1158,23 @@ def tailor():
             raw_spin(s, [(0.075, 0), (0.001, 0.01)], 6, c(cc), tuple(o + (0.12 * math.cos(b), 0.12 * math.sin(b), 1.0 + 0.12 * (i % 3))))
         gown(s, -3.7, -1.0, 0.17, 1.0, 0x3E4FA0, 0xE9B955)
         gown(s, -2.75, -1.15, 0.17, 1.0, 0xE7DCC8, 0xA33A46)
+    for x, y in ((-4.7, -0.95), (-3.7, -1.0), (-2.75, -1.15)):
+        hard(x, y, 0.17, 0.65, 0.65, 1.5)
     planter(s, -1.3, -1.75, 1.3, 0.5, 0.5, VIOLET, 21)
     planter(s, 1.75, -1.8, 0.95, 0.5, 0.5, ROSE, 22)
     for x in (-0.45, 1.45):
         lamp(s, w, x, -0.12, 2.15, 0.9)
-    cd.put("cd-shop-tailor", s)
-    cd.put("cd-shop-tailor-glass", w)
+    put_shop("cd-shop-tailor", s, w)
 
 
 # ---------------------------------------------------------------- the florist
 
 
-def bucket(s, x, y, z, k, colour, seed, a=0.0, metal=0x8FA0A8, w=None):
+def bucket(s, x, y, z, k, colour, seed, a=0.0, metal=0x8FA0A8, glow=0.0):
     if LITE:
         return
     raw_spin(s, [(0.13 * k, 0), (0.2 * k, 0.32 * k)], 7, (*srgb(metal), a), (x, y, z))
-    bouquet(w or s, x, y, z + 0.48 * k, 0.25 * k, colour, seed, 15, a or (0.745 if w else 0.0))
+    bouquet(s, x, y, z + 0.48 * k, 0.25 * k, colour, seed, 15, a or glow)
 
 
 def blossom(s, m, r, col, col2, petals=7, a=0.8):
@@ -1205,7 +1244,7 @@ def florist():
                 for xx in (-2.95, 0.25):
                     raw_stick(s, (xx, yy, 0.17), (xx, yy, zz - 0.05), 0.07, 0.3, OAK)
             for i in range(5):
-                bucket(s, -2.65 + i * 0.64 + 0.12 * (k % 2), yy, zz, 1.0, five[(i + k * 2) % 6], 100 + k * 10 + i, w=w)
+                bucket(s, -2.65 + i * 0.64 + 0.12 * (k % 2), yy, zz, 1.0, five[(i + k * 2) % 6], 100 + k * 10 + i, glow=0.3)
         q = Soup()
         raw_box(q, -0.95, 0.95, -0.45, 0.45, 0.5, 0.58, OAK_L, 0.02)
         for sg in (-1, 1):
@@ -1221,12 +1260,11 @@ def florist():
         for i, xx in enumerate((-2.2, -0.2, 2.2, 4.2)):
             raw_stick(s, (xx, -1.42, 2.7), (xx, -1.42, 2.42), 0.015, 0.015, IRON)
             raw_spin(s, [(0.001, 2.1), (0.15, 2.16), (0.2, 2.3)], 7, c(0x8A6238), (xx, -1.42, 0))
-            bouquet(w, xx, -1.42, 2.34, 0.25, five[(i * 2 + 1) % 6], 130 + i, 20, 0.74)
+            bouquet(w, xx, -1.42, 2.34, 0.25, five[(i * 2 + 1) % 6], 130 + i, 20, 0.3)
     planter(s, 4.85, -1.7, 1.2, 0.55, 0.55, VIOLET, 34)
     for x in (-3.45, 5.35):
         lamp(s, w, x, -0.12, 2.15, 0.9)
-    cd.put("cd-shop-flowers", s)
-    cd.put("cd-shop-flowers-glass", w)
+    put_shop("cd-shop-flowers", s, w)
 
 
 # ---------------------------------------------------------------- the jeweller
@@ -1341,8 +1379,7 @@ def jeweller():
     planter(s, 0.45, -1.8, 1.4, 0.5, 0.5, LILAC, 42)
     for x in (-2.95, -1.05):
         lamp(s, w, x, -0.12, 2.15, 0.9)
-    cd.put("cd-shop-jeweller", s)
-    cd.put("cd-shop-jeweller-glass", w)
+    put_shop("cd-shop-jeweller", s, w)
 
 
 # ---------------------------------------------------------------- the café
@@ -1379,15 +1416,18 @@ def cup(s, x, y, z, k=1.0, a=0.0):
         raw_spin(s, [(0.075 * k, 0), (0.03 * k, 0.014 * k), (0.05 * k, 0.075 * k), (0.001, 0.055 * k)], 4, (*srgb(0xF6EEDC), a), (x, y, z))
 
 
-def cafe_table(s, x, y, z, seed, cloth=0xF3EAD6):
+def cafe_table(s, x, y, z, seed, cloth=0xF3EAD6, turn=0.0):
+    """A round table and two chairs, one to each side of it: `turn` radians off the front's line, so that one can walk behind."""
+    rnd = np.random.default_rng(seed)
+    chairs = [(turn + i * math.pi + rnd.uniform(-0.12, 0.12), rnd.uniform(-14, 14)) for i in range(2)]
+    for b, off in chairs:
+        hard(x + math.cos(b) * 0.86, y + math.sin(b) * 0.86, z, 0.44, 0.46, 0.96, math.degrees(b) - 90 + off)
     if LITE:
-        return bx(s, x - 0.35, x + 0.35, y - 0.35, y + 0.35, z, z + 0.78, c(cloth), 0, True)
+        return bx(s, x - 0.4, x + 0.4, y - 0.4, y + 0.4, z, z + 0.78, c(cloth), 0, True)
     raw_spin(s, [(0.24, 0), (0.05, 0.05), (0.045, 0.7)], 7, IRON, (x, y, z))
     raw_spin(s, [(0.001, 0.8), (0.48, 0.79), (0.54, 0.52)], 12, c(cloth), (x, y, z), turn=seed)
     raw_spin(s, [(0.545, 0.515), (0.535, 0.56)], 12, GILT, (x, y, z), turn=seed)
-    rnd = np.random.default_rng(seed)
-    for i in range(2):
-        b = seed + 0.6 + i * math.pi + rnd.uniform(-0.2, 0.2)
+    for b, off in chairs:
         q = Soup()
         raw_spin(q, [(0.2, 0.43), (0.21, 0.47), (0.001, 0.5)], 8, c(0x4F5FA8))
         for j in range(4):
@@ -1395,7 +1435,7 @@ def cafe_table(s, x, y, z, seed, cloth=0xF3EAD6):
             tube(q, [(math.cos(e) * 0.2, math.sin(e) * 0.2, 0), (math.cos(e) * 0.14, math.sin(e) * 0.14, 0.45)], 0.018, 3, IRON)
         # A back of two curled horns.
         tube(q, [(-0.17, 0.12, 0.45), (-0.21, 0.19, 0.75), (-0.12, 0.22, 0.96), (0.0, 0.2, 0.86), (0.12, 0.22, 0.96), (0.21, 0.19, 0.75), (0.17, 0.12, 0.45)], 0.02, 4, IRON)
-        s.merge(q, at(x + math.cos(b) * 0.86, y + math.sin(b) * 0.86, z, math.degrees(b) - 90 + rnd.uniform(-14, 14)))
+        s.merge(q, at(x + math.cos(b) * 0.86, y + math.sin(b) * 0.86, z, math.degrees(b) - 90 + off))
         cup(s, x + math.cos(b) * 0.3, y + math.sin(b) * 0.3, z + 0.8)
     if seed % 4 == 3:
         cake(s, x, y, z + 0.78, 0.85, (0xF2B7C4, 0xFBE9D2), 0.0)
@@ -1525,11 +1565,11 @@ def cafe():
         egg(s, w, x, y, z, k, cc)
     # Tables: four under the leaves, two on the street; between post and post a box hedge with flowers.
     for i, (x, y) in enumerate(((-5.4, 2.2), (-2.75, 2.0), (3.0, 2.2), (5.6, 1.9))):
-        cafe_table(s, x, y, F, 3 + i, (0xF3EAD6, 0xDDE3F6)[i % 2])
+        cafe_table(s, x, y, F, 3 + i, (0xF3EAD6, 0xDDE3F6)[i % 2], (0.25, -0.2, 0.2, -0.25)[i])
     for a, b, k in ((-6.75, -5.0, 51), (-4.5, -2.55, 52), (2.55, 4.5, 53), (5.0, 6.75, 54)):
         bx(s, a, b, -0.1, 0.42, F - 0.02, F + 0.5, c(0xBDB2A0), 0.03, True)
         bed(s, a + 0.02, b - 0.02, -0.08, 0.4, F + 0.5, VIOLET if k % 2 else LILAC, k, 0.85, 0.26)
-    cafe_table(s, -5.6, -1.25, 0.17, 8)
+    cafe_table(s, -5.6, -1.25, 0.17, 8, turn=0.12)
     if LITE:
         bx(s, 3.4, 5.2, -1.6, -0.9, 0.17, 1.0, c(0xC9A2B8), 0, True)
     else:
@@ -1549,8 +1589,85 @@ def cafe():
     planter(s, 6.6, -1.75, 1.2, 0.5, 0.5, VIOLET, 56)
     for x in (-2.7, 2.7):
         lamp(s, w, x, y1 - 0.05, 2.25, 0.9)
-    cd.put("cd-shop-cafe", s)
-    cd.put("cd-shop-cafe-glass", w)
+    put_shop("cd-shop-cafe", s, w)
+
+
+# ---------------------------------------------------------------- between the shops
+
+
+def tree_bed():
+    """A round kerb with flowers, a blossom tree in its middle."""
+    s, r = Soup(), 1.15
+    if LITE:
+        for i in range(4):
+            q = Soup()
+            bx(q, -r * 0.72, r * 0.72, -r, -r + 0.3, -0.4, 0.42, STEP, 0, True)
+            s.merge(q, at(deg=i * 90))
+        raw_spin(s, [(r - 0.1, 0.3), (0.001, 0.62)], 8, (*shade(VIOLET, 0.75), 0.0))
+        return put_shop("cd-yard-bed", s, Soup())
+    rnd = np.random.default_rng(71)
+    n = 14
+    for i in range(n):
+        a, b = i * math.tau / n + 0.012, (i + 1) * math.tau / n - 0.012
+        q, tone = Soup(), shade(STEP[:3], rnd.uniform(0.86, 1.06))
+        mid = (a + b) / 2
+        raw_box(q, -r * math.sin((b - a) / 2), r * math.sin((b - a) / 2), -r - 0.02, -r + 0.26, -0.4, 0.42 + rnd.uniform(-0.012, 0.014), (*tone, 0.0), 0.035)
+        s.merge(q, at(deg=math.degrees(mid) + 90))
+    raw_spin(s, [(r - 0.18, 0.3), (0.55, 0.42), (0.2, 0.46)], 12, (*srgb(0x2C5226), 0.0))
+    for i in range(96):
+        a, d = i * 2.4, math.sqrt((i + 0.5) / 96)
+        d = 0.24 + (r - 0.34) * d
+        p = np.array([math.cos(a) * d, math.sin(a) * d, 0.5 - 0.12 * d + rnd.uniform(0, 0.08)])
+        o = (math.cos(a) * d * 0.7, math.sin(a) * d * 0.7, 1.0)
+        if i % 3 == 0:
+            bloom.spray(s, p - [0, 0, 0.04], o, rnd.uniform(0.15, 0.2), (*srgb(GREENS[i % 9 // 3]), 0.0), bloom.LEAF)
+        else:
+            bloom.spray(s, p, o, rnd.uniform(0.12, 0.17), (*shade((VIOLET, LILAC, VIOLET, SNOW)[i % 4], rnd.uniform(0.8, 1.15)), 0.0))
+    put_shop("cd-yard-bed", s, Soup())
+
+
+def yard_bench():
+    """A bench between two troughs of flowers."""
+    s = Soup()
+    for sg in (-1, 1):
+        planter(s, sg * 1.75, 0, 1.0, 0.62, 0.56, (VIOLET, ROSE)[sg > 0], 72 + sg, z=0.0)
+    bx(s, -1.1, 1.1, -0.28, 0.28, 0.0 if LITE else 0.42, 0.5, OAK_L, 0.02, True)
+    bx(s, -1.1, 1.1, 0.24, 0.34, 0.5, 1.0, OAK_L, 0, True)
+    if not LITE:
+        for x in (-0.95, 0.0, 0.95):
+            raw_box(s, x - 0.06, x + 0.06, -0.24, 0.24, 0.0, 0.43, IRON, 0.02)
+            raw_stick(s, (x, 0.29, 0.4), (x, 0.36, 1.08), 0.06, 0.06, IRON)
+        for sg in (-1, 1):
+            castle.horn(s, (sg * 1.0, 0.33, 1.02), (sg, 0), 0.32, 0.05, IVORY, 0.5, 3)
+    put_shop("cd-yard-bench", s, Soup())
+
+
+def yard_wares():
+    """What the shops have not yet carried in: crates of fruit, barrels, sacks, a roll of cloth."""
+    s = Soup()
+    for x, y, z, a, h, deg in ((-0.95, 0.1, 0, 0.8, 0.55, 5), (-0.05, 0.2, 0, 0.75, 0.5, -8), (-0.55, 0.15, 0.55, 0.7, 0.42, 14)):
+        if LITE:
+            bx(s, x - a / 2, x + a / 2, y - 0.3, y + 0.3, z, z + h, TIMBER_L, 0, True)
+        crate(s, x, y, z, a, 0.6, h, deg)
+    if LITE:
+        bx(s, 0.5, 1.95, -0.2, 0.55, 0, 1.0, TIMBER, 0, True)
+        return put_shop("cd-yard-wares", s, Soup())
+    rnd = np.random.default_rng(76)
+    for x, y, z, col in ((-0.95, 0.1, 0.36, 0x7FA24A), (-0.05, 0.2, 0.33, 0xC9402F), (-0.55, 0.15, 0.84, 0xE2A336)):
+        for i in range(11):
+            k = rnd.uniform(0.08, 0.11)
+            raw_spin(s, [(0.001, -k), (k, 0), (0.001, k * 0.9)], 6, (*shade(srgb(col), rnd.uniform(0.82, 1.15)), 0.0), (x + rnd.uniform(-0.24, 0.24), y + rnd.uniform(-0.18, 0.18), z + rnd.uniform(0.02, 0.1)))
+    cd.barrel(s, 0.85, 0.2, 1.0)
+    cd.barrel(s, 1.55, 0.3, 0.9)
+    for x, y, k, col in ((0.55, -0.42, 0.95, 0xE6D7B4), (1.2, -0.4, 0.8, 0xD8C49A), (-1.55, -0.1, 1.0, 0xE6D7B4)):
+        raw_spin(s, [(0.24 * k, 0), (0.33 * k, 0.18 * k), (0.3 * k, 0.52 * k), (0.13 * k, 0.66 * k), (0.2 * k, 0.78 * k), (0.001, 0.72 * k)], 9, c(col), (x, y, 0))
+    put_shop("cd-yard-wares", s, Soup())
+
+
+def yards():
+    tree_bed()
+    yard_bench()
+    yard_wares()
 
 
 SHOPS = {
@@ -1564,19 +1681,25 @@ SHOPS = {
 }
 
 
+def near_and_light(build):
+    global LITE, HARD
+    HARD = Soup()
+    walled(build)
+    LITE = True
+    city.lite(build)
+    LITE = False
+
+
 def make():
-    global LITE
     only = os.environ.get("SHOP")
     for name, (build, dims) in SHOPS.items():
         if only and name not in only.split(","):
             continue
-        LITE = False
-        walled(build)
-        LITE = True
-        city.lite(build)
-        LITE = False
+        near_and_light(build)
         x0, x1, y0, y1, h, z1, rise, across = dims
         city.block(f"cd-shop-{name}", x0, x1, y0, y1, h, z1, rise, across)
+    if not only:
+        near_and_light(yards)
 
 
 def preview(stem):

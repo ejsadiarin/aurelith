@@ -7,7 +7,8 @@ import { mood } from '../anime/moods';
 import { mulberry32, noise2 } from '../noise';
 import { CityField } from './CityField';
 import { fallingWater } from './fallingWater';
-import { SHOP_LIGHTS, shopGlass, shopLight } from './shopLight';
+import { bloomMaterial } from './bloom';
+import { houseGlass, SHOP_LIGHTS, shopGlass, shopLight } from './shopLight';
 import { RoyalHall } from './RoyalHall';
 import { ASCENT, AXIS, CARRIAGE, FINISHED, HILL_FOOT, KINGDOM, lineDistance, onAxis, STAIR, type Stand } from './plan';
 
@@ -41,9 +42,11 @@ export class CapitalScene {
   /** The castle itself, lit by its fires from the evening on: the goal one walks toward. */
   private readonly keep = masonry('castle', true);
   /** Panes: cool and dim by day, lit from inside when evening comes. */
-  private readonly glass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, emissive: 0xffa94f });
+  private readonly glass = houseGlass();
   /** The market's shops: panes, fires and coloured wares in one piece (caldrath_shops.py says which is which). */
   private readonly shopGlass = shopGlass();
+  /** Blossoms and leaves that turn to the eye (caldrath_bloom.py). */
+  private readonly bloom = bloomMaterial();
   /** What burns by day too: the hall's fires, the Oath Wall's flame. */
   private readonly ember = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly water = fallingWater();
@@ -57,7 +60,7 @@ export class CapitalScene {
 
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
-    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-water') ? this.water : part.endsWith('-warm') ? this.warmStone : part.startsWith('cd-shop') && part.endsWith('-glass') ? this.shopGlass : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain|ascent/.test(part) ? this.castleStone : this.stone));
+    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-water') ? this.water : part.endsWith('-bloom') ? this.bloom : part.endsWith('-warm') ? this.warmStone : part.startsWith('cd-shop') && part.endsWith('-glass') ? this.shopGlass : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain|ascent/.test(part) ? this.castleStone : this.stone));
     // Over the paving, which is itself drawn a little toward the eye.
     this.ways.polygonOffset = true;
     this.ways.polygonOffsetFactor = -3;
@@ -255,7 +258,9 @@ export class CapitalScene {
   private solid(name: string, at: readonly THREE.Matrix4[]): void {
     if (name.startsWith('cd-bush')) return;
     const g = name.startsWith('cd-tree') ? STEM : (WHOLE.test(name) ? this.pieces.get(name) : (this.pieces.get(`${name}-lite`) ?? this.pieces.get(name)))?.geometry;
-    if (g) for (const m of at) this.collide(g, m);
+    // Chairs, stands and barrels: too small for the light version, but nobody walks through them.
+    const about = this.pieces.get(`${name}-solid`)?.geometry;
+    for (const m of at) for (const shape of [g, about]) if (shape) this.collide(shape, m);
   }
 
   private collide(g: THREE.BufferGeometry, m: THREE.Matrix4): void {

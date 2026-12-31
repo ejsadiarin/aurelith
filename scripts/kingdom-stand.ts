@@ -65,14 +65,39 @@ try {
   // Off the great market into its shops (#274): `low` or `shops`. Metres from the middle of the front: beside it, before it.
   if (['low', 'shops'].includes(process.env.ONLY ?? 'low')) {
     const ways: Partial<Record<(typeof SHOPS)[number]['trade'], ReadonlyArray<readonly [number, number]>>> = {
-      smith: [[-3.5, 6], [-3.4, 0], [-1.6, -2.6], [0.9, -4.4], [-5.9, -2.6], [-6, 4]],
+      smith: [[-3.5, 6], [-3.4, 0], [-1.6, -2.6], [0.9, -4.4], [-5.9, -2.6], [-3.5, 0], [-3.5, 4]],
       cafe: [[0, 5], [0, -1.5], [1.2, -3.2], [-4, -3.2], [-1, -1.5], [0, 4]],
+      // To the door, between what stands before the windows.
+      baker: [[0, 5], [0, -0.2]],
+      tailor: [[0.4, 5], [0.4, -0.2]],
+      flowers: [[-4.4, 5], [-4.4, -0.2]],
+      jeweller: [[-2, 5], [-2, -0.2]],
     };
+    /** What must stop the hero: its middle, and from where one runs at it. */
+    const STOPS: Partial<typeof ways> = { smith: [[1.35, 1], [1.35, 5]], cafe: [[-6.45, 1.15], [-6.45, 5]], tailor: [[-3.7, 1], [-3.7, 5]] };
     for (const { trade, side, turn } of SHOPS) {
       const a = (turn * Math.PI) / 180;
       const [f, s] = [Math.sin(a), side * Math.cos(a)];
+      const place = (u: number, v: number): [number, number] => onAxis(330 + f * (47 - v) - s * u, s * (47 - v) + f * u);
       const way = ways[trade];
-      if (way) await follow(`shop: ${trade}`, way, (u, v) => onAxis(330 + f * (47 - v) - s * u, s * (47 - v) + f * u), 17.5, 16.1);
+      if (way) await follow(`shop: ${trade}`, way, place, 17.5, way.length > 2 ? 16.1 : undefined);
+      const stop = STOPS[trade];
+      if (!stop) continue;
+      const [thing, from] = [place(...stop[0]), place(...stop[1])];
+      await debug(page, `__a.teleport(${from.join(', ')}, 17.5)`);
+      await page.waitForTimeout(900);
+      await debug(page, `__a.view({ yaw: ${Math.atan2(from[0] - thing[0], from[1] - thing[1])}, pitch: 0.12 })`);
+      let near = Infinity;
+      await page.keyboard.down('KeyW');
+      for (let i = 0; i < 25; i++) {
+        await page.waitForTimeout(80);
+        const p = await at();
+        near = Math.min(near, Math.hypot(p.x - thing[0], p.z - thing[1]));
+      }
+      await page.keyboard.up('KeyW');
+      const ok = near > 0.35 && near < 1.3;
+      if (!ok) bad++;
+      console.log(`${ok ? '✓' : '✗'} ${{ smith: 'an armour stand', cafe: 'a café chair', tailor: 'a gown' }[trade as string]} stops the hero: ${near.toFixed(2)} m from its middle`);
     }
   }
   // Into the academy's riding hall and up to its gallery, through the stables, round the dormitory's fire (#272): `low` or `lodge`.

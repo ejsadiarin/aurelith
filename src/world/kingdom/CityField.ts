@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Piece } from '../anime/Places';
+import { spraysOf } from './bloom';
 
 /** How far each version of a thing is drawn, metres: near, light, block. Past the last one it is gone. */
 interface Reach {
@@ -21,10 +22,12 @@ const KNIGHT: Reach = { tags: ['', '-lite'], to: [90, 1100] };
 const GREAT: Reach = { tags: ['', '-lite'], to: [95, 1100] };
 /** The great stair is 92 m long, and every way up to the castle looks at it. */
 const ASCENT_REACH: Reach = { tags: ['', '-lite'], to: [150, Infinity] };
+/** Benches, crates and flower beds between the shops. */
+const YARD: Reach = { tags: ['', '-lite'], to: [48, 260] };
 const TALL: Reach = { tags: [''], to: [1100] };
 
 export const reachOf = (name: string): Reach =>
-  name.startsWith('cd-tree') ? TREE : name === 'cd-fountain-great' || name === 'cd-court' ? GREAT : name === 'cd-ascent' ? ASCENT_REACH : /stall|armoury|feast|regalia/.test(name) ? STALL : name.startsWith('cd-bush') ? SMALL : name.startsWith('cd-wall') ? WALL : /academy|campus|stadium/.test(name) ? SCHOOL : name.startsWith('cd-knight') ? KNIGHT : /gate$|bridge$|giant|oath/.test(name) ? GATE : name === 'cd-lamp' ? LAMP : /cypress|crag|turret|column|standard|fountain|tent/.test(name) ? TALL : HOUSE;
+  name.startsWith('cd-tree') ? TREE : name.startsWith('cd-yard') ? YARD : name === 'cd-fountain-great' || name === 'cd-court' ? GREAT : name === 'cd-ascent' ? ASCENT_REACH : /stall|armoury|feast|regalia/.test(name) ? STALL : name.startsWith('cd-bush') ? SMALL : name.startsWith('cd-wall') ? WALL : /academy|campus|stadium/.test(name) ? SCHOOL : name.startsWith('cd-knight') ? KNIGHT : /gate$|bridge$|giant|oath/.test(name) ? GATE : name === 'cd-lamp' ? LAMP : /cypress|crag|turret|column|standard|fountain|tent/.test(name) ? TALL : HOUSE;
 
 interface Bucket {
   mesh: THREE.InstancedMesh;
@@ -68,7 +71,7 @@ export class CityField {
     const versions = reach.tags.map((tag) => {
       // A block has no panes of its own: it borrows the light version's, so that the city is lit at night from afar.
       const glass = tag === '-block' ? `${name}-lite-glass` : `${name}${tag}-glass`;
-      return [`${name}${tag}`, glass, `${name}${tag}-water`, `${name}${tag}-warm`].flatMap((part) => {
+      return [`${name}${tag}`, glass, `${name}${tag}-water`, `${name}${tag}-warm`, `${name}${tag}-bloom`].flatMap((part) => {
         const piece = this.pieces.get(part);
         return piece ? [this.bucket(`${name}${tag}>${part}`, part, piece, places.length)] : [];
       });
@@ -87,12 +90,13 @@ export class CityField {
   }
 
   private bucket(key: string, part: string, piece: Piece, most: number): Bucket {
-    const mesh = new THREE.InstancedMesh(piece.geometry, this.material(part), most);
+    const bloom = part.endsWith('-bloom');
+    const mesh = new THREE.InstancedMesh(bloom ? spraysOf(piece.geometry) : piece.geometry, this.material(part), most);
     mesh.name = part;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     const solid = !/-(glass|water)$/.test(part);
-    mesh.castShadow = solid && !part.startsWith('cd-bush');
+    mesh.castShadow = solid && !bloom && !part.startsWith('cd-bush');
     mesh.receiveShadow = solid;
     mesh.count = 0;
     mesh.visible = false;
