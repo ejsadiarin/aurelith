@@ -29,7 +29,7 @@ export const GIFTS: Readonly<Record<SmithGift, { worth: number; say: string }>> 
 
 const THINGS: Partial<Record<ConsumableId, SmithGift>> = { wine: 'wine', ale: 'ale', roast: 'roast', posy: 'posy', starore: 'ore' };
 
-/** What in the bag is for him: one of each, and of gear the least of the good pieces; `kept`: worn in a build, never offered. */
+/** What in the bag is for him: one of each, and of gear the least of the good pieces, a legendary one never (once given it is gone); `kept`: worn in a build, never offered. */
 export function forTheSmith(bag: readonly BagEntry[], kept: (id: string, family?: string) => boolean): Offered[] {
   const out: Offered[] = [];
   let gear: Extract<BagEntry, { kind: 'gear' }> | null = null;
@@ -37,7 +37,7 @@ export function forTheSmith(bag: readonly BagEntry[], kept: (id: string, family?
     if (e.kind === 'consumable') {
       const kind = THINGS[e.id];
       if (kind && !out.some((o) => o.kind === kind)) out.push({ id: kind, kind, name: e.id });
-    } else if (e.item.rarity !== 'common' && !isArmouryItem(e.item) && !kept(e.item.id, e.item.family) && (!gear || itemScore(e.item) < itemScore(gear.item))) gear = e;
+    } else if (e.item.rarity !== 'common' && e.item.rarity !== 'legendary' && !isArmouryItem(e.item) && !kept(e.item.id, e.item.family) && (!gear || itemScore(e.item) < itemScore(gear.item))) gear = e;
   }
   if (gear) out.push({ id: gear.uid, kind: 'gear', name: gear.item.name });
   return out;

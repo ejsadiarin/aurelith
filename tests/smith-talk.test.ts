@@ -195,7 +195,8 @@ describe('gifts', () => {
     p.addConsumable('wine', 2);
     p.addConsumable('stew', 1);
     expect(forTheSmith(p.bag, () => false).map((o) => [o.kind, o.name])).toEqual([['wine', 'wine'], ['gear', 'rare']]);
-    expect(forTheSmith(p.bag, (id) => id === 'g2').find((o) => o.kind === 'gear')!.name).not.toBe('rare');
+    expect(forTheSmith(p.bag, (id) => id === 'g2').find((o) => o.kind === 'gear')!.name).toBe('epic');
+    expect(forTheSmith(p.bag, (id) => id === 'g2' || id === 'g3').some((o) => o.kind === 'gear')).toBe(false);
     expect(KINDS.filter((k) => k !== 'gear').every((k) => thingOf(k))).toBe(true);
     expect(thingOf('gear')).toBeNull();
   });
