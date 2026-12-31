@@ -23,6 +23,7 @@ import caldrath as cd
 import caldrath_bloom as bloom
 import caldrath_castle as castle
 import caldrath_city as city
+import caldrath_goods as goods
 import caldrath_more as more
 from build import shade
 from caldrath import IRON, LEAD, PLASTER, POT, QUOIN, SILL, SLATE, STONE, TIMBER, TIMBER_L, WARM, srgb, turned
@@ -1170,11 +1171,17 @@ def tailor():
 # ---------------------------------------------------------------- the florist
 
 
-def bucket(s, x, y, z, k, colour, seed, a=0.0, metal=0x8FA0A8, glow=0.0):
+def bucket(s, x, y, z, k, seed, a=0.0, metal=0x8FA0A8, glow=0.0):
     if LITE:
         return
     raw_spin(s, [(0.13 * k, 0), (0.2 * k, 0.32 * k)], 7, (*srgb(metal), a), (x, y, z))
-    bouquet(s, x, y, z + 0.48 * k, 0.25 * k, colour, seed, 15, a or glow)
+    # A kind of its own in every bucket: `seed` says which.
+    kind, k0, dye = (("tulip", 0.11, (0xD8342E, 0xF2A23A)), ("daisy", 0.105, (0xF6F0E4, 0xE88BB4)), ("rose", 0.115, (0xE0527E, 0xF8DDE4)), ("spike", 0.1, (0x8A5BD8, 0x5C78E0)), ("sunflower", 0.13, (0xF2B82A, 0xF2B82A)))[(seed + seed // 10 * 2) % 5]
+    goods.posy(s, x, y, z + 0.27 * k, kind, srgb(dye[seed // 10 % 2]), seed, 7, 0.23 * k, (0.5 if kind != "spike" else 0.36) * k, k0 * k, a, False)
+    for i in range(5):
+        b = i * math.tau / 5 + seed
+        d = np.array([math.cos(b), math.sin(b), 0.7])
+        bloom.spray(s, np.array([x, y, z + 0.33 * k]) + d * 0.09 * k, d, 0.13 * k, (*srgb(GREENS[i % 3]), (glow or a) * 0.8), bloom.LEAF)
 
 
 def blossom(s, m, r, col, col2, petals=7, a=0.8):
@@ -1206,8 +1213,8 @@ def florist():
         n = int((b - a) / 0.56)
         for i in range(n):
             xx = a + (b - a) * (i + 0.5) / n
-            bucket(w, xx, y0 + 0.3, z, 0.95, five[(i * 2) % 6], 40 + i, 0.86, (0x9FB4BC, 0xC98A54, 0x7FA0C0)[i % 3])
-            bucket(w, xx, y1 - 0.2, z + 0.67, 0.75, five[(i * 2 + 3) % 6], 60 + i, 0.86, (0xC98A54, 0xE6D7B4, 0x9FB4BC)[i % 3])
+            bucket(w, xx, y0 + 0.3, z, 0.95, 40 + i, 0.86, (0x9FB4BC, 0xC98A54, 0x7FA0C0)[i % 3])
+            bucket(w, xx, y1 - 0.2, z + 0.67, 0.75, 70 + i, 0.86, (0xC98A54, 0xE6D7B4, 0x9FB4BC)[i % 3])
 
     small(s, w, paint, GILT, (("door", -5.35, -3.45), ("window", -3.45, 1.0), ("window", 1.0, 5.35)), c(0x4E8A50), c(0xF3EBD2), c(0x5B7F4A), goods, [0xCDB8F6, 0xF6B8CC, 0xBFE0A0], seed=9, flowers=(ROSE, VIOLET), windows=((-3.5, 1.3), (0.0, 1.5), (3.5, 1.3)), rise=5.4, glow=0xFFD596)
     # A great blossom over the fascia, two smaller beside it, leaves behind them.
@@ -1244,7 +1251,7 @@ def florist():
                 for xx in (-2.95, 0.25):
                     raw_stick(s, (xx, yy, 0.17), (xx, yy, zz - 0.05), 0.07, 0.3, OAK)
             for i in range(5):
-                bucket(s, -2.65 + i * 0.64 + 0.12 * (k % 2), yy, zz, 1.0, five[(i + k * 2) % 6], 100 + k * 10 + i, glow=0.3)
+                bucket(w, -2.65 + i * 0.64 + 0.12 * (k % 2), yy, zz, 1.0, 100 + k * 10 + i, 0.72, (0x8FA0A8, 0xB87A4C)[(i + k) % 2], glow=0.3)
         q = Soup()
         raw_box(q, -0.95, 0.95, -0.45, 0.45, 0.5, 0.58, OAK_L, 0.02)
         for sg in (-1, 1):
@@ -1677,10 +1684,9 @@ def yard_wares():
         bx(s, 0.5, 1.95, -0.2, 0.55, 0, 1.0, TIMBER, 0, True)
         return put_shop("cd-yard-wares", s, Soup())
     rnd = np.random.default_rng(76)
-    for x, y, z, col in ((-0.95, 0.1, 0.36, 0x7FA24A), (-0.05, 0.2, 0.33, 0xC9402F), (-0.55, 0.15, 0.84, 0xE2A336)):
-        for i in range(11):
-            k = rnd.uniform(0.08, 0.11)
-            raw_spin(s, [(0.001, -k), (k, 0), (0.001, k * 0.9)], 6, (*shade(srgb(col), rnd.uniform(0.82, 1.15)), 0.0), (x + rnd.uniform(-0.24, 0.24), y + rnd.uniform(-0.18, 0.18), z + rnd.uniform(0.02, 0.1)))
+    big = np.diag([1.35, 1.35, 1.35, 1.0])
+    for x, y, z, make in ((-0.95, 0.1, 0.38, goods.pear), (-0.05, 0.2, 0.35, goods.apple), (-0.55, 0.15, 0.86, goods.orange)):
+        goods.pile(s, lambda q, m, r: make(q, m @ big, r), x, y, z, 0.27, 0.2, 0.05, 15, rnd, 0.5)
     cd.barrel(s, 0.85, 0.2, 1.0)
     cd.barrel(s, 1.55, 0.3, 0.9)
     for x, y, k, col in ((0.55, -0.42, 0.95, 0xE6D7B4), (1.2, -0.4, 0.8, 0xD8C49A), (-1.55, -0.1, 1.0, 0xE6D7B4)):

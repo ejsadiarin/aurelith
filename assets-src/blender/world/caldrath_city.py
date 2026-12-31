@@ -453,11 +453,11 @@ def wares(s, h, trade, rnd):
         for x in (0.7, 1.2):
             goods.ham(h, P(x, -0.26, 1.24, x, -1.45, k=0.95), rnd)
         for i, x in enumerate((-1.4, -1.08, -0.45, 0.0, 0.45, 1.08, 1.4)):
-            cd.bar(s, x - 0.006, x + 0.006, -1.42, -1.408, 2.0, 2.14, cd.IRON)
+            cd.bar(s, x - 0.006, x + 0.006, -1.42, -1.408, 2.0 if i % 2 else 1.84, 2.14, cd.IRON)
             if i % 2:
                 goods.sausages(h, P(x, -1.415, 2.02, 0, 0, 0, 0.9), rnd)
             else:
-                goods.ham(h, P(x, -1.415, 2.02, i, k=1.05), rnd)
+                goods.ham(h, P(x, -1.415, 1.86, i, k=0.95), rnd)
     elif trade == "cloth":
         for i in range(8):
             # Rolls that lie side by side, their ends to the buyer, the next row in the gaps.

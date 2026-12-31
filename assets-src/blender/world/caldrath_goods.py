@@ -97,7 +97,7 @@ def apple(s, M, rnd, green=False):
 
 def pear(s, M, rnd):
     q = Soup()
-    body(q, [(0.012, -0.045), (0.036, -0.04), (0.045, -0.012), (0.038, 0.016), (0.023, 0.04), (0.017, 0.058), (0.004, 0.066)], 8, two(0x9BB04A, 0xD9B04C, lambda u, t: 0.5 + 0.5 * math.cos(u * TAU)))
+    body(q, [(0.012, -0.045), (0.036, -0.04), (0.045, -0.012), (0.038, 0.016), (0.023, 0.04), (0.017, 0.058), (0.004, 0.066)], 8, two(0x86A02E, 0xCF9226, lambda u, t: 0.5 + 0.5 * math.cos(u * TAU)))
     quad(q, (-0.003, 0, 0.062), (0.003, 0, 0.062), (0.014, 0, 0.09), (0.009, 0, 0.09), col(0x5A3B22), (0, -1, 0))
     s.merge(q, M)
 
@@ -431,9 +431,9 @@ def draped(s, x, y, z1, z0, i, wide=0.46):
 # ---------------------------------------------------------------- flowers
 
 
-def stalk(s, p, q, c=0x5C8A3E, w=0.006):
+def stalk(s, p, q, c=0x5C8A3E, w=0.006, a=0.0):
     p, q = np.array(p, float), np.array(q, float)
-    quad(s, p - (w, 0, 0), p + (w, 0, 0), q + (w * 0.7, 0, 0), q - (w * 0.7, 0, 0), col(c), (0, -1, 0.3))
+    quad(s, p - (w, 0, 0), p + (w, 0, 0), q + (w * 0.7, 0, 0), q - (w * 0.7, 0, 0), (*col(c)[:3], a), (0, -1, 0.3))
 
 
 def flower(s, kind, p, d, k, c, a=0.0):
@@ -479,15 +479,15 @@ def flower(s, kind, p, d, k, c, a=0.0):
             s.add(v, [[0, 1, 2], [0, 2, 3]], np.array([tone(0.6), tone(0.9), tone(1.2), tone(1.0)]), n=np.tile(o + d * 0.4, (4, 1)))
 
 
-def posy(s, x, y, z, kind, c, seed, n=9, r=0.14, tall=0.24, k=0.055, a=0.0, greens=True):
+def posy(s, x, y, z, kind, c, seed, n=9, r=0.14, tall=0.24, k=0.055, a=0.0, greens=True, glow=None):
     """Cut flowers of one kind standing in something: stalks that spread, each blossom its own height and look."""
     rnd = np.random.default_rng(seed)
     for i in range(n):
         b, e = i * 2.39996, math.sqrt((i + 0.5) / n)
         foot = np.array([x + math.cos(b) * e * r * 0.4, y + math.sin(b) * e * r * 0.4, z])
         head = np.array([x + math.cos(b) * e * r, y + math.sin(b) * e * r, z + tall * (1.12 - 0.35 * e) * rnd.uniform(0.9, 1.1)])
-        stalk(s, foot, head)
+        stalk(s, foot, head, a=a)
         d = (math.cos(b) * e * 0.8, math.sin(b) * e * 0.8 - 0.35, 0.9)
         flower(s, kind, head, d, k * rnd.uniform(0.85, 1.15), np.array(c[:3]) * rnd.uniform(0.82, 1.12), a)
         if greens:
-            bloom.spray(s, foot + (head - foot) * 0.5, d, r * 0.5, (*np.array(srgb(bloom.GREENS[i % 3])), a * 0.5), bloom.LEAF)
+            bloom.spray(s, foot + (head - foot) * 0.5, d, r * 0.5, (*np.array(srgb(bloom.GREENS[i % 3])), (a if glow is None else glow) * 0.8), bloom.LEAF)

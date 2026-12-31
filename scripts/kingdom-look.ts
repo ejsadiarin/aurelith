@@ -55,6 +55,7 @@ const POSES: Array<[string, P, P]> = [
   ['44-cherry-4', ...before('cd-tree-h', 9, -2, 2.2, 3, 2)],
   ['44-arch-1', on(296, 0, 24), on(262, 6, 26)],
   ['44-lamp', ...before('cd-lamp', 2.6, 0.6, 3.3, 3.2)],
+  ['44-wares', ...before('cd-yard-wares', 2.8, 0.6, 1.9, 0.5)],
   ['44-seat', ...before('cd-yard-seat', 3.4, 1.2, 1.7, 0.5)],
   ['43-seats', on(330, 0, 19.2), on(330, -14, 17)],
   ['43-street', on(300, 60, 24), on(262, 82, 22)],
