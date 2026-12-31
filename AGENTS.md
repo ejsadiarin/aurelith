@@ -234,7 +234,7 @@ hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the ga
 **What each check proves, its switches and its debug calls: `docs/VERIFICATION.md`; search it** (`grep -n -A12 'blades:check' docs/VERIFICATION.md`).
 
 - `npm run gates -- --base origin/main --dry-run` names the checks a change needs and why; without `--dry-run` it runs them. **Look at `free -h` first**: a game window takes
-  about 1.7 GB. `smoke` and `hudEditor` open several: run them alone (`--jobs 1 --only smoke,hudEditor`), the others with `--jobs 2`. Too much at once has frozen orion.
+  about 1.7 GB. `smoke` and `hudEditor` open several: the tool runs them alone; the others with `--jobs 2`. Too much at once has frozen orion.
 - One area while working: `npm run <name>:check` (combat, blades, arcane, hands, defence, elements, aim, rivals, combos, styles, pairs, bow, builds, vrm, run, enemy, village, …),
   most with `<NAME>_ONLY=…` for a part and `SMOKE_URL=` for a preview that already runs.
 - What a check is for (owner, 2026-12-27): only what is needed. It must be able to fail, plays and doesn't take pictures, and takes its lists from the game's own tables.

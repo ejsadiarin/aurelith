@@ -19,7 +19,7 @@ export interface Gate {
   triggers: readonly string[];
   /** Needs a browser (gets the shared preview through SMOKE_URL). */
   browser: boolean;
-  /** Safe to run beside other parallel gates: no fps or timing assertions. */
+  /** Safe to run beside other parallel gates: no fps or timing assertions, and one game window only. */
   parallel?: boolean;
   /** Extra environment for the child process. */
   env?: Readonly<Record<string, string>>;
@@ -31,7 +31,8 @@ export const GATES: readonly Gate[] = [
   { id: 'test', script: 'test', triggers: [], browser: false },
   // The GPU route (`launchChromium`: WSLg on the Windows box, headless ANGLE GL-EGL
   // on native Linux); the software-GL default takes ~20 min under WSL.
-  { id: 'smoke', script: 'smoke', triggers: [], browser: true, parallel: true, env: { SMOKE_GPU: '1' } },
+  // It opens several game windows of 2 GB each, as `hudEditor` does: beside another check that has filled the laptop's memory twice.
+  { id: 'smoke', script: 'smoke', triggers: [], browser: true, env: { SMOKE_GPU: '1' } },
   { id: 'hud', script: 'hud:metrics', triggers: ['src/ui/', 'src/style.css', 'index.html'], browser: true, parallel: true },
   {
     // #151: every HUD part resized with the real mouse at three screen sizes, and kept.
@@ -39,7 +40,6 @@ export const GATES: readonly Gate[] = [
     script: 'hud:editor',
     triggers: ['src/ui/HudEditor.ts', 'src/ui/hud.css', 'src/ui/anime.css', 'src/ui/relic.css', 'src/ui/SettingsSheet.ts', 'src/core/settings.ts', 'src/core/SettingsLayer.ts', 'index.html'],
     browser: true,
-    parallel: true,
   },
   {
     // #255: every dash ends where its arrow says, through lanterns and fences, not through houses.
