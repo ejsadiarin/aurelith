@@ -6,7 +6,7 @@
  *   → water (#128): clear surfaces that bend, tint and mirror the frame, only while in view
  *   → matter (#78): lit volumes, ice and water over the frame, only while some is alive
  *   → one merged EffectPass: mipmap bloom · god rays · tone mapping (neutral)
- *     · anime LUT grade · vignette · dither
+ *     · anime LUT grade · grey-blue night (`NightGrade`) · vignette · dither
  *   → shock-wave distortion (#16), enabled only while a ripple plays
  *   → SMAA (Settings → Anti-aliasing; off with MSAA, never both)
  *   → impact frames (#6), enabled only while one is playing
@@ -34,6 +34,7 @@ import {
 } from 'postprocessing';
 import { N8AOPostPass } from 'n8ao';
 import { ImpactEffect, type ImpactMode, type ImpactOptions } from './ImpactEffect';
+import { NightGrade } from './NightGrade';
 import { PAL } from '../world/palette';
 import { mood } from '../world/anime/moods';
 import { MatterPass } from '../visuals/vfx/matter/MatterPass';
@@ -230,7 +231,7 @@ export class PostFx {
     this.toneMapping = new ToneMappingEffect({ mode: ToneMappingMode.NEUTRAL });
     this.lut = new LUT3DEffect(animeLut(), { tetrahedralInterpolation: false });
     this.vignette = new VignetteEffect({ offset: 0.32, darkness: 0.16 });
-    this.mainPass = new EffectPass(camera, this.bloom, this.godRays, this.toneMapping, this.lut, this.vignette);
+    this.mainPass = new EffectPass(camera, this.bloom, this.godRays, this.toneMapping, this.lut, new NightGrade(), this.vignette);
     this.mainPass.dithering = true;
     this.composer.addPass(this.mainPass);
 
