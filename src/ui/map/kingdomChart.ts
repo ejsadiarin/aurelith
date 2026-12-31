@@ -3,6 +3,7 @@
  * worker can make it and hand it over whole. The map has no positions of its own: a moved house moves here as well.
  */
 import { kingdomPlan, KINGDOM, LOT, TONE, type KingdomPlan } from '../../world/kingdom/plan';
+import { GRID, type Fields } from './paint';
 
 /** Roofs by whom they shelter: people, crafts and taverns, nobles, villagers. */
 export const ROOF = { folk: 0, craft: 1, noble: 2, village: 3 } as const;
@@ -158,6 +159,16 @@ export interface HeightGrid {
   step: number;
   x0: number;
   z0: number;
+}
+
+export const gridOf = ({ height, n, rows, sheet }: Fields): HeightGrid => ({ height, n, rows, step: GRID, x0: sheet.x0, z0: sheet.z0 });
+
+/** The kingdom's page before its painting: heights, coast and colours of its land, and the plan laid on it. */
+export interface Survey {
+  land: Pick<Fields, 'height' | 'coast' | 'tint'>;
+  chart: KingdomChart;
+  /** The whole page's ground, painted (RGBA); null where there is no other core for it. */
+  ground: Uint8ClampedArray<ArrayBuffer> | null;
 }
 
 export function kingdomChart(g: HeightGrid): KingdomChart {

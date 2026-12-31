@@ -6,7 +6,7 @@ import { chartOf } from '../src/ui/map/kingdomChart';
 import { AREAS, KINGDOM_AREAS, KINGDOM_PLACES, MARKS, PLACES } from '../src/ui/map/places';
 import { pageAt, past, SHEETS } from '../src/ui/map/sheets';
 import { KINGDOM, kingdomPlan, onAxis, VILLAGES } from '../src/world/kingdom/plan';
-import { WORLD_HALF } from '../src/world/atlas';
+import { inland, ISLANDS, WORLD_HALF } from '../src/world/atlas';
 import { COURT } from '../src/world/court';
 import { regionAt } from '../src/world/regions';
 import { SHRINE_POS } from '../src/world/Terrain';
@@ -54,6 +54,15 @@ describe('the kingdom’s page (#265)', () => {
     for (const p of [...KINGDOM_PLACES, ...KINGDOM_AREAS]) expect(past(SHEETS.kingdom, p.x, p.z), p.id).toBeLessThan(-100);
     for (const v of VILLAGES) expect(KINGDOM_PLACES.find((p) => p.id === `village-${v.id}`)).toMatchObject({ x: v.x, z: v.z, name: v.name });
     for (const id of ['world', 'kingdom'] as const) expect(MARKS[MARKS[id].sign.to].sign.to).toBe(id);
+  });
+
+  it('shows islands whole or not at all', () => {
+    const { kingdom } = SHEETS;
+    for (const i of ISLANDS) {
+      const whole = past(kingdom, i.x, i.z) < -150 - i.r;
+      expect(inland(i.x, i.z, kingdom.isles) > 0, `${i.x}`).toBe(whole);
+      expect(inland(i.x, i.z)).toBeGreaterThan(0);
+    }
   });
 
   it('takes streets, houses and water from the plan', () => {

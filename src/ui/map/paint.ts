@@ -143,7 +143,7 @@ export function* sampleWorld(f: Fields): Generator<void, void> {
     for (let i = 0; i < f.n; i++) {
       const x = x0 + i * GRID;
       f.height[j * f.n + i] = height(x, z);
-      f.coast[j * f.n + i] = Math.max(-500, Math.min(500, inland(x, z)));
+      f.coast[j * f.n + i] = Math.max(-500, Math.min(500, inland(x, z, f.sheet.isles)));
       if ((i & 127) === 127) yield;
     }
   }

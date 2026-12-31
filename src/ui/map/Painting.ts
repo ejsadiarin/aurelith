@@ -6,7 +6,7 @@
  */
 import { marginArt, paintMargin, type MarginArt } from './margin';
 import { makeFields, paintGround, paintStamps, sampleWorld, type Fields, type Woods } from './paint';
-import type { Sheet } from './sheets';
+import { sizeOf, type Sheet } from './sheets';
 import { LEVELS_OF_WOOD, thin, type WorldTree } from './woods';
 
 /** Finer squares: canvas pixels a metre of each level. */
@@ -56,15 +56,19 @@ export class MapPainting {
   private readonly tiles = new Map<string, HTMLCanvasElement>();
   private running = false;
   private started = false;
+  /** The whole chart's ground as another core painted it (RGBA), until it is on the canvas. */
+  ground: Uint8ClampedArray<ArrayBuffer> | null = null;
+  /** That ground lies on the canvas: the minimap needs no squares of its own meanwhile. */
+  private grounded = false;
 
-  /** `sampled`: once the land is known, for a page that waits for more before it can be painted (`setTrees` then begins it). */
+  /** `survey`: fills the fields itself, off this thread, for a page that waits for more before it can be painted (`setTrees` then begins it). */
   constructor(
     readonly sheet: Sheet,
     readonly drawLines: DrawLines,
-    private readonly sampled?: (fields: Fields) => void,
+    private readonly survey?: (fields: Fields) => void,
   ) {
-    const { x0, z0, x1, z1, ppm, margin } = sheet;
-    [this.base, this.baseCtx] = canvasOf(Math.round((x1 - x0) * ppm), Math.round((z1 - z0) * ppm));
+    const { margin } = sheet;
+    [this.base, this.baseCtx] = canvasOf(...sizeOf(sheet));
     [this.margin, this.marginCtx] = canvasOf(margin.w, margin.h);
     this.art = marginArt(sheet);
     this.fields = makeFields(sheet);
@@ -76,9 +80,10 @@ export class MapPainting {
     const { margin } = sheet;
     if (x0 < sheet.x0 || z0 < sheet.z0 || x1 > sheet.x1 || z1 > sheet.z1) ctx.drawImage(this.margin, margin.x0, margin.z0, margin.x1 - margin.x0, margin.z1 - margin.z0);
     ctx.drawImage(this.base, sheet.x0, sheet.z0, sheet.x1 - sheet.x0, sheet.z1 - sheet.z0);
+    if (this.waiting) return null;
     // The minimap wants its own ground before the whole chart is done; the big map waits for that first.
     const fine = needed > sheet.ppm * 1.3;
-    if (eager ? !fine && this.ready : !fine || !this.ready) return null;
+    if (eager ? !fine && (this.ready || this.grounded) : !fine || !this.ready) return null;
     const level = eager ? LEVELS[0] : (LEVELS.find((ppm) => ppm >= needed * 0.75) ?? LEVELS[LEVELS.length - 1]);
     return this.drawTiles(ctx, level, s, x0, z0, x1, z1, eager);
   }
@@ -98,21 +103,28 @@ export class MapPainting {
   warm(): void {
     if (this.started) return;
     this.started = true;
-    this.enqueue({ key: 'fields', steps: sampleWorld(this.fields), done: () => this.sampled?.(this.fields), eager: true });
+    if (this.survey) this.survey(this.fields);
+    else this.enqueue({ key: 'fields', steps: sampleWorld(this.fields), done: () => undefined, eager: true });
     this.enqueue({ key: 'margin', steps: paintMargin(this.sheet, this.marginCtx), done: () => undefined });
+  }
+
+  /** Without its land and trees a page that waits is not begun. */
+  private get waiting(): boolean {
+    return this.survey !== undefined && this.trees === 0;
   }
 
   /** See that the whole chart is painted or on its way; safe to call again. */
   prepare(): void {
     this.warm();
-    // Without its trees a page that waits is not begun.
-    if (this.sampled && this.trees === 0) return;
+    if (this.waiting) return;
     if (!this.ready && !this.jobs.some((j) => j.key === 'base')) this.queueBase();
   }
 
   private queueBase(): void {
     this.ready = false;
-    this.enqueue({ key: 'base', steps: this.paintBase(), done: () => (this.ready = true) });
+    // Its ground came painted: a moment's work, before the washes of the margin.
+    const first = this.ground !== null;
+    this.enqueue({ key: 'base', steps: this.paintBase(), done: () => (this.ready = true), eager: first }, first);
   }
 
   /**
@@ -201,8 +213,16 @@ export class MapPainting {
     const { x0, z0, ppm } = this.sheet;
     const { width, height } = this.base;
     const mpp = 1 / ppm;
-    const image = this.baseCtx.createImageData(width, strip);
-    for (let top = 0; top < height; top += strip) {
+    if (this.ground) {
+      this.baseCtx.putImageData(new ImageData(this.ground, width, height), 0, 0);
+      this.ground = null;
+      this.grounded = true;
+      this.version++;
+      this.onPaint();
+      yield;
+    }
+    const image = this.grounded ? null : this.baseCtx.createImageData(width, strip);
+    for (let top = 0; image && top < height; top += strip) {
       const rows = Math.min(strip, height - top);
       yield* paintGround(this.fields, image.data, width, rows, x0, z0 + top * mpp, mpp);
       this.baseCtx.putImageData(image, 0, top, 0, 0, width, rows);

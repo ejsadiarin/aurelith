@@ -4,30 +4,41 @@
  */
 import { drawGroundLines, shapes } from './draw';
 import { drawKingdom, kingdomArt, type KingdomArt } from './drawKingdom';
-import { kingdomChart, WOOD_LOOKS, type HeightGrid, type KingdomChart } from './kingdomChart';
+import { gridOf, kingdomChart, WOOD_LOOKS, type Survey } from './kingdomChart';
 import { MapPainting } from './Painting';
-import { GRID, type Fields } from './paint';
+import { makeFields, sampleWorld, type Fields } from './paint';
+import { ISLANDS } from '../../world/atlas';
 import { nearKingdom, SHEETS, type SheetId } from './sheets';
 import type { WorldTree } from './woods';
 
-/** The plan, laid out on another core; here, if there is none. */
-function chartAhead(grid: HeightGrid): Promise<KingdomChart> {
+/** The land sampled and the plan laid on it, on another core; here in small bites, if there is none. */
+function surveyKingdom(): Promise<Survey> {
   return new Promise((resolve) => {
-    const alone = (): void => resolve(kingdomChart(grid));
-    if (typeof Worker === 'undefined') return alone();
+    const alone = async (): Promise<void> => {
+      const fields = makeFields(SHEETS.kingdom);
+      let since = performance.now();
+      for (const _ of sampleWorld(fields)) {
+        void _;
+        if (performance.now() - since < 4) continue;
+        await new Promise((next) => setTimeout(next, 12));
+        since = performance.now();
+      }
+      resolve({ land: fields, chart: kingdomChart(gridOf(fields)), ground: null });
+    };
+    if (typeof Worker === 'undefined') return void alone();
     try {
       const worker = new Worker(new URL('./kingdom.worker.ts', import.meta.url), { type: 'module' });
-      worker.onmessage = (event: MessageEvent<KingdomChart>) => {
+      worker.onmessage = ({ data }: MessageEvent<Survey>) => {
         worker.terminate();
-        resolve(event.data);
+        resolve(data);
       };
       worker.onerror = () => {
         worker.terminate();
-        alone();
+        void alone();
       };
-      worker.postMessage(grid);
+      worker.postMessage(null);
     } catch {
-      alone();
+      void alone();
     }
   });
 }
@@ -68,9 +79,22 @@ export class MapBook {
     return page;
   }
 
-  /** The land is sampled: lay the plan on it, then paint the page with all its trees. */
-  private async survey(page: MapPainting, { height, n, rows, sheet }: Fields): Promise<void> {
-    const chart = await chartAhead({ height, n, rows, step: GRID, x0: sheet.x0, z0: sheet.z0 });
+  /** Survey the kingdom before anybody is there (another core's work); its page is painted only once it is wanted. */
+  ahead(): Promise<Survey> {
+    return (this.surveyed ??= surveyKingdom());
+  }
+
+  private surveyed: Promise<Survey> | null = null;
+
+  /** The land and the plan on it; then the page is painted with all its trees. */
+  private async survey(page: MapPainting, fields: Fields): Promise<void> {
+    const survey = await this.ahead();
+    const { land, chart } = survey;
+    page.ground = survey.ground;
+    survey.ground = null;
+    fields.height = land.height;
+    fields.coast = land.coast;
+    fields.tint = land.tint;
     this.art = kingdomArt(chart);
     const trees = this.trees;
     for (let i = 0; i < chart.woods.length; i += 4) trees.push({ x: chart.woods[i], z: chart.woods[i + 1], look: WOOD_LOOKS[chart.woods[i + 3]], scale: chart.woods[i + 2] });
@@ -82,7 +106,9 @@ export class MapBook {
   /** The world's trees are known: the first page is painted with them. */
   setTrees(trees: readonly WorldTree[]): void {
     const { x0, x1, z0, z1 } = SHEETS.kingdom;
-    this.trees = trees.filter((t) => t.x < x1 && t.x > x0 && t.z > z0 && t.z < z1);
+    // An island the page leaves out takes its trees with it.
+    const gone = ISLANDS.filter((i) => !SHEETS.kingdom.isles!.includes(i));
+    this.trees = trees.filter((t) => t.x < x1 && t.x > x0 && t.z > z0 && t.z < z1 && !gone.some((i) => Math.hypot(t.x - i.x, t.z - i.z) < i.r * 1.6));
     this.world.setTrees(trees);
   }
 

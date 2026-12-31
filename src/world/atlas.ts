@@ -97,13 +97,13 @@ export const ISLANDS = plan.islands;
 /** Nothing of the sea lies north of this. */
 const SEA_NORTH = Math.min(...COAST) - 60;
 
-/** Metres inland of the waterline; negative out at sea. Islands count as land. */
-export function inland(x: number, z: number): number {
+/** Metres inland of the waterline; negative out at sea. Islands count as land (`isles`: which of them). */
+export function inland(x: number, z: number, isles: typeof ISLANDS = ISLANDS): number {
   const far = coastZ(x) - z;
   if (z < SEA_NORTH - 300 || far > 300) return Math.min(far, inletAt(x, z));
   let d = far + (fbm2(x * 0.009 + 4.7, z * 0.009 - 2.1, 3) - 0.5) * 44;
   if (far < 0) {
-    for (const i of ISLANDS) {
+    for (const i of isles) {
       const r = Math.hypot(x - i.x, z - i.z);
       if (r < i.r * 1.9 + 200) d = Math.max(d, i.r - r + (noise2(x * 0.03 + 7, z * 0.03) - 0.5) * i.r * 0.5);
     }

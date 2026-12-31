@@ -2,7 +2,7 @@
  * The pages of the map (#137, #265): which piece of the world each shows, and how finely it is painted. Pure.
  * The Halo Fields and the lands round them are the first page; the kingdom of knights in the west has one of its own.
  */
-import { WORLD_HALF } from '../../world/atlas';
+import { ISLANDS, WORLD_HALF } from '../../world/atlas';
 import { KINGDOM, VILLAGES } from '../../world/kingdom/plan';
 import { fbm2, noise2, smoothstep } from '../../world/noise';
 
@@ -21,6 +21,8 @@ export interface Sheet {
   margin: { x0: number; z0: number; x1: number; z1: number; w: number; h: number };
   /** Fewest trees for which a patch of the whole chart shows one, if not `LEVELS_OF_WOOD`'s: open country keeps its groves. */
   lone?: number;
+  /** The islands it shows, if not all: one that its edge would cut through is left to the other page. */
+  isles?: typeof ISLANDS;
   /** A second colour of its own over the ground's. */
   wash?: (out: number[], x: number, z: number) => void;
   /** 1 where the ground is a garden: neither contour lines nor bare rock. */
@@ -74,12 +76,16 @@ const KINGDOM_SHEET: Sheet = {
   z1: 1230,
   ppm: 0.68,
   lone: 1,
+  isles: ISLANDS.filter((i) => i.x + i.r * 1.6 < -600 - 150),
   margin: { x0: -5800, z0: -1510, x1: 2200, z1: 2290, w: 492, h: 234 },
   wash: kingdomWash,
   smooth: inCity,
 };
 
 export const SHEETS: Readonly<Record<SheetId, Sheet>> = { world: WORLD, kingdom: KINGDOM_SHEET };
+
+/** The whole painting's size, px. */
+export const sizeOf = (s: Sheet): [number, number] => [Math.round((s.x1 - s.x0) * s.ppm), Math.round((s.z1 - s.z0) * s.ppm)];
 
 /** Metres past the painted ground's edge; negative inside. */
 export const past = (s: Sheet, x: number, z: number): number => Math.max(s.x0 - x, x - s.x1, s.z0 - z, z - s.z1);
