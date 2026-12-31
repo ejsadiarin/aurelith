@@ -33,6 +33,9 @@ const HALF = Math.PI / 2;
 
 const STEM = new THREE.CylinderGeometry(0.2, 0.26, 3, 6).translate(0, 1.4, 0);
 
+/** The lantern beside a common house's door (caldrath.py `common`): to the side, before the middle; metres. */
+const DOOR_LAMPS: Readonly<Record<string, readonly [number, number]>> = { 'cd-common-a': [-0.46, 4.1], 'cd-common-b': [0.92, 4.3], 'cd-common-c': [0.69, 4.5], 'cd-common-d': [-1.24, 4.4] };
+
 /** Caldrath's real houses and streets, from assets-src/blender/world/caldrath.py. Every kind is one instanced draw. Solid. */
 export class CapitalScene {
   readonly group = new THREE.Group();
@@ -217,6 +220,13 @@ export class CapitalScene {
       } else if (name === 'cd-fountain') glow(x, y + 1.5, z, 15, 0.8);
       else if (name === 'cd-bridge') for (const a of [-10, 10]) for (const b of [-12, 0, 12]) glow(x + (fx * b + fz * a) * size, y + 2 * size, z + (fz * b - fx * a) * size, 8.5, 1.5);
       else if (name === 'cd-oath') glow(x + fx * 3, y + 1.5, z + fz * 3, 11, 2.4);
+    }
+    // The lantern beside every house's door lights its wall and the step. Last: where there are too many, these go first.
+    for (const [name, [side, ahead]] of Object.entries(DOOR_LAMPS)) {
+      for (const m of this.stands.get(name) ?? []) {
+        p.set(side, 1.7, ahead).applyMatrix4(m);
+        glow(p.x, p.y, p.z, 4.8, 2.2);
+      }
     }
   }
 

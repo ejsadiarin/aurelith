@@ -286,7 +286,7 @@ export class AirPass extends Pass {
   private strides = 14;
   /** #274: what a polished floor mirrors, at half size; only pixels with polish walk. */
   private readonly mirror: THREE.ShaderMaterial;
-  private readonly mirrored = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter });
+  private readonly mirrored = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
 
   constructor(private readonly view: THREE.PerspectiveCamera) {
     super('AirPass');
@@ -389,7 +389,8 @@ export class AirPass extends Pass {
               float o = sqrt((float(i) + 0.5) / 18.0);
               float turn = float(i) * 2.3999632;
               float w = exp(-o * o * 2.2);
-              vec4 l = texture2D(uMirror, vUv + vec2(cos(turn) * 0.013, sin(turn) * reach) * o);
+              // Each seed reads a patch as wide as the way to the next: a small lamp is a streak, not a row of dots.
+              vec4 l = textureLod(uMirror, vUv + vec2(cos(turn) * 0.013, sin(turn) * reach) * o, 2.3);
               sum += vec4(l.rgb * l.a, l.a) * w;
               all += w;
             }

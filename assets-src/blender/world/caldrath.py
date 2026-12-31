@@ -406,7 +406,12 @@ def common(name, wide, deep, h1, h2, rise, seed, cross=True):
     # What makes it somebody's house: painted shutters, a carved board under the storey, a roof over the door, a trade's sign.
     shutters(s, small, -y, h1 + 0.95, 0.8, 1.2, seed)
     shutters(s, -side * wide * 0.24, f, 1.05, 1.15, 1.2, seed, stone=True)
-    frieze(s, -x, x, -y - 0.02, h1 - 0.34)
+    # Low enough for its carving, high enough for the beams' ends under it.
+    frieze(s, -x, x, -y - 0.02, h1 - 0.24, 0.2)
+    for i in range(round(wide / 1.3) + 1):
+        q = -x + 0.2 + (wide - 0.4) * i / round(wide / 1.3)
+        stick(s, (q, -y - 0.06, h1 - 0.36), (q, f, h1 - 0.36), 0.2, 0.2, TIMBER_L)
+        stick(s, (q, -y + 0.04, h1 - 0.46), (q, f, h1 - 0.86), 0.15, 0.15, TIMBER)
     hood(s, dx, f, 2.68 if h1 > 3.2 else 2.5, 1.95, 0.92)
     if seed % 2 == 0:
         sign(s, side * -(x - 0.12), -y, h1 + 2.0)
