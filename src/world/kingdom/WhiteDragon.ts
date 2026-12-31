@@ -108,7 +108,7 @@ const SIT: Pose = {
 };
 /** Its chin is being scratched: the neck laid out beside the throne, so that the hall sees them, its jaw at the height of a man's chest. */
 export const TEND: Pose = {
-  breast: [0.15, 0.1, 1], neck1: [0.6, 0.15, 0.8], neck2: [0.85, 0, 0.55], neck3: [0.85, -0.1, 0.5], neck4: [0.6, -0.36, 0.75], neck5: [0.3, -0.3, 0.92], head: [0, -0.05, 0.99],
+  breast: [0.15, 0.1, 1], neck1: [0.6, 0.15, 0.8], neck2: [0.85, 0, 0.55], neck3: [0.85, -0.1, 0.5], neck4: [0.7, -0.33, 0.62], neck5: [0.55, -0.24, 0.8], head: [0.42, 0.02, 0.9],
 };
 /** Seconds it takes to lay its head down to him, and to raise it again. */
 const TO_HIM = 3.4;

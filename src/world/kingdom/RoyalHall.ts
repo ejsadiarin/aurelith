@@ -3,6 +3,8 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Physics } from '../../physics/Physics';
 import type { Piece } from '../anime/Places';
 import { mood } from '../anime/moods';
+import { daylight } from '../anime/royal';
+import { waxed } from '../anime/AirPass';
 import { LAIR, WhiteDragon } from './WhiteDragon';
 
 /** Metres from the gate's veil at which it begins to clear, and at which it is gone. */
@@ -89,8 +91,10 @@ export class RoyalHall {
     this.outside.visible = far < (this.dragon?.home ? SEEN : SEEN_FLYING);
     this.dragon?.update(dt, this.heroIn.copy(this.hero).applyMatrix4(this.inverse));
     this.group.visible = far < SEEN && y > -30;
+    waxed.value = (1 - THREE.MathUtils.smoothstep(z, 20, 30)) * (1 - THREE.MathUtils.smoothstep(Math.abs(x), 15, 18)) * (z > -32 && y > -2 && y < 40 ? 1 : 0);
     if (!this.group.visible) return;
     const day = 1 - Math.min(1, mood.shares[2] * 0.45 + mood.shares[3]);
+    daylight.value = day;
     // By night the coloured glass is dark and only the fires are left.
     this.pane.color.setRGB(0.1 + 1.1 * day, 0.11 + 1.05 * day, 0.2 + 0.95 * day);
     this.shaft.color.setScalar(day);

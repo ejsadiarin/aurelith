@@ -3,7 +3,9 @@ import { migrateSave, Pilgrim, SAVE_VERSION } from '../src/game/Pilgrim';
 import type { SaveData } from '../src/game/types';
 import { seatBetween, type Seat } from '../src/visuals/hero/RestPose';
 import { kingPlace, kingSays, kingVoice, kingWish, mayMove, UNSEEN } from '../src/world/kingdom/king';
-import { LOUNGE, UPRIGHT } from '../src/world/kingdom/KingBody';
+import { IN_CITY, LOUNGE, UPRIGHT } from '../src/world/kingdom/KingBody';
+import { kingdomPlan, onAxis } from '../src/world/kingdom/plan';
+import { Terrain, VALLEY_LAYOUT } from '../src/world/Terrain';
 
 const HOURS = Array.from({ length: 48 }, (_, i) => i / 2);
 
@@ -23,6 +25,25 @@ describe('where Darius is (#276)', () => {
     expect(mayMove([165, 0], a, b)).toBe(true);
     expect(mayMove([UNSEEN - 5, 0], a, b)).toBe(false);
     expect(mayMove([330 - UNSEEN + 5, 0], a, b)).toBe(false);
+  });
+});
+
+describe('in the city he stands in nobody\'s way (#276)', () => {
+  const terrain = new Terrain(VALLEY_LAYOUT);
+  const { people } = kingdomPlan((x, z) => terrain.baseHeightAt(x, z), 'built');
+  const [x, z] = onAxis(IN_CITY.f, IN_CITY.s);
+  it('no walk leads through him, and nobody stands where he does', () => {
+    let least = Infinity;
+    for (const p of people) {
+      const pts = p.walk?.pts ?? [[p.x, p.z] as const];
+      for (let i = 0; i < pts.length; i++) {
+        const [a, b] = [pts[i], pts[Math.min(i + 1, pts.length - 1)]];
+        const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
+        const k = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+        least = Math.min(least, Math.hypot(a[0] + dx * k - x, a[1] + dz * k - z));
+      }
+    }
+    expect(least).toBeGreaterThan(0.8);
   });
 });
 

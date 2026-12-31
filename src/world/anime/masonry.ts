@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { daylight, ROYAL_COLOR, ROYAL_FLOOR, ROYAL_PARS } from './royal';
 import { WAYS_COLOR, WAYS_PARS, waysUniforms } from './ways';
 
 /**
@@ -78,6 +79,9 @@ const COLOR = /* glsl */ `
     float maFar = length(vViewPosition);
     vec3 maC = diffuseColor.rgb;
     vec2 maWall = abs(maN.x) > abs(maN.z) ? vec2(vMaP.z, vMaP.y) : vec2(vMaP.x, vMaP.y);
+#ifdef MA_HALL
+${ROYAL_COLOR}
+#endif
     if (vMaA > 0.88) {
       bool lying = abs(maN.y) > 0.7;
       vec2 q = lying ? vMaP.xz : maWall;
@@ -149,6 +153,9 @@ ${WAYS_COLOR}
       maC *= 0.86 + 0.28 * (maNoise(q * 0.6 + 9.0) * 0.65 + maNoise(q * 1.7 + 14.0) * 0.35);
       maC *= 1.0 - 0.46 * seam;
       maRough = 0.72;
+#ifdef MA_HALL
+${ROYAL_FLOOR}
+#endif
     } else if (vMaA > 0.38) {
       vec2 q = vMaP.xz;
       float r = length(q);
@@ -321,33 +328,37 @@ const KINDS = {
 /** Seconds, for what hangs in the wind; `updateAir` keeps it. */
 export const breeze = { value: 0 };
 
-/** All kinds but `ways` share one program: they differ in their uniforms. */
+/** All kinds but `ways` and `hall` share one program: they differ in their uniforms. */
 /** `flood`: a castle lit from its foot by fires, as strong as `emissive` says; its own middle is x = z = 0, its floor y = 0. */
 export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 });
   material.name = `masonry-${kind}`;
   const ways = kind === 'ways';
+  const hall = kind === 'hall';
   if (ways) material.defines = { ...material.defines, MA_WAYS: '' };
-  if (kind === 'hall') material.emissive.setRGB(0.66, 0.58, 0.48);
+  if (hall) material.defines = { ...material.defines, MA_HALL: '' };
+  if (hall) material.emissive.setRGB(0.6, 0.53, 0.45);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.maBlock = { value: KINDS[kind].block };
     shader.uniforms.maCalm = { value: KINDS[kind].calm };
     shader.uniforms.maSlab = { value: KINDS[kind].slab };
     shader.uniforms.maBreeze = breeze;
     shader.uniforms.maFlood = { value: flood ? 1 : 0 };
+    if (hall) shader.uniforms.maDay = daylight;
     if (ways) Object.assign(shader.uniforms, waysUniforms());
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float maBreeze;\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;\nvarying float vMaOwn;')
+      .replace('#include <common>', '#include <common>\nuniform float maBreeze;\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;\nvarying float vMaOwn;\n#ifdef MA_HALL\nvarying vec3 vMaV;\nvarying vec3 vMaW;\n#endif')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef MA_HALL\n  vMaV = (vec4(-mvPosition.xyz, 0.0) * viewMatrix).xyz;\n  vMaW = (vec4(normalize(transformedNormal), 0.0) * viewMatrix).xyz;\n#endif')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;\n  vMaOwn = 0.0;\n  // Banners (a trace of alpha, caldrath_castle.py): waves run down the cloth, each hangs in a wind of its own.\n  if (color.a > 0.012 && color.a < 0.028) {\n    float w = dot(position.xz, vec2(0.23, 0.31));\n    transformed += normal * (0.11 * sin(position.y * 0.8 + w + maBreeze * 1.5) + 0.03 * sin(position.y * 1.7 - w * 1.7 + maBreeze * 2.9)) * (0.6 + 0.4 * sin(maBreeze * 0.37 + w * 2.0));\n  }\n#ifdef USE_INSTANCING\n  vMaOwn = fract(sin(dot(floor(instanceMatrix[3].xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);\n  // Laid slabs count from the world, turned pieces too: they run on from bay to bay and from a street into its square.\n  if (abs(vMaA - 0.75) < 0.1) vMaP.xz = (instanceMatrix * vec4(position, 1.0)).xz;\n#endif');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${PARS}${ways ? WAYS_PARS : ''}`)
+      .replace('#include <common>', `#include <common>\n${PARS}${ways ? WAYS_PARS : ''}${hall ? ROYAL_PARS : ''}`)
       // How much the floor mirrors, for `AirPass`: 1 is dull.
-      .replace('#include <opaque_fragment>', ways ? '#include <opaque_fragment>\n  gl_FragColor.a = 1.0 - 0.8 * maGloss;' : '#include <opaque_fragment>')
+      .replace('#include <opaque_fragment>', ways || hall ? '#include <opaque_fragment>\n  gl_FragColor.a = 1.0 - 0.8 * maGloss;' : '#include <opaque_fragment>')
       .replace('#include <color_fragment>', `#include <color_fragment>\n${COLOR}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = maRough;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb * mix(1.0, maFires(vMaP, vMaN), maFlood);' + (ways ? '\n  totalEmissiveRadiance += vec3(0.13, 0.08, 0.034) * maGlint;' : ''))
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb * mix(1.0, maFires(vMaP, vMaN), maFlood);' + (ways ? '\n  totalEmissiveRadiance += vec3(0.13, 0.08, 0.034) * maGlint;' : '') + (hall ? '\n  totalEmissiveRadiance += maShine;' : ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n  normal = normalize(normal + ${ways ? '(viewMatrix * vec4(maTilt, 0.0)).xyz' : 'maTilt'});`);
   };
-  material.customProgramCacheKey = () => `aurelith-masonry-16${ways ? '-ways' : ''}`;
+  material.customProgramCacheKey = () => `aurelith-masonry-17${ways ? '-ways' : hall ? '-hall' : ''}`;
   return material;
 }

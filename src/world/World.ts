@@ -772,9 +772,9 @@ export class World {
   }
 
   /** His body, not in the picture yet: its programs are built first (`enthrone`). */
-  makeKing(make: (castle: THREE.Object3D, ground: (x: number, z: number) => number, dragon: () => WhiteDragon | null) => KingBody): KingBody | null {
+  makeKing(make: (castle: THREE.Object3D, ground: (x: number, z: number) => number, dragon: () => WhiteDragon | null, physics: Physics) => KingBody): KingBody | null {
     if (!this.capital) return null;
-    return make(this.capital.royal.outside, (x, z) => kingdomFloor(x, z, this.terrainField.heightAt(x, z)) + 0.12, () => this.dragon);
+    return make(this.capital.royal.outside, (x, z) => kingdomFloor(x, z, this.terrainField.heightAt(x, z)) + 0.12, () => this.dragon, this.valleyPhysics);
   }
 
   enthrone(king: KingBody): void {

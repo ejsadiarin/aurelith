@@ -246,6 +246,8 @@ export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
 const _clear = new THREE.Color();
 /** Is a polished floor near enough to be walked? `updateAir` asks the plan. */
 const polished = { near: false };
+/** 0 to 1: how far the eye is inside a hall, where a waxed floor mirrors by day as well (`RoyalHall`). */
+export const waxed = { value: 0 };
 
 /** What both steps of the pass know: where a pixel lies, noise, and the light of small lamps. */
 const AIR_COMMON = /* glsl */ `
@@ -568,7 +570,7 @@ export class AirPass extends Pass {
       this.fullscreenMaterial = this.material;
     }
     // By day the stone only shimmers; on Low nothing walks at all.
-    u.uPolish.value = this.strides > 0 && polished.near ? 0.26 + 0.74 * mood.shares[3] : 0;
+    u.uPolish.value = this.strides > 0 && polished.near ? Math.max(0.26 + 0.74 * mood.shares[3], 0.72 * waxed.value) : 0;
     if (u.uPolish.value > 0) {
       const w = Math.max(2, Math.ceil(input.width / 2));
       const h = Math.max(2, Math.ceil(input.height / 2));

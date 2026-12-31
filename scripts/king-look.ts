@@ -1,6 +1,6 @@
 /**
  * King Darius in his scenes (#276): npx tsx scripts/king-look.ts → .shots/king/look-*.jpg
- * SMOKE_URL= a server that runs · ONLY=lounge,grave,dragon,city · HOUR=11
+ * SMOKE_URL= a server that runs · ONLY=hall,lounge,grave,dragon,city · HOUR=11
  * With a dev server as SMOKE_URL, TUNE='K.LOUNGE.yaw = 0.4' changes the poses' numbers before the pictures (K: the module KingBody).
  */
 import { mkdirSync } from 'node:fs';
@@ -18,6 +18,11 @@ const castle = ([x, y, z]: P): P => [cx + ax * z + az * x, FLOOR + y, cz + az * 
 
 /** Pictures: [name, place, grave, hero stands at, eye, look]. By the dragon and in the city eye and look are metres from him, in the castle's axes. */
 const SHOTS: Array<[string, Place, boolean, P, P, P]> = [
+  ['hall-door', 'throne', false, [0, 0, 0], [2.5, 3.0, 24], [0, 6.5, 0]],
+  ['hall-mid', 'throne', false, [0, 0, 9], [-6, 2.4, 13], [1.5, 5, 0]],
+  ['hall-side', 'throne', false, [0, 0, 9], [-3, 3.2, 8], [14, 7, 3]],
+  ['hall-back', 'throne', false, [0, 0, 9], [5, 3, -3], [-3, 7, 22]],
+  ['hall-up', 'throne', false, [0, 0, 9], [0, 3, 14], [0, 30, 2]],
   ['lounge-front', 'throne', false, [0, 0, 9], [0.3, 2.3, 4.6], [0.1, 1.9, 0]],
   ['lounge-left', 'throne', false, [0, 0, 9], [3.4, 2.5, 2.2], [0.1, 1.9, 0]],
   ['lounge-right', 'throne', false, [0, 0, 9], [-3.2, 2.5, 2.2], [0.1, 1.9, 0]],

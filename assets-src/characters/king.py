@@ -248,7 +248,7 @@ def moods():
         eyes = np.clip(1 - brow - mouth, 0, 1)
         left = smooth(o, -14, 14)
         mix = lambda *q: sum(m[i] * (k * np.ones(len(r)))[:, None] for i, k in q)
-        easy = mix((4, mouth * (0.30 + 0.62 * smooth(o, -20, 20))), (5, brow * (1 - left) * 1.25), (3, brow * left * 0.30), (1, eyes * 0.35))
+        easy = mix((1, mouth * (0.5 + 1.9 * smooth(o, -16, 16))), (4, mouth * 0.28 * smooth(o, -8, 18)), (5, brow * (1 - left) * 1.1), (4, brow * left * 0.4), (1, eyes * 0.45))
         cold = mix((3, brow * 1.15), (3, eyes * 0.7), (11, eyes * 0.16))
         m = m.copy()
         m[1], m[3] = easy, cold

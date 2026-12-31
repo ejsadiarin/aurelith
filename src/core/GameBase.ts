@@ -666,7 +666,7 @@ export class GameBase {
     const [{ loadKing }, { KingBody }, sword] = await Promise.all([import('../visuals/vrm'), import('../world/kingdom/KingBody'), this.assets.load<GLTF>('weapon-kingsword')]);
     const rig = await loadKing(this.assets).catch(() => null);
     await new Promise((resolve) => setTimeout(resolve, 60));
-    const king = rig && this.world.makeKing((castle, ground, dragon) => new KingBody(rig, sword, castle, ground, dragon));
+    const king = rig && this.world.makeKing((castle, ground, dragon, physics) => new KingBody(rig, sword, castle, ground, dragon, physics));
     if (!king || !this.pilgrim) return;
     king.talks = this.pilgrim.kingTalks;
     king.onTalked = () => {

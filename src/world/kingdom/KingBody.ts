@@ -1,3 +1,4 @@
+import type * as Rapier from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { seatBetween, type Rest, type Seat } from '../../visuals/hero/RestPose';
@@ -7,6 +8,7 @@ import { readModel } from '../../visuals/hero/procedural/WeaponModels';
 import { CelKit } from '../../visuals/vrm/celKit';
 import type { VrmHeroRig } from '../../visuals/vrm/VrmHeroRig';
 import { Stance } from '../../game/stance';
+import type { Physics } from '../../physics/Physics';
 import { mood } from '../anime/moods';
 import { kingPlace, kingSays, kingVoice, kingWish, mayMove, type KingPlace } from './king';
 import { KingShade } from './kingShade';
@@ -28,11 +30,11 @@ interface Sitting {
 }
 
 /**
- * The throne (`throne` in caldrath_hall.py): seat 1.48 high from z -0.5 to 0.48, armrests at x ±0.78…1.12, their tops 1.98, the step under
+ * The throne (`throne` in caldrath_hall.py): seat 1.48 high from z -0.5 to 0.48 and x ±0.56, armrests at x ±0.56…0.84, their tops 1.98, the step under
  * his feet 0.93. At ease he sits across it, the left leg over the armrest, leaning on his right hand.
  */
 export const LOUNGE: Sitting = {
-  hips: new THREE.Vector3(0.28, 1.62, 0.06),
+  hips: new THREE.Vector3(0.05, 1.62, 0.06),
   yaw: 0.55,
   seat: {
     turns: { pelvis: [-0.25, 0, 0], spine_02: [0.08, 0, 0.05], neck_01: [0.1, -0.12, 0], Head: [0.05, -0.12, -0.12] },
@@ -59,9 +61,9 @@ export const UPRIGHT: Sitting = {
   },
 };
 /** Beside the dragon's chin: which way from it he stands (radians, the castle's), how far (m), how much he is turned from it, how far his hand goes to and fro. */
-export const BY_CHIN = { way: -1.5, far: 0.62, aside: -0.35, along: 0.1 };
+export const BY_CHIN = { way: -0.75, far: 0.66, aside: -0.35, along: 0.1 };
 /** The sword leans on the throne: grip up, its point on the step. */
-export const SWORD = { at: new THREE.Vector3(-1.43, 0.91, 0.24), turn: new THREE.Euler(0, 1.35, -0.25, 'ZYX') };
+export const SWORD = { at: new THREE.Vector3(-1.15, 0.91, 0.24), turn: new THREE.Euler(0, 1.35, -0.25, 'ZYX') };
 /** The crown, forgotten on the seat when he goes out. */
 export const CROWN = { at: new THREE.Vector3(0.1, 1.5, 0.1), turn: new THREE.Euler(0.05, 0.3, 0.12) };
 /** In the city: before the market's great fountain. */
@@ -109,7 +111,7 @@ export class KingBody {
     localVelocityX: 0, localVelocityZ: 0, elapsed: 0, airflow: new THREE.Vector3(), mood: 'calm', stance: this.easy(),
   };
 
-  constructor(readonly rig: VrmHeroRig, sword: GLTF | null, private readonly castle: THREE.Object3D, ground: (x: number, z: number) => number, private readonly dragon: () => WhiteDragon | null) {
+  constructor(readonly rig: VrmHeroRig, sword: GLTF | null, private readonly castle: THREE.Object3D, ground: (x: number, z: number) => number, private readonly dragon: () => WhiteDragon | null, private readonly physics: Physics) {
     this.group.name = 'king';
     castle.updateWorldMatrix(true, false);
     this.along = _e.setFromQuaternion(castle.getWorldQuaternion(_q)).y;
@@ -209,6 +211,15 @@ export class KingBody {
     return mesh;
   }
 
+  private body: Rapier.Collider | null = null;
+
+  /** Nobody walks through him; on the throne the throne itself is in the way. */
+  private stand(): void {
+    this.physics.removeCollider(this.body);
+    const { x, y, z } = this.rig.root.position;
+    this.body = this.place === 'throne' ? null : this.physics.addCylinder(x, y, z, 0.38, 2);
+  }
+
   /** Put him where he is now, at once. */
   private settle(): void {
     const city = this.place === 'city';
@@ -220,6 +231,7 @@ export class KingBody {
     this.rig.root.position.copy(this.spots[this.place]);
     this.rig.root.rotation.y = this.facing;
     this.rig.resetSprings();
+    this.stand();
   }
 
   /** For pictures and checks. */
@@ -308,6 +320,7 @@ export class KingBody {
       this.spots.dragon.set(_v.x + Math.sin(way) * BY_CHIN.far, this.castle.localToWorld(this.stroke.from.copy(LAIR)).y, _v.z + Math.cos(way) * BY_CHIN.far);
       root.position.copy(this.spots.dragon);
       root.rotation.y = this.facing = way + Math.PI + BY_CHIN.aside;
+      this.stand();
     }
     this.stroke.on = there;
     if (!there) return;
@@ -350,6 +363,8 @@ export class KingBody {
   }
 
   dispose(): void {
+    this.physics.removeCollider(this.body);
+    this.body = null;
     if (this.crown) (this.crown as THREE.Mesh).geometry.dispose();
     this.flame.dispose();
     this.cel.dispose();
