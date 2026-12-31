@@ -104,6 +104,25 @@ export function furniture(): THREE.BufferGeometry {
   return welded(parts);
 }
 
+/** The shop is modelled with a hot bar and a hammer lying on its anvil (`smith()` in caldrath_shops.py): both are in his hands now. `shop`: whatever holds its meshes. */
+export function clearAnvil(shop: THREE.Object3D): void {
+  const { anvil, top } = FORGE;
+  shop.traverse((o) => {
+    const low = o.name === 'cd-shop-smith-glass' ? top - 0.02 : o.name === 'cd-shop-smith' ? top + 0.012 : null;
+    const { geometry } = o as THREE.Mesh;
+    const index = geometry?.getIndex();
+    if (low === null || !index) return;
+    const p = geometry.getAttribute('position');
+    const lies = (i: number): boolean => {
+      const v = index.getX(i);
+      return p.getY(v) > low && p.getY(v) < top + 0.3 && Math.abs(p.getX(v) - anvil.x) < 1.1 && Math.abs(p.getZ(v) - anvil.z) < 0.65;
+    };
+    const kept: number[] = [];
+    for (let i = 0; i < index.count; i += 3) if (!(lies(i) && lies(i + 1) && lies(i + 2))) kept.push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+    if (kept.length < index.count) geometry.setIndex(kept);
+  });
+}
+
 const SPARKS = 56;
 const PUFFS = 12;
 const _m = new THREE.Matrix4();
@@ -112,12 +131,29 @@ const _v = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _c = new THREE.Color();
 const UP = new THREE.Vector3(0, 1, 0);
+const AHEAD = new THREE.Vector3(0, 0, 1);
+const _turn = new THREE.Quaternion();
+
+/** One wisp of steam: soft at its rim, uneven within. */
+function wisp(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext('2d')!;
+  for (const [x, y, r, a] of [[32, 32, 30, 0.5], [22, 28, 18, 0.4], [42, 36, 18, 0.45], [34, 20, 14, 0.35], [28, 44, 15, 0.35]]) {
+    const fade = g.createRadialGradient(x, y, 0, x, y, r);
+    fade.addColorStop(0, `rgba(255,255,255,${a})`);
+    fade.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = fade;
+    g.fillRect(0, 0, 64, 64);
+  }
+  return new THREE.CanvasTexture(canvas);
+}
 
 /** Sparks off the anvil and steam off the tub: two small pools, no light of their own. World space. */
 export class ForgeAir {
   readonly group = new THREE.Group();
   private readonly sparks = new THREE.InstancedMesh(new THREE.OctahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }), SPARKS);
-  private readonly steam = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color: 0xe9eef4, transparent: true, opacity: 0.17, depthWrite: false }), PUFFS);
+  private readonly steam = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ color: 0xe9eef4, map: wisp(), transparent: true, opacity: 0.4, depthWrite: false }), PUFFS);
   private readonly at = new Float32Array(SPARKS * 3);
   private readonly by = new Float32Array(SPARKS * 3);
   /** Seconds still to live, of how many. */
@@ -127,11 +163,14 @@ export class ForgeAir {
   private next = 0;
   private nextPuff = 0;
   private due = 0;
+  /** How the eye stood when it last saw the steam: every wisp faces it. */
+  private readonly eye = new THREE.Quaternion();
   /** Where sparks come to rest. */
   floor = 0;
 
   constructor() {
     this.group.name = 'forge-air';
+    this.steam.onBeforeRender = (_r, _s, camera) => void camera.getWorldQuaternion(this.eye);
     for (const mesh of [this.sparks, this.steam]) {
       mesh.frustumCulled = false;
       this.group.add(mesh);
@@ -190,8 +229,8 @@ export class ForgeAir {
       p.age += dt;
       const k = p.age / 1.9;
       p.at.y += dt * (0.62 - 0.2 * Math.min(1, k));
-      const r = k < 1 ? p.size * (0.5 + 1.5 * k) * Math.min(1, (1 - k) * 2.2) : 0;
-      this.steam.setMatrixAt(i, _m.makeScale(r, r * 0.86, r).setPosition(p.at));
+      const r = k < 1 ? p.size * (0.9 + 2.2 * k) * Math.min(1, (1 - k) * 2.2) : 0;
+      this.steam.setMatrixAt(i, _m.compose(p.at, _q.copy(this.eye).multiply(_turn.setFromAxisAngle(AHEAD, i * 1.7 + p.age * 0.4)), _s.set(r, r, r)));
     });
     this.steam.instanceMatrix.needsUpdate = true;
   }
@@ -199,7 +238,9 @@ export class ForgeAir {
   dispose(): void {
     for (const mesh of [this.sparks, this.steam]) {
       mesh.geometry.dispose();
-      (mesh.material as THREE.Material).dispose();
+      const material = mesh.material as THREE.MeshBasicMaterial;
+      material.map?.dispose();
+      material.dispose();
       mesh.dispose();
     }
     this.group.removeFromParent();
