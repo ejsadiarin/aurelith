@@ -213,7 +213,7 @@ def inlay():
     # From the wall it was drawn for down onto the floor.
     lay = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1.0]])
     crest(s, lay, 0, 0, 0, 6.4, pale)
-    for r, w in ((4.55, 0.05), (4.85, 0.11), (6.1, 0.05)):
+    for r, w in ((4.55, 0.022), (4.85, 0.045), (6.1, 0.022)):
         for i in range(96):
             a, b = i * math.tau / 96, (i + 1) * math.tau / 96
             p = lambda t, k: (math.cos(t) * k, math.sin(t) * k, 0)
@@ -222,7 +222,14 @@ def inlay():
     for i in range(24):
         a = i * math.tau / 24
         c, n = np.array([math.cos(a), math.sin(a), 0]), np.array([-math.sin(a), math.cos(a), 0])
-        quad(s, c * 5.1, c * 5.5 - n * 0.24, c * 5.9, c * 5.5 + n * 0.24, brass, (0, 0, 1))
+        for k in (0.0, 1.0):
+            # Fine outlines, not filled: brass let in, not paint.
+            tip, wing = c * (5.12 + 0.76 * k), 0.2
+            for m in (-1, 1):
+                a_, b_ = tip, c * 5.5 + n * wing * m
+                side = np.cross(b_ - a_, [0, 0, 1.0])
+                side = side / np.linalg.norm(side) * 0.016
+                quad(s, a_ - side, b_ - side, b_ + side, a_ + side, brass, (0, 0, 1))
     put("cd-inlay", s)
 
 

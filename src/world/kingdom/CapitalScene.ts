@@ -212,7 +212,7 @@ export class CapitalScene {
       else if (/gate$/.test(name)) for (const s of [-1, 1]) glow(x + fx * 9 - fz * 6 * s, y + 2, z + fz * 9 + fx * 6 * s, 13, 2.4);
       else if (name === 'cd-fountain-great') {
         // The water's own light on the stones, wide and cool; round it the lanterns on the kerb, warm and close.
-        glowMap.glows.push({ x, y: y + 0.6, z, reach: 19, color: cool, power: 1.7 });
+        glowMap.glows.push({ x, y: y + 0.6, z, reach: 19, color: cool, power: 1.25 });
         for (let i = 0; i < 4; i++) for (const a of [0.36, 0.89, 1.24]) glow(x + Math.cos(a + yaw + i * HALF) * 7.8, y + 0.8, z - Math.sin(a + yaw + i * HALF) * 7.8, 3.4, 1.1);
       } else if (name === 'cd-fountain') glow(x, y + 1.5, z, 15, 0.8);
       else if (name === 'cd-oath') glow(x + fx * 3, y + 1.5, z + fz * 3, 11, 2.4);

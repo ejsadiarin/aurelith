@@ -53,10 +53,12 @@ float fwNoise(vec2 p, float n) {
       float foam = smoothstep(0.26 + 0.3 * thread, 0.0, (1.0 - down) * vColor.g * 10.0) + 0.7 * smoothstep(0.16 + 0.12 * thread, 0.0, y);
       foam = clamp(foam, 0.0, 1.0);
       float k = clamp(max(white * 0.85, foam), 0.0, 1.0);
-      diffuseColor.rgb = mix(mix(vec3(0.16, 0.5, 0.62), vec3(0.05, 0.3, 0.36), uLit), mix(vec3(0.86, 0.97, 1.0), vec3(0.3, 0.75, 0.78), uLit), k);
+      diffuseColor.rgb = mix(mix(vec3(0.16, 0.5, 0.62), vec3(0.06, 0.2, 0.27), uLit), mix(vec3(0.86, 0.97, 1.0), vec3(0.3, 0.75, 0.78), uLit), k);
       diffuseColor.a = mix(0.62 + 0.34 * k, 0.97, uLit);
       // From within: deep where the cloth is thick, brightest at foot and lip.
-      fwGlow = mix(vec3(0.0, 0.075, 0.1), vec3(0.015, 0.32, 0.36), white) * (0.8 + 0.45 * down) + vec3(0.2, 0.5, 0.5) * foam * 0.7 + vec3(0.06, 0.2, 0.2) * smoothstep(0.58, 0.85, thread * 0.55 + hair * 0.45) * fine;
+      // Between the folds the cloth is thin and the night shows: a curtain, not a lamp.
+      float gap = mix(0.3, 1.0, smoothstep(0.24, 0.56, broad * 0.65 + thread * 0.35));
+      fwGlow = (mix(vec3(0.0, 0.04, 0.062), vec3(0.03, 0.17, 0.215), white) * (0.7 + 0.5 * down) * gap + vec3(0.17, 0.33, 0.35) * foam * 0.8) + vec3(0.05, 0.13, 0.14) * smoothstep(0.58, 0.85, thread * 0.55 + hair * 0.45) * fine;
     } else {
       // Rings run out from where the curtain strikes, and foam lies there.
       float out_ = vColor.r * vColor.g * 10.0;
@@ -67,12 +69,12 @@ float fwNoise(vec2 p, float n) {
       float crest = smoothstep(0.6, 0.78, n * 0.55 + m * 0.45 + ripple * 0.18);
       diffuseColor.rgb = mix(vec3(0.1, 0.42, 0.52), vec3(0.88, 0.98, 1.0), clamp(foam + crest * 0.45, 0.0, 1.0));
       diffuseColor.a = 0.88;
-      fwGlow = mix(vec3(0.0, 0.1, 0.13), vec3(0.12, 0.5, 0.5), clamp(foam + crest * 0.5, 0.0, 1.0)) * (0.55 + 0.75 * exp(-out_ * 1.4));
+      fwGlow = mix(vec3(0.0, 0.06, 0.085), vec3(0.1, 0.33, 0.35), clamp(foam + crest * 0.5, 0.0, 1.0)) * (0.55 + 0.75 * exp(-out_ * 1.4));
     }
   }`,
       )
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += fwGlow * uLit;');
   };
-  material.customProgramCacheKey = () => 'aurelith-falling-water-2';
+  material.customProgramCacheKey = () => 'aurelith-falling-water-3';
   return material;
 }

@@ -84,7 +84,7 @@ export const WAYS_COLOR = /* glsl */ `
       // Counted from the castle: two thousand metres from the world's middle the grain would break into stripes.
       vec2 q = vMaP.xz - maCity.xy;
       float px = max(length(fwidth(q)), 0.0004);
-      float near = 1.0 - smoothstep(0.16, 0.6, px);
+      float near = 1.0 - smoothstep(0.07, 0.34, px);
       // What is finer than a hand is only there close by.
       float close_ = 1.0 - smoothstep(0.012, 0.05, px);
       vec2 mw = vec2(dot(q, maCity.zw), dot(q, vec2(-maCity.w, maCity.z)));
@@ -92,9 +92,9 @@ export const WAYS_COLOR = /* glsl */ `
       float chip = rag.x;
       float wear = maFbm(q * 0.33 + 5.0);
       // Joints wander, close up and break open again.
-      vec2 wobble = (vec2(chip, maNoise(q * 6.1 + 57.0)) - 0.5) * 0.034;
+      vec2 wobble = (vec2(chip, maNoise(q * 6.1 + 57.0)) - 0.5) * 0.019;
       float gape = maNoise(q * 1.7 + 71.0);
-      float open = 0.0025 + 0.0085 * smoothstep(0.3, 0.85, gape) + 0.011 * smoothstep(0.7, 0.95, chip);
+      float open = 0.0025 + 0.006 * smoothstep(0.3, 0.85, gape) + 0.008 * smoothstep(0.7, 0.95, chip);
       // The four great streets: how far along, how far beside the middle.
       bool front = abs(mw.x) > abs(mw.y);
       vec2 way = front ? mw : vec2(mw.y, -mw.x);
@@ -196,7 +196,7 @@ export const WAYS_COLOR = /* glsl */ `
           float o_ = polished ? 0.008 : open;
           // A long joint closes to a hair every few stones: it must not run like a rail.
           float shut = polished ? 1.0 : 0.22 + 0.78 * smoothstep(0.34, 0.6, maNoise(vec2((road < 0.0 ? way.x : q.x) * 0.55, floor(slab.w + 0.5 * sign(slab.y)) * 3.7)));
-          seam = max(maLine(slab.x, o_ * (0.4 + 1.2 * maHash(id + 0.4)), px), maLine(slab.y, o_ * shut, px) * (0.45 + 0.55 * shut));
+          seam = max(maLine(slab.x, o_ * (0.7 + 0.6 * maHash(id + 0.4)), px), maLine(slab.y, o_ * shut, px) * (0.45 + 0.55 * shut));
           if (!polished) seam = max(seam, 0.8 * maBroken(id, slab.xy, chip, px));
           vec2 worn = vec2(maWorn(slab.x, o_, wide), maWorn(slab.y, o_, wide)) * sign(slab.xy);
           if (rings || polished) worn.y = maWorn(slab.y, o_, wide) * sign(slab.y);
@@ -300,7 +300,7 @@ export const WAYS_COLOR = /* glsl */ `
       maC = mix(maC, maC * vec3(1.05, 0.96, 0.85), step(b, 0.16) * 0.6 * near);
       // Low light of the sky lies on one shoulder and leaves the other dark, by night too, when no sun shows the form.
       float side = dot(slope, vec2(-0.78, 0.62));
-      maC *= 1.0 + (0.62 * max(side, 0.0) - 0.36 * max(-side, 0.0)) * near;
+      maC *= 1.0 + (0.46 * max(side, 0.0) - 0.36 * max(-side, 0.0)) * near;
       // Chisel, grit and pits in the colour as well, so that shade does not wipe them out.
       maC *= 1.0 + ((stroke.x - 0.5) * 0.2 * hacked + (grit - 0.5) * 0.13 * rough) * close_;
       maC *= 1.0 + (lump.x - 0.5) * 0.16 * near * rough;
@@ -319,7 +319,10 @@ export const WAYS_COLOR = /* glsl */ `
       float stain = smoothstep(0.56, 0.78, maNoise(q * 0.9 + 21.0) * 0.6 + maNoise(q * 2.7 + 4.0) * 0.4);
       maC = mix(maC, maC * vec3(0.76, 0.77, 0.8), stain * 0.6 * smoothstep(0.1, 0.6, rough));
       // The joint: earth, dark where it gapes, here and there green.
-      float deep = seam * (0.42 + 0.22 * smoothstep(0.2, 0.7, gape));
+      // Far off a joint is a soft tone before it could break into dots.
+      seam *= mix(0.3, 1.0, near);
+      cut *= mix(0.3, 1.0, near);
+      float deep = seam * (0.42 + 0.2 * smoothstep(0.2, 0.7, gape));
       maC *= 1.0 - deep;
       maC = mix(maC, vec3(0.17, 0.17, 0.11), seam * near * smoothstep(0.6, 0.85, maNoise(q * 0.45 + 3.0)) * (gloss > 0.6 ? 0.1 : 0.55));
       maC *= 1.0 - 0.38 * cut - 0.45 * crack;

@@ -222,7 +222,7 @@ const now = Object.fromEntries(KEYS.map((k) => [k, 0])) as unknown as Air;
 /** Once a frame, after the mood. */
 export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
   // The capital burns more lamps in one square than a village has: each keeps a small pool of its own, no fog over all.
-  const thin = 1 - 0.55 * THREE.MathUtils.smoothstep(KINGDOM.capital.r + 90 - Math.hypot(hero.x - KINGDOM.capital.x, hero.z - KINGDOM.capital.z), 0, 90);
+  const thin = 1 - 0.68 * THREE.MathUtils.smoothstep(KINGDOM.capital.r + 90 - Math.hypot(hero.x - KINGDOM.capital.x, hero.z - KINGDOM.capital.z), 0, 90);
   for (const k of KEYS) {
     let sum = 0;
     const [dawn, , gold, night] = mood.shares;
@@ -348,7 +348,7 @@ export class AirPass extends Pass {
               vec3 g = glowAt(at, 3.6) * uAir.x;
               g /= 1.0 + 0.28 * max(g.r, max(g.g, g.b));
               // Pale stone gives lamplight back even where the moon does not reach.
-              col += (col * 2.1 + (base.a < 0.985 ? 0.05 : 0.012)) * g * takes;
+              col += (col * 2.1 + (base.a < 0.985 ? 0.034 : 0.012)) * g * takes;
             }
             float close = exp(-dist * 0.0035);
             if (uSky.x > 0.01) {
@@ -380,7 +380,7 @@ export class AirPass extends Pass {
             for (int i = -7; i <= 7; i++) {
               float o = float(i) / 7.0;
               float w = exp(-o * o * 2.2);
-              vec4 l = texture2D(uMirror, vUv + vec2((float(((i + 7) * 7) % 15) - 7.0) * 0.00115, o * reach));
+              vec4 l = texture2D(uMirror, vUv + vec2((float(((i + 7) * 7) % 15) - 7.0) * 0.0019, o * reach));
               sum += vec4(l.rgb * l.a, l.a) * w;
               all += w;
             }
