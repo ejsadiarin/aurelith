@@ -317,7 +317,7 @@ vec3 tRock(vec3 base, vec3 w, vec3 nrm) {
   float snow = turf.a;
   tSoft = 0.34;
   vec3 col = tLayer(turf.rgb, 0, xz, 1.0 - snow);
-  vec2 landAt = (xz - uTurfT.xy) * uTurfT.z;
+  vec2 landAt = landUv(xz);
   vec4 bare4 = texture(uBare, landAt);
   vec3 bareC = bare4.rgb;
   vec3 rockC = texture(uRockC, landAt).rgb;

@@ -510,8 +510,11 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
   capital(g, add, tower, figure, statue, city, paving, pools, rnd, royal);
   const inCity = city.filter((s) => s.name in LOT).length;
   for (const v of VILLAGES) {
-    if (v.id === 'harbour') harbourTown(g, (name) => LOT[name], city, paving, people);
-    else village(v, g, add, tower, figure, house, paving, rnd);
+    if (v.id === 'harbour') {
+      harbourTown(g, (name) => LOT[name], city, paving, people);
+      // It has numbers of its own now; as many as its sketch drew are passed over, so that every place after it stays where it was.
+      for (let i = 0; i < 486; i++) rnd();
+    } else village(v, g, add, tower, figure, house, paving, rnd);
   }
   const houses = inCity + blocks.filter((b) => b.shape === 'roof' && b.w > 6).length;
   for (const pts of ROADS_K) paving.push({ pts, half: 2.8 });

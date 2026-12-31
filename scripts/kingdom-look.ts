@@ -5,6 +5,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
+import { HARBOUR } from '../src/world/kingdom/harbour';
 import { KINGDOM, kingdomPlan, SHOPS } from '../src/world/kingdom/plan';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
@@ -45,6 +46,8 @@ const before = (name: string, far_: number, side: number, up: number, at_: numbe
   const y = Math.hypot(s.x - c.x, s.z - c.z) < 262 ? KINGDOM.capital.innerLevel : KINGDOM.capital.level;
   return [[s.x + fx * far_ + fz * side, y + up, s.z + fz * far_ - fx * side], [s.x, y + at_, s.z]];
 };
+/** In the harbour town: from its middle, `z` toward the sea. */
+const port = (dx: number, dz: number, y: number): P => [HARBOUR.x + dx, y, HARBOUR.z + dz];
 const POSES: Array<[string, P, P]> = [
   ...(['a', 'b', 'c', 'd', 'e', 'f'] as const).map((k): [string, P, P] => [`40-stall-${k}`, ...before(`cd-stall-${k}`, 2.9, 0.5, 2.0, 1.25)]),
   ...(['a', 'c', 'd', 'e', 'f', 'g', 'h'] as const).map((k): [string, P, P] => [`41-tree-${k}`, ...before(`cd-tree-${k}`, k === 'f' ? 17 : 12, 3, 3, k === 'c' || k === 'h' || k === 'g' ? 3 : 5)]),
@@ -214,6 +217,19 @@ const POSES: Array<[string, P, P]> = [
   ['46-way-from-market', on(353, 2.2, 18.2), on(150, -2, 45)],
   ['11-from-the-air', on(760, 380, 330), on(0, 0, 40)],
   ['12-harbour', [-1590, 34, 1075], [-1880, 70, 560]],
+  ['60-port-air', port(-70, 210, 46), port(12, 92, 2)],
+  ['60-port-quay', port(-58, 113, 4.2), port(20, 112, 4)],
+  ['60-port-market', port(-15, 108.5, 4), port(-32, 107, 3.4)],
+  ['60-port-pier', port(6, 121, 4), port(8, 170, 3)],
+  ['60-port-front', port(6, 152, 4.1), port(-4, 96, 6)],
+  ['60-port-light', port(58, 106, 4.2), port(108, 137, 18)],
+  ['60-port-dragon', port(118, 186, 12), port(108, 137, 24)],
+  ['60-port-lane', port(5.4, 40, 6), port(6, 118, 4)],
+  ['60-port-crane', port(20, 111, 4), port(35, 113, 5)],
+  ['60-port-boats', port(-24, 121, 3.8), port(-44, 146, 1.6)],
+  ['60-port-square', port(-13, 3, 6.4), port(8, 24, 6)],
+  ['60-port-home', port(6, 162, 4.4), port(10, 300, 3)],
+  ['60-port-shore', port(-150, 60, 26), port(-20, 96, 3)],
   ['13-quarry', [-2110, 74, -220], [-2000, 60, 300]],
   ['14-front', [-2560, 40, 470], [-2680, 24, 340]],
 ];

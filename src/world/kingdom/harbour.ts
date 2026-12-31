@@ -90,14 +90,15 @@ export function harbourDeck(x: number, z: number): number | null {
 export const HARBOUR_LOT = {
   'cd-harbour-a': { w: 9, front: 4.6, back: 4.6 },
   'cd-harbour-b': { w: 6.6, front: 5, back: 5 },
-  'cd-harbour-c': { w: 9, front: 2.9, back: 2.9 },
+  // With the racks of drying fish at its side.
+  'cd-harbour-c': { w: 14.8, front: 3.8, back: 3.8 },
 } as const;
 
 /** Along the first row, from the west: what looks at the sea. */
 const ROW: ReadonlyArray<readonly [from: number, to: number, names: readonly string[]]> = [
-  [-66, -46, ['cd-harbour-c', 'cd-harbour-a']],
+  [-72, -46, ['cd-harbour-c', 'cd-harbour-a']],
   [-38.6, 2.6, ['cd-harbour-b', 'cd-harbour-a', 'cd-harbour-b', 'cd-common-h', 'cd-harbour-b']],
-  [9.4, 44.6, ['cd-harbour-a', 'cd-harbour-b', 'cd-harbour-c', 'cd-harbour-b']],
+  [9.4, 44.6, ['cd-harbour-a', 'cd-harbour-b', 'cd-common-h', 'cd-harbour-b']],
   [51.4, 66, ['cd-harbour-b', 'cd-common-e']],
 ];
 /** Behind it, by turns. */
@@ -122,6 +123,7 @@ export function harbourTown(g: Ground, lot: (name: string) => { w: number; front
   for (const p of piers) {
     for (let i = 0; i < 3; i++) put('cd-pier', p, line + 6 + i * PIECE, i % 2 ? Math.PI : 0, deck);
     put('cd-pier-end', p, line + 42, 0, deck);
+    for (const [z, s] of [[3, -2.45], [15, 2.45], [27, -2.45]]) put('cd-lamp', p + s, line + z, 0, deck, 0.95);
   }
   const { yaw, pieces } = HARBOUR.causeway;
   for (let i = 0; i < pieces; i++) put('cd-pier', ...causeway(6 + i * PIECE), yaw + (i % 2 ? Math.PI : 0), deck);

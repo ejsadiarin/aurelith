@@ -213,6 +213,8 @@ export interface Lamp {
   power: number;
   /** #236: indoors: burns as strongly as this whatever the hour. */
   steady?: number;
+  /** #279: a boat's lantern goes with the boat. */
+  moves?: true;
 }
 
 /** The sky over the Hollow Court while the Warden stands (#152), linear, by its place in the block. */

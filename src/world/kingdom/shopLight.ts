@@ -150,8 +150,11 @@ function withRooms(material: THREE.MeshStandardMaterial, rest: string, key: stri
   material.customProgramCacheKey = () => key;
 }
 
-/** The panes of the kingdom's other houses: cool and dim by day, lit from inside when evening comes (`CapitalScene.dusk`). */
-export function houseGlass(): THREE.MeshStandardMaterial {
+/**
+ * The panes of the kingdom's other houses: cool and dim by day, lit from inside when evening comes (`CapitalScene.dusk`).
+ * `fire`: what has no pane's number burns by day too (the lighthouse).
+ */
+export function houseGlass(fire = false): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, emissive: 0xffa94f });
   withRooms(
     material,
@@ -160,8 +163,8 @@ export function houseGlass(): THREE.MeshStandardMaterial {
           leadedPane(vColor.rgb, vAt, normalize(vFacing), 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), shopLight.x, body, light);
           diffuseColor.rgb = body;
           totalEmissiveRadiance = light;
-        }`,
-    'aurelith-house-glass-3',
+        }${fire ? ' else { totalEmissiveRadiance = vColor.rgb * (1.5 + 0.9 * shopLight.x) * shopLight.y; diffuseColor.rgb = vec3(0.0); }' : ''}`,
+    fire ? 'aurelith-beacon-glass' : 'aurelith-house-glass-3',
   );
   const rooms = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {

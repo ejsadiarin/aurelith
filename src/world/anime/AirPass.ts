@@ -2,6 +2,7 @@ import { breeze } from './masonry';
 import * as THREE from 'three';
 import { Pass } from 'postprocessing';
 import { MOOD_GLSL } from './light';
+import { HARBOUR } from '../kingdom/harbour';
 import { KINGDOM } from '../kingdom/plan';
 import { LAMPS, MOOD, mood, type MoodId } from './moods';
 
@@ -222,7 +223,8 @@ const now = { ...Object.fromEntries(KEYS.map((k) => [k, 0])), city: 0 } as unkno
 /** Once a frame, after the mood. */
 export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
   // The capital burns more lamps in one square than a village has: each keeps a small pool of its own, no fog over all.
-  const thin = 1 - 0.68 * THREE.MathUtils.smoothstep(KINGDOM.capital.r + 90 - Math.hypot(hero.x - KINGDOM.capital.x, hero.z - KINGDOM.capital.z), 0, 90);
+  const within = (x: number, z: number, r: number): number => THREE.MathUtils.smoothstep(r + 90 - Math.hypot(hero.x - x, hero.z - z), 0, 90);
+  const thin = 1 - 0.68 * Math.max(within(KINGDOM.capital.x, KINGDOM.capital.z, KINGDOM.capital.r), within(HARBOUR.x, HARBOUR.z + 90, 95));
   for (const k of KEYS) {
     let sum = 0;
     const [dawn, , gold, night] = mood.shares;

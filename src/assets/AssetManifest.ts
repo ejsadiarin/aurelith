@@ -148,6 +148,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'world-caldrath-market', url: 'assets/world/caldrath-market.glb', kind: 'gltf', group: 'lazy', bytes: 1077108 },
   { id: 'world-caldrath-dragon', url: 'assets/world/caldrath-dragon.glb', kind: 'gltf', group: 'lazy', bytes: 439564 },
   { id: 'world-caldrath-way', url: 'assets/world/caldrath-way.glb', kind: 'gltf', group: 'lazy', bytes: 803688 },
+  // The harbour town (#279): assets-src/blender/world/caldrath_harbour.py.
+  { id: 'world-caldrath-harbour', url: 'assets/world/caldrath-harbour.glb', kind: 'gltf', group: 'lazy', bytes: 1756176 },
   // Emberwick's houses: assets-src/blender/world/houses.py.
   { id: 'world-village', url: 'assets/world/village.glb', kind: 'gltf', group: 'boot', bytes: 1_962_000 },
   // Props modelled in Blender: assets-src/blender/props, `npm run assets:blender`;

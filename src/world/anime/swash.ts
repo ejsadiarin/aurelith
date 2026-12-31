@@ -14,6 +14,9 @@ export const SEA_LENGTH = 21;
 /** Where the pier runs out (`PIER` in `sites.ts`, which must not be imported here: it needs the terrain, and that needs this). */
 export const PIER_X = -38;
 
+/** Where the sea is calm (`HARBOUR` in `kingdom/harbour.ts`, not imported for the same reason): along x, its soft edges, what is left of a wave. */
+export const SHELTER = { from: -1775, to: -1565, edge: 45, left: 0.2 } as const;
+
 export const SWASH_GLSL = /* glsl */ `
 #ifndef SWASH_BLOCK
 #define SWASH_BLOCK
@@ -21,6 +24,8 @@ export const SWASH_GLSL = /* glsl */ `
 /** No wave that tall goes under the pier: it would come up through the boards. */
 #define PIER_X ${PIER_X.toFixed(1)}
 #define SEA_LENGTH ${SEA_LENGTH.toFixed(1)}
+/** How much of the swell is left at x: Caldrath's harbour lies in the shelter of its lighthouse. */
+float seaOpen(float x) { return 1.0 - ${(1 - SHELTER.left).toFixed(2)} * smoothstep(${(SHELTER.from - SHELTER.edge).toFixed(1)}, ${SHELTER.from.toFixed(1)}, x) * smoothstep(${(SHELTER.to + SHELTER.edge).toFixed(1)}, ${SHELTER.to.toFixed(1)}, x); }
 /** Of whole numbers only. */
 float shHash(vec2 p) {
   uvec2 q = uvec2(ivec2(p + 0.5 * sign(p)));
@@ -40,7 +45,7 @@ float swashReach(float k, float x) { return 0.17 + 0.22 * shHash(vec2(k, 5.0)) +
 vec3 swashAt(float x) {
   float c = seaCount(x), k = floor(c), s = c - k;
   float top = swashReach(k, x);
-  float level = top * smoothstep(0.0, 0.3, s) * (1.0 - smoothstep(0.34, 0.98, s));
+  float level = top * smoothstep(0.0, 0.3, s) * (1.0 - smoothstep(0.34, 0.98, s)) * seaOpen(x);
   float before = swashReach(k - 1.0, x);
   // The last wave's mark dries down to this one's: no seam where two counts meet.
   float wet = max(top * smoothstep(0.0, 0.3, s), mix(before, top, s));
@@ -51,7 +56,7 @@ vec3 seaCrest(float x, float off) {
   float c = off / SEA_LENGTH + seaCount(x), k = floor(c + 0.5);
   float along = smoothstep(0.18, 0.68, shNoise(vec2(x * 0.026 + k * 7.0, k)));
   float grow = smoothstep(120.0, 24.0, off) * smoothstep(-2.0, 12.0, off);
-  return vec3(k, (c - k) * SEA_LENGTH, grow * (0.42 + 0.58 * along) * (0.6 + 0.4 * shHash(vec2(k, 3.0))));
+  return vec3(k, (c - k) * SEA_LENGTH, grow * (0.42 + 0.58 * along) * (0.6 + 0.4 * shHash(vec2(k, 3.0))) * seaOpen(x));
 }
 /**
  * The waves that curl: about half of all, and of those the stretch round their peaks. crest: metres out
@@ -62,7 +67,7 @@ vec2 seaCurl(float k, float x, float crest) {
   float q = x / 84.0 + shHash(vec2(k, 31.0));
   float d = (fract(q) - 0.5) * 84.0;
   d = sqrt(d * d + 16.0) - 4.0;
-  return vec2(smoothstep(0.42, 0.6, shHash(vec2(k, 21.0))) * smoothstep(34.0, 18.0, d) * smoothstep(5.0, 12.0, abs(x - PIER_X)), (24.0 - crest - d * 0.24) / 7.0);
+  return vec2(smoothstep(0.42, 0.6, shHash(vec2(k, 21.0))) * smoothstep(34.0, 18.0, d) * smoothstep(5.0, 12.0, abs(x - PIER_X)) * smoothstep(0.9, 1.0, seaOpen(x)), (24.0 - crest - d * 0.24) / 7.0);
 }
 /** What such a wave is taller by, m. */
 float curlRise(vec2 curl) { return 0.72 * curl.x * smoothstep(-1.3, 0.1, curl.y) * smoothstep(2.0, 1.1, curl.y); }
@@ -103,6 +108,9 @@ function noise(x: number, y: number): number {
   return low + (high - low) * v;
 }
 
+/** `seaOpen` of the shader. */
+export const seaOpen = (x: number): number => 1 - (1 - SHELTER.left) * smooth(SHELTER.from - SHELTER.edge, SHELTER.from, x) * smooth(SHELTER.to + SHELTER.edge, SHELTER.to, x);
+
 /** Metres along the shore from the peak of wave `k`. */
 function fromPeak(k: number, x: number): number {
   const q = x / 84 + hash(k, 31);
@@ -110,7 +118,7 @@ function fromPeak(k: number, x: number): number {
   return Math.sqrt(d * d + 16) - 4;
 }
 /** `seaCurl` of the shader: x, y. */
-const curlShare = (k: number, x: number): number => smooth(0.42, 0.6, hash(k, 21)) * smooth(34, 18, fromPeak(k, x)) * smooth(5, 12, Math.abs(x - PIER_X));
+const curlShare = (k: number, x: number): number => smooth(0.42, 0.6, hash(k, 21)) * smooth(34, 18, fromPeak(k, x)) * smooth(5, 12, Math.abs(x - PIER_X)) * smooth(0.9, 1, seaOpen(x));
 const curlStage = (k: number, x: number, crest: number): number => (24 - crest - fromPeak(k, x) * 0.24) / 7;
 
 /** The wave in the surf at `x`: metres out its crest stands, how much of it curls, how far along that is. */
@@ -128,7 +136,7 @@ export function seaHeight(x: number, off: number, t: number): number {
   const k = Math.floor(c + 0.5);
   const behind = (c - k) * SEA_LENGTH;
   const along = smooth(0.18, 0.68, noise(x * 0.026 + k * 7, k));
-  const tall = smooth(120, 24, off) * smooth(-2, 12, off) * (0.42 + 0.58 * along) * (0.6 + 0.4 * hash(k, 3));
+  const tall = smooth(120, 24, off) * smooth(-2, 12, off) * (0.42 + 0.58 * along) * (0.6 + 0.4 * hash(k, 3)) * seaOpen(x);
   const shape = smooth(10.5, 5, Math.abs(behind)) / (1 + behind * behind * (behind > 0 ? 0.13 : 0.34));
   let rise = 0;
   if (off <= 45) {
@@ -140,7 +148,7 @@ export function seaHeight(x: number, off: number, t: number): number {
     const n = Math.floor(count);
     const s = count - n;
     const top = 0.17 + 0.22 * hash(n, 5) + 0.1 * (noise(x * 0.16, n * 3) - 0.5) + 0.035 * (noise(x * 0.38, n * 5) - 0.5);
-    y += top * smooth(0, 0.3, s) * (1 - smooth(0.34, 0.98, s)) * smooth(13, 2, off);
+    y += top * smooth(0, 0.3, s) * (1 - smooth(0.34, 0.98, s)) * seaOpen(x) * smooth(13, 2, off);
   }
   return y;
 }

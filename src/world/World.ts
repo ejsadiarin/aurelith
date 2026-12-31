@@ -84,6 +84,7 @@ import { HighbellScene } from './anime/HighbellScene';
 import { BELL, bellGrass, bellPaved } from './highbell';
 import { CapitalScene } from './kingdom/CapitalScene';
 import { KingdomBlocks } from './kingdom/KingdomBlocks';
+import { harbourDeck } from './kingdom/harbour';
 import { KINGDOM, kingdomFloor, kingdomSeen, type Royal, type Stand } from './kingdom/plan';
 import { heightsAhead } from './terrain/heightsAhead';
 import { paws, type Paws } from './kingdom/paws';
@@ -1534,7 +1535,7 @@ export class World {
    */
   deepWater(x: number, z: number): number {
     if (this.zoneId !== 'valley') return 0;
-    if (z > 400 && inland(x, z) < 0) return onPier(x, z) || bellPaved(x, z) ? 0 : Math.max(0, -this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
+    if (z > 400 && inland(x, z) < 0) return onPier(x, z) || bellPaved(x, z) || harbourDeck(x, z) !== null ? 0 : Math.max(0, -this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
     if (pondNorm(x, z, LAKE) > 1.05) return 0;
     return Math.max(0, LAKE.level - this.activeTerrain.heightAt(x, z) - WADE_DEPTH);
   }
@@ -2080,6 +2081,7 @@ export class World {
     if (!this.capital?.group.parent) return;
     this.capital.field.cull(this.seenAt, this.seen, this.sun.shadow.getFrustum());
     this.capital.royal.update(this.seenAt);
+    this.capital.boats.update(this.seenAt, this.seen, mood.hour);
     this.citizens?.cull(this.seenAt, this.seen, this.sun.shadow.getFrustum());
   }
 

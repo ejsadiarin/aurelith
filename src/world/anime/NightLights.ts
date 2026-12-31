@@ -185,12 +185,23 @@ export class FarLights {
     this.amount.value = Math.max(night, gold * 0.35) * (1 - mood.weights.grounds);
     if (mood.lamps.length !== this.known) this.gather();
     this.mesh.visible = this.amount.value > 0.02 && this.known > 0;
+    if (!this.mesh.visible || this.moving.length === 0) return;
+    const at = this.geometry.getAttribute('aAt') as THREE.InstancedBufferAttribute;
+    for (const i of this.moving) {
+      const { x, y, z } = mood.lamps[i];
+      at.setXYZ(i, x, y, z);
+    }
+    at.needsUpdate = true;
   }
+
+  /** Which of the lamps are carried about. */
+  private moving: number[] = [];
 
   private gather(): void {
     const n = (this.known = mood.lamps.length);
     const at = new Float32Array(n * 4);
     const tint = new Float32Array(n * 3);
+    this.moving = mood.lamps.flatMap((l, i) => (l.moves ? [i] : []));
     mood.lamps.forEach((l, i) => {
       at.set([l.x, l.y, l.z, (Math.abs(l.x * 0.137 + l.z * 0.311) * 7.7) % 1], i * 4);
       const k = Math.min(1.6, 0.5 + 0.5 * l.power);

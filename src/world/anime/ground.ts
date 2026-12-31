@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { noise2 } from '../noise';
+import { noise2, smoothstep } from '../noise';
 import { regionAt, sectorAt, type RegionId } from '../regions';
 
 /**
@@ -44,16 +44,29 @@ export const LANDS: Record<RegionId, Land> = {
 };
 
 /** Texels a side, over ±`HALF` metres. */
+const SIZE = 512;
+const HALF = 1440;
+
+/**
+ * West of the paint its last column goes on over the kingdom, whose coast lies up to a hundred metres farther out: read so
+ * much nearer (m), the sand stays by the water. In Caldrath's harbour (#279) the green reaches the quay. `coastShift` of the shader.
+ */
+export function coastShift(x: number, z: number): number {
+  if (x > -HALF) return 0;
+  const coast = 102 * smoothstep(-HALF, -1800, x) * (1 - smoothstep(-1880, -2560, x));
+  return (coast + 80 * smoothstep(-1812, -1772, x) * (1 - smoothstep(-1612, -1578, x))) * smoothstep(760, 900, z);
+}
+
 /** Whose ground lies at a point; the mountain wall belongs to the land before it. */
 export function landAt(x: number, z: number): RegionId {
   const id = regionAt(x, z).id;
+  // Beyond the paint's edge its last column goes on: blades follow that, not the region's line.
+  if (id === 'beach' && x < -HALF) return regionAt(-HALF + 1, z - coastShift(x, z)).id;
   if (id !== 'mountains') return id;
   const sector = sectorAt(x, z);
   return sector === 'pale-steppe' || sector === 'whisperwood' ? sector : 'mountains';
 }
 
-const SIZE = 512;
-const HALF = 1440;
 
 export interface GroundPaint {
   turf: THREE.DataTexture;
@@ -141,8 +154,16 @@ export const GROUND_PAINT_GLSL = /* glsl */ `
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(gHash(i), gHash(i + vec2(1.0, 0.0)), u.x), mix(gHash(i + vec2(0.0, 1.0)), gHash(i + vec2(1.0, 1.0)), u.x), u.y) * 2.0 - 1.0;
   }
+  /** Where the paint of a place lies (\`coastShift\`). */
+  vec2 landUv(vec2 xz) {
+    if (xz.x < -1440.0) {
+      float coast = 102.0 * smoothstep(1440.0, 1800.0, -xz.x) * (1.0 - smoothstep(1880.0, 2560.0, -xz.x));
+      xz.y -= (coast + 80.0 * smoothstep(-1812.0, -1772.0, xz.x) * (1.0 - smoothstep(-1612.0, -1578.0, xz.x))) * smoothstep(760.0, 900.0, xz.y);
+    }
+    return (xz - uTurfT.xy) * uTurfT.z;
+  }
   vec4 turfAt(vec2 xz) {
-    vec4 c = texture(uTurf, (xz - uTurfT.xy) * uTurfT.z);
+    vec4 c = texture(uTurf, landUv(xz));
     float k = gNoise(xz * 0.09) * 0.6 + gNoise(xz * 0.19 + 7.0) * 0.4;
     float h = gNoise(xz * 0.035 + 31.0);
     float calm = 1.0 - 0.8 * c.a;

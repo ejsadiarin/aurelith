@@ -621,7 +621,7 @@ export class GameBase {
       const land = await this.world.raiseKingdom(kingdomTiles);
       const files: Array<GLTF | null> = [];
       // One after another: each is unpacked in a piece.
-      for (const part of ['', '-castle', '-market', '-way', '-dragon']) {
+      for (const part of ['', '-castle', '-market', '-way', '-harbour', '-dragon']) {
         const id = `world-caldrath${part}`;
         files.push(id in ASSET_INDEX ? await this.assets.load<GLTF>(id) : null);
         await new Promise((resolve) => setTimeout(resolve, 0));

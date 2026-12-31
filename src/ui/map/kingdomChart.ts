@@ -45,7 +45,7 @@ export interface KingdomChart {
   pools: Float32Array;
   /** x, z, radius, 1 for coloured cloth. */
   tents: Float32Array;
-  /** x, z, yaw, length: the front's palisade. */
+  /** x, z, yaw, length: the front's palisade, the harbour's causeway. */
   fences: Float32Array;
   /** x, z, width, length: the harbour's piers. */
   piers: Float32Array;
@@ -94,12 +94,19 @@ export function chartOf(plan: KingdomPlan): KingdomChart {
   const stalls: number[] = [];
   const statues: number[] = [];
   const woods: number[] = [];
+  const fences: number[] = [];
+  const piers: number[] = [];
+  const rounded: number[] = [];
   for (const { name, x, z, yaw, size } of plan.city) {
     const lot = LOT[name];
     // A noble's lot has a garden before the house.
     if (lot) houses.push(x, z, yaw, lot.w, Math.min(lot.front, lot.back) * 2, name === 'cd-noble' ? ROOF.noble : name === 'cd-craft' || name === 'cd-tavern' ? ROOF.craft : ROOF.folk);
     else if (name === 'cd-walltower') towers.push(x, z, 5.2 * size);
     else if (name === 'cd-citygate' || name === 'cd-ringgate') gates.push(x, z, yaw, name === 'cd-citygate' ? 1 : 0);
+    // The harbour's three piers, each from its head back to the quay; the causeway's pieces, turned; the lighthouse.
+    else if (name === 'cd-pier-end') piers.push(x, z - 18, 6, 48);
+    else if (name === 'cd-pier' && Math.abs(Math.sin(yaw)) > 0.1) fences.push(x, z, yaw - Math.PI / 2, 12);
+    else if (name === 'cd-lighthouse') rounded.push(x, z, 7);
     else if (name === 'cd-bridge') bridges.push(x, z, yaw, size);
     else if (name.startsWith('cd-tree-') || name.startsWith('cd-cypress')) {
       const kind = /tree-[ch]/.test(name) ? CROWN_KIND.blossom : /tree-[aeg]/.test(name) ? CROWN_KIND.green : CROWN_KIND.deep;
@@ -112,9 +119,6 @@ export function chartOf(plan: KingdomPlan): KingdomChart {
 
   const fields: number[] = [];
   const tents: number[] = [];
-  const fences: number[] = [];
-  const piers: number[] = [];
-  const rounded: number[] = [];
   let row = 0;
   for (const b of plan.blocks) {
     if (fromCastle(b.x, b.z) < CAP.r + 14) continue;
@@ -124,7 +128,6 @@ export function chartOf(plan: KingdomPlan): KingdomChart {
       // A field is seven rows; its fourth lies in the middle.
       if (row++ % 7 === 3) fields.push(b.x, b.z, b.tone === TONE.field ? 1 : 0);
     } else if (b.shape === 'box' && b.tone === TONE.trunk) fences.push(b.x, b.z, b.yaw, b.w);
-    else if (b.shape === 'box' && b.d > 60) piers.push(b.x, b.z, b.w, b.d);
     // A tower's shaft, not the ring on its top.
     else if (b.shape === 'round' && b.h > 10) rounded.push(b.x, b.z, b.w / 2);
   }

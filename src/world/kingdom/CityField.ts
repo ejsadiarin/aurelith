@@ -24,10 +24,14 @@ const GREAT: Reach = { tags: ['', '-lite'], to: [95, 1100] };
 const ASCENT_REACH: Reach = { tags: ['', '-lite'], to: [150, Infinity] };
 /** Benches, crates and flower beds between the shops. */
 const YARD: Reach = { tags: ['', '-lite'], to: [48, 260] };
+/** The harbour's wall and piers: what one walks on, and what is seen from across the bay. */
+const WATERSIDE: Reach = { tags: ['', '-lite'], to: [62, 1100] };
+/** It is seen from the castle's hill. */
+const BEACON: Reach = { tags: ['', '-lite', '-block'], to: [120, 620, Infinity] };
 const TALL: Reach = { tags: [''], to: [1100] };
 
 export const reachOf = (name: string): Reach =>
-  name.startsWith('cd-tree') ? TREE : name.startsWith('cd-yard') ? YARD : name === 'cd-fountain-great' || name === 'cd-court' ? GREAT : name === 'cd-ascent' ? ASCENT_REACH : /stall|armoury|feast|regalia/.test(name) ? STALL : name.startsWith('cd-bush') ? SMALL : name.startsWith('cd-wall') ? WALL : /academy|campus|stadium/.test(name) ? SCHOOL : name.startsWith('cd-knight') ? KNIGHT : /gate$|bridge$|giant|oath/.test(name) ? GATE : name === 'cd-lamp' ? LAMP : /cypress|crag|turret|column|standard|fountain|tent/.test(name) ? TALL : HOUSE;
+  name === 'cd-lighthouse' ? BEACON : /^cd-(quay|pier)/.test(name) ? WATERSIDE : /^cd-(nets|cargo)/.test(name) ? YARD : name === 'cd-crane' ? GREAT : name.startsWith('cd-tree') ? TREE : name.startsWith('cd-yard') ? YARD : name === 'cd-fountain-great' || name === 'cd-court' ? GREAT : name === 'cd-ascent' ? ASCENT_REACH : /stall|armoury|feast|regalia/.test(name) ? STALL : name.startsWith('cd-bush') ? SMALL : name.startsWith('cd-wall') ? WALL : /academy|campus|stadium/.test(name) ? SCHOOL : name.startsWith('cd-knight') ? KNIGHT : /gate$|bridge$|giant|oath/.test(name) ? GATE : name === 'cd-lamp' ? LAMP : /cypress|crag|turret|column|standard|fountain|tent/.test(name) ? TALL : HOUSE;
 
 interface Bucket {
   mesh: THREE.InstancedMesh;
@@ -100,7 +104,7 @@ export class CityField {
     mesh.frustumCulled = false;
     const solid = !/-(glass|water)$/.test(part);
     // Wares lie under a cloth or behind a counter, in shade already.
-    mesh.castShadow = solid && !bloom && !part.startsWith('cd-bush') && !/^cd-(stall|common).*-warm$/.test(part);
+    mesh.castShadow = solid && !bloom && !part.startsWith('cd-bush') && !/^cd-(stall|fishstall|common).*-warm$/.test(part);
     mesh.receiveShadow = solid;
     mesh.count = 0;
     mesh.visible = false;
