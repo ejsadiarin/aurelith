@@ -384,7 +384,7 @@ def heap(s, x, y, z, rx, ry, r, cols, n, rnd):
     for i in range(n):
         a, k = i * 2.39996, math.sqrt((i + 0.5) / n)
         q = r * rnd.uniform(0.85, 1.15)
-        spin(s, [(0.001, -q), (0.8 * q, -0.45 * q), (0.95 * q, 0.25 * q), (0.001, q)], 6, (*shade(srgb(cols[rnd.integers(len(cols))]), rnd.uniform(0.85, 1.12)), 0.0), (x + math.cos(a) * k * rx, y + math.sin(a) * k * ry, z + q * 0.8 + (1 - k) * r * 1.5))
+        spin(s, [(0.001, -q), (0.72 * q, -0.68 * q), (q, 0), (0.7 * q, 0.7 * q), (0.001, 0.94 * q)], 8, (*shade(srgb(cols[rnd.integers(len(cols))]), rnd.uniform(0.85, 1.12)), 0.0), (x + math.cos(a) * k * rx, y + math.sin(a) * k * ry, z + q * 0.8 + (1 - k) * r * 1.5))
 
 
 def jar(s, x, y, z, k, col, band):

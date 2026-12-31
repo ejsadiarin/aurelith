@@ -10,8 +10,9 @@ import numpy as np
 
 from kit import Soup
 
-LEAF, BLOSSOM = 0, 1
-SHORT = (0.75, 0.45)
+# A twig is a sprig with its stem, for the ragged edge of a crown.
+LEAF, BLOSSOM, TWIG = 0, 1, 2
+SHORT = (0.75, 0.45, 0.25)
 _merge = Soup.merge
 
 

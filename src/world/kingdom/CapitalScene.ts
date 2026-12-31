@@ -59,6 +59,8 @@ export class CapitalScene {
   private readonly warmStone = masonry('town');
   /** What stands on the shelves of the open shops: in full lamplight. */
   private readonly shopWares = masonry('town');
+  /** The same on the market's stalls, which stand in more light of their own. */
+  private readonly stallWares = masonry('town');
   private readonly stands = new Map<string, THREE.Matrix4[]>();
   /** Houses, trees, stalls, lamps and what grows on the hill; `World.cullScatter` fills it before each frame. */
   readonly field: CityField;
@@ -67,7 +69,7 @@ export class CapitalScene {
 
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
-    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-water') ? this.water : part.endsWith('-bloom') ? this.bloom : part.endsWith('-warm') ? (part.startsWith('cd-common') ? this.shopWares : this.warmStone) : part.startsWith('cd-shop') && part.endsWith('-glass') ? this.shopGlass : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain|ascent/.test(part) ? this.castleStone : this.stone));
+    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-water') ? this.water : part.endsWith('-bloom') ? this.bloom : part.endsWith('-warm') ? (part.startsWith('cd-stall') ? this.stallWares : part.startsWith('cd-common') ? this.shopWares : this.warmStone) : part.startsWith('cd-shop') && part.endsWith('-glass') ? this.shopGlass : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain|ascent/.test(part) ? this.castleStone : this.stone));
     // Over the paving, which is itself drawn a little toward the eye.
     this.ways.polygonOffset = true;
     this.ways.polygonOffsetFactor = -3;
@@ -214,7 +216,7 @@ export class CapitalScene {
         for (const [side, ahead, reach, power] of [[0, 1.2, 4.5, 0.8], [7.6, 1.8, 4.6, 1], [-7.6, 1.8, 4.6, 1], [0, 11, 5, 0.5]]) glow(x + fx * ahead + fz * side, y + 1.2, z + fz * ahead - fx * side, reach, power);
       } else if (name === 'cd-tavern') glow(x + fx * 5.5, y + 1.4, z + fz * 5.5, 10, 2.2);
       else if (name.startsWith('cd-shop')) for (const [side, up, ahead, reach, power] of SHOP_LIGHTS[name.slice(8)] ?? []) glow(x + fx * ahead + fz * side, y + up, z + fz * ahead - fx * side, reach, power);
-      else if (/^cd-stall/.test(name)) glow(x + fx * 0.9, y + 1.3, z + fz * 0.9, 7.5, 1.7);
+      else if (/^cd-stall/.test(name)) glow(x + fx * 0.9, y + 1.3, z + fz * 0.9, 7.5, 1.1);
       else if (/armoury|feast|regalia/.test(name)) glow(x + fx * 3, y + 1.6, z + fz * 3, 9.5, 2.2);
       else if (/gate$/.test(name)) for (const s of [-1, 1]) glow(x + fx * 9 - fz * 6 * s, y + 2, z + fz * 9 + fx * 6 * s, 13, 2.4);
       else if (name === 'cd-fountain-great') {
@@ -244,6 +246,7 @@ export class CapitalScene {
     const lit = Math.min(1, mood.shares[2] * 0.55 + mood.shares[3]);
     this.glass.emissiveIntensity = 0.06 + lit * 0.85;
     this.warmStone.emissive.setRGB(0.44 * lit, 0.25 * lit, 0.09 * lit);
+    this.stallWares.emissive.setRGB(0.14 * lit, 0.11 * lit, 0.075 * lit);
     this.shopWares.emissive.setRGB(0.52 * lit, 0.4 * lit, 0.26 * lit);
     this.keep.emissive.setRGB(1, 0.66, 0.24).multiplyScalar(lit * 1.05);
     shopLight.value.set(lit, 0.93 + 0.07 * Math.sin(performance.now() * 0.011) * Math.sin(performance.now() * 0.0047));

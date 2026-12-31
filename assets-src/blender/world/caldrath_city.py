@@ -111,8 +111,9 @@ def block(name, x0, x1, y0, y1, h, z1, rise, across=False, more_=None):
 # ---------------------------------------------------------------- trees
 
 
-def crown(s, lumps, leaves, seed, cols, size, kind):
-    """Sprays (caldrath_bloom.py) round the lumps, shaded as one crown: light where the sky sees them, deep underneath and between the lumps."""
+def crown(s, lumps, leaves, seed, cols, size, kind, twigs=0):
+    """Sprays (caldrath_bloom.py) round the lumps, shaded as one crown: light where the sky sees them, deep underneath and between the lumps.
+    `twigs`: how many more stand out of it, so that its edge is ragged."""
     rnd = np.random.default_rng(seed)
     at = np.array([l[:3] for l in lumps])
     rs = np.array([l[3] for l in lumps])
@@ -120,48 +121,85 @@ def crown(s, lumps, leaves, seed, cols, size, kind):
     low, high = (at[:, 2] - rs).min(), (at[:, 2] + rs).max()
     share = np.cumsum(rs ** 2) / (rs ** 2).sum()
     made = 0
-    while made < leaves:
+    while made < leaves + twigs:
         i = int(np.searchsorted(share, rnd.random()))
         o = rnd.normal(size=3)
         o[2] = o[2] * 0.9 + 0.18
         o /= np.linalg.norm(o)
-        p = at[i] + o * np.array([1, 1, 0.86]) * rs[i] * rnd.uniform(0.86, 1.2)
+        edge = made >= leaves
+        p = at[i] + o * np.array([1, 1, 0.86]) * rs[i] * (rnd.uniform(1.12, 1.5) if edge else rnd.uniform(0.82, 1.24))
         # Inside another lump nobody sees it.
         d = np.linalg.norm((p - at) / np.array([1, 1, 0.86]), axis=1) / rs
-        if (np.delete(d, i) < 0.86).any():
+        if (np.delete(d, i) < (1.05 if edge else 0.86)).any():
             continue
         made += 1
         up = (p[2] - low) / (high - low)
         # Where two lumps meet lies shade.
         near = np.sort(d)[1] if len(d) > 1 else 2.0
-        tone = np.clip(0.08 + 0.78 * up + 0.22 * o[2] + 0.28 * (min(near, 1.5) - 1.15) + rnd.normal() * 0.09, 0, 0.999) * (len(cols) - 1)
+        tone = np.clip(0.04 + 0.74 * up + 0.24 * o[2] + 0.3 * (min(near, 1.5) - 1.15) + rnd.normal() * 0.11, 0, 0.999) * (len(cols) - 1)
         a, b = srgb(cols[int(tone)]), srgb(cols[min(len(cols) - 1, int(tone) + 1)])
         col = np.array(a[:3]) * (1 - tone % 1) + np.array(b[:3]) * (tone % 1)
         n = (p - mid) / np.linalg.norm(p - mid) * 0.75 + o * 0.35 + np.array([0, 0, 0.3])
-        bloom.spray(s, p, n, size * rnd.uniform(0.65, 1.25), (*col, 0.0), kind)
+        bloom.spray(s, p, n, size * rnd.uniform(0.75, 1.2) if edge else size * rnd.uniform(0.6, 1.25), (*col, 0.0), bloom.TWIG if edge and kind == bloom.LEAF else kind)
 
 
-def tree(name, seed, cols, tall=7.4, wide=2.5):
-    """A town tree: a stem that forks into its crown, the crown in loose clouds, no two the same size."""
+BARK = (*srgb(0x6A4C38), 0.0)
+
+
+def limb(s, pts, r0, r1, sides):
+    """A stem or a branch through these points, thinner toward its end."""
+    pts = np.array(pts, float)
+    rings = []
+    for i, p in enumerate(pts):
+        d = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]
+        d /= np.linalg.norm(d)
+        u = np.cross(d, [0.0, 1.0, 0.13])
+        u /= np.linalg.norm(u)
+        v = np.cross(d, u)
+        r = r0 + (r1 - r0) * i / (len(pts) - 1)
+        a = np.linspace(0, math.tau, sides, endpoint=False)
+        rings.append((p + np.outer(np.cos(a), u) * r + np.outer(np.sin(a), v) * r, np.outer(np.cos(a), u) + np.outer(np.sin(a), v)))
+    k = np.arange(sides)
+    f = np.concatenate([np.stack([i * sides + k, i * sides + (k + 1) % sides, (i + 1) * sides + (k + 1) % sides, (i + 1) * sides + k], 1) for i in range(len(pts) - 1)])
+    s.add(np.concatenate([r[0] for r in rings]), f, BARK, n=np.concatenate([r[1] for r in rings]))
+
+
+def tree(name, seed, cols, tall=7.4, wide=2.5, lean=0.25, flat_=1.0):
+    """A town tree: a stem that bends and forks, on every branch a cloud of leaves of its own size, sky between them, twigs at the edge."""
     rnd = np.random.default_rng(seed)
-    mid = tall - wide * 1.15
-    lumps = [(rnd.uniform(-0.2, 0.2), rnd.uniform(-0.2, 0.2), mid + wide * 0.42, wide * 0.66)]
-    for k, a in enumerate(np.arange(6) * 1.047 + rnd.random()):
-        far = wide * rnd.uniform(0.5, 0.66)
-        lumps.append((math.cos(a) * far, math.sin(a) * far, mid - 0.45 + (0.55 if k % 2 else -0.15) + rnd.uniform(-0.2, 0.2), wide * rnd.uniform(0.42, 0.56)))
+    mid = tall - wide * 1.05
+    fork = mid - wide * 0.72
+    bend = np.array([lean * math.cos(seed), lean * math.sin(seed), 0])
+    top = np.array([*(bend[:2] * 1.5), mid + wide * 0.5 * flat_])
+    lumps = [(*top, wide * 0.5)]
+    turn = rnd.random() * 6
+    for k in range(9):
+        a = turn + k * 2.39996
+        # Low ones reach far, high ones stay close; no two alike.
+        high = k / 8
+        far = wide * (0.86 - 0.5 * high) * rnd.uniform(0.82, 1.15)
+        lumps.append((bend[0] + math.cos(a) * far, bend[1] + math.sin(a) * far, mid + wide * flat_ * (-0.42 + 0.8 * high) + rnd.uniform(-0.18, 0.18), wide * rnd.uniform(0.27, 0.43)))
     for tag in ("", "-lite"):
         s = Soup()
-        fork = mid - wide * 0.62
-        _spin(s, [(0.34, -0.6), (0.23, 0.12), (0.17, 0.9), (0.15, fork)], 5 if tag else 8, TIMBER_L)
+        sides = 4 if tag else 8
+        stem = [(0, 0, -0.6), (0, 0, 0.05), bend * 0.25 + (0, 0, 0.7), bend * 0.8 + (0, 0, fork * 0.62), bend + (0, 0, fork)]
+        limb(s, stem[1:] if tag else stem, 0.2 if tag else 0.27, 0.13, sides)
         if not tag:
-            for x, y, z, r in lumps[1:]:
-                _stick(s, (0, 0, fork - 0.25), (x * 0.72, y * 0.72, z - r * 0.2), 0.12, 0.12, TIMBER_L)
+            for k in range(5):
+                a = turn + k * 1.2566
+                limb(s, [(math.cos(a) * 0.12, math.sin(a) * 0.12, 0.42), (math.cos(a) * 0.3, math.sin(a) * 0.3, 0.08), (math.cos(a) * 0.52, math.sin(a) * 0.52, -0.1)], 0.13, 0.05, 5)
+            for x, y, z, r in lumps:
+                end = np.array([x, y, z - r * 0.1])
+                foot = bend + (0, 0, fork - 0.12)
+                knee = foot * 0.45 + end * 0.55 + np.array([0, 0, -0.18 * wide * 0.5])
+                limb(s, [foot, knee, end], 0.1, 0.035, 5)
         # The shade inside, seen between the leaves.
         for x, y, z, r in lumps:
-            k = r * (0.93 if tag else 0.84)
-            deep = shade(srgb(cols[1 if tag else 0]), 0.95 if tag else 0.8)
+            k = r * (0.9 if tag else 0.7)
+            deep = shade(srgb(cols[1]), 0.9 if tag else 0.8)
             _spin(s, [(0.01, -0.8 * k), (0.72 * k, -0.45 * k), (k, 0.05 * k), (0.7 * k, 0.58 * k), (0.01, 0.84 * k)], 5 if tag else 7, (*deep[:3], 0.0), (x, y, z))
-        crown(s, lumps, 60 if tag else 420, seed, cols, 0.85 if tag else 0.42, bloom.BLOSSOM if name.endswith("-c") else bloom.LEAF)
+        blossom = name.endswith("-c")
+        crown(s, lumps, 70 if tag else 500, seed, cols, 0.8 if tag else 0.42, bloom.BLOSSOM if blossom else bloom.LEAF, 34 if tag else 130)
         put(name + tag, s)
         bloom.put(f"{name}{tag}-bloom", put, s)
 
@@ -169,38 +207,185 @@ def tree(name, seed, cols, tall=7.4, wide=2.5):
 # ---------------------------------------------------------------- the market
 
 
-def stall(name, cloth, goods, seed):
-    """Three metres of market: four posts, a striped cloth, a counter and what is sold on it. One buys from -y."""
+def cloth_roof(s, cloth, tag):
+    """The striped cloth: it sags between its beams and falls in soft folds; a hem with scallops all round."""
+    n, m = (5, 2) if tag else (14, 5)
+    wave = lambda i: 0.0 if tag else 0.028 * math.cos(i * math.pi)
+    for y0, z0, y1, z1, front in ((-1.62, 2.2, 0.1, 2.95, True), (1.42, 2.28, 0.1, 2.95, False)):
+        def p(i, j):
+            t = j / m
+            return np.array([-1.85 + 3.7 * i / n, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t - 0.13 * math.sin(math.pi * t) * (not tag) + wave(i) * (1 - t * 0.7)])
+        for i in range(n):
+            c = cloth if (i if tag else i // 2) % 2 == 0 else AWNING_L
+            for j in range(m):
+                q = [p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)]
+                nn = (0.14 * (1 if i % 2 else -1) * (not tag), -0.5 if front else 0.5, 1)
+                quad(s, *q, c, nn)
+                quad(s, *[v - (0, 0, 0.035) for v in q], (*shade(c[:3], 0.62), 0.0), (0, 0, -1))
+            a, b = p(i, 0), p(i + 1, 0)
+            o = np.array([0, -0.03 if front else 0.03, 0])
+            # One round scallop to a stripe.
+            za, zb = ((0.24, 0.24) if tag else (0.2, 0.36) if i % 2 == 0 else (0.36, 0.2))
+            low = (a * 0.5 + b * 0.5) - (0, 0, 0.36 if tag else 0.325)
+            # The hem has a front and a back, and a darker seam where it is sewn on.
+            for e, k in ((o, 1.0), (o * 0, 0.6)):
+                v = np.array([a, b, b - (0, 0, zb), low, a - (0, 0, za)]) + e
+                s.add(v, [[0, 4, 3], [0, 3, 1], [1, 3, 2]], (*shade(c[:3], k), 0.0), n=np.tile(np.sign(o[1]) * np.array([0, 1.0, 0]) * (1 if k == 1.0 else -1), (5, 1)))
+            if not tag:
+                quad(s, a + o * 1.3, b + o * 1.3, b + o * 1.3 - (0, 0, 0.03), a + o * 1.3 - (0, 0, 0.03), (*shade(c[:3], 0.55), 0.0), (0, np.sign(o[1]), 0))
+
+
+def stall(name, cloth, trade, seed):
+    """Three metres of market: a framed stand under a striped cloth, a counter of boards, lit goods in rows. One buys from -y."""
     rnd = np.random.default_rng(seed)
     for tag in ("", "-lite"):
-        s = Soup()
-        n = 7 if not tag else 5
-        for i in range(n):
-            a, b = -1.75 + 3.5 * i / n, -1.75 + 3.5 * (i + 1) / n
-            c = cloth if i % 2 == 0 else AWNING_L
-            for y0, z0, y1, z1, nn in ((-1.55, 2.2, 0.1, 2.95, (0, -0.5, 1)), (1.35, 2.3, 0.1, 2.95, (0, 0.5, 1))):
-                quad(s, (a, y0, z0), (b, y0, z0), (b, y1, z1), (a, y1, z1), c, nn)
-                quad(s, (a, y0, z0 - 0.03), (b, y0, z0 - 0.03), (b, y1, z1 - 0.03), (a, y1, z1 - 0.03), (*shade(c[:3], 0.7), 0.0), (0, 0, -1))
-            v = np.array([(a, -1.56, 2.2), (b, -1.56, 2.2), (b, -1.56, 1.98), ((a + b) / 2, -1.56, 1.86), (a, -1.56, 1.98)])
-            s.add(v, [[0, 4, 3], [0, 3, 1], [1, 3, 2]], c, n=np.tile([0, -1.0, 0], (5, 1)))
-        for x in (-1.6, 1.6):
-            for y, z in ((-1.4, 2.25), (1.2, 2.35)):
+        s, h, w = Soup(), Soup(), Soup()
+        cloth_roof(s, cloth, tag)
+        for x in (-1.68, 1.68):
+            for y, z in ((-1.45, 2.22), (1.25, 2.3)):
                 _stick(s, (x, y, 0), (x, y, z), 0.1, 0.1, TIMBER)
-        _stick(s, (-1.55, -0.55, 0.45), (1.55, -0.55, 0.45), 0.9, 0.86, TIMBER_L)
-        if not tag:
-            _stick(s, (-1.7, -0.55, 0.92), (1.7, -0.55, 0.92), 1.1, 0.07, TIMBER)
+        if tag:
+            _stick(s, (-1.55, -0.55, 0.45), (1.55, -0.55, 0.45), 0.9, 0.86, TIMBER_L)
             for i in range(4):
                 x = -1.2 + i * 0.8
-                for a, b, c, d in ((-0.36, 0.36, -0.98, -0.94), (-0.36, 0.36, -0.2, -0.16), (-0.36, -0.32, -0.98, -0.16), (0.32, 0.36, -0.98, -0.16)):
-                    _stick(s, (x + (a + b) / 2, (c + d) / 2, 0.95), (x + (a + b) / 2, (c + d) / 2, 1.12), b - a, d - c, TIMBER_L)
-                col = goods[i % len(goods)]
-                for _ in range(9):
-                    r = rnd.uniform(0.09, 0.13)
-                    _spin(s, [(0.01, -r), (r, 0), (0.01, r)], 6, (*shade(srgb(col), rnd.uniform(0.85, 1.15)), 0.0), (x + rnd.uniform(-0.24, 0.24), -0.57 + rnd.uniform(-0.28, 0.28), 1.08 + rnd.uniform(0, 0.08)))
-            cd.barrel(s, -1.95, -0.7, 0.9)
-            box(s, 1.8, 2.5, -0.9, -0.2, 0, 0.6, TIMBER_L, 0.03)
-            _spin(s, [(0.3, 0), (0.38, 0.35), (0.2, 0.62), (0.001, 0.66)], 8, (*srgb(0xC9B184), 0.0), (2.1, 0.45, 0))
-        put(name + tag, s)
+                c = srgb(GOODS[trade][i % len(GOODS[trade])][0])
+                quad(h, (x - 0.33, -1.0, 0.95), (x + 0.33, -1.0, 0.95), (x + 0.33, -0.2, 1.16), (x - 0.33, -0.2, 1.16), (*shade(c, 0.9), 0.0), (0, -0.3, 1))
+            put(name + tag, s)
+            put(f"{name}{tag}-warm", h)
+            continue
+        # The frame: feet, beams, braces.
+        for x in (-1.68, 1.68):
+            for y in (-1.45, 1.25):
+                _stick(s, (x, y, 0), (x, y, 0.14), 0.2, 0.2, TIMBER)
+                _stick(s, (x, y, 1.72), (x - math.copysign(0.42, x), y, 2.16), 0.07, 0.07, TIMBER_L)
+            _stick(s, (x, -1.45, 2.2), (x, 0.1, 2.88), 0.08, 0.08, TIMBER)
+            _stick(s, (x, 1.25, 2.27), (x, 0.1, 2.88), 0.08, 0.08, TIMBER)
+        for y, z in ((-1.45, 2.14), (1.25, 2.2), (0.1, 2.86)):
+            _stick(s, (-1.8, y, z), (1.8, y, z), 0.08, 0.09, TIMBER)
+        # The counter: boards with gaps, each of its own tone, a rail, a foot; the top three planks with worn ends.
+        _stick(s, (-1.5, -0.55, 0.45), (1.5, -0.55, 0.45), 0.8, 0.8, (*shade(TIMBER[:3], 0.4), 0.0))
+        for y0, sg in ((-0.96, -1), (-0.14, 1)):
+            for i in range(11):
+                a, b = -1.53 + 3.06 * i / 11 + 0.012, -1.53 + 3.06 * (i + 1) / 11 - 0.012
+                cd.bar(s, a, b, y0 - 0.02, y0 + 0.02, 0.06, 0.86 - 0.012 * (i % 2), (*shade(TIMBER_L[:3], rnd.uniform(0.78, 1.16)), 0.0))
+            for z in (0.16, 0.7):
+                cd.bar(s, -1.56, 1.56, y0 + sg * 0.02 - 0.02, y0 + sg * 0.02 + 0.02, z, z + 0.08, TIMBER)
+        for x in (-1.53, 1.53):
+            cd.bar(s, x - 0.02, x + 0.02, -0.96, -0.14, 0.06, 0.86, TIMBER_L)
+        for i in range(3):
+            y = -1.0 + i * 0.3
+            e = rnd.uniform(-0.03, 0.03)
+            cd.bar(s, -1.7 + e, 1.7 + e, y, y + 0.285, 0.87, 0.93, (*shade(TIMBER_L[:3], rnd.uniform(0.85, 1.12)), 0.0))
+        # A cloth over the counter's front, in folds, its hem in the stall's colour.
+        n = 16
+        for i in range(n):
+            a, b = -0.75 + 1.5 * i / n, -0.75 + 1.5 * (i + 1) / n
+            ya, yb = (-1.03 - 0.022 * (1 + math.cos(k * math.pi)) for k in (i, i + 1))
+            for z0, z1, c in ((0.95, 0.5, AWNING_L), (0.5, 0.4, cloth)):
+                quad(s, (a, ya, z0), (b, yb, z0), (b, yb - 0.02, z1), (a, ya - 0.02, z1), (*shade(c[:3], 1.0 if i % 2 else 0.84), 0.0), (0.25 if i % 2 else -0.25, -1, 0.1))
+        quad(s, (-0.75, -1.05, 0.945), (0.75, -1.05, 0.945), (0.75, -0.1, 0.945), (-0.75, -0.1, 0.945), AWNING_L, (0, 0, 1))
+        # Two lanterns under the front beam.
+        for x in (-0.85, 0.85):
+            cd.bar(s, x - 0.008, x + 0.008, -1.22, -1.204, 1.98, 2.3, cd.IRON)
+            _spin(s, [(0.001, 2.03), (0.09, 1.97), (0.075, 1.95)], 6, cd.IRON, (x, -1.21, 0))
+            _spin(w, [(0.06, 1.95), (0.07, 1.8), (0.001, 1.78)], 6, cd.WARM, (x, -1.21, 0))
+        wares(s, h, trade, rnd)
+        # Beside it: a barrel, a crate, an open sack.
+        cd.barrel(s, -2.05, -0.6, 0.9)
+        for z0, turn in ((0.0, 0.1), (0.36, -0.25)):
+            q = Soup()
+            crate(q, 0.62, 0.5, 0.34)
+            s.merge(q, cd.turned(math.degrees(turn), 2.15, -0.5, z0))
+        _spin(s, [(0.24, 0), (0.33, 0.14), (0.31, 0.38), (0.25, 0.52), (0.29, 0.58), (0.24, 0.57), (0.22, 0.48)], 11, (*srgb(0xCDB68A), 0.0), (2.1, 0.4, 0))
+        cd.heap(s, 2.1, 0.4, 0.42, 0.17, 0.17, 0.06, GOODS[trade][1], 12, rnd)
+        put(name, s)
+        put(f"{name}-warm", h)
+        put(f"{name}-glass", w)
+
+
+def crate(s, wide, deep, tall, col=TIMBER_L):
+    """Slats on four corner posts, open above."""
+    x, y = wide / 2, deep / 2
+    quad(s, (-x, -y, 0.03), (x, -y, 0.03), (x, y, 0.03), (-x, y, 0.03), (*shade(col[:3], 0.45), 0.0), (0, 0, 1))
+    for i in range(3):
+        z = tall * (0.04 + 0.33 * i)
+        c = (*shade(col[:3], 0.86 + 0.12 * ((i * 2) % 3)), 0.0)
+        for sg in (-1, 1):
+            cd.bar(s, -x, x, sg * y - 0.012, sg * y + 0.012, z, z + tall * 0.25, c)
+            cd.bar(s, sg * x - 0.012, sg * x + 0.012, -y, y, z, z + tall * 0.25, c)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            cd.bar(s, sx * (x - 0.02) - 0.022, sx * (x - 0.02) + 0.022, sy * (y - 0.02) - 0.022, sy * (y - 0.02) + 0.022, 0, tall, TIMBER)
+
+
+# What the three kinds of stall sell; every row one basket's colours.
+GOODS = {
+    "fruit": ((0xC9402F, 0xB5342A), (0xE2A336, 0xEDB548), (0x7BA23F, 0x93B84E), (0xD86F35, 0xE58440), (0x6E3F72, 0x84508A)),
+    "bread": ((0xD9A764, 0xC98F4A), (0xB98248, 0xA8713A), (0xE9C65C, 0xDDB24A), (0xC79A5C, 0xDDB478)),
+    "cloth": ((0x7E4F9A, 0x9468B0), (0xE7DCC8, 0xF2EADA), (0x4F86A8, 0x6A9EBC), (0xC75D7C, 0xD67A94)),
+}
+
+
+def wares(s, h, trade, rnd):
+    """Two rows on the counter, the back one raised; more hangs from the beam above."""
+    cd.bar(h, -1.6, 1.6, -0.5, -0.12, 0.93, 1.12, (*shade(TIMBER_L[:3], 0.55), 0.0))
+    rows = GOODS[trade]
+    if trade == "cloth":
+        for i in range(9):
+            # Rolls that lie side by side, their ends to the buyer.
+            q = Soup()
+            c = rows[i % 4][i // 4 % 2]
+            _spin(q, [(0.001, 0.0), (0.05, 0.002), (0.052, 0.01), (0.105, 0.0), (0.11, 0.02), (0.11, 0.66), (0.001, 0.66)], 10, (*srgb(c), 0.0))
+            h.merge(q, np.array([[1, 0, 0, -1.4 + i * 0.35], [0, 0, 1, -0.98 + 0.03 * (i % 3)], [0, -1, 0, 1.05 + 0.1 * (i % 2)], [0, 0, 0, 1.0]]))
+        for i in range(6):
+            for k in range(4):
+                x = -1.3 + i * 0.52
+                cd.bar(h, x - 0.19, x + 0.18, -0.46, -0.14, 1.13 + k * 0.065, 1.185 + k * 0.065, (*srgb(rows[(i + k) % 4][k % 2]), 0.0))
+        for i in range(5):
+            # Lengths of cloth over the beam.
+            a = -1.25 + i * 0.62
+            c = srgb(rows[(i + 1) % 4][0])
+            for k in range(4):
+                x0, x1 = a - 0.2 + k * 0.1, a - 0.1 + k * 0.1
+                z = 1.62 + 0.09 * (i % 2)
+                y = 1.2 - 0.025 * (k % 2)
+                for sg in (-1, 1):
+                    quad(h, (x0, y, z), (x1, 1.175 + 0.025 * (k % 2), z), (x1, 1.2, 2.2), (x0, 1.2, 2.2), (*shade(c, 1.0 if k % 2 else 0.82), 0.0), (0, sg, 0))
+        return
+    for i in range(4):
+        q = Soup()
+        crate(q, 0.7, 0.44, 0.16)
+        x = -1.2 + i * 0.8
+        if trade == "fruit":
+            cd.heap(q, 0, 0, 0.08, 0.27, 0.15, 0.072, rows[i], 17, rnd)
+        else:
+            for k in range(5):
+                loaf(q, -0.24 + k * 0.12, rnd.uniform(-0.03, 0.03), 0.13 + 0.05 * (k % 2), rows[i % 2][k % 2], rnd.uniform(0.15, 0.19), 90)
+        a = math.radians(17)
+        h.merge(q, np.array([[1, 0, 0, x], [0, math.cos(a), -math.sin(a), -0.78], [0, math.sin(a), math.cos(a), 1.0], [0, 0, 0, 1.0]]))
+        # The row behind it.
+        if trade == "fruit":
+            _spin(h, [(0.19, 0), (0.28, 0.14), (0.26, 0.15), (0.18, 0.04)], 10, (*srgb(0xB98A52), 0.0), (x + 0.1, -0.31, 1.12))
+            cd.heap(h, x + 0.1, -0.31, 1.2, 0.19, 0.19, (0.1, 0.075, 0.13, 0.07)[i], rows[(i + 2) % 5], (8, 11, 5, 12)[i], rnd)
+        else:
+            for k in range(3 - i % 2):
+                _spin(h, [(0.17, 0), (0.185, 0.06), (0.17, 0.12), (0.001, 0.125)], 12, (*srgb(rows[2][k % 2]), 0.0), (x + 0.05 * k, -0.31, 1.12 + 0.125 * k))
+    for i in range(7):
+        # Strings of garlic and onions, or rings of bread, on the front beam.
+        x = -1.45 + i * 0.48
+        if abs(abs(x) - 0.85) < 0.14:
+            continue
+        cd.bar(s, x - 0.006, x + 0.006, -1.42, -1.408, 1.9, 2.14, (*srgb(0xBFA878), 0.0))
+        for k in range(4):
+            c = (0xEFE6D2, 0xC46A3A)[i % 2] if trade == "fruit" else 0xC07F3E
+            _spin(h, [(0.001, 0.05), (0.045, 0.0), (0.001, -0.045)] if trade == "fruit" else [(0.03, 0.025), (0.055, 0.0), (0.03, -0.025)], 6, (*srgb(c), 0.0), (x + 0.03 * (-1) ** k, -1.415, 1.92 - k * 0.062))
+
+
+def loaf(s, x, y, z, col, long, deg):
+    q = Soup()
+    _spin(q, [(0.001, -long), (0.055, -long * 0.75), (0.075, 0), (0.055, long * 0.75), (0.001, long)], 7, (*srgb(col), 0.0))
+    a = math.radians(deg)
+    s.merge(q, np.array([[1, 0, math.cos(a), x], [0, 0, math.sin(a), y], [0, 1, 0, z], [0, 0, 0, 1.0]]) if deg != 90 else np.array([[1, 0, 0, x], [0, 0, 1, y], [0, -1, 0, z], [0, 0, 0, 1.0]]))
 
 
 def inlay():
@@ -257,9 +442,9 @@ def make():
             plain_box(s, x - 1.9, x + 1.9, -5.4, -4, 0, 6.8, PLASTER)
 
     block("cd-noble", -6.5, 6.0, -4.6, 5.0, 3.6, 6.8, 4.6, more_=turret)
-    tree("cd-tree-a", 21, [0x234A26, 0x336629, 0x4C8232, 0x76A544])
-    tree("cd-tree-b", 22, [0x2A4F27, 0x406E2D, 0x638C38, 0x93B250], 6.4, 2.2)
-    tree("cd-tree-c", 23, [0xCB86A4, 0xE6A3BB, 0xF6C6D1, 0xFFEBEA], 6.0, 2.3)
-    stall("cd-stall-a", (*srgb(0x9C2F3C), 0.0), [0xC9402F, 0xE2A336, 0x7BA23F, 0xD86F35], 1)
-    stall("cd-stall-b", (*srgb(0x35598F), 0.0), [0xD9B27A, 0xB98248, 0xE8D2A0, 0xC79A5C], 2)
-    stall("cd-stall-c", (*srgb(0xC68A2E), 0.0), [0x7E4F9A, 0xE7DCC8, 0x4F86A8, 0xC75D7C], 3)
+    tree("cd-tree-a", 21, [0x234A26, 0x336629, 0x4C8232, 0x76A544], 7.8, 2.6)
+    tree("cd-tree-b", 22, [0x2A4F27, 0x406E2D, 0x638C38, 0x93B250], 6.6, 2.25, 0.3, 0.85)
+    tree("cd-tree-c", 23, [0xCB86A4, 0xE6A3BB, 0xF6C6D1, 0xFFEBEA], 6.2, 2.5, 0.4, 0.75)
+    stall("cd-stall-a", (*srgb(0x9C2F3C), 0.0), "fruit", 1)
+    stall("cd-stall-b", (*srgb(0x35598F), 0.0), "bread", 2)
+    stall("cd-stall-c", (*srgb(0xC68A2E), 0.0), "cloth", 3)

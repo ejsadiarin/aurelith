@@ -217,7 +217,7 @@ class GlowMap {
 
 export const glowMap = new GlowMap();
 
-const now = Object.fromEntries(KEYS.map((k) => [k, 0])) as unknown as Air;
+const now = { ...Object.fromEntries(KEYS.map((k) => [k, 0])), city: 0 } as unknown as Air & { city: number };
 
 /** Once a frame, after the mood. */
 export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
@@ -237,6 +237,7 @@ export function updateAir(dt: number, time: number, hero: THREE.Vector3): void {
     now[k] = k === 'clouds' || k === 'shafts' ? sum * mood.shine * (1 - mood.rain) : k === 'mist' ? sum * (1 + (0.7 - 1.05 * mood.shares[3]) * mood.rain) * thin : sum;
   }
   const { x, z, r } = KINGDOM.capital;
+  now.city = (1 - thin) / 0.68;
   polished.near = Math.hypot(hero.x - x, hero.z - z) < r + 40;
   glowMap.update(dt, time, hero, now.steps);
   breeze.value = time;
@@ -355,7 +356,7 @@ export class AirPass extends Pass {
               }
               g /= 1.0 + 0.28 * max(g.r, max(g.g, g.b));
               // Pale stone gives lamplight back even where the moon does not reach.
-              col += (col * 2.1 + (base.a < 0.985 ? 0.034 : 0.012)) * g * takes;
+              col += (col * 2.1 + (base.a < 0.985 ? 0.034 : 0.012)) * g * takes * (1.0 + 0.8 * uSky.w);
             }
             float close = exp(-dist * 0.0035);
             if (uSky.x > 0.01) {
@@ -448,7 +449,8 @@ export class AirPass extends Pass {
             vec3 p = uEye + dir * s;
             float above = max(p.y - uAt.z, 0.0);
             float mist = (0.35 + 0.65 * exp(-above * 0.22)) * (0.55 + 0.9 * vnoise(p.xz * 0.16 + vec2(t * 0.13, -t * 0.07) + p.y * 0.12));
-            vec3 here = glowAt(p, 2.7) * uAir.y;
+            // In a lamplit city the air right before the eye stays clear: over a near wall lamplight in mist is brown fog, not glow.
+            vec3 here = glowAt(p, 2.7) * uAir.y * mix(1.0, smoothstep(5.0, 22.0, s), uSky.w);
             if (uAir.z > 0.01) {
               vec2 q = (p.xz - slope * (p.y - uAt.z)) * uAir.w;
               float b = vnoise(q + t * 0.012) * 0.6 + vnoise(q * 2.7 + 3.0 - t * 0.02) * 0.4;
@@ -554,7 +556,7 @@ export class AirPass extends Pass {
     u.uEye.value.setFromMatrixPosition(this.view.matrixWorld);
     this.view.getWorldDirection(u.uFront.value);
     u.uAir.value.set(now.surface, now.mist, now.shafts, now.beam);
-    u.uSky.value.set(now.clouds, now.aurora, 0, 0);
+    u.uSky.value.set(now.clouds, now.aurora, 0, now.city);
     u.uStrides.value = now.mist + now.shafts > 0.02 ? this.strides : 0;
     if (u.uStrides.value > 0) {
       const w = Math.max(2, Math.ceil(input.width / 2));
