@@ -21,6 +21,7 @@ import { LIFTED_SHADOWS, sinkOutline } from '../vrm/materials';
 import { PEEK_CUT, PEEK_PARS, sharePeek } from '../peek';
 import { TOWNSWOMAN } from '../vrm/manner';
 import { retargetClips } from '../vrm/retarget';
+import { guardClips, MARCH, WATCH } from './guardClips';
 import { HOLLOW_EMBER } from './HollowKit';
 
 export type AnimeVariant = 'husk' | 'huskf' | 'vanguard' | 'archer' | 'golem' | 'warden' | 'wisp' | 'flyer' | FolkVariant;
@@ -43,6 +44,8 @@ export interface Moves {
   aim?: string;
   /** #264: a practice stroke that loops, for the drill in the yard. */
   drill?: string;
+  /** #283: keeps watch and marches in clips of its own (`guardClips.ts`). */
+  watch?: true;
 }
 
 interface Spec {
@@ -88,7 +91,7 @@ export const SPECS: Record<AnimeVariant, Spec> = {
   pupilf: { ...FOLK, height: 1.63, moves: { ...FOLK.moves, idle: 'Idle_Loop', drill: 'Sword_Attack' }, stance: 0.7 },
   noble: { ...FOLK, height: 1.82, moves: { ...FOLK.moves, idle: 'Idle_FoldArms_Loop' }, pace: 0.7, stance: 0.8 },
   noblef: { ...FOLK, height: 1.69, stance: 0.75 },
-  ranked: { ...FOLK, height: 1.98, moves: { ...FOLK.moves, idle: 'Idle_Loop' }, posture: UPRIGHT, pace: 0.5, stance: 0.75 },
+  ranked: { ...FOLK, height: 1.98, moves: { ...FOLK.moves, idle: 'Idle_Loop', watch: true }, posture: UPRIGHT, pace: 1, stance: 0.75 },
   rover: { ...FOLK, height: 1.8, stance: 0.8 },
   roverf: { ...FOLK, height: 1.68, moves: { ...FOLK.moves, idle: 'Idle_Loop' }, stance: 0.75 },
 };
@@ -310,23 +313,24 @@ async function prepare(variant: AnimeVariant, source: VrmSource, anims: GLTF, ma
   const rawHeight = (mesh.geometry.boundingBox as THREE.Box3).max.y;
   dress(surface, outline, rawHeight, spec.glow);
 
-  const names = new Set([...COMMON, ...Object.values(spec.moves), ...(variant === 'warden' ? ['Fixing_Kneeling'] : [])]);
+  const names = new Set([...COMMON, ...Object.values(spec.moves).filter((name) => name !== true), ...(variant === 'warden' ? ['Fixing_Kneeling'] : [])]);
   const wanted = anims.animations.filter((clip) => names.has(clip.name));
   const clips = new Map(retargetClips({ root: anims.scene, clips: wanted }, { root: model, nodes, stance: spec.stance ?? 0.95, manner: WOMEN.has(variant) ? TOWNSWOMAN : undefined }).map((clip) => [clip.name, clip]));
   for (const clip of clips.values()) bend(clip, spec.posture, clip.name === 'LayToIdle' || clip.name === 'Death01' ? 0.4 : 1);
 
   const scale = spec.height / bodyHeight(bones, rawHeight);
+  if (spec.moves.watch) guardClips(model, bones, clips, spec.moves.walk, spec.moves.idle);
   const context: KitContext = { hero: 'elian', bones, mats, model };
   if (spec.weapon) arm(spec.weapon, context, cel);
 
   const gait = new Map<string, number>();
-  for (const name of new Set([spec.moves.walk, spec.moves.run, 'Walk_B_Loop'])) {
+  for (const name of new Set([spec.moves.walk, spec.moves.run, 'Walk_B_Loop', MARCH])) {
     const clip = clips.get(name);
     if (clip) gait.set(name, paceOf(model, bones, clip) * scale);
   }
   const attack = clips.get(spec.moves.attack);
   const hitAt = attack ? fastest(model, bones, attack) : 0.3;
-  rest(model, bones, clips.get(spec.moves.idle));
+  rest(model, bones, clips.get(spec.moves.watch ? WATCH.hand : spec.moves.idle));
   return { variant, spec, scene: model, scale, clips, gait, hitAt, surface, outline, rawHeight };
 }
 
