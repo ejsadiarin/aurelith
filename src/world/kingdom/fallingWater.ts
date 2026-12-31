@@ -48,17 +48,22 @@ float fwNoise(vec2 p, float n) {
       float broad = fwNoise(vec2(turn * wide, fall * 0.55 - M_TIME * 1.35), wide);
       float thread = fwNoise(vec2(turn * wide * 4.0, fall * 1.1 - M_TIME * 2.7), wide * 4.0);
       float hair = fwNoise(vec2(turn * wide * 11.0, fall * 1.9 - M_TIME * 4.3), wide * 11.0);
-      float white = smoothstep(0.4, 0.78, broad * 0.5 + thread * 0.32 + hair * 0.18 * fine + 0.09 * (1.0 - fine));
-      // It breaks white over the lip and where it strikes.
-      float foam = smoothstep(0.26 + 0.3 * thread, 0.0, (1.0 - down) * vColor.g * 10.0) + 0.7 * smoothstep(0.16 + 0.12 * thread, 0.0, y);
+      float v = broad * 0.46 + thread * 0.36 + hair * 0.18 * fine + 0.09 * (1.0 - fine);
+      // Torn cloth, not stripes: holes with ragged edges show the dark behind, thick water lies in patches over the rest.
+      float soft = 0.025 + 0.1 * (1.0 - fine);
+      float hole = smoothstep(0.4 + soft, 0.4 - soft, v);
+      float white = smoothstep(0.56 - soft, 0.56 + soft, v);
+      // It breaks white over the lip and leaps in uneven tongues where it strikes.
+      float left = (1.0 - down) * vColor.g * 10.0;
+      float tongue = 0.1 + 0.95 * thread * thread + 0.3 * hair;
+      float foam = smoothstep(tongue + 0.05, tongue - 0.1, left) * (0.55 + 0.45 * hair) + 0.6 * smoothstep(0.2 + 0.16 * thread, 0.0, y);
       foam = clamp(foam, 0.0, 1.0);
-      float k = clamp(max(white * 0.85, foam), 0.0, 1.0);
-      diffuseColor.rgb = mix(mix(vec3(0.16, 0.5, 0.62), vec3(0.06, 0.2, 0.27), uLit), mix(vec3(0.86, 0.97, 1.0), vec3(0.3, 0.75, 0.78), uLit), k);
-      diffuseColor.a = mix(0.62 + 0.34 * k, 0.97, uLit);
-      // From within: deep where the cloth is thick, brightest at foot and lip.
-      // Between the folds the cloth is thin and the night shows: a curtain, not a lamp.
-      float gap = mix(0.3, 1.0, smoothstep(0.24, 0.56, broad * 0.65 + thread * 0.35));
-      fwGlow = (mix(vec3(0.0, 0.04, 0.062), vec3(0.03, 0.17, 0.215), white) * (0.7 + 0.5 * down) * gap + vec3(0.17, 0.33, 0.35) * foam * 0.8) + vec3(0.05, 0.13, 0.14) * smoothstep(0.58, 0.85, thread * 0.55 + hair * 0.45) * fine;
+      float k = clamp(max(white * 0.7, foam) - hole * 0.3 * (1.0 - foam), 0.0, 1.0);
+      diffuseColor.rgb = mix(mix(vec3(0.24, 0.6, 0.7), vec3(0.09, 0.2, 0.22), uLit), mix(vec3(0.88, 0.97, 1.0), vec3(0.3, 0.62, 0.62), uLit), k);
+      diffuseColor.a = mix(0.8 + 0.18 * k - 0.16 * hole, 0.97, uLit);
+      // Lit from within in three plain tones, a little brighter towards the foot.
+      fwGlow = mix(mix(vec3(0.026, 0.135, 0.15), vec3(0.055, 0.2, 0.21), white), vec3(0.008, 0.052, 0.068), hole * (1.0 - foam)) * (0.82 + 0.36 * down);
+      fwGlow += vec3(0.16, 0.27, 0.27) * foam;
     } else {
       // Rings run out from where the curtain strikes, and foam lies there.
       float out_ = vColor.r * vColor.g * 10.0;
@@ -75,6 +80,6 @@ float fwNoise(vec2 p, float n) {
       )
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += fwGlow * uLit;');
   };
-  material.customProgramCacheKey = () => 'aurelith-falling-water-3';
+  material.customProgramCacheKey = () => 'aurelith-falling-water-4';
   return material;
 }

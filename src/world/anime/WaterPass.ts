@@ -565,7 +565,8 @@ const FRAG = /* glsl */ `
     float film = beach * smoothstep(0.26, 0.05, deep) * (1.0 - foam);
     fres = max(fres, film * (0.12 + 0.62 * pow(1.0 - cosv, 2.5)));
     #else
-    float fres = (0.03 + 0.82 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.3, deep);
+    // By night nothing shines up from the bed: even from above it is a mirror.
+    float fres = (0.03 + 0.13 * smoothstep(0.75, 1.0, M_STARS) + 0.82 * pow(1.0 - cosv, 4.0)) * smoothstep(0.0, 0.3, deep);
     #endif
     // Looking down there is next to nothing to see in it, under thick foam nothing.
     if (fres * (1.0 - foam) > 0.035) {

@@ -215,6 +215,31 @@ ${WAYS_COLOR}
       maC *= 1.0 - 0.45 * seam;
       maRough = 0.42;
     } else {
+      if (vMaA > 0.036 && vMaA < 0.052) {
+        // Clipped green (0.044, caldrath_way.py): leaf over leaf, each turned its own way, dark gaps between them; far off only its mottle.
+        vec2 q = (abs(maN.y) > 0.62 ? vMaP.xz : maWall + vec2(maWall.x > 0.0 ? 0.0 : 0.37, 0.0)) * 13.0;
+        float px = max(length(fwidth(q)), 0.0004), near = 1.0 - smoothstep(0.35, 1.3, px);
+        float best = 9.0;
+        vec3 leaf_ = vec3(0.0);
+        if (near > 0.0) {
+          vec2 cell = floor(q);
+          for (int i = 0; i < 9; i++) {
+            vec2 c = cell + vec2(float(i % 3) - 1.0, float(i / 3) - 1.0);
+            float h1 = maHash(c + 0.7), h2 = maHash(c + 9.1);
+            vec2 d = q - c - 0.15 - 0.7 * vec2(h1, h2);
+            float turn = h1 * 6.2831853;
+            d = vec2(cos(turn) * d.x + sin(turn) * d.y, cos(turn) * d.y - sin(turn) * d.x);
+            // A pointed leaf; the later ones lie on top.
+            float m = length(d * vec2(1.0, 1.9)) + 0.25 * abs(d.x) - 0.3 * h2;
+            if (m < best) { best = m; leaf_ = vec3(h1, h2, d.y); }
+          }
+        }
+        float gap = smoothstep(0.34, 0.62, best);
+        float clump = maNoise(q * 0.16 + 5.0) * 0.6 + maNoise(q * 0.47) * 0.4;
+        vec3 fine = maC * (0.72 + 0.75 * leaf_.y * leaf_.y + 0.22 * step(0.0, leaf_.z)) * mix(vec3(1.0), vec3(1.25, 1.06, 0.7), step(0.8, leaf_.x));
+        maC = mix(maC * 0.86, mix(fine, maC * 0.24, gap), near) * (0.68 + 0.64 * clump);
+        maTilt = vec3(leaf_.x - 0.5, leaf_.y - 0.5, fract(leaf_.x * 7.3) - 0.5) * 0.9 * near;
+      } else
       // Plaster (0.06): cream, ochre, soft rose or grey-blue, a house at a time, brushed on by hand and washed by rain.
       if (vMaA > 0.03) {
         float pick = vMaOwn * 5.0;
@@ -283,6 +308,6 @@ export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStan
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb * mix(1.0, maFires(vMaP, vMaN), maFlood);' + (ways ? '\n  totalEmissiveRadiance += vec3(0.13, 0.08, 0.034) * maGlint;' : ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n  normal = normalize(normal + ${ways ? '(viewMatrix * vec4(maTilt, 0.0)).xyz' : 'maTilt'});`);
   };
-  material.customProgramCacheKey = () => `aurelith-masonry-13${ways ? '-ways' : ''}`;
+  material.customProgramCacheKey = () => `aurelith-masonry-14${ways ? '-ways' : ''}`;
   return material;
 }

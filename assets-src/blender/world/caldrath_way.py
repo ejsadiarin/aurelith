@@ -36,6 +36,8 @@ MARBLE_D = (*srgb(0xC9C0AE), 0.0)
 IRON = (*srgb(0x3A3638), 0.0)
 # A scale's belly hangs over the water and has its colour.
 UNDER = (*srgb(0x8FC2CC), 0.0)
+# Vertex alpha of clipped green: masonry.ts draws the leaves.
+LEAFY = 0.044
 LEAVES = [0x2E5A2B, 0x3B6C30, 0x4A7F38, 0x5C9240]
 VIOLET = [0x6B4FC0, 0x8567D8, 0xA58BEA, 0x5A3FA8]
 
@@ -98,20 +100,20 @@ def hedge(s, at, long, z0, z1, wide, seed, lite=False, leaves=24.0, flower=None,
         for a, b in zip(row, row[1:]):
             for j in range(many):
                 up = ((prof[j][1] + prof[j + 1][1]) / 2 - z0) / (z1 - z0)
-                quad(s, a[j], a[j + 1], b[j + 1], b[j], (*np.array(cols[0]) * (0.66 + 0.46 * up), 0.0), np.array(a[j]) + a[j + 1] - np.mean(a, 0) * 2)
+                quad(s, a[j], a[j + 1], b[j + 1], b[j], (*np.array(cols[0]) * (0.5 + 0.4 * up), LEAFY), np.array(a[j]) + a[j + 1] - np.mean(a, 0) * 2)
     else:
         # One soft skin, light on its top, mottled; the leaves on it do the rest.
         v = np.array(row)
         o = v - (v[:, :1] + v[:, -1:]) / 2 - [0, 0, (z1 - z0) * 0.45]
         up = (np.array([q[1] for q in prof]) - z0) / (z1 - z0)
         mix = rnd.random((n + 1, many + 1, 1))
-        c = (np.array(cols[0]) * (1 - mix) + np.array(cols[3]) * mix) * (0.62 + 0.42 * up)[None, :, None]
+        c = (np.array(cols[0]) * (1 - mix) + np.array(cols[3]) * mix) * (0.5 + 0.36 * up)[None, :, None]
         k = np.arange(many)
         f = np.concatenate([np.stack([i * (many + 1) + k, i * (many + 1) + k + 1, (i + 1) * (many + 1) + k + 1, (i + 1) * (many + 1) + k], 1) for i in range(n)])
-        s.add(v.reshape(-1, 3), f, np.concatenate([c, np.zeros((n + 1, many + 1, 1))], 2).reshape(-1, 4), n=(o / np.linalg.norm(o, axis=2, keepdims=True)).reshape(-1, 3))
+        s.add(v.reshape(-1, 3), f, np.concatenate([c, np.full((n + 1, many + 1, 1), LEAFY)], 2).reshape(-1, 4), n=(o / np.linalg.norm(o, axis=2, keepdims=True)).reshape(-1, 3))
     for e, sg in ((row[0], row[1]), (row[-1], row[-2])):
         o = np.mean(e, 0) - np.mean(sg, 0)
-        s.add(np.array(e), [[0, i, i + 1] for i in range(1, many)], (*cols[0], 0.0), n=np.tile(o / np.linalg.norm(o), (many + 1, 1)))
+        s.add(np.array(e), [[0, i, i + 1] for i in range(1, many)], (*cols[0], LEAFY), n=np.tile(o / np.linalg.norm(o), (many + 1, 1)))
     if lite:
         return
     for _ in range(int(long * leaves)):
@@ -120,7 +122,7 @@ def hedge(s, at, long, z0, z1, wide, seed, lite=False, leaves=24.0, flower=None,
         sg = 1 if rnd.random() < 0.5 else -1
         r = rnd.uniform(-0.5, 0.5) * wide if top else sg * wide * 0.52
         z = z1 + 0.02 if top else rnd.uniform(z0 + 0.1, z1)
-        col = srgb(flower[rnd.integers(len(flower))]) if flower and rnd.random() < 0.55 else np.array(srgb(LEAVES[rnd.integers(1, 4)])) * rnd.uniform(1.0, 1.35)
+        col = srgb(flower[rnd.integers(len(flower))]) if flower and rnd.random() < 0.55 else np.array(srgb(LEAVES[rnd.integers(1, 4)])) * rnd.uniform(0.75, 1.1)
         n_ = (rnd.normal() * 0.3, rnd.normal() * 0.3, 1.0) if top else (ox * sg, oy * sg, 0.5)
         leaf(s, (x + ox * r, y + oy * r, z + (h[0] if h else 0)), n_, rnd.uniform(0.05, 0.1), col, rnd.uniform(0, 6))
 
@@ -153,24 +155,26 @@ def lamp(s, w, x, y, z, k=1.0, turn=0.0):
 # ---------------------------------------------------------------- the fountain
 
 
-def scales(s, r0, r1, z, n, drop, turn=0.0, lite=False, curl=0.16, col=MARBLE):
-    """A ring of dragon scales that lean out over the water, a ridge down each, their edges gilded, the tips curled up."""
-    us = np.array([-1, 0, 1.0]) if lite else np.array([-1, -0.86, -0.6, -0.3, 0, 0.3, 0.6, 0.86, 1])
-    ts = np.linspace(0, 1, 4 if lite else 13)
-    wide = math.pi / n * 1.26
+def scales(s, r0, r1, z, n, drop, turn=0.0, lite=False, col=MARBLE):
+    """A ring of broad scales like petals: level over the water, then bent down past its lip, each with one side over its neighbour."""
+    us = np.array([-1, 0, 1.0]) if lite else np.array([-1, -0.95, -0.7, -0.35, 0, 0.35, 0.7, 0.95, 1])
+    ts = 1 - (1 - np.linspace(0, 1, 5 if lite else 14)) ** 1.6
+    wide = math.pi / n * 1.1
     for i in range(n):
         mid = turn + i * math.tau / n
         rows, cols = [], []
         for t in ts:
-            half = wide * math.sqrt(max(0.0, 1 - max(0.0, (t - 0.38) / 0.62) ** 2.3)) + 0.012
+            half = wide * math.sqrt(max(0.0, 1 - max(0.0, (t - 0.4) / 0.6) ** 2.2)) + 0.012
             row = []
             for u in us:
                 r = r0 + (r1 - r0) * t
-                h = z + 0.16 * math.sin(math.pi * min(1.0, t * 1.5)) - drop * t ** 2.1 + curl * 0.95 * (max(0.0, t - 0.5) / 0.5) ** 2.4 - 0.2 * abs(u) ** 2.2 * (0.35 + t) * (r1 - r0) * 0.3
+                # Up a little, then over: the bend lies where the curtain falls. The middle is a trough, the sides roll down.
+                h = z + 0.2 * math.sin(math.pi * min(1.0, t * 1.35)) - drop * max(0.0, (t - 0.42) / 0.58) ** 1.7
+                h += t * (r1 - r0) * (0.05 * u - 0.34 * abs(u) ** 2.6) * min(1.0, half / wide)
                 a = mid + u * half
                 row.append((math.cos(a) * r, math.sin(a) * r, h))
                 k = 1.05 - 0.12 * abs(u) + 0.05 * (abs(u) < 0.1)
-                cols.append(tint(GOLD, 0.95) if (abs(u) == 1 and t > 0.25) or t > 0.97 else tint(col, k))
+                cols.append(tint(GOLD, 0.95) if (abs(u) == 1 and t > 0.4 and not lite) or t > 0.99 else tint(col, k * (1.0 - 0.16 * max(0.0, t - 0.5))))
             rows.append(row)
         smooth(s, rows, np.array(cols), (0, 0, 1), under=UNDER)
 
@@ -243,12 +247,12 @@ def fountain(lite):
                 lamp(s, g, math.cos(t) * 7.24, math.sin(t) * 7.24, 0.62, [1.0, 0.72, 0.85][j], rnd.uniform(0, 1.5))
     # What carries the tiers, seen dimly through the water.
     spin(s, [(1.9, 0.5), (1.7, 1.2), (1.5, 4.0), (1.2, 4.3), (0.95, 7.2), (0.7, 7.5), (0.55, 10.2)], 10 if lite else 16, tint(MARBLE_D, 0.8))
-    for r0, r1, z, z0, folds, m, out, drop in ((3.42, 3.6, 4.1, 0.86, 11, 9, 4.75, 0.95), (2.12, 2.24, 7.0, 4.3, 8, 8, 3.1, 0.72), (1.14, 1.22, 9.55, 7.2, 5, 7, 1.85, 0.5)):
+    for r0, r1, z, z0, folds, m, out, drop in ((3.42, 3.6, 4.1, 0.86, 11, 7, 4.65, 1.05), (2.12, 2.24, 7.0, 4.3, 8, 7, 3.05, 0.8), (1.14, 1.22, 9.55, 7.2, 5, 6, 1.8, 0.55)):
         curtain(w, r0, r1, z + 0.02, z0, 56, folds, lite, {11: 24, 8: 16, 5: 10}[folds])
-        # Two rows of scales, the upper ones shorter and set between the lower.
-        scales(s, r0 * 0.5, out, z + 0.34, m, drop, 0.0, lite, 0.1 + out * 0.03)
+        # Two rows of petals, the lower ones shorter and seen between the upper.
+        scales(s, r0 * 0.5, out, z + 0.36, m, drop, 0.0, lite)
         if not lite:
-            scales(s, r0 * 0.42, r0 + (out - r0) * 0.45, z + 0.52, m, drop * 0.7, math.pi / m, lite, 0.08, tint(MARBLE, 1.04))
+            scales(s, r0 * 0.5, r0 + (out - r0) * 0.72, z + 0.2, m, drop * 0.95, math.pi / m, lite, tint(MARBLE, 0.9))
     # The white dragon over it all.
     spin(s, [(0.9, 9.7), (0.7, 10.15), (0.95, 10.35), (0.95, 10.5), (0.01, 10.5)], 8 if lite else 14, tint(GOLD, 1.0), smooth_=False)
     cs.drake(s, turned(0, 0, 0, 10.5) @ np.diag([2.6, 2.6, 2.6, 1.0]), tint(IVORY, 0.92), 3 if lite else 8)

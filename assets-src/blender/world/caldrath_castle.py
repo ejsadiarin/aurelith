@@ -360,7 +360,7 @@ def city_walls():
         put(name, s)
         put(f"{name}-glass", w)
     # The moat's bridge: 24 m from ring to ring, two pointed arches; z = 0 is its deck.
-    s = Soup()
+    s, panes = Soup(), Soup()
     q = Soup()
     for y0, y1, n in ((-10.4, -9.4, 0), (9.4, 10.4, 0)):
         wall(q, -12, 12, -9, -0.5, y0, y1, [(-5.4, 4.1, -9, -5.0, 3.6), (5.4, 4.1, -9, -5.0, 3.6)], STONE, n=8)
@@ -382,11 +382,22 @@ def city_walls():
         brick(m, np.eye(4), -12.4, 12.4, -10.25, -9.75, 1.0, 1.25, PALE)
         for x in (-12, 0, 12):
             brick(m, np.eye(4), x - 0.6, x + 0.6, -10.65, -9.45, -0.4, 1.7, PALE)
-            spin(m, [(0.35, 1.7), (0.6, 2.1), (0.4, 2.6), (0.001, 3.0)], 8, IVORY, (x, -10.05, 0))
+            # A lantern on every pier: its light lies on the water by night.
+            spin(m, [(0.34, 1.7), (0.42, 1.8), (0.3, 1.94)], 6, IVORY, (x, -10.05, 0), smooth_=False)
+            for k in range(6):
+                a = math.tau * k / 6
+                c_, s_ = math.cos(a), math.sin(a)
+                brick(m, np.eye(4), x + c_ * 0.35 - 0.035, x + c_ * 0.35 + 0.035, -10.05 + s_ * 0.35 - 0.035, -10.05 + s_ * 0.35 + 0.035, 1.92, 2.72, IRON)
+            spin(m, [(0.5, 2.7), (0.42, 2.82), (0.14, 3.1), (0.07, 3.2)], 6, IRON, (x, -10.05, 0), smooth_=False)
+            spin(m, [(0.001, 3.16), (0.09, 3.28), (0.001, 3.46)], 6, GOLD, (x, -10.05, 0))
+            one = Soup()
+            spin(one, [(0.27, 1.94), (0.33, 2.7)], 6, WARM, (x, -10.05, 0), smooth_=False)
+            panes.merge(one, turned(90) @ turned(deg))
         q.merge(m, turned(deg))
     quad(q, (-12.4, -9.4, 0.1), (12.4, -9.4, 0.1), (12.4, 9.4, 0.1), (-12.4, 9.4, 0.1), FLOOR, (0, 0, 1))
     s.merge(q, turned(90))
     put("cd-bridge", s)
+    put("cd-bridge-glass", panes)
 
 
 def wings():

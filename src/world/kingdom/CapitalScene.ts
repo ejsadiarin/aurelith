@@ -215,6 +215,7 @@ export class CapitalScene {
         glowMap.glows.push({ x, y: y + 0.6, z, reach: 19, color: cool, power: 1.25 });
         for (let i = 0; i < 4; i++) for (const a of [0.36, 0.89, 1.24]) glow(x + Math.cos(a + yaw + i * HALF) * 7.8, y + 0.8, z - Math.sin(a + yaw + i * HALF) * 7.8, 3.4, 1.1);
       } else if (name === 'cd-fountain') glow(x, y + 1.5, z, 15, 0.8);
+      else if (name === 'cd-bridge') for (const a of [-10, 10]) for (const b of [-12, 0, 12]) glow(x + (fx * b + fz * a) * size, y + 2 * size, z + (fz * b - fx * a) * size, 8.5, 1.5);
       else if (name === 'cd-oath') glow(x + fx * 3, y + 1.5, z + fz * 3, 11, 2.4);
     }
   }
