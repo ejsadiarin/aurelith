@@ -3,6 +3,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Physics } from '../../physics/Physics';
 import type { Piece } from '../anime/Places';
 import { mood } from '../anime/moods';
+import { addShelter } from '../anime/shelter';
 import { daylight } from '../anime/royal';
 import { waxed } from '../anime/AirPass';
 import { WhiteDragon } from './WhiteDragon';
@@ -42,6 +43,8 @@ export class RoyalHall {
     this.inverse.copy(castle).invert();
     this.outside.name = 'royal-dragon';
     castle.decompose(this.outside.position, this.outside.quaternion, this.outside.scale);
+    const { x, y, z } = this.outside.position;
+    addShelter({ x, z, yaw: new THREE.Euler().setFromQuaternion(this.outside.quaternion, 'YXZ').y, half: 16.5, from: -33, to: 25, floor: y, top: y + 48 });
     const add = (name: string, material: THREE.Material, at: THREE.Matrix4, own = false): THREE.Mesh | null => {
       const piece = pieces.get(name);
       if (!piece) return null;

@@ -27,6 +27,8 @@ const NONE = -1e4;
 const N = RAIN_CELLS;
 /** New cells cast in a frame (a gallop brings about 15), old ones looked at again, and cells cast in the frame after a jump. */
 const PER_FRAME = 20;
+/** Metres over the eye from where a drop is followed down: over the vaults of the highest hall (#282). */
+const SKY = 90;
 const AGAIN = 3;
 const AT_ONCE = 700;
 
@@ -124,7 +126,7 @@ export class RainMap {
     const z = (wz + jz) * RAIN_CELL;
     const land = host.ground(x, z);
     const water = host.water(x, z);
-    const from = Math.max(y, land) + 26;
+    const from = Math.max(y, land) + SKY;
     const roof = host.roof(x, z, from, from - land + 0.5);
     const top = Math.max(land, water, roof);
     const crown = host.crown(x, z);
