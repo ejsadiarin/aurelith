@@ -119,6 +119,18 @@ for sg, k_ in ((1, "L"), (-1, "R")):
     at_("hind" + k_, 14, (sg * 40, 72, 645), (sg * 41, 90, 650), (sg * 38, 110, 652), (sg * 34, 128, 655), (sg * 36, 146 - e_, 667), peak=0.45)
     at_("nape" + k_, 13, (sg * 17, 72, 657), (sg * 19, 92, 662), (sg * 18, 114, 660), (sg * 15, 134, 658), (sg * 15 + 2, 154 + e_, 666), peak=0.45)
     at_("burn" + k_, 6.5, (sg * 46, 82, 573), (sg * 49, 92, 582), (sg * 49.5, 103, 588), (sg * 48, 117, 592), peak=0.4)
+# What the crown's band lies on: flat locks from above it to well below, so that he has a whole head of hair without it too.
+for k_, (a_, w_, end_, up_) in enumerate([(58, 10, 92, 5), (76, 12, 100, 5), (95, 13, 104, 6), (114, 14, 112, 5), (134, 14, 120, 5), (155, 14, 126, 5), (177, 14, 122, 6)]):
+    for sg, s_ in ((1, "L"), (-1, "R")):
+        if a_ > 170 and sg < 0:
+            continue
+        o_ = 3 * sg * (-1) ** k_
+        h.LOCKS[f"mid{k_}{s_}"] = (w_, 0.5, "round", [(sg * (a_ - 9), 33, 0), (sg * (a_ - 5), 47, 1.5), (sg * a_, 63, 2), (sg * (a_ + 5), 80 + o_ * 0.4, 2.2), (sg * (a_ + 9), end_ + o_, up_)])
+# Only without the crown (material Bare_HAIR): tips that stand off just where its band would be.
+for k_, (a_, r_, w_, up_) in enumerate([(66, 58, 8.5, 17), (84, 72, 9.5, 19), (103, 62, 10, 21), (122, 78, 10.5, 20), (142, 66, 10.5, 21), (163, 82, 11, 19)]):
+    for sg, s_ in ((1, "L"), (-1, "R")):
+        o_ = 3 * sg * (-1) ** k_
+        h.LOCKS[f"wild{k_}{s_}"] = (w_, 0.42, "round", [(sg * (a_ - 16), r_ - 27, 0), (sg * (a_ - 9), r_ - 17 + o_, 4), (sg * (a_ - 2), r_ - 7 + o_, 9), (sg * (a_ + 5), r_ + o_, up_)])
 at_("back", 11, (0, 72, 660), (0, 92, 665), (1, 114, 663), (0, 132, 661), (-2, 148, 670), peak=0.45)
 # Three points that escaped the crown fall on the brow, away from the scar.
 at_("f_a", 7.5, (6, 57, 556), (1, 63, 547), (-6, 72, 543), (-11, 81, 543.5), (-13, 91, 546), peak=0.4)
@@ -257,10 +269,10 @@ chart_plain = lambda name, tone, size=48: chart(name, size, size, lambda q: np.r
 def blade(name, pts, turned_from, w, nu=12, nv=20):
     """A long pointed plate, the finger of a wing. `pts`: (off, row, z, half breadth, half depth)."""
     v, f, uv, t = tress(XYZ, pts, turned_from, nu, nv)
-    put(name, v, f, uv, "blade", w(v), "black", n=normals(v, f), extra=dict(t=t), keep=True)
+    put(name, v, f, uv, "blade", w(v), "mantle", n=normals(v, f), extra=dict(t=t), keep=True)
 
 
-def jewel(name, at__, wide, tall, w, deep=5.0, way=(0, 0, -1)):
+def jewel(name, at__, wide, tall, w, deep=5.0, way=(0, 0, -1), mat="ivory"):
     """A white stone, cut, in a setting of gold. It looks along `way`."""
     c, n = XYZ(*at__), unit(np.array(way, float))
     s1 = unit(np.cross(P(0, 1, 0), n))
@@ -271,12 +283,12 @@ def jewel(name, at__, wide, tall, w, deep=5.0, way=(0, 0, -1)):
     f = outward(v, quads(9, 3), c)
     f = f[np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1) > 1e-12]
     chart("stone", 160, 64, lambda q: mixed(mixed(np.repeat(WHITE_LIT[None], len(q.uv), 0), RGB(0xC9DCF4)[0], 0.9 * ((np.floor(q.uv[:, 0] * 8) % 3 == 1) & (q.uv[:, 1] > 0.5))), RGB(0x9FB9E2)[0], 0.8 * ((np.floor(q.uv[:, 0] * 8) % 8 == 3) & (q.uv[:, 1] > 0.5))))
-    put(name, v, f, grid_uv(9, 3), "stone", w(v), "ivory", n=np.repeat(n[None], len(v), 0), keep=True)
+    put(name, v, f, grid_uv(9, 3), "stone", w(v), mat, n=np.repeat(n[None], len(v), 0), keep=True)
     b = np.linspace(0, math.tau, 25)
     v = np.concatenate([on(k, d) for k, d in ((0.94, 0.0), (1.02, deep * 0.55), (1.22, deep * 0.5), (1.3, -2.0))])
     f = outward(v, quads(25, 4), c - n * 0.02)
     chart("gilt", 96, 48, gilt)
-    put(name + "set", v, f, grid_uv(25, 4), "gilt", w(v), "ivory", n=normals(v, f), keep=True)
+    put(name + "set", v, f, grid_uv(25, 4), "gilt", w(v), mat, n=normals(v, f), keep=True)
 
 
 # ---------------------------------------------------------------- what he wears
@@ -752,8 +764,8 @@ def pauldrons(w):
             p, f = v.reshape(-1, 3), quads(13, 9)
             f = outward(p, f, np.repeat(XYZ(sg * 70, 240, 760)[None], len(f), 0))
             n, e = normals(p, f), dict(k=k.ravel(), u=u.ravel())
-            put(f"skin{i}{s}", p + n * 0.0008, f, grid_uv(13, 9), "wingskin", hold(p), "black", n=n, extra=e, keep=True)
-            put(f"skinb{i}{s}", p - n * 0.0008, f[:, ::-1], grid_uv(13, 9), "wingskin", hold(p), "black", n=-n, extra=e, keep=True)
+            put(f"skin{i}{s}", p + n * 0.0008, f, grid_uv(13, 9), "wingskin", hold(p), "mantle", n=n, extra=e, keep=True)
+            put(f"skinb{i}{s}", p - n * 0.0008, f[:, ::-1], grid_uv(13, 9), "wingskin", hold(p), "mantle", n=-n, extra=e, keep=True)
 
 
 #        row   half width, middle (z), edge (z)
@@ -816,8 +828,8 @@ def cape(w):
     chart("capeinside", 520, 700, lining)
     uv = np.stack([(u + 1) / 2, (r - 186) / 754], 1)
     extra = dict(u=u, r=r, hem=hem, side=side, x=x)
-    put("cape", v, f, uv, "cape", ww, "white", n=n, extra=extra, keep=True)
-    put("capeinside", v - n * (0.0010 + 0.0016 * smooth(np.minimum(hem, side), 0, 4))[:, None], f[:, ::-1], uv, "capeinside", ww, "red", n=-n, extra=extra, keep=True)
+    put("cape", v, f, uv, "cape", ww, "robe", n=n, extra=extra, keep=True)
+    put("capeinside", v - n * (0.0010 + 0.0016 * smooth(np.minimum(hem, side), 0, 4))[:, None], f[:, ::-1], uv, "capeinside", ww, "mantle", n=-n, extra=extra, keep=True)
 
 
 TIPS = [(0, 33), (15, 13), (31, 30), (49, 27), (68, 23.5), (88, 20.5), (109, 18), (131, 16), (154, 14.5), (180, 17)]  # degrees from the brow, px high
@@ -845,7 +857,7 @@ def crown_():
         return mixed(c, GOLD_DEEP, 0.9 * line(np.abs(q.uv[:, 1] - 0.5) - 0.12, 0.014, 0.006))
 
     chart("band", 1500, 130, band)
-    put("crownband", p, outward(p, f, np.repeat(v[4].mean(0)[None], len(f), 0)), grid_uv(97, len(prof)), "band", head(p), "ivory", keep=True)
+    put("crownband", p, outward(p, f, np.repeat(v[4].mean(0)[None], len(f), 0)), grid_uv(97, len(prof)), "band", head(p), "crown", keep=True)
     # The wings and the shield: a sheet round the head, cut to their outline.
     deg = np.linspace(-180, 180, 361)
     a = np.abs(deg)
@@ -893,10 +905,10 @@ def crown_():
     chart("wings", 2300, 230, wings)
     back = np.repeat(GOLD_LOW[None], 1, 0)
     chart("wingsin", 64, 64, lambda q: np.repeat(back, len(q.uv), 0))
-    put("crownwings", p + n * 0.0006, f, uv, "wings", head(p), "ivory", n=n, keep=True)
-    put("crownwingsin", p - n * 0.0010, f[:, ::-1], uv, "wingsin", head(p), "ivory", n=-n, keep=True)
+    put("crownwings", p + n * 0.0006, f, uv, "wings", head(p), "crown", n=n, keep=True)
+    put("crownwingsin", p - n * 0.0010, f[:, ::-1], uv, "wingsin", head(p), "crown", n=-n, keep=True)
     q = at(np.array([0.0]), 0.9 + 3.2)[0]
-    jewel("crownstone", (0, float(row(q[None])[0]), float(zed(q[None])[0]) - 0.6), 4.6, 6.4, head, 3.2)
+    jewel("crownstone", (0, float(row(q[None])[0]), float(zed(q[None])[0]) - 0.6), 4.6, 6.4, head, 3.2, mat="crown")
 
 
 def king(w):
@@ -941,14 +953,17 @@ if __name__ == "__main__":
     moods()
     years()
     h.hair()
+    for p in h.model.parts:
+        if p["name"].startswith("lock_wild"):
+            p["material"] = "bare"
     chart("inside", 64, 64, lambda q: np.repeat(h.HAIR_LOW[None], len(q.uv), 0))
     h.collars(bv, bw, arm)
     if not BARE:
-        crown_()
+        crown_()  # Regal…: what he takes off when he goes out as a plain knight; the game hides these materials
     col = colliders()
     named = lambda n, **k: dict(name=f"King_Painted_{n}", **k)
     cloth_ = lambda n, *q: named(n + "_CLOTH", shade=q, outline=True)
-    mats = dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named("Lash_FACE", blend="blend"), white=cloth_("White", 0.80, 0.80, 0.90),
+    mats = dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named("Lash_FACE", blend="blend"), white=cloth_("White", 0.80, 0.80, 0.90), bare=named("Bare_HAIR", shade=(0.84, 0.83, 0.89), outline=True), crown=cloth_("RegalCrown", 0.80, 0.72, 0.66), robe=cloth_("RegalRobe", 0.80, 0.80, 0.90), mantle=cloth_("RegalMantle", 0.74, 0.64, 0.66),
                 cloth=cloth_("Cloth", 0.74, 0.74, 0.80), black=cloth_("Steel", 0.66, 0.67, 0.76), red=cloth_("Crimson", 0.72, 0.62, 0.68), ivory=cloth_("Gold", 0.80, 0.72, 0.66), warm=cloth_("Hide", 0.70, 0.70, 0.76),
                 skin=named("Skin_SKIN", shade=h.SHADE["skin"], outline=True), hair=named("HAIR", shade=(0.84, 0.83, 0.89), outline=True), under=named("Under_HAIR", shade=(0.80, 0.80, 0.86)), liner=named("Liner_CLOTH", shade=(0.74, 0.74, 0.80)))
     # One sheet of 4096 for all of him: what is large and quiet gives a little of its room.

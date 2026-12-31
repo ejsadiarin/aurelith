@@ -3,6 +3,7 @@
  * → .shots/look/<name>-<view>.png; scripts/sheet-look.py lays them out. LAB_URL: a vite that is up.
  * A model that brings its drawing's stance (<file>.pose.json, from kit.py) stands in it; STANCE=game: as the game has her stand; POSE: the stance file of a packed one.
  * SKIN: a skin colour of the creator, for its base bodies; COLOUR, UNDER: colours of their hair (c2602f); FACE: eyes,nose,mouth (keen,straight,full); MOOD: expressions (happy=1,aa=0.4). HERO: whose rig wears the file (seraphine). TALL: his or her height, m.
+ * HIDE: materials left out, by a part of their name (RegalCrown,RegalRobe).
  * WEAPON: a family in hand, drawn (longsword); BLADE: a .glb that is shown in that weapon's place.
  */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -55,6 +56,8 @@ await Promise.all([all.slice(0, half), all.slice(half)].filter((a) => a.length).
     ${process.env.BEND ? `r.vrm.scene.traverse((o) => { for (const x of [o.material].flat()) if (x?.uniforms?.uFaceBend) x.uniforms.uFaceBend.value = ${process.env.BEND}; });` : ''}
     m.setWeapon('${process.env.WEAPON ?? 'runehands'}'); m.setStance('${process.env.WEAPON ? 'ready' : 'rest'}', true);
     __lab.step(3);
+    const hide = ${JSON.stringify((process.env.HIDE ?? '').split(',').filter(Boolean))};
+    r.vrm.scene.traverse((o) => { if (o.isMesh && hide.some((h) => [o.material].flat().some((q) => q.name.includes(h)))) o.visible = false; });
     let top = r.root; while (top.parent) top = top.parent;
     top.traverse((o) => {
       if (o.isLight) { o.intensity *= 0.82; o.color?.set(0xffffff); o.groundColor?.set(0xd8dae2); if (o.shadow) o.castShadow = false; }
