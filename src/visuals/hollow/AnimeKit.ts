@@ -26,9 +26,9 @@ import { HOLLOW_EMBER } from './HollowKit';
 export type AnimeVariant = 'husk' | 'huskf' | 'vanguard' | 'archer' | 'golem' | 'warden' | 'wisp' | 'flyer' | FolkVariant;
 /** The people of Emberwick, and those of Caldrath, on the same rig. */
 export type FolkVariant = 'man' | 'man2' | 'woman' | 'woman2' | CaldrathVariant;
-/** #264: a city guard, an officer, two pupils of the academy, two wealthy citizens: loaded by `prepareFolk` when somebody comes there. */
-export type CaldrathVariant = 'guard' | 'knight' | 'pupil' | 'pupilf' | 'noble' | 'noblef';
-export const CALDRATH_FOLK: readonly CaldrathVariant[] = ['guard', 'knight', 'pupil', 'pupilf', 'noble', 'noblef'];
+/** #264: a city guard, an officer, two pupils of the academy, two wealthy citizens, (#277) a knight of rank and two adventurers: loaded by `prepareFolk` when somebody comes there. */
+export type CaldrathVariant = 'guard' | 'knight' | 'pupil' | 'pupilf' | 'noble' | 'noblef' | 'ranked' | 'rover' | 'roverf';
+export const CALDRATH_FOLK: readonly CaldrathVariant[] = ['guard', 'knight', 'pupil', 'pupilf', 'noble', 'noblef', 'ranked', 'rover', 'roverf'];
 
 /** Turns (radians) added to bones in every clip: + pitches forward. `[pitch, yaw, roll]`, the right side mirrored. */
 type Posture = Partial<Record<string, readonly [number, number, number]>>;
@@ -88,10 +88,13 @@ export const SPECS: Record<AnimeVariant, Spec> = {
   pupilf: { ...FOLK, height: 1.63, moves: { ...FOLK.moves, idle: 'Idle_Loop', drill: 'Sword_Attack' }, stance: 0.7 },
   noble: { ...FOLK, height: 1.82, moves: { ...FOLK.moves, idle: 'Idle_FoldArms_Loop' }, pace: 0.7, stance: 0.8 },
   noblef: { ...FOLK, height: 1.69, stance: 0.75 },
+  ranked: { ...FOLK, height: 1.98, moves: { ...FOLK.moves, idle: 'Idle_Loop' }, posture: UPRIGHT, pace: 0.5, stance: 0.75 },
+  rover: { ...FOLK, height: 1.8, stance: 0.8 },
+  roverf: { ...FOLK, height: 1.68, moves: { ...FOLK.moves, idle: 'Idle_Loop' }, stance: 0.75 },
 };
 
 /** Bodies of women: they walk softly, their covered skin draws back, their scalp is painted. */
-const WOMEN: ReadonlySet<AnimeVariant> = new Set(['woman', 'woman2', 'knight', 'pupilf', 'noblef']);
+const WOMEN: ReadonlySet<AnimeVariant> = new Set(['woman', 'woman2', 'knight', 'pupilf', 'noblef', 'roverf']);
 
 /** The hair's two places on every sheet (`scripts/assets/lib/enemies.ts`), in its 1024 px. */
 /** The skin's place on the sheet (texels). */

@@ -660,6 +660,36 @@ export class GameBase {
     }
   }
 
+  /** #276: Darius, once somebody comes near his city: out of the picture until his programs are built. */
+  protected async raiseKing(): Promise<void> {
+    if (!('vrm-king' in ASSET_INDEX) || !vrmRigRequested()) return;
+    const [{ loadKing }, { KingBody }, sword] = await Promise.all([import('../visuals/vrm'), import('../world/kingdom/KingBody'), this.assets.load<GLTF>('weapon-kingsword')]);
+    const rig = await loadKing(this.assets).catch(() => null);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const king = rig && this.world.makeKing((castle, ground, dragon) => new KingBody(rig, sword, castle, ground, dragon));
+    if (!king || !this.pilgrim) return;
+    king.talks = this.pilgrim.kingTalks;
+    king.onTalked = () => {
+      if (!this.pilgrim) return;
+      king.talks = ++this.pilgrim.kingTalks;
+      this.save();
+    };
+    // All of it, also what is hidden now.
+    const hidden: THREE.Object3D[] = [];
+    king.group.traverse((o) => {
+      if (o.visible || o === king.group) return;
+      hidden.push(o);
+      o.visible = true;
+    });
+    const previous = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(this.postFx.composer.inputBuffer);
+    const built = this.renderer.compileAsync(king.group, this.camera, this.scene);
+    this.renderer.setRenderTarget(previous);
+    for (const o of hidden) o.visible = false;
+    await built.catch(() => undefined);
+    this.world.enthrone(king);
+  }
+
   /** Preload an asset group (boot screen progress feeds from this). */
   async preloadAssets(group: AssetGroup, onProgress?: (ratio: number) => void): Promise<void> {
     await this.assets.preload(group, (event) => onProgress?.(event.ratio));

@@ -100,7 +100,7 @@ describe('backpack (#58)', () => {
   });
 
   it('migrates a v7 satchel (gear-only inventory) into the v8 bag, in order', () => {
-    expect(SAVE_VERSION).toBe(21);
+    expect(SAVE_VERSION).toBe(22);
     const items = [createItem({ level: 1 }), createItem({ level: 3 })];
     const v7 = { ...Pilgrim.makeStarterSave(), version: 7, inventory: items } as SaveData;
     delete v7.bag;

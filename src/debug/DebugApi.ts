@@ -30,8 +30,9 @@ export interface AurelithDebugApi {
   /** Take parts of the picture away by object name, to see what they cost. */
   hide: (name: string, on: boolean) => number;
   /** Caldrath's people (#266): how many there are, have bodies, are drawn; null until somebody comes near. */
-  citizens: () => ReturnType<Crowd['state']> | null;
+  citizens: (line?: Parameters<Crowd['lineUp']>) => ReturnType<Crowd['state']> | null;
   /** The white dragon of Caldrath (#265): what it does; begin something else, `into` seconds in it. */
+  king: (what?: Parameters<Game['debugKing']>[0]) => ReturnType<Game['debugKing']>;
   dragon: (doing?: Parameters<WhiteDragon['begin']>[0], into?: number) => ReturnType<WhiteDragon['state']> | null;
   /** The animals (#140): group, place, clip, state. */
   creatures: () => ReturnType<Game['debugCreatures']>;
@@ -171,7 +172,8 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     castTidal: (index) => game.debugCastTidal(index),
     teleport: (x, z, y) => game.debugTeleport(x, z, y),
     creatures: () => game.debugCreatures(),
-    citizens: () => game.debugCitizens(),
+    citizens: (line) => game.debugCitizens(line),
+    king: (what) => game.debugKing(what),
     dragon: (doing, into) => game.debugDragon(doing, into),
     get companions() {
       return game.debugCompanions();

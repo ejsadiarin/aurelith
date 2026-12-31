@@ -89,6 +89,7 @@ import { heightsAhead } from './terrain/heightsAhead';
 import { paws, type Paws } from './kingdom/paws';
 import type { Crowd } from './kingdom/Crowd';
 import type { Person } from './kingdom/people';
+import type { KingBody } from './kingdom/KingBody';
 import type { Voice } from './kingdom/voices';
 import type { WhiteDragon } from './kingdom/WhiteDragon';
 import { EMBERWICK, emberwickPlacements, Villagers, type DrySpot, type Threat } from './village/Emberwick';
@@ -182,6 +183,8 @@ const UNTOUCHED: Erasure = { step: () => false };
 
 /** From this number on somebody who talks is one of Caldrath's people. */
 const CITIZEN = 1000;
+/** And this one is their king. */
+const KING = 999;
 
 /** As bright as it was, a little more, in the colour of lamps; `k` of the way there. */
 function lamplit(c: THREE.Color, k: number): void {
@@ -757,19 +760,49 @@ export class World {
 
   private peopleAsked = false;
 
+  /** #276: Darius Dragonheart, once somebody has come to his city. */
+  king: KingBody | null = null;
+  private kingAsked = false;
+
+  /** True once: the player has come so near to the capital that its king is wanted. */
+  wantsKing(at: THREE.Vector3): boolean {
+    const { x, z } = KINGDOM.capital;
+    if (this.kingAsked || !this.capital || this.zoneId !== 'valley' || Math.hypot(at.x - x, at.z - z) > 560) return false;
+    return (this.kingAsked = true);
+  }
+
+  /** His body, not in the picture yet: its programs are built first (`enthrone`). */
+  makeKing(make: (castle: THREE.Object3D, ground: (x: number, z: number) => number, dragon: () => WhiteDragon | null) => KingBody): KingBody | null {
+    if (!this.capital) return null;
+    return make(this.capital.royal.outside, (x, z) => kingdomFloor(x, z, this.terrainField.heightAt(x, z)) + 0.12, () => this.dragon);
+  }
+
+  enthrone(king: KingBody): void {
+    this.king = king;
+    this.group.add(king.group);
+    this.valleyGroups.push(king.group);
+  }
+
   /** Whoever can be spoken to: Lastlight's folk by their place in `FOLK`, Caldrath's people from `CITIZEN` on. */
   readonly talk = {
     nearest: (x: number, z: number, reach: number): { id: number; distance: number } | null => {
+      const king = this.king?.near(x, z, reach);
+      if (king) return { id: KING, distance: king };
       const other = this.citizens?.nearest(x, z, reach);
       return other ? { id: other.id + CITIZEN, distance: other.distance } : this.townsfolk.nearest(x, z, reach);
     },
-    face: (id: number, out: THREE.Vector3): boolean => (id >= CITIZEN ? (this.citizens?.face(id - CITIZEN, out) ?? false) : this.townsfolk.face(id, out)),
-    greet: (id: number, x: number, z: number): void => (id >= CITIZEN ? this.citizens?.greet(id - CITIZEN, x, z) : this.townsfolk.greet(id, x, z)),
-    voice: (id: number): Voice => (id >= CITIZEN && this.citizens ? this.citizens.voice(id - CITIZEN) : FOLK[id]),
+    face: (id: number, out: THREE.Vector3): boolean => (id === KING ? (this.king?.face(out) ?? false) : id >= CITIZEN ? (this.citizens?.face(id - CITIZEN, out) ?? false) : this.townsfolk.face(id, out)),
+    greet: (id: number, x: number, z: number): void => (id === KING ? this.king?.greet(x, z) : id >= CITIZEN ? this.citizens?.greet(id - CITIZEN, x, z) : this.townsfolk.greet(id, x, z)),
+    voice: (id: number): Voice => (id === KING && this.king ? this.king.voice() : id >= CITIZEN && this.citizens ? this.citizens.voice(id - CITIZEN) : FOLK[id]),
+    /** Which line of theirs is up; -1: they part. */
+    said: (id: number, line: number): void => {
+      if (id === KING) this.king?.said(line);
+    },
     /** Everybody worth a look for whoever clicks. */
     each: (visit: (id: number) => void): void => {
       for (let id = 0; id < FOLK.length; id++) visit(id);
       if (this.citizens) for (const id of this.citizens.talkers()) visit(id + CITIZEN);
+      if (this.king) visit(KING);
     },
   };
 
@@ -1876,6 +1909,7 @@ export class World {
       this.villagers.update(dt, elapsed, focus, mood.rain);
       this.townsfolk.update(dt, elapsed, focus, mood.rain);
       this.citizens?.update(dt, elapsed, mood.hour, focus);
+      this.king?.update(dt, elapsed, focus);
       this.creatures?.update(dt, focus, this.viewCamera?.position, mood.night);
       if (this.small) {
         const s = this.smallStir;

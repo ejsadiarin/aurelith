@@ -276,6 +276,8 @@ export interface SaveData {
   dragonMet?: boolean;
   /** #265 (save v21): the player has been inside Caldrath's walls; the map takes them there now. */
   capitalSeen?: boolean;
+  /** #276 (save v22): how often the player has talked with King Darius. */
+  kingTalks?: number;
   muted: boolean;
   savedAt: number;
   /** Terrain v2 (#18): replayable ground edits since the journey began. */

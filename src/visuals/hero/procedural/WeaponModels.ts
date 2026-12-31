@@ -152,7 +152,7 @@ function piece(meshes: readonly THREE.Mesh[], mirrored: boolean, hang?: 'top' | 
 }
 
 /** One GLB as merged, coloured pieces. The string is `BowString`'s to draw. */
-export function readModel(scene: THREE.Object3D, family: ModelId, mirrored = false): Model | null {
+export function readModel(scene: THREE.Object3D, family: string, mirrored = false): Model | null {
   scene.updateMatrixWorld(true);
   const found: Record<'body' | 'cloth' | 'float', THREE.Mesh[]> = { body: [], cloth: [], float: [] };
   scene.traverse((object) => {

@@ -1,3 +1,4 @@
+import type { Rank } from '../../visuals/hollow/dye';
 import type { Person, Who } from './people';
 
 /** What Caldrath's people say to a stranger (#266). Small talk of a proud, rich city; its story comes later (#174). */
@@ -47,12 +48,39 @@ const NOBLE: readonly Talk[] = [
   ['Of an old house', 'One does not own a house in Caldrath. One keeps it for the next.', 'You must see the hall. People lower their voices in there without being asked.'],
 ];
 
-const TALKS: Readonly<Record<Who, readonly Talk[]>> = { man: TOWN, man2: TOWN, woman: TOWN, woman2: TOWN, guard: GUARD, knight: KNIGHT, pupil: PUPIL, pupilf: PUPIL, noble: NOBLE, noblef: NOBLE };
-const SHE: ReadonlySet<Who> = new Set(['woman', 'woman2', 'knight', 'pupilf', 'noblef']);
+const ROVER: readonly Talk[] = [
+  ['Adventurer', 'Three weeks on the road for this view. Worth every blister.', 'My map ends at the harbour. That is where the good part starts.'],
+  ['Adventurer', 'I came to sell one old sword and leave. That was four days ago.', 'The beds are soft here. Dangerous, that. One forgets to go on.'],
+  ['Adventurer', 'They let me carry my blade in the city, as long as it stays asleep. Fair enough.', 'If you go south, fill your flask at the hot springs.'],
+  ['Adventurer', 'I counted eleven kinds of bread. I am not leaving before I have tried them all.', 'Two moons ago I slept in a hollow tree. Tonight: a pillow!'],
+  ['Adventurer', 'Everybody on the road has a story about the white dragon. Not one of them agrees with another.', 'You have seen the Halo Stones? Sit down some day and tell me.'],
+];
+const RANKED: Readonly<Record<Rank, readonly Talk[]>> = {
+  grey: [
+    ['Grey Knight', 'Grey is where everybody begins. I polish it as if it were gold.', 'My round goes from the fountains to the wall and back. Twice before supper.'],
+    ['Grey Knight', 'Need a hand with something? That is what I am here for.', 'A blue one told me: first learn to stand still. I am still learning.'],
+    ['Grey Knight', 'I carried a lost child home this morning. Best patrol so far.', 'Keep to the right on the great stair. The carpet is slippery when it rains.'],
+  ],
+  blue: [
+    ['Blue Knight', 'Blue means that others may rely on you. It weighs more than the armour.', 'Seven years of grey, one night at the bridge, and then this cloak.'],
+    ['Blue Knight', 'The road to the harbour is safe. We rode it at dawn.', 'You walk like somebody who has fought. Good. Stay kind with it.'],
+  ],
+  purple: [
+    ['Purple Knight', 'You will not see many of this colour. We are mostly somewhere worse.', 'Peace is loud, have you noticed? Bells, children, hammers. I missed it.'],
+    ['Purple Knight', 'I am only home for a few days. The city has grown again.', 'Whoever wants to become strong should first find out what for.'],
+  ],
+  red: [
+    ['Red Knight', 'People step aside when I come. I wish they would not.', 'Between me and the black there is only one step. I have been looking at it for nine years.'],
+  ],
+  black: [['Black Knight', 'Walk on, traveller. All is well.', 'All is well because I am here.']],
+};
+
+const TALKS: Readonly<Record<Who, readonly Talk[]>> = { man: TOWN, man2: TOWN, woman: TOWN, woman2: TOWN, guard: GUARD, knight: KNIGHT, pupil: PUPIL, pupilf: PUPIL, noble: NOBLE, noblef: NOBLE, ranked: RANKED.grey, rover: ROVER, roverf: ROVER };
+const SHE: ReadonlySet<Who> = new Set(['woman', 'woman2', 'knight', 'pupilf', 'noblef', 'roverf']);
 
 /** The same person always has the same name and says the same. */
 export function voiceOf(p: Person): Voice {
-  const talks = p.sells ? SELLER : TALKS[p.who];
+  const talks = p.rank ? RANKED[p.rank] : p.sells ? SELLER : TALKS[p.who];
   const names = SHE.has(p.who) ? WOMEN : MEN;
   const [trade, ...lines] = talks[(p.seed * 7) % talks.length];
   return { name: names[(p.seed * 5) % names.length], trade, lines };

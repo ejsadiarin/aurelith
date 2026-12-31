@@ -106,6 +106,12 @@ const SIT: Pose = {
   armL: [0.55, 0.16, -0.78], foreL: [0.12, 0.8, 0.59], f1L: [0.05, -0.82, -0.56], f2L: [0.1, -0.87, -0.46], f3L: [0.1, -0.92, -0.36], f4L: [0.04, -0.96, -0.26],
   tail1: [0.45, -0.36, -0.82], tail2: [0.75, -0.36, -0.55], tail3: [0.95, -0.2, 0.3], tail4: [0.4, -0.11, 0.92], tail5: [-0.15, -0.05, 0.99], tail6: [-0.55, -0.02, 0.83], tail7: [-0.88, 0, 0.42],
 };
+/** Its chin is being scratched: the neck laid out beside the throne, so that the hall sees them, its jaw at the height of a man's chest. */
+export const TEND: Pose = {
+  breast: [0.15, 0.1, 1], neck1: [0.6, 0.15, 0.8], neck2: [0.85, 0, 0.55], neck3: [0.85, -0.1, 0.5], neck4: [0.6, -0.36, 0.75], neck5: [0.3, -0.3, 0.92], head: [0, -0.05, 0.99],
+};
+/** Seconds it takes to lay its head down to him, and to raise it again. */
+const TO_HIM = 3.4;
 const SPINE_UP = ['hips', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6', 'tail7'];
 const SPINE_ON = ['spine', 'chest', 'breast', 'neck1', 'neck2', 'neck3', 'neck4', 'neck5', 'head'];
 const FINGERS = [0.16, 0.74, 1.24, 1.72];
@@ -127,6 +133,7 @@ interface Joint {
   sleep: THREE.Vector3;
   fly: THREE.Vector3;
   sit: THREE.Vector3;
+  tend: THREE.Vector3;
   wing: 0 | 1 | -1;
   /** Which part of a wing: shoulder, elbow, or how far a finger is fanned. */
   part: 'arm' | 'fore' | number;
@@ -236,6 +243,11 @@ export class WhiteDragon {
   readonly group = new THREE.Group();
   /** The player has stood before it (saved with the pilgrim): only then does it fly. */
   met = false;
+  /** The king is with it, or on his way (#276): it stays home, and lays its head down to him. */
+  attended = false;
+  private tend = 0;
+  /** Under its jaw, in the head bone's own space. */
+  private readonly jaw = new THREE.Vector3();
   /** Somebody stands before it now. */
   near = false;
   /** Its body has settled in a new place, or left: `null` while it is out. */
@@ -247,7 +259,7 @@ export class WhiteDragon {
   private lungs = 0;
   /** How quickly the wings beat now (radians a second). */
   private pace = 0;
-  private settled: 'awake' | 'asleep' | 'out' | '' = '';
+  private settled: 'awake' | 'tended' | 'asleep' | 'out' | '' = '';
   private body: THREE.SkinnedMesh | null = null;
   private readonly breath = { value: 0 };
   private readonly hide = dragonHide(this.breath);
@@ -328,7 +340,7 @@ export class WhiteDragon {
         const twin = name.endsWith('R') ? p[`${name.slice(0, -1)}L`] : undefined;
         return twin ? new THREE.Vector3(-twin[0], twin[1], twin[2]).normalize() : dir.clone();
       };
-      this.joints.push({ bone, parent: this.by.get(bone.parent?.name ?? '') ?? -1, rest, dir, up: new THREE.Vector3(), turn: new THREE.Quaternion(), sleep: pose(SLEEP), fly: pose(FLY), sit: pose(SIT), wing, part: name.startsWith('arm') ? 'arm' : name.startsWith('fore') ? 'fore' : (FINGERS[Number(name[1]) - 1] ?? 0), tail: name.startsWith('tail') ? Number(name[4]) : 0, neck: name.startsWith('neck') || name === 'head', leg: /^(leg|shin|paw|toe)/.test(name), to: new THREE.Vector3() });
+      this.joints.push({ bone, parent: this.by.get(bone.parent?.name ?? '') ?? -1, rest, dir, up: new THREE.Vector3(), turn: new THREE.Quaternion(), sleep: pose(SLEEP), fly: pose(FLY), sit: pose(SIT), tend: pose(TEND), wing, part: name.startsWith('arm') ? 'arm' : name.startsWith('fore') ? 'fore' : (FINGERS[Number(name[1]) - 1] ?? 0), tail: name.startsWith('tail') ? Number(name[4]) : 0, neck: name.startsWith('neck') || name === 'head', leg: /^(leg|shin|paw|toe)/.test(name), to: new THREE.Vector3() });
     }
     // Its back, carried along the spine both ways; a wing's back is its outer side.
     this.carry(SPINE_ON, (j) => j.dir, (j, u) => void j.up.copy(u));
@@ -338,6 +350,7 @@ export class WhiteDragon {
     if (head) {
       head.bone.getWorldPosition(this.headAt);
       this.headDown = -Math.asin(head.dir.y);
+      this.findJaw(head);
     }
     this.group.add(model);
     this.pose(0);
@@ -357,6 +370,52 @@ export class WhiteDragon {
     this.speed = doing === 'leave' && !into ? 1 : SPEED;
   }
 
+  /** The skin under the right of its jaw, where he stands: as modelled, what hangs lowest there behind the beard's spikes. */
+  private findJaw(head: Joint): void {
+    const mesh = this.body;
+    if (!mesh) return;
+    const { position, skinIndex, skinWeight, color } = mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    const own = mesh.skeleton.bones.indexOf(head.bone);
+    const up = new THREE.Vector3(0, 1, 0).addScaledVector(head.dir, -head.dir.y).normalize();
+    const points: THREE.Vector3[] = [];
+    let long = 0;
+    for (let i = 0; i < position.count; i++) {
+      let share = 0;
+      for (let k = 0; k < 4; k++) if (skinIndex.getComponent(i, k) === own) share += skinWeight.getComponent(i, k);
+      // Its alpha tells scales from horn.
+      if (share < 0.6 || color.getW(i) < 0.2) continue;
+      const p = new THREE.Vector3().fromBufferAttribute(position, i).sub(this.headAt);
+      points.push(p);
+      long = Math.max(long, p.dot(head.dir));
+    }
+    let low = Infinity;
+    for (const p of points) {
+      const along = p.dot(head.dir) / long;
+      if (along < 0.3 || along > 0.42 || p.x > -0.22 || p.x < -0.42) continue;
+      if (p.dot(up) < low) {
+        low = p.dot(up);
+        this.jaw.copy(p);
+      }
+    }
+    this.jaw.applyQuaternion(_q.copy(head.rest).invert());
+  }
+
+  /** Under its chin, in the world; `false` while its head is not down with him. */
+  chin(out: THREE.Vector3): boolean {
+    const head = this.joints[this.by.get('head') ?? -1]?.bone;
+    if (!head) return false;
+    head.updateWorldMatrix(true, false);
+    const { elements: e } = head.matrixWorld;
+    out.copy(this.jaw).applyQuaternion(head.getWorldQuaternion(_r)).add(_to.set(e[12], e[13], e[14]));
+    return this.tend > 0.9;
+  }
+
+  /** For pictures: its head down with him at once. */
+  settleToHim(): void {
+    this.begin('rest');
+    this.tend = this.attended ? 1 : 0;
+  }
+
   get home(): boolean {
     return this.doing === 'rest' || this.doing === 'crouch' || this.doing === 'fold';
   }
@@ -374,6 +433,7 @@ export class WhiteDragon {
       // It has rested long enough before: it does not fly off the moment somebody comes.
       if (this.doing === 'rest') this.clock = 0;
     }
+    this.tend = THREE.MathUtils.clamp(this.tend + ((this.attended && this.doing === 'rest' && this.asleep === 0 ? 1 : -1) * dt) / TO_HIM, 0, 1);
     this.act(dt, hour);
     this.watch(dt, hero);
     const sleep = smooth(this.asleep, 0, 1);
@@ -386,7 +446,7 @@ export class WhiteDragon {
     // On the wing its breath is lost in the wind.
     if (drawing && drawing !== this.drawing && this.calm > 0.9) this.say(drawing > 0 ? 'in' : 'out', 1, 'head');
     if (drawing) this.drawing = drawing;
-    if (this.lids) this.lids.visible = sleep > 0.45 || (this.calm > 0.6 && this.time % 6.3 < 0.16);
+    if (this.lids) this.lids.visible = sleep > 0.45 || this.tend > 0.75 || (this.calm > 0.6 && this.time % 6.3 < 0.16);
     // Between the hall's fires warm light holds against the blue shade; under the open sky it is plain white.
     const warm = 1 - smooth(this.at.y, 14, 45);
     this.hide.color.setRGB(1 + 0.12 * warm, 1, 1 - 0.14 * warm);
@@ -395,7 +455,7 @@ export class WhiteDragon {
     // The model turns about its heart.
     this.group.quaternion.copy(this.turn);
     this.group.position.copy(HEART).applyQuaternion(this.turn).negate().add(HEART).add(this.at);
-    const now = !this.home ? 'out' : this.asleep === 1 ? 'asleep' : this.asleep === 0 && this.doing === 'rest' ? 'awake' : this.settled;
+    const now = !this.home ? 'out' : this.asleep === 1 ? 'asleep' : this.tend === 1 ? 'tended' : this.asleep === 0 && this.tend === 0 && this.doing === 'rest' ? 'awake' : this.settled;
     if (now !== this.settled) {
       this.settled = now;
       this.onSettle?.(now === 'out' ? null : this.shape);
@@ -419,7 +479,7 @@ export class WhiteDragon {
     let side = 0;
     let down = 0;
     if (awake && this.met && hero.y < 30) {
-      const held = 1 - smooth(hero.distanceTo(LAIR), WATCH.full, WATCH.gone);
+      const held = (1 - smooth(hero.distanceTo(LAIR), WATCH.full, WATCH.gone)) * (1 - this.tend);
       const to = gaze(this.headAt, _to.copy(hero).sub(LAIR).setY(hero.y - LAIR.y + 1.3));
       side = to.side * held;
       down = THREE.MathUtils.clamp(to.down - this.headDown, -GAZE.up, GAZE.down) * held;
@@ -462,7 +522,8 @@ export class WhiteDragon {
     if (this.doing === 'rest') {
       this.at.copy(LAIR);
       this.face.set(0, 0, 1);
-      if (this.met && t > TIME.rest && this.asleep === 0 && hour > DAY.from && hour < DAY.to) this.begin('crouch');
+      if (this.attended) this.clock = Math.min(t, TIME.rest - 20);
+      else if (this.met && t > TIME.rest && this.asleep === 0 && hour > DAY.from && hour < DAY.to) this.begin('crouch');
     } else if (this.doing === 'crouch') {
       const k = smooth(t / TIME.crouch, 0, 1);
       this.at.copy(LAIR);
@@ -686,9 +747,10 @@ export class WhiteDragon {
       return out.normalize();
     }
     out.lerp(j.fly, j.neck ? smooth(air, 0.1, 1) : air);
+    if (j.neck || j.bone.name === 'breast') out.lerp(j.tend, smooth(this.tend, 0, 1));
     if (j.neck) {
       // It looks about a little, and into the bend when it flies one.
-      const calm = 1 - sleep;
+      const calm = (1 - sleep) * (1 - 0.85 * this.tend);
       out.x += (0.035 * Math.sin(time * 0.31) + 0.02 * Math.sin(time * 0.77)) * calm + this.bank * 0.12;
       out.y += 0.02 * Math.sin(time * 0.9 - 0.7) * calm;
     }
@@ -704,7 +766,7 @@ export class WhiteDragon {
     this.carry(SPINE_UP, way, set);
     // The gaze turns each joint of the neck whole, its back with it: so the head stays upright.
     const { look, greeting } = this;
-    const bow = greeting === null ? 0 : smooth(greeting, BOW.down[0], BOW.down[1]) * (1 - smooth(greeting, BOW.up[0], BOW.up[1]));
+    const bow = greeting === null || this.tend > 0 ? 0 : smooth(greeting, BOW.down[0], BOW.down[1]) * (1 - smooth(greeting, BOW.up[0], BOW.up[1]));
     for (const j of joints) {
       const share = SHARE[j.bone.name];
       if (!share) continue;

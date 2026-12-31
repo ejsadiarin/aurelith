@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BonePose, X } from './BonePose';
+import { BonePose, X, Z } from './BonePose';
 
 /** Where the hero has sat or lain down (`EncounterDirector`). */
 export interface Rest {
@@ -8,9 +8,32 @@ export interface Rest {
   weight: number;
   /** The place of the hips, in the world. */
   readonly at: THREE.Vector3;
+  /** #276: a pose of its own in place of the plain sitting one. */
+  seat?: Seat;
+}
+
+/** A way to sit, as numbers: how far each bone of the trunk turns (about the body's x, y, z, radians), and where each limb points
+ * (the body's axes: +x its left, +y up, +z ahead). Laid in the order they stand here. */
+export interface Seat {
+  turns: Record<string, readonly [number, number, number]>;
+  limbs: Record<string, readonly [child: string, x: number, y: number, z: number]>;
+}
+
+/** From one way to sit to another; `out` starts as a copy of `a`, both name the same bones. */
+export function seatBetween(a: Seat, b: Seat, k: number, out: Seat): Seat {
+  for (const name in out.turns) {
+    const [p, q, o] = [a.turns[name], b.turns[name], out.turns[name] as [number, number, number]];
+    for (let i = 0; i < 3; i++) o[i] = p[i] + (q[i] - p[i]) * k;
+  }
+  for (const name in out.limbs) {
+    const [p, q, o] = [a.limbs[name], b.limbs[name], out.limbs[name] as [string, number, number, number]];
+    for (let i = 1; i < 4; i++) o[i] = (p[i] as number) + ((q[i] as number) - (p[i] as number)) * k;
+  }
+  return out;
 }
 
 const _dir = new THREE.Vector3();
+const Y = new THREE.Vector3(0, 1, 0);
 const _hips = new THREE.Vector3();
 
 /**
@@ -26,8 +49,22 @@ export class RestPose extends BonePose {
     hips.getWorldPosition(_hips).lerp(rest.at, w);
     hips.position.copy(hips.parent.worldToLocal(_hips));
     hips.updateWorldMatrix(false, true);
-    if (rest.kind === 'sit') this.sit(w);
+    if (rest.seat) this.take(rest.seat, w);
+    else if (rest.kind === 'sit') this.sit(w);
     else this.lie(w);
+  }
+
+  private take(seat: Seat, w: number): void {
+    for (const name in seat.turns) {
+      const [x, y, z] = seat.turns[name];
+      this.turn(name, Y, y * w);
+      this.turn(name, X, x * w);
+      this.turn(name, Z, z * w);
+    }
+    for (const name in seat.limbs) {
+      const [child, x, y, z] = seat.limbs[name];
+      this.aim(name, child, _dir.set(x, y, z), w);
+    }
   }
 
   private sit(w: number): void {

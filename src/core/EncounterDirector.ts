@@ -314,6 +314,7 @@ export class EncounterDirector extends TidalStance {
   protected readonly dialogue = new Dialogue({
     voice: (id) => this.world.talk.voice(id),
     face: (id, out) => this.world.talk.face(id, out),
+    said: (id, line) => this.world.talk.said(id, line),
     show: (line) => this.ui.setDialogue(line, this.keyOf('interact')),
   });
 

@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { AssetLoader, VrmSource } from '../../assets/AssetLoader';
 import type { Attire, HeroId } from '../../game/types';
-import type { HeroMaterials } from '../hero/heroMaterials';
+import { createHeroMaterials, type HeroMaterials } from '../hero/heroMaterials';
 import { DYES, firstDyes } from '../../game/attire';
 import type { WeaponModels } from '../hero/procedural/WeaponModels';
 import { vrmOverride } from './flag';
@@ -28,6 +28,19 @@ export async function loadCreated(look: Look, assets: AssetLoader, anims: GLTF, 
   const rig = new VrmHeroRig(look.gender === 'male' ? 'elian' : 'seraphine', await source.instance(), { root: anims.scene, clips: anims.animations }, mats, {}, 'traveller', weapons, true);
   rig.wearLook(look);
   return rig;
+}
+
+/** What the king does with his body: he sits, stands and fidgets. Every clip more is laid onto his bones while the player rides in. */
+const KING_CLIPS: ReadonlySet<string> = new Set(['Idle_Loop', 'Idle_Rest', 'Idle_Roll', 'Idle_FoldArms_Loop', 'Yes', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Sword_Idle', 'Idle_Shield_Loop']);
+
+/** #276: King Darius' body, driven like a hero's; null without his file. */
+export async function loadKing(assets: AssetLoader): Promise<VrmHeroRig | null> {
+  const [source, anims] = await Promise.all([assets.load<VrmSource>('vrm-king'), assets.load<GLTF>('hero-anims')]);
+  if (!source || !anims) return null;
+  const vrm = await source.instance();
+  // The file is unpacked; a frame between, before the bones take their clips.
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  return new VrmHeroRig('elian', vrm, { root: anims.scene, clips: anims.animations.filter((clip) => KING_CLIPS.has(clip.name)) }, createHeroMaterials(), {}, 'traveller', null, true);
 }
 
 /** Every hero whose VRM loads; a missing or broken file leaves that hero to the classic rig. */

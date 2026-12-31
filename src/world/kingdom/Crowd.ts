@@ -5,7 +5,7 @@ import type { MToonMaterial } from '@pixiv/three-vrm';
 import { hash01 } from '../../visuals/characters/ProceduralKit';
 import { ownMaterial, type AnimeKitData, type AnimeTemplate } from '../../visuals/hollow/AnimeKit';
 import { AnimeHollow } from '../../visuals/hollow/AnimeHollow';
-import { dye, toneOf, type Dye } from '../../visuals/hollow/dye';
+import { dye, toneOf, toneOfRank, type Dye } from '../../visuals/hollow/dye';
 import { faceUniforms } from '../../visuals/vrm/drawnFace';
 import { momentOf, outNow, type Moment, type Person, type Who } from './people';
 import { voiceOf, type Voice } from './voices';
@@ -20,7 +20,7 @@ const FPS = { idle: 12, walk: 30 } as const;
 /** People step onto the paving: it lies a hand above the land. */
 const PAVED = 0.12;
 /** As long as another body stands in for one that is still being made. */
-const INSTEAD: Readonly<Record<Who, Who>> = { man: 'man', man2: 'man2', woman: 'woman', woman2: 'woman2', guard: 'man2', knight: 'woman2', pupil: 'man', pupilf: 'woman', noble: 'man2', noblef: 'woman2' };
+const INSTEAD: Readonly<Record<Who, Who>> = { man: 'man', man2: 'man2', woman: 'woman', woman2: 'woman2', guard: 'man2', knight: 'woman2', pupil: 'man', pupilf: 'woman', noble: 'man2', noblef: 'woman2', ranked: 'guard', rover: 'man', roverf: 'woman' };
 
 /** The bones of an instance, read from a texture: one row a frame, three texels a bone. */
 const BONE_PARS = /* glsl */ `
@@ -124,7 +124,7 @@ export class Crowd {
       far: Infinity,
       abroad: true,
       body: null,
-      tone: toneOf(person.seed, PLAIN.has(person.who), new THREE.Vector4()),
+      tone: person.rank ? toneOfRank(person.rank, new THREE.Vector4()) : toneOf(person.seed, PLAIN.has(person.who), new THREE.Vector4()),
     }));
     this.ground = ground;
   }
@@ -421,6 +421,29 @@ export class Crowd {
     (this.pool.get(who) ?? this.pool.set(who, []).get(who)!).push(body);
     soul.body = null;
     this.near.splice(this.near.indexOf(soul), 1);
+  }
+
+  /** For pictures: one of each asked for (a kind, or a rank of knighthood) in a row from (x, z) on, looking along `yaw`. */
+  lineUp(x: number, z: number, yaw: number, wanted: readonly string[], gap = 1.15, back = 0): void {
+    const taken = new Set<Soul>();
+    // Whoever stands about there goes home.
+    for (const s of this.souls) if (Math.hypot(s.now.x - x, s.now.z - z) < 24) Object.assign(s.person, { hours: [-1, -1] });
+    for (const s of this.souls) if (s.person.hours?.[0] === -1) {
+      s.abroad = false;
+      if (s.body) this.release(s);
+    }
+    wanted.forEach((want, i) => {
+      const soul = this.souls.find((s) => !taken.has(s) && (s.person.rank ?? s.person.who) === want) ?? this.souls.find((s) => !taken.has(s) && want === 'black' && s.person.rank === 'grey');
+      if (!soul) return;
+      if (want === 'black') toneOfRank('black', soul.tone);
+      taken.add(soul);
+      const [px, pz] = [x + Math.cos(yaw) * gap * i - Math.sin(yaw) * back, z - Math.sin(yaw) * gap * i - Math.cos(yaw) * back];
+      Object.assign(soul.person, { x: px, z: pz, yaw, walk: undefined, hours: undefined, drills: undefined, y: undefined });
+      soul.y = this.ground(px, pz) + PAVED;
+      soul.far = 0;
+      soul.abroad = true;
+      if (soul.body) this.release(soul);
+    });
   }
 
   /** For checks: who is near, how many are drawn, and the triangles of the light drawings. */

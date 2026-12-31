@@ -11,6 +11,8 @@ export interface DialogueHost {
   voice(id: number): { name: string; trade: string; lines: readonly string[] };
   /** The speaker's face, world; false when they are gone. */
   face(id: number, out: THREE.Vector3): boolean;
+  /** Which line is up; -1: they part. */
+  said?(id: number, line: number): void;
   show(line: { name: string; trade: string; text: string; last: boolean } | null): void;
 }
 
@@ -60,12 +62,15 @@ export class Dialogue {
 
   end(): void {
     if (!this.open) return;
+    const { id } = this;
     this.id = -1;
+    this.host.said?.(id, -1);
     this.host.show(null);
   }
 
   private tell(): void {
     const who = this.host.voice(this.id);
+    this.host.said?.(this.id, this.line);
     this.host.show({ name: who.name, trade: who.trade, text: who.lines[this.line], last: this.line === who.lines.length - 1 });
   }
 
@@ -82,7 +87,8 @@ export class Dialogue {
     _from.subVectors(this.at, head).setY(0);
     const gap = _from.length();
     _from.multiplyScalar(1 / Math.max(gap, 1e-3));
-    _eye.copy(head).addScaledVector(_from, Math.min(0.24, gap - 1.15));
+    // Somebody on a throne is farther off than a neighbour: the view goes up to them.
+    _eye.copy(head).addScaledVector(_from, Math.max(Math.min(0.24, gap - 1.15), gap - 2.7));
     _eye.y = head.y * 0.35 + this.at.y * 0.65 + 0.02;
     // The face in the upper third, room for the words under it.
     _look.copy(this.at);

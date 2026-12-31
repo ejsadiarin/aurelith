@@ -1,0 +1,359 @@
+import * as THREE from 'three';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { seatBetween, type Rest, type Seat } from '../../visuals/hero/RestPose';
+import type { RigInput } from '../../visuals/hero/HeroRig';
+import type { Stroke } from '../../visuals/hero/PetHand';
+import { readModel } from '../../visuals/hero/procedural/WeaponModels';
+import { CelKit } from '../../visuals/vrm/celKit';
+import type { VrmHeroRig } from '../../visuals/vrm/VrmHeroRig';
+import { Stance } from '../../game/stance';
+import { mood } from '../anime/moods';
+import { kingPlace, kingSays, kingVoice, kingWish, mayMove, type KingPlace } from './king';
+import { KingShade } from './kingShade';
+import { onAxis } from './plan';
+import type { Voice } from './voices';
+import { LAIR, type WhiteDragon } from './WhiteDragon';
+import { WhiteFlame } from './WhiteFlame';
+
+/** What of his clothes says that he is the king: off in the city. */
+const REGAL = /Regal(Crown|Robe|Mantle)/;
+/** Drawn from here in, m. */
+const SEEN = 110;
+
+interface Sitting {
+  /** Hips in the castle's space (y = 0 the hall's floor, +z out of the gate); which way he faces there. */
+  hips: THREE.Vector3;
+  yaw: number;
+  seat: Seat;
+}
+
+/**
+ * The throne (`throne` in caldrath_hall.py): seat 1.48 high from z -0.5 to 0.48, armrests at x ±0.78…1.12, their tops 1.98, the step under
+ * his feet 0.93. At ease he sits across it, the left leg over the armrest, leaning on his right hand.
+ */
+export const LOUNGE: Sitting = {
+  hips: new THREE.Vector3(0.28, 1.62, 0.06),
+  yaw: 0.55,
+  seat: {
+    turns: { pelvis: [-0.25, 0, 0], spine_02: [0.08, 0, 0.05], neck_01: [0.1, -0.12, 0], Head: [0.05, -0.12, -0.12] },
+    limbs: {
+      thigh_l: ['calf_l', 0.21, 0.36, 0.23], calf_l: ['foot_l', 0.31, 0.14, 0.31], foot_l: ['ball_l', 0.2, 0.5, 0.6],
+      thigh_r: ['calf_r', -0.31, -0.08, 0.36], calf_r: ['foot_r', -0.04, -0.46, 0.03], foot_r: ['ball_r', -0.3, -0.35, 0.85],
+      upperarm_l: ['lowerarm_l', 0.55, -0.6, 0.5], lowerarm_l: ['hand_l', 0, 0.14, 0.28], hand_l: ['middle_01_l', 0, -0.4, 0.7],
+      upperarm_r: ['lowerarm_r', -0.3, -0.95, -0.2], lowerarm_r: ['hand_r', -0.12, -1, -0.02], hand_r: ['middle_01_r', -0.7, -0.15, 0.2],
+    },
+  },
+};
+/** In earnest: upright on its front edge, bent to whoever stands there, the hands on his knees. */
+export const UPRIGHT: Sitting = {
+  hips: new THREE.Vector3(0, 1.62, 0.14),
+  yaw: 0,
+  seat: {
+    turns: { pelvis: [0.1, 0, 0], spine_02: [0.2, 0, 0], neck_01: [-0.1, 0, 0], Head: [-0.02, 0, 0] },
+    limbs: {
+      thigh_l: ['calf_l', 0.36, -0.08, 0.9], calf_l: ['foot_l', 0.02, -1, 0.06], foot_l: ['ball_l', 0.25, -0.38, 0.9],
+      thigh_r: ['calf_r', -0.36, -0.08, 0.9], calf_r: ['foot_r', -0.02, -1, 0.06], foot_r: ['ball_r', -0.25, -0.38, 0.9],
+      upperarm_l: ['lowerarm_l', 0.42, -0.8, 0.42], lowerarm_l: ['hand_l', -0.12, -0.5, 0.85], hand_l: ['middle_01_l', -0.1, -0.5, 0.8],
+      upperarm_r: ['lowerarm_r', -0.42, -0.8, 0.42], lowerarm_r: ['hand_r', 0.12, -0.5, 0.85], hand_r: ['middle_01_r', 0.1, -0.5, 0.8],
+    },
+  },
+};
+/** Beside the dragon's chin: which way from it he stands (radians, the castle's), how far (m), how much he is turned from it, how far his hand goes to and fro. */
+export const BY_CHIN = { way: -1.5, far: 0.62, aside: -0.35, along: 0.1 };
+/** The sword leans on the throne: grip up, its point on the step. */
+export const SWORD = { at: new THREE.Vector3(-1.43, 0.91, 0.24), turn: new THREE.Euler(0, 1.35, -0.25, 'ZYX') };
+/** The crown, forgotten on the seat when he goes out. */
+export const CROWN = { at: new THREE.Vector3(0.1, 1.5, 0.1), turn: new THREE.Euler(0.05, 0.3, 0.12) };
+/** In the city: before the market's great fountain. */
+export const IN_CITY = { f: 343, s: 5.5, yaw: 0.5 };
+
+const copy = (s: Seat): Seat => ({ turns: Object.fromEntries(Object.entries(s.turns).map(([k, v]) => [k, [...v]])) as unknown as Seat['turns'], limbs: Object.fromEntries(Object.entries(s.limbs).map(([k, v]) => [k, [...v]])) as unknown as Seat['limbs'] });
+const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+const _v = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _e = new THREE.Euler(0, 0, 0, 'YXZ');
+
+/** Darius in the world (#276): a hero's body on the throne, by the dragon or in the city; `king.ts` says where, and what he says. */
+export class KingBody {
+  readonly group = new THREE.Group();
+  /** How often the player has talked with him (saved with the pilgrim). */
+  talks = 0;
+  /** A talk with him is over. */
+  onTalked: (() => void) | null = null;
+  place: KingPlace = 'throne';
+  /** For pictures: stays where he was put. */
+  held: KingPlace | null = null;
+  /** For pictures: grave or not, whatever he says. */
+  forced: boolean | null = null;
+  private line = -1;
+  private grave = 0;
+  /** The castle's turn about the world's up. */
+  private readonly along: number;
+  private facing = 0;
+  private wanted = 0;
+  private greeted = 0;
+  private far = Infinity;
+  private readonly regal: THREE.Object3D[] = [];
+  private readonly things = new THREE.Group();
+  private readonly crown: THREE.Object3D | null;
+  private readonly fire: THREE.Object3D | null;
+  private readonly cel = new CelKit();
+  private readonly shade: KingShade;
+  private readonly flame: WhiteFlame;
+  private readonly seat = copy(LOUNGE.seat);
+  private readonly rest: Rest = { kind: 'sit', weight: 0, at: new THREE.Vector3(), seat: this.seat };
+  private readonly stroke: Stroke = { on: false, from: new THREE.Vector3(), to: new THREE.Vector3(), tall: true, under: true };
+  private readonly spots: Record<KingPlace, THREE.Vector3>;
+  private readonly input: RigInput = {
+    speed: 0, grounded: true, verticalSpeed: 0, flight: 0, dashing: false, dead: false, victory: false, turnRate: 0, accel: 0,
+    localVelocityX: 0, localVelocityZ: 0, elapsed: 0, airflow: new THREE.Vector3(), mood: 'calm', stance: this.easy(),
+  };
+
+  constructor(readonly rig: VrmHeroRig, sword: GLTF | null, private readonly castle: THREE.Object3D, ground: (x: number, z: number) => number, private readonly dragon: () => WhiteDragon | null) {
+    this.group.name = 'king';
+    castle.updateWorldMatrix(true, false);
+    this.along = _e.setFromQuaternion(castle.getWorldQuaternion(_q)).y;
+    const [cx, cz] = onAxis(IN_CITY.f, IN_CITY.s);
+    this.spots = { throne: castle.localToWorld(new THREE.Vector3(0, 0.93, 0)), dragon: castle.localToWorld(LAIR.clone()), city: new THREE.Vector3(cx, ground(cx, cz), cz) };
+    rig.emptyHands = true;
+    // The one kit whose hands are open.
+    rig.setClass('mage', 'runehands');
+    rig.root.traverse((object) => {
+      const mesh = object as THREE.Mesh;
+      if (mesh.isMesh && REGAL.test([mesh.material].flat()[0].name)) this.regal.push(mesh);
+    });
+    // While the body still stands as it was modelled.
+    this.crown = this.crownAlone();
+    this.shade = new KingShade(rig.vrm);
+    this.flame = new WhiteFlame(rig.bones);
+    this.things.name = 'king-things';
+    castle.matrixWorld.decompose(this.things.position, this.things.quaternion, this.things.scale);
+    this.fire = sword && this.lean(sword);
+    if (this.crown) this.things.add(this.crown);
+    this.group.add(rig.root, this.things, this.flame.mesh);
+    this.settle();
+  }
+
+  /** Nothing drawn: he stands as people stand, not on guard. */
+  private easy(): Stance {
+    const stance = new Stance();
+    stance.force('rest', true);
+    return stance;
+  }
+
+  private lean(gltf: GLTF): THREE.Object3D | null {
+    const model = readModel(gltf.scene, 'kingsword');
+    if (!model) return null;
+    const { surface, outline } = this.cel.look;
+    this.cel.look.glow.value = 0.9;
+    const blade = new THREE.Group();
+    const body = new THREE.Mesh(model.body.geometry, surface);
+    body.castShadow = body.receiveShadow = true;
+    blade.add(body);
+    if (outline) blade.add(new THREE.Mesh(model.body.hull, outline));
+    let fire: THREE.Object3D | null = null;
+    if (model.float) {
+      fire = new THREE.Mesh(model.float.geometry, surface);
+      fire.position.copy(model.float.pivot);
+      blade.add(fire);
+    }
+    // Modelled point up: it stands on its point.
+    blade.rotation.x = Math.PI;
+    blade.position.y = 1.19;
+    const stand = new THREE.Group();
+    stand.name = 'kingsword';
+    stand.position.copy(SWORD.at);
+    stand.rotation.copy(SWORD.turn);
+    stand.add(blade);
+    this.things.add(stand);
+    return fire;
+  }
+
+  /** The crown as a thing of its own, about the middle of its lower rim. */
+  private crownAlone(): THREE.Object3D | null {
+    const worn = this.regal.find((o) => /RegalCrown/.test([(o as THREE.Mesh).material].flat()[0].name)) as THREE.SkinnedMesh | undefined;
+    if (!worn?.isSkinnedMesh) return null;
+    worn.updateWorldMatrix(true, true);
+    worn.skeleton.update();
+    const { geometry } = worn;
+    const index = geometry.index as THREE.BufferAttribute;
+    const kept = new Map<number, number>();
+    const order = Array.from(index.array, (v) => {
+      if (!kept.has(v)) kept.set(v, kept.size);
+      return kept.get(v) as number;
+    });
+    const [position, normal, uv] = [new Float32Array(kept.size * 3), new Float32Array(kept.size * 3), new Float32Array(kept.size * 2)];
+    const box = new THREE.Box3();
+    const [normals, uvs] = [geometry.getAttribute('normal'), geometry.getAttribute('uv')];
+    const turn = worn.getWorldQuaternion(new THREE.Quaternion());
+    for (const [from, to] of kept) {
+      worn.getVertexPosition(from, _v).applyMatrix4(worn.matrixWorld);
+      box.expandByPoint(_v);
+      _v.toArray(position, to * 3);
+      _v.fromBufferAttribute(normals, from).applyQuaternion(turn).normalize().toArray(normal, to * 3);
+      uv.set([uvs.getX(from), uvs.getY(from)], to * 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    g.setIndex(order);
+    for (const group of geometry.groups) g.addGroup(group.start, group.count, group.materialIndex);
+    const middle = box.getCenter(new THREE.Vector3());
+    g.translate(-middle.x, -box.min.y, -middle.z);
+    const mesh = new THREE.Mesh(g, worn.material);
+    mesh.name = 'king-crown';
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.position.copy(CROWN.at);
+    mesh.rotation.copy(CROWN.turn);
+    return mesh;
+  }
+
+  /** Put him where he is now, at once. */
+  private settle(): void {
+    const city = this.place === 'city';
+    for (const part of this.regal) part.visible = !city;
+    if (this.crown) this.crown.visible = city;
+    this.rest.weight = this.place === 'throne' ? 1 : 0;
+    this.stroke.on = false;
+    this.facing = this.wanted = this.along + (city ? IN_CITY.yaw : 0);
+    this.rig.root.position.copy(this.spots[this.place]);
+    this.rig.root.rotation.y = this.facing;
+    this.rig.resetSprings();
+  }
+
+  /** For pictures and checks. */
+  put(place: KingPlace | null, grave: boolean | null = this.forced): void {
+    this.held = place;
+    this.forced = grave;
+    if (place && place !== this.place) {
+      this.place = place;
+      this.settle();
+    }
+  }
+
+  state(): { place: KingPlace; talks: number; grave: number; far: number; line: number; at: number[]; chin: boolean } {
+    return { place: this.place, talks: this.talks, grave: this.grave, far: this.far, line: this.line, at: this.rig.root.position.toArray(), chin: this.stroke.on };
+  }
+
+  /** `hero`: where the player stands. */
+  update(dt: number, elapsed: number, hero: THREE.Vector3): void {
+    const dragon = this.dragon();
+    const wish = this.held ?? kingWish(this.talks, mood.hour);
+    if (dragon) dragon.attended = wish === 'dragon' || this.place === 'dragon';
+    const place = this.held ?? kingPlace(this.talks, mood.hour, dragon?.home ?? false);
+    if (this.line < 0 && place !== this.place) {
+      const [a, b] = [this.spots[this.place], this.spots[place]];
+      if (mayMove([hero.x, hero.z], [a.x, a.z], [b.x, b.z])) {
+        this.place = place;
+        this.settle();
+      }
+    }
+    const { root } = this.rig;
+    this.far = Math.hypot(root.position.x - hero.x, root.position.z - hero.z);
+    // His meshes are never culled by the camera: far off they must not be there at all.
+    root.visible = this.far < SEEN;
+    this.things.visible = Math.hypot(this.things.position.x - hero.x, this.things.position.z - hero.z) < SEEN;
+    if (!root.visible) {
+      this.flame.mesh.visible = false;
+      return;
+    }
+    const says = kingSays(this.place, this.talks);
+    const grave = this.forced ?? Boolean(this.line >= 0 && says[this.line]?.grave);
+    this.grave = THREE.MathUtils.clamp(this.grave + ((grave ? 1 : -1) * dt) / (grave ? 1.1 : 1.5), 0, 1);
+    const k = this.grave * this.grave * (3 - 2 * this.grave);
+    this.input.mood = grave ? 'angry' : this.line >= 0 ? 'victory' : 'tender';
+    if (this.place === 'throne') this.sit(k);
+    else if (this.place === 'dragon') this.byDragon(dragon);
+    this.greeted = Math.max(0, this.greeted - dt);
+    if (this.place === 'city') {
+      const at = this.greeted > 0 ? this.wanted : this.along + IN_CITY.yaw;
+      this.facing += wrap(at - this.facing) * (1 - Math.exp(-6 * dt));
+      root.rotation.y = this.facing;
+    }
+    this.input.elapsed = elapsed;
+    this.input.rest = this.rest;
+    this.input.stroke = this.stroke;
+    // The flame lifts his cape.
+    this.input.airflow.set(Math.sin(elapsed * 0.7) * 0.25, 0, Math.cos(elapsed * 0.5) * 0.2);
+    this.input.charge = 0.12 * k;
+    this.rig.update(dt, this.input);
+    this.shade.set(k);
+    this.flame.update(dt, k, root.getWorldQuaternion(_q));
+    if (this.fire) {
+      this.fire.scale.set(1 + 0.05 * Math.sin(elapsed * 2.3), 1 + 0.035 * Math.sin(elapsed * 3.1 + 1), 1);
+      this.cel.look.glow.value = 0.85 + 0.1 * Math.sin(elapsed * 2.1) + 0.5 * k;
+    }
+  }
+
+  private sit(k: number): void {
+    const { root } = this.rig;
+    seatBetween(LOUNGE.seat, UPRIGHT.seat, k, this.seat);
+    this.rest.at.lerpVectors(LOUNGE.hips, UPRIGHT.hips, k);
+    // Swinging the leg back over the armrest he rises a little.
+    this.rest.at.y += 0.07 * Math.sin(Math.PI * k);
+    root.position.set(this.rest.at.x, 0.93, this.rest.at.z);
+    this.castle.localToWorld(root.position);
+    this.castle.localToWorld(this.rest.at);
+    root.rotation.y = this.along + THREE.MathUtils.lerp(LOUNGE.yaw, UPRIGHT.yaw, k);
+  }
+
+  private byDragon(dragon: WhiteDragon | null): void {
+    if (!dragon) return;
+    const { root } = this.rig;
+    const there = dragon.chin(_v);
+    if (there && !this.stroke.on) {
+      // He stands where its chin came to lie.
+      const way = this.along + BY_CHIN.way;
+      this.spots.dragon.set(_v.x + Math.sin(way) * BY_CHIN.far, this.castle.localToWorld(this.stroke.from.copy(LAIR)).y, _v.z + Math.cos(way) * BY_CHIN.far);
+      root.position.copy(this.spots.dragon);
+      root.rotation.y = this.facing = way + Math.PI + BY_CHIN.aside;
+    }
+    this.stroke.on = there;
+    if (!there) return;
+    const [x, z] = [Math.sin(this.along) * BY_CHIN.along, Math.cos(this.along) * BY_CHIN.along];
+    this.stroke.from.set(_v.x - x, _v.y, _v.z - z);
+    this.stroke.to.set(_v.x + x, _v.y, _v.z + z);
+  }
+
+  // ---- talking ---------------------------------------------------------------
+
+  /** How far he is, if he can be spoken to from there: on his throne from the foot of its steps. */
+  near(x: number, z: number, reach: number): number | null {
+    const { x: kx, z: kz } = this.rig.root.position;
+    const d = Math.hypot(kx - x, kz - z);
+    return this.rig.root.visible && d < reach + (this.place === 'throne' ? 2.2 : 0.4) ? d : null;
+  }
+
+  face(out: THREE.Vector3): boolean {
+    const head = this.rig.bones.get('Head');
+    if (!head || this.far > 12) return false;
+    head.getWorldPosition(out);
+    out.y += 0.06;
+    return true;
+  }
+
+  greet(x: number, z: number): void {
+    this.greeted = 2.5;
+    this.wanted = Math.atan2(x - this.rig.root.position.x, z - this.rig.root.position.z);
+  }
+
+  voice(): Voice {
+    return kingVoice(this.place, this.talks);
+  }
+
+  /** Which of his lines is up; -1: they part. */
+  said(line: number): void {
+    const over = this.line >= 0 && line < 0;
+    this.line = line;
+    if (over) this.onTalked?.();
+  }
+
+  dispose(): void {
+    if (this.crown) (this.crown as THREE.Mesh).geometry.dispose();
+    this.flame.dispose();
+    this.cel.dispose();
+    this.rig.dispose();
+    this.group.removeFromParent();
+  }
+}

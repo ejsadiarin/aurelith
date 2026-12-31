@@ -3,6 +3,7 @@
  * citizens. Same CC0 bodies and one-sheet build as `enemies.ts`; what is theirs: clothes and steel painted in the body's own
  * space with soft drawn lines (`Suit`), and cloth cut to the body's measured trunk (`Fit`), so nothing floats or cuts in.
  */
+import { readFileSync } from 'node:fs';
 import type { Grade, Joints, Recipe, Rgb, Stop, Suit, Tile } from '../build-vrm';
 import { smooth, type Shape, type V3 } from './reshape';
 import type { Tailor, UvRect, Weights } from './tailor';
@@ -25,6 +26,23 @@ const draw = (at: (u: number, v: number) => Rgb): Grade => (data, w, h) => {
 const INKED = rgb('#3a3446');
 const GOLD = rgb('#e0ae55');
 const GOLD_DEEP = rgb('#a8722e');
+
+/** The country's white dragon, traced (crest.json): 1 inside; x to the right, y up, about one unit tall. */
+const CREST = JSON.parse(readFileSync(new URL('../../../assets-src/blender/world/crest.json', import.meta.url), 'utf8')) as Array<Array<Array<[number, number]>>>;
+const crestAt = (x: number, y: number): boolean => {
+  let odd = false;
+  for (const shape of CREST) for (const ring of shape) for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) {
+    const [[xi, yi], [xk, yk]] = [ring[i], ring[k]];
+    if (yi > y !== yk > y && x < ((xk - xi) * (y - yi)) / (yk - yi) + xi) odd = !odd;
+  }
+  return odd;
+};
+/** The same with soft edges: how much of a small square lies inside. */
+const crest = (x: number, y: number, e: number): number => {
+  let n = 0;
+  for (const dx of [-0.33, 0, 0.33]) for (const dy of [-0.33, 0, 0.33]) if (crestAt(x + dx * e, y + dy * e)) n++;
+  return n / 9;
+};
 
 interface Steel { light: Rgb; mid: Rgb; dark: Rgb }
 const STEEL: Steel = { light: rgb('#e9edf5'), mid: rgb('#b1b8c8'), dark: rgb('#7a8199') };
@@ -578,10 +596,9 @@ const hem = (cloth: string, o: { aspect: number; folds?: number; crest?: number;
     k = tint(k, trim, band(d - e * 0.55, e * 0.42, e * 0.12));
     k = tint(k, trim, 0.9 * band(d - e * 1.75, e * 0.14, e * 0.1));
     if (o.crest !== undefined) {
-      const [x, y] = [Math.abs(u - 0.5) / 0.26, ((o.crest - v) * o.aspect) / 0.26];
-      const wing = band(y - 0.62 * Math.pow(x, 0.65) - 0.05 + Math.max(0, x - 0.65) * 1.8, 0.24 - 0.13 * x, 0.05) * (x < 1.05 ? 1 : 0);
-      const body = band(x - 0.05 * Math.sin(y * 5), 0.17 - 0.09 * Math.abs(y - 0.1), 0.05) * (y > -1.5 && y < 1.1 ? 1 : 0);
-      k = tint(k, [250, 243, 232], Math.max(wing, body));
+      const tall = 0.86;
+      const [x, y] = [(u - 0.5) / tall, ((o.crest - v) * o.aspect) / tall];
+      if (Math.abs(x) < 0.6 && Math.abs(y) < 0.6) k = tint(k, [250, 243, 232], crest(x, y, 0.012));
     }
     return k;
   };
@@ -599,6 +616,21 @@ const steelArt = (s: Steel, trim: boolean): Grade => draw((u, v) => {
   const low = tint(c, trim ? GOLD : s.light, smooth(0.8, 0.84, v));
   return tint(low, line, Math.max(stroke(v - 0.79, 0.018), smooth(0.965, 0.99, v)) * 0.9);
 });
+
+/** A knight's long cloak: a broad gold hem, folds that open downward. */
+const hem2 = (cloth: string): Grade => hemmed(cloth, { aspect: 1.9, folds: 30, edge: 0.05 });
+
+/** A crest of dyed horsehair from the brow over the helmet, down behind. */
+function plume(t: Tailor, uv: UvRect, s: number): void {
+  const { c, r, w } = skull(t, s);
+  const n = 13;
+  t.both((_side, f) => t.grid(n, 4, (i, k) => {
+    const u = i / (n - 1);
+    const a = 0.75 + u * 2.35;
+    const tall = 1.13 + (0.12 + 0.36 * Math.sin(Math.PI * Math.min(1, u * 1.15 + 0.08)) + (i % 2 ? 0.025 : 0)) * (k / 3);
+    return f([-0.013 * Math.sin((k / 3) * Math.PI * 0.8 + 0.35), c[1] + Math.sin(a) * r[1] * tall - 0.02 * u * (k / 3), c[2] - Math.cos(a) * r[2] * 1.16 * tall]);
+  }, (i, k) => within(uv, i / (n - 1), k / 3), () => w, () => [0.05, c[1], c[2]]));
+}
 
 /* ---- helmet -------------------------------------------------------------------------- */
 
@@ -711,7 +743,110 @@ export function caldrathRecipes(p: Paint): Record<string, Recipe> {
     },
   });
 
+  /** #277: somebody on the road: a quilted coat, straps, high boots, a cloak with its hood down, a sword at the hip. */
+  const rover = (id: 'rover' | 'roverf', source: string, shape: Shape, body: Body, look: Pick<Look, 'skin' | 'eyes' | 'hair'>, drop: NonNullable<Recipe['drop']>, waist: number, more: (fit: Fit, rect: Rect) => void): Recipe => ({
+    ...out(id), source, shape, drop, enemy: keep(0.42, 0.42),
+    sheets: drawn(p, id, {
+      folk: true, ...look,
+      suit: (joint) => oath({ ivory: id === 'rover' ? '#a88a68' : '#bfa07c', pine: '#4a3b34', boot: '#5e3a26', waist: joint('C_Hips')[1] + waist, bootAt: 0.5, skirt: 0.12, square: { wide: 0, front: 0, back: 0 } })(joint),
+      shoes: boots('#20120d', '#43281b', '#5e3a26'), coat: hemmed('#8a3a34', { aspect: 1.1, folds: 30, edge: 0.03, lines: rgb('#d9b98a'), deep: '#4c1c20' }),
+      parts: ['#8a3a34', '#c79a52', '#9aa0ac', '#6b4a34', '#d8c4a0', '#5e3a26', '#3d261c', '#a9805a'],
+    }, [[0, 160, draw((u, v) => { const c = rgb('#7a5236'); const strap = Math.min(Math.abs(u - 0.3), Math.abs(u - 0.7)); return tint(tint(tint(c, [30, 16, 12], 0.5 * smooth(0.3, 1, v)), rgb('#3d261c'), band(strap, 0.035, 0.006)), GOLD, band(strap, 0.024, 0.004) * band(v - 0.62, 0.05, 0.01)); })], [304, 144, hemmed('#a88a68', { aspect: 1, folds: 16, edge: 0.05, both: false, lines: rgb('#5e3a26'), deep: '#7c6248' })]]),
+    tailor: (t, rect) => {
+      const fit = new Fit(t, body, shape);
+      const y = fit.hips[1] + waist;
+      const man = id === 'rover';
+      const wide = Math.abs(fit.arm[0]) + (man ? 0.02 : 0.026);
+      drape(fit, { back: LEFT(COAT_UV(rect)), front: RIGHT(COAT_UV(rect)) }, { wide, back: fit.hips[1] * (man ? 0.62 : 0.5), front: fit.upper[1] - 0.03, gap: 0.05, pad: 0.024, flare: 0.45, fold: 0.018, away: 0.13, rows: 13, nape: man ? undefined : 0.07 });
+      // The hood lies in folds round the neck, deeper behind.
+      const [neck, upper] = [t.joint('C_Neck').node, t.joint('C_UpperChest').node];
+      const hood = (h: number, wideAt: number, deep: number): { at: V3; a: V3; b: V3 } => ({ at: [0, fit.neck[1] + h, fit.neck[2] + 0.012 + deep * 0.5], a: [wideAt, 0, 0], b: [0, -deep * 0.55, wideAt * 0.92 + deep * 0.5] });
+      const k = man ? 1 : 0.87;
+      t.loft([hood(-0.052, 0.112 * k, 0.03), hood(-0.02, 0.124 * k, 0.05), hood(0.012, 0.108 * k, 0.052), hood(0.022, 0.082 * k, 0.03), hood(0.0, 0.07 * k, 0.012)], [[upper, 0.7], [neck, 0.3]], LEFT(COAT_UV(rect)), { cols: 25 });
+      t.plate([0, fit.neck[1] - 0.05, fit.at(fit.neck[1] - 0.06).front - 0.03], [0.017, 0.017, 0.01], [0, 0.3, -1], [1, 0, 0], [0, Math.PI * 2], [0.01, 1.5], [[upper, 1]], swatch(rect, 1), 6);
+      const ring = fit.ring(y, 0.013);
+      t.coat({ name: 'Hem', top: y + 0.004, hem: y - 0.17, waist: [ring.a[0], ring.b[2]], flare: (v) => Math.pow(v, 0.6), skirt: [fit.at(y - 0.13).half + 0.045, ring.b[2] + 0.04], z: ring.at[2], front: 0.1, still: true, uv: ART(rect, 304, 144) });
+      girdle(fit, rect, y, { tongue: 0.13 });
+      // Two pouches on the belt.
+      const hips = t.joint('C_Hips').node;
+      for (const x of [0.085, 0.13]) t.plate([x * k, y - 0.03, fit.at(y).front * (x > 0.1 ? 0.62 : 0.95) - 0.024], [0.024, 0.03, 0.017], [0.3, 0, -1], [0, 1, 0], [0, Math.PI * 2], [0.01, 1.6], [[hips, 1]], swatch(rect, 3), 7);
+      sleeve(t, 'LowerLeg', 'Foot', [0.0, 0.09], man ? [0.077, 0.073] : [0.068, 0.065], swatch(rect, 5));
+      sleeve(t, 'LowerArm', 'Hand', [0.12, 0.9], man ? [0.052, 0.041] : [0.044, 0.034], swatch(rect, 3), swatch(rect, 6));
+      sideSword(fit, rect);
+      more(fit, rect);
+    },
+  });
+
   return {
+    /** #277: a knight of rank. Everything crimson on this sheet takes the rank's colour in the game (`RANK_TONES`, dye.ts). */
+    ranked: {
+      ...out('ranked'), source: M_BASE, shape: guardShape, enemy: keep(0.4, 0.5),
+      drop: (m) => worn(m) || /HAIR|FACE|EYE|Face_00/.test(m),
+      sheets: drawn(p, 'ranked', {
+        folk: true, skin: '#ffe4d0', eyes: ['#2a1c12', '#6b4a2e'], hair: night,
+        suit: (joint) => harness({ steel: STEEL, under: '#2f2c3a', trim: 1, waist: joint('C_Hips')[1] })(joint),
+        shoes: armour('#4a4d60'), coat: hem2(CRIMSON),
+        parts: ['#b3243a', '#e0ae55', '#b1b8c8', '#7a8199', '#e9edf5', '#4a4452', '#3a3642', '#b3243a'],
+      }, [[0, 176, hemmed(CRIMSON, { aspect: 2.6, folds: 9, crest: 0.4, edge: 0.07 })], [176, 80, steelArt(STEEL, true)], [256, 192, helmArt(STEEL)]]),
+      tailor: (t, rect) => {
+        const fit = new Fit(t, MAN, guardShape);
+        const plate = ART(rect, 176, 80);
+        const y = fit.hips[1] + 0.07;
+        helmet(t, ART(rect, 256, 192), swatch(rect, 1), 0.9);
+        plume(t, swatch(rect, 0), 0.9);
+        collar(fit, swatch(rect, 2), { tall: 0.082, r: 0.076, lean: 0.004, drop: 0.01 });
+        // A cloak to the calves, clasped on both shoulders: the breastplate stays free.
+        drape(fit, { back: COAT_UV(rect) }, { wide: 0.19, back: fit.hips[1] * 0.34, pad: 0.026, flare: 0.5, fold: 0.026, away: 0.24, rows: 15 });
+        t.both((_s, f) => t.plate(f([-0.118, fit.ridge(0.118) + 0.012, fit.upper[2] - 0.075]), [0.024, 0.024, 0.013], f([-0.1, 0.5, -1]), [0, 1, 0], [0, Math.PI * 2], [0.01, 1.5], [[t.joint('C_UpperChest').node, 1]], swatch(rect, 1), 7));
+        shoulders(t, plate, swatch(rect, 1), 1.26, 3);
+        cops(t, 'LowerArm', 0.06, [0, 0.1, 1], plate);
+        cops(t, 'LowerLeg', 0.078, [0, 0, -1], plate);
+        sleeve(t, 'LowerArm', 'Hand', [0.16, 0.95], [0.067, 0.048], swatch(rect, 2), swatch(rect, 1));
+        sleeve(t, 'LowerLeg', 'Foot', [0.1, 0.24], [0.084, 0.079], swatch(rect, 2), swatch(rect, 1));
+        sleeve(t, 'LowerLeg', 'Foot', [0.88, 1.0], [0.05, 0.056], swatch(rect, 3));
+        const waist = fit.ring(y, 0.014);
+        const hoop = (d: number, k: number): { at: V3; a: V3; b: V3 } => ({ at: [0, y - d, waist.at[2]], a: [waist.a[0] + k, 0, 0], b: [0, 0, waist.b[2] + k] });
+        for (let k = 3; k >= 0; k--) t.loft([hoop(0.012 + 0.036 * k, 0.012 + 0.014 * k), hoop(0.056 + 0.036 * k, 0.027 + 0.014 * k), hoop(0.057 + 0.036 * k, 0.018 + 0.014 * k)], [[t.joint('C_Hips').node, 1]], plate, { cols: 29 });
+        apron(fit, ART(rect, 0, 176), { top: y - 0.012, hem: fit.hips[1] * 0.5, half: 0.085, pad: 0.064, point: 0.06 });
+        girdle(fit, rect, y, { pad: 0.022, color: 0 });
+        sideSword(fit, rect);
+      },
+    },
+    rover: rover('rover', M_HAIR, pupilShape, MAN, { skin: '#f0c8a6', eyes: ['#1c2a1c', '#5a7a4a'], hair: chestnut }, worn, 0.068, (fit, rect) => {
+      // A pack over the cloak, a rolled blanket on it.
+      const { t } = fit;
+      const w: Weights = [[t.joint('C_UpperChest').node, 0.65], [t.joint('C_Chest').node, 0.35]];
+      const back = fit.at(fit.upper[1] - 0.02).back + 0.032;
+      const y = fit.upper[1] - 0.075;
+      const box = (h: number, x: number, z: number): { at: V3; a: V3; b: V3 } => ({ at: [0, y + h, back + 0.062], a: [x, 0, 0], b: [0, 0, z] });
+      t.loft([box(-0.17, 0.03, 0.02), box(-0.168, 0.118, 0.066), box(-0.12, 0.13, 0.076), box(0.06, 0.124, 0.07), box(0.115, 0.1, 0.055), box(0.128, 0.02, 0.01)], w, ART(rect, 0, 160), { cols: 21 });
+      t.spike([[-0.19, y + 0.158, back + 0.055], [-0.185, y + 0.158, back + 0.055], [0.185, y + 0.158, back + 0.055], [0.19, y + 0.158, back + 0.055]], (u) => (u < 0.01 || u > 0.99 ? 0.02 : 0.046), w, swatch(rect, 7), 10);
+      for (const x of [-0.09, 0.09]) t.spike([[x - 0.011, y + 0.158, back + 0.055], [x + 0.011, y + 0.158, back + 0.055]], () => 0.05, w, swatch(rect, 6), 10);
+      // Its straps come over the shoulders.
+      t.both((_s, f) => t.spike([f([-0.088, fit.ridge(0.088) + 0.02, fit.upper[2] + 0.05]), f([-0.092, fit.ridge(0.092) + 0.034, fit.upper[2] - 0.02]), f([-0.096, fit.upper[1] + 0.04, fit.at(fit.upper[1] + 0.03).front - 0.034]), f([-0.11, fit.chest[1] + 0.02, fit.at(fit.chest[1]).front + 0.01])], () => 0.0135, w, swatch(rect, 6), 6));
+    }),
+    roverf: rover('roverf', F_DRESS, pupilfShape, LADY_DRESS, { skin: '#ffdfc8', eyes: ['#1a2c3c', '#4f8fb0'], hair: flax }, (m, _b, _at, piece) => worn(m) || bunches(m, piece), 0.078, (fit, rect) => {
+      const { t } = fit;
+      const { c, r } = skull(t, 0.9);
+      // A long braid over the shoulder.
+      const swing = hanging(t, 0.55);
+      const top: V3 = [0.02, c[1] - r[1] * 0.35, c[2] + r[2] * 0.95];
+      const down: V3[] = [top, [0.05, c[1] - r[1] * 0.95, c[2] + r[2] * 0.95], [0.088, fit.neck[1] - 0.02, fit.neck[2] + 0.02], [0.092, fit.upper[1] + 0.02, fit.at(fit.upper[1]).front - 0.035], [0.085, fit.chest[1] + 0.02, fit.at(fit.chest[1]).front - 0.04]];
+      t.spike(down, (u) => (0.021 + 0.005 * Math.abs(Math.sin(u * 26))) * (1 - 0.35 * u), swing(top), HAIR_UV(rect), 8);
+      t.spike([down[4], [down[4][0], down[4][1] - 0.014, down[4][2]]], () => 0.0165, [[t.joint('C_UpperChest').node, 1]], swatch(rect, 0), 7);
+      t.spike([[down[4][0], down[4][1] - 0.01, down[4][2]], [down[4][0] - 0.002, down[4][1] - 0.04, down[4][2]], [down[4][0] - 0.004, down[4][1] - 0.075, down[4][2] + 0.004]], (u) => 0.015 * Math.sin(Math.PI * (0.3 + 0.7 * u)) + 0.001, [[t.joint('C_UpperChest').node, 1]], HAIR_UV(rect), 7);
+      // A quiver on her back.
+      const w: Weights = [[t.joint('C_UpperChest').node, 0.7], [t.joint('C_Chest').node, 0.3]];
+      const z = fit.at(fit.upper[1]).back + 0.075;
+      const [a, b]: [V3, V3] = [[0.1, fit.chest[1] - 0.08, z + 0.01], [-0.075, fit.neck[1] + 0.02, z - 0.005]];
+      const at = (k: number, x = 0, d = 0): V3 => [a[0] + (b[0] - a[0]) * k + x, a[1] + (b[1] - a[1]) * k + x * 0.5, a[2] + (b[2] - a[2]) * k + d];
+      t.spike([at(0), at(0.02), at(0.98), at(1)], (u) => (u < 0.01 || u > 0.99 ? 0.03 : 0.041), w, swatch(rect, 3), 9);
+      for (const k of [0.1, 0.9]) t.spike([at(k - 0.03), at(k + 0.03)], () => 0.0445, w, swatch(rect, 1), 9);
+      for (const [x, d] of [[-0.016, 0.01], [0.012, 0.014], [0, -0.016], [0.018, -0.008]]) {
+        t.spike([at(0.95, x, d), at(1.28, x, d)], () => 0.0035, w, swatch(rect, 7), 4);
+        t.spike([at(1.12, x, d), at(1.2, x, d), at(1.3, x, d)], (u) => 0.013 * Math.sin(Math.PI * (0.15 + 0.6 * u)), w, swatch(rect, 4), 4);
+      }
+    }),
     guard: {
       ...out('guard'), source: M_BASE, shape: guardShape, enemy: keep(0.4, 0.5),
       drop: (m) => worn(m) || /HAIR|FACE|EYE|Face_00/.test(m),

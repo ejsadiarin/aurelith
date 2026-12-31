@@ -259,7 +259,7 @@ export const GATES: readonly Gate[] = [
     // #266: Caldrath's people: the market is full, one talks, whoever walks stops before the hero.
     id: 'people',
     script: 'people:check',
-    triggers: ['src/world/kingdom/', 'src/visuals/hollow/', 'public/assets/models/enemies/', 'src/core/Dialogue.ts', 'src/core/EncounterDirector.ts'],
+    triggers: ['src/world/kingdom/', 'src/visuals/hollow/', 'public/assets/models/enemies/', 'src/core/Dialogue.ts', 'src/core/EncounterDirector.ts', 'public/assets/models/vrm/king.vrm', 'public/assets/models/weapons/kingsword.glb'],
     browser: true,
     parallel: true,
   },
@@ -267,7 +267,7 @@ export const GATES: readonly Gate[] = [
     // #265: the white dragon greets and follows the hero.
     id: 'dragon',
     script: 'dragon:check',
-    triggers: ['src/world/kingdom/WhiteDragon.ts', 'src/world/kingdom/RoyalHall.ts', 'scripts/dragon-watch.ts'],
+    triggers: ['src/world/kingdom/WhiteDragon.ts', 'src/world/kingdom/RoyalHall.ts', 'src/world/kingdom/KingBody.ts', 'scripts/dragon-watch.ts'],
     browser: true,
     parallel: true,
     env: { NOFILM: '1' },

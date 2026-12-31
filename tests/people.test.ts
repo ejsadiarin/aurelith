@@ -18,6 +18,20 @@ describe("Caldrath's people (#266)", () => {
     expect(people.filter((p) => p.who === 'guard' && !p.drills).every((p) => outNow(p, 3))).toBe(true);
   });
 
+  it('knights are met by the colour of their rank: grey and blue often, purple now and then, one red, no black (#277)', () => {
+    const many = (rank: string): number => people.filter((p) => p.rank === rank).length;
+    const all = people.filter((p) => p.who === 'ranked');
+    expect(all.length).toBeGreaterThan(25);
+    expect(all.every((p) => p.rank && outNow(p, 3))).toBe(true);
+    expect(many('grey')).toBeGreaterThan(many('blue'));
+    expect(many('blue')).toBeGreaterThan(many('purple') * 2);
+    expect(many('purple')).toBeGreaterThanOrEqual(1);
+    expect(many('red')).toBeGreaterThanOrEqual(1);
+    expect(many('red')).toBeLessThanOrEqual(2);
+    expect(many('black')).toBe(0);
+    expect(people.filter((p) => p.who === 'rover' || p.who === 'roverf').length).toBeGreaterThan(40);
+  });
+
   it('are the same people at the same places every time', () => {
     const again = kingdomPlan((x, z) => terrain.baseHeightAt(x, z), 'built').people;
     expect(again).toEqual(people);

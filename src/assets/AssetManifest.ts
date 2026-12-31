@@ -49,6 +49,9 @@ export const ASSETS: readonly AssetEntry[] = [
   // by scripts/assets/build-vrm.ts; Seraphine is built from her model sheets (#155, assets-src/characters, pack-painted.ts).
   { id: 'vrm-seraphine', url: 'assets/models/vrm/seraphine.vrm', kind: 'vrm', group: 'lazy', bytes: 950_000 },
   { id: 'vrm-elian', url: 'assets/models/vrm/elian.vrm', kind: 'vrm', group: 'lazy', bytes: 820_000 },
+  // #276: Darius Dragonheart (assets-src/characters/king.py) and his sword; fetched near Caldrath.
+  { id: 'vrm-king', url: 'assets/models/vrm/king.vrm', kind: 'vrm', group: 'lazy', bytes: 1_240_000 },
+  { id: 'weapon-kingsword', url: 'assets/models/weapons/kingsword.glb', kind: 'gltf', group: 'lazy', bytes: 58_000 },
   // #149: the same two dressed for the sea; fetched when they are first worn.
   { id: 'vrm-seraphine-seaside', url: 'assets/models/vrm/seraphine-seaside.vrm', kind: 'vrm', group: 'lazy', bytes: 930_000 },
   // Her wardrobe (assets-src/characters/wardrobe.py).
@@ -96,6 +99,9 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'enemy-pupilf', url: 'assets/models/enemies/pupilf.vrm', kind: 'vrm', group: 'lazy', bytes: 250_000 },
   { id: 'enemy-noble', url: 'assets/models/enemies/noble.vrm', kind: 'vrm', group: 'lazy', bytes: 239_000 },
   { id: 'enemy-noblef', url: 'assets/models/enemies/noblef.vrm', kind: 'vrm', group: 'lazy', bytes: 235_000 },
+  { id: 'enemy-ranked', url: 'assets/models/enemies/ranked.vrm', kind: 'vrm', group: 'lazy', bytes: 192_000 },
+  { id: 'enemy-rover', url: 'assets/models/enemies/rover.vrm', kind: 'vrm', group: 'lazy', bytes: 240_000 },
+  { id: 'enemy-roverf', url: 'assets/models/enemies/roverf.vrm', kind: 'vrm', group: 'lazy', bytes: 242_000 },
   { id: 'hollow-anims', url: 'assets/models/hollow/anims.glb', kind: 'gltf', group: 'lazy', bytes: 672_000 },
   { id: 'hollow-husk', url: 'assets/models/hollow/husk.glb', kind: 'gltf', group: 'lazy', bytes: 115_000 },
   { id: 'hollow-archer', url: 'assets/models/hollow/archer.glb', kind: 'gltf', group: 'lazy', bytes: 120_000 },

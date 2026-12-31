@@ -2,6 +2,8 @@ import { insideCapital } from '../game/travel';
 import { STRINGS } from '../ui/strings';
 import type { OwnHero } from '../game/looks';
 import type { Crowd } from '../world/kingdom/Crowd';
+import type { KingBody } from '../world/kingdom/KingBody';
+import type { KingPlace } from '../world/kingdom/king';
 import type { WhiteDragon } from '../world/kingdom/WhiteDragon';
 import { mood } from '../world/anime/moods';
 import { MatterView } from '../visuals/vfx/matter/MatterView';
@@ -155,6 +157,7 @@ export class Game extends SettingsLayer {
     this.applyCameraOverride();
     this.world.update(worldDt, this.elapsed, this.playerPos);
     if (this.world.wantsPeople(this.playerPos)) void this.peopleCaldrath();
+    if (this.pilgrim && this.world.wantsKing(this.playerPos)) void this.raiseKing();
     if (this.pilgrim) {
       this.pilgrim.hour = mood.hour;
       const { dragon } = this.world;
@@ -687,8 +690,18 @@ export class Game extends SettingsLayer {
     return this.debugCast(spell);
   }
 
-  debugCitizens(): ReturnType<Crowd['state']> | null {
+  /** `line`: for pictures, some of them in a row there (`Crowd.lineUp`). */
+  debugCitizens(line?: Parameters<Crowd['lineUp']>): ReturnType<Crowd['state']> | null {
+    if (line) this.world.citizens?.lineUp(...line);
     return this.world.citizens?.state() ?? null;
+  }
+
+  /** #276: where the king is and how he is; `place` and `grave` put him somewhere and keep him so, `null` lets go. */
+  debugKing(what: { place?: KingPlace | null; grave?: boolean | null } = {}): ReturnType<KingBody['state']> | null {
+    const { king } = this.world;
+    if (!king) return null;
+    if ('place' in what || 'grave' in what) king.put('place' in what ? (what.place ?? null) : king.held, 'grave' in what ? (what.grave ?? null) : king.forced);
+    return king.state();
   }
 
   /** #265: what the white dragon does; begin something else, some seconds in it. */

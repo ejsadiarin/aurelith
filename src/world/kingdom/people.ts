@@ -1,11 +1,12 @@
 import { mulberry32 } from '../noise';
+import type { Rank } from '../../visuals/hollow/dye';
 import type { Paving, Stand } from './plan';
 
 /**
  * The people of Caldrath (#266): who they are, and where each one is at any moment. Pure and seeded: a place on a walk is
  * a function of the time alone, so near and far, and one day several players, see the same person at the same spot.
  */
-export type Who = 'man' | 'man2' | 'woman' | 'woman2' | 'guard' | 'knight' | 'pupil' | 'pupilf' | 'noble' | 'noblef';
+export type Who = 'man' | 'man2' | 'woman' | 'woman2' | 'guard' | 'knight' | 'pupil' | 'pupilf' | 'noble' | 'noblef' | 'ranked' | 'rover' | 'roverf';
 
 type P2 = readonly [number, number];
 
@@ -33,6 +34,8 @@ export interface Person {
   drills?: true;
   /** Stands behind a stall. */
   sells?: true;
+  /** #277: of a `ranked` knight. */
+  rank?: Rank;
   seed: number;
 }
 
@@ -111,6 +114,17 @@ const roomOf = (name: string): number => (/lamp/.test(name) ? 0.7 : /tree|standa
 
 const TOWN: readonly Who[] = ['man', 'woman', 'man2', 'woman2'];
 const RICH: readonly Who[] = ['noble', 'noblef'];
+const ROAD: readonly Who[] = ['rover', 'roverf'];
+
+/**
+ * #277: who of `n` knights on their rounds has which rank: grey and blue are common, purple is met now and then, one single red one is
+ * in the city. A black one never walks the streets: there are ten in the world (#170).
+ */
+export function ranksOf(n: number): Rank[] {
+  const purple = Math.max(1, Math.round(n * 0.08));
+  const blue = Math.round(n * 0.34);
+  return Array.from({ length: n }, (_, i): Rank => (i < 1 ? 'red' : i < 1 + purple ? 'purple' : i < 1 + purple + blue ? 'blue' : 'grey'));
+}
 
 /** Everybody on the capital's streets. `middle`: the castle; within `inner` metres of it live the nobles, round them runs the moat. */
 export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squares: ReadonlyArray<{ x: number; z: number; r: number; groups: number }>, middle: { x: number; z: number; inner: number; moat: { from: number; to: number } }): Person[] {
@@ -163,10 +177,13 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squ
       const [mx, mz] = fine[i];
       const noble = Math.hypot(mx - middle.x, mz - middle.z) < middle.inner;
       const watch = rnd() < 0.09;
-      const two = watch || rnd() < 0.34;
-      const speed = watch ? 1.15 : 1 + rnd() * 0.4;
+      const kind = watch ? 1 : rnd();
+      const knightly = kind < 0.075;
+      const abroad = !knightly && kind < 0.165;
+      const two = watch || rnd() < (knightly ? 0.5 : 0.34);
+      const speed = watch || knightly ? 1.15 : 1 + rnd() * 0.4;
       const [pause, from, out] = [3 + rnd() * 12, rnd() * 400, hours()];
-      const crew: Who[] = watch ? ['guard', 'guard'] : noble && rnd() < 0.7 ? [pick(RICH), pick(RICH)] : [pick(TOWN), pick(TOWN)];
+      const crew: Who[] = watch ? ['guard', 'guard'] : knightly ? ['ranked', 'ranked'] : abroad ? [pick(ROAD), pick(ROAD)] : noble && rnd() < 0.7 ? [pick(RICH), pick(RICH)] : [pick(TOWN), pick(TOWN)];
       const ways = (two ? [side, side + (side > 0 ? -0.95 : 0.95)] : [side]).map((s) => lane(i, to, s));
       if (ways.some((w) => !w)) continue;
       ways.forEach((way, n) => {
@@ -174,7 +191,7 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squ
         const walk = walkOf(way!, speed, pause, from);
         // Two together keep step: the outer way is a little longer.
         if (n > 0) walk.speed *= walk.sums[walk.sums.length - 1] / (people[people.length - 1].walk!.sums.at(-1) ?? 1);
-        people.push({ who: crew[n], x, z, yaw: 0, walk, hours: watch ? undefined : out, seed: seed() });
+        people.push({ who: crew[n], x, z, yaw: 0, walk, hours: watch || knightly ? undefined : out, seed: seed() });
       });
     }
   }
@@ -195,7 +212,7 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squ
       const ahead = big ? 4.2 : 2;
       const side = (rnd() - 0.5) * 1.4;
       stand(ahead, side, Math.PI + (rnd() - 0.5) * 0.5, pick(big ? [...TOWN, ...RICH, 'pupil', 'pupilf'] : TOWN));
-      if (rnd() < 0.45) stand(ahead + 0.25, side + (side > 0 ? -1 : 1), Math.PI + (rnd() - 0.5) * 0.7, pick(TOWN));
+      if (rnd() < 0.45) stand(ahead + 0.25, side + (side > 0 ? -1 : 1), Math.PI + (rnd() - 0.5) * 0.7, pick([...TOWN, ...ROAD]));
     }
   }
 
@@ -211,8 +228,19 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squ
     });
     if (spots.some((s) => !free(s.x, s.z)) || people.some((p) => !p.walk && Math.hypot(p.x - x, p.z - z) < 2.6)) continue;
     const out = hours();
-    for (const s of spots) people.push({ who: pick([...TOWN, ...TOWN, ...RICH]), ...s, hours: out, seed: seed() });
+    // Now and then a company from the road compares maps.
+    const abroad = rnd() < 0.16;
+    for (const s of spots) people.push({ who: abroad ? pick(ROAD) : pick([...TOWN, ...TOWN, ...RICH]), ...s, hours: out, seed: seed() });
     n++;
   }
+  // Two on one round are of one rank.
+  const knights = people.filter((p) => p.who === 'ranked');
+  const rounds = [...new Set(knights.map((p) => p.walk!.from))];
+  const ranks = ranksOf(rounds.length);
+  for (let i = ranks.length - 1; i > 0; i--) {
+    const k = Math.floor(rnd() * (i + 1));
+    [ranks[i], ranks[k]] = [ranks[k], ranks[i]];
+  }
+  for (const p of knights) p.rank = ranks[rounds.indexOf(p.walk!.from)];
   return people;
 }

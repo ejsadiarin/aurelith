@@ -14,6 +14,8 @@ export interface Stroke {
   to: THREE.Vector3;
   /** The hand comes from below, its palm to a face at eye height. */
   tall: boolean;
+  /** #276: under a jaw: the palm looks up. */
+  under?: boolean;
 }
 
 /** Seconds for one stroke and the way back, and the share of it on the fur. */
@@ -102,7 +104,10 @@ export class PetHand {
     hand.getWorldPosition(_wrist);
     upper.getWorldPosition(_a);
     _fwd.subVectors(this.at, _a).setY(0).normalize();
-    if (stroke.tall) {
+    if (stroke.under) {
+      _fingers.copy(_fwd).addScaledVector(UP, 0.35).normalize();
+      _palm.copy(UP).addScaledVector(_fwd, 0.2).normalize();
+    } else if (stroke.tall) {
       _fingers.copy(_fwd).multiplyScalar(0.5).addScaledVector(UP, 0.87).normalize();
       _palm.copy(_fwd).addScaledVector(UP, -0.35).normalize();
     } else {
