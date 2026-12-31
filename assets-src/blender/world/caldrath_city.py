@@ -73,7 +73,7 @@ def plain_arches(s, x0, x1, z0, z1, y0, y1, holes, col, n=14, ends=True):
 LITE = dict(
     stick=flat, box=plain_box, spin=plain_spin, bar=plain_bar, roof=plain_roof, arch_wall=plain_arches,
     timber=lambda s, a, b, t=0.22, col=TIMBER, depth=None: flat(s, a, b, depth or t, t, col),
-    put=lambda name, *s: _put(f"{name[:-6]}-lite-glass" if name.endswith("-glass") else f"{name}-lite", *s),
+    put=lambda name, *s: _put(f"{name[:-6]}-lite-glass" if name.endswith("-glass") else f"{name[:-5]}-lite-warm" if name.endswith("-warm") else f"{name}-lite", *s),
     **{k: NOTHING for k in ("blooms", "ivy", "arc", "quoins", "lantern", "pot", "barrel", "bench", "table", "sign", "smith_sign", "anvil", "wheel", "hydrangea", "urn", "balcony")},
 )
 
@@ -237,9 +237,9 @@ def make():
     inlay()
     houses = (
         lambda: cd.common("cd-common-a", 7.0, 7.6, 3.1, 2.9, 4.6, 1),
-        lambda: cd.common("cd-common-b", 9.0, 8.0, 3.0, 2.8, 4.8, 2, cross=False),
+        lambda: cd.common("cd-common-b", 9.0, 8.0, 3.0, 2.8, 4.8, 2, cross=False, shop="fruit"),
         lambda: cd.common("cd-common-c", 8.0, 8.4, 3.3, 3.1, 5.6, 4),
-        lambda: cd.common("cd-common-d", 10.4, 8.2, 3.1, 2.9, 4.7, 3, cross=False),
+        lambda: cd.common("cd-common-d", 10.4, 8.2, 3.1, 2.9, 4.7, 3, cross=False, shop="ware"),
     )
     houses[2]()
     houses[3]()

@@ -136,7 +136,7 @@ export const ASSETS: readonly AssetEntry[] = [
   // Highbell (#239): assets-src/blender/world/highbell.py.
   { id: 'world-highbell', url: 'assets/world/highbell.glb', kind: 'gltf', group: 'boot', bytes: 2212908 },
   // Caldrath (#265): assets-src/blender/world/caldrath.py.
-  { id: 'world-caldrath', url: 'assets/world/caldrath.glb', kind: 'gltf', group: 'lazy', bytes: 1306184 },
+  { id: 'world-caldrath', url: 'assets/world/caldrath.glb', kind: 'gltf', group: 'lazy', bytes: 1371552 },
   { id: 'world-caldrath-castle', url: 'assets/world/caldrath-castle.glb', kind: 'gltf', group: 'lazy', bytes: 5083956 },
   { id: 'world-caldrath-market', url: 'assets/world/caldrath-market.glb', kind: 'gltf', group: 'lazy', bytes: 918496 },
   { id: 'world-caldrath-dragon', url: 'assets/world/caldrath-dragon.glb', kind: 'gltf', group: 'lazy', bytes: 439564 },

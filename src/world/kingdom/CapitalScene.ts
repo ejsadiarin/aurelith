@@ -35,6 +35,8 @@ const STEM = new THREE.CylinderGeometry(0.2, 0.26, 3, 6).translate(0, 1.4, 0);
 
 /** The lantern beside a common house's door (caldrath.py `common`): to the side, before the middle; metres. */
 const DOOR_LAMPS: Readonly<Record<string, readonly [number, number]>> = { 'cd-common-a': [-0.46, 4.1], 'cd-common-b': [0.92, 4.3], 'cd-common-c': [0.69, 4.5], 'cd-common-d': [-1.24, 4.4] };
+/** Under the board of the open shops in two of them (`shopfront`): the same, and how far its lamps reach. */
+const SHOP_LAMPS: Readonly<Record<string, readonly [number, number]>> = { 'cd-common-b': [-1.9, 4.1], 'cd-common-d': [2.05, 4.2] };
 
 /** Caldrath's real houses and streets, from assets-src/blender/world/caldrath.py. Every kind is one instanced draw. Solid. */
 export class CapitalScene {
@@ -55,6 +57,8 @@ export class CapitalScene {
   private readonly water = fallingWater();
   /** Stone under a house's own lamps: by night it is lit from the other side of the street, where no lamp of ours reaches it. */
   private readonly warmStone = masonry('town');
+  /** What stands on the shelves of the open shops: in full lamplight. */
+  private readonly shopWares = masonry('town');
   private readonly stands = new Map<string, THREE.Matrix4[]>();
   /** Houses, trees, stalls, lamps and what grows on the hill; `World.cullScatter` fills it before each frame. */
   readonly field: CityField;
@@ -63,7 +67,7 @@ export class CapitalScene {
 
   constructor(private readonly pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
-    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-water') ? this.water : part.endsWith('-bloom') ? this.bloom : part.endsWith('-warm') ? this.warmStone : part.startsWith('cd-shop') && part.endsWith('-glass') ? this.shopGlass : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain|ascent/.test(part) ? this.castleStone : this.stone));
+    this.field = new CityField(this.pieces, (part) => (part === 'cd-oath-glass' ? this.ember : part.endsWith('-water') ? this.water : part.endsWith('-bloom') ? this.bloom : part.endsWith('-warm') ? (part.startsWith('cd-common') ? this.shopWares : this.warmStone) : part.startsWith('cd-shop') && part.endsWith('-glass') ? this.shopGlass : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain|ascent/.test(part) ? this.castleStone : this.stone));
     // Over the paving, which is itself drawn a little toward the eye.
     this.ways.polygonOffset = true;
     this.ways.polygonOffsetFactor = -3;
@@ -225,7 +229,13 @@ export class CapitalScene {
     for (const [name, [side, ahead]] of Object.entries(DOOR_LAMPS)) {
       for (const m of this.stands.get(name) ?? []) {
         p.set(side, 1.7, ahead).applyMatrix4(m);
-        glow(p.x, p.y, p.z, 4.8, 2.2);
+        glow(p.x, p.y, p.z, 3.8, 1.25);
+      }
+    }
+    for (const [name, [side, ahead]] of Object.entries(SHOP_LAMPS)) {
+      for (const m of this.stands.get(name) ?? []) {
+        p.set(side, 1.4, ahead).applyMatrix4(m);
+        glow(p.x, p.y, p.z, 3.8, 0.6);
       }
     }
   }
@@ -234,6 +244,7 @@ export class CapitalScene {
     const lit = Math.min(1, mood.shares[2] * 0.55 + mood.shares[3]);
     this.glass.emissiveIntensity = 0.06 + lit * 0.85;
     this.warmStone.emissive.setRGB(0.44 * lit, 0.25 * lit, 0.09 * lit);
+    this.shopWares.emissive.setRGB(0.52 * lit, 0.4 * lit, 0.26 * lit);
     this.keep.emissive.setRGB(1, 0.66, 0.24).multiplyScalar(lit * 1.05);
     shopLight.value.set(lit, 0.93 + 0.07 * Math.sin(performance.now() * 0.011) * Math.sin(performance.now() * 0.0047));
     this.glass.color.setRGB(0.24 + lit * 0.76, 0.46 + lit * 0.54, 1.25 - lit * 0.25);

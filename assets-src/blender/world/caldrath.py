@@ -379,7 +379,129 @@ def hood(s, x, y, z, wide, out=0.95):
             stick(s, (q, y0, z0), (q, y1, z1), 0.11, 0.13, TIMBER)
 
 
-def common(name, wide, deep, h1, h2, rise, seed, cross=True):
+def heap(s, x, y, z, rx, ry, r, cols, n, rnd):
+    """Fruit, loaves, balls of wool: round things lying in a heap."""
+    for i in range(n):
+        a, k = i * 2.39996, math.sqrt((i + 0.5) / n)
+        q = r * rnd.uniform(0.85, 1.15)
+        spin(s, [(0.001, -q), (0.8 * q, -0.45 * q), (0.95 * q, 0.25 * q), (0.001, q)], 6, (*shade(srgb(cols[rnd.integers(len(cols))]), rnd.uniform(0.85, 1.12)), 0.0), (x + math.cos(a) * k * rx, y + math.sin(a) * k * ry, z + q * 0.8 + (1 - k) * r * 1.5))
+
+
+def jar(s, x, y, z, k, col, band):
+    """A thrown pot: belly, neck, lip, a painted band."""
+    spin(s, [(0.09 * k, 0), (0.17 * k, 0.13 * k), (0.165 * k, 0.2 * k)], 9, (*srgb(col), 0.0), (x, y, z))
+    spin(s, [(0.165 * k, 0.2 * k), (0.14 * k, 0.27 * k)], 9, (*srgb(band), 0.0), (x, y, z))
+    spin(s, [(0.14 * k, 0.27 * k), (0.07 * k, 0.35 * k), (0.095 * k, 0.42 * k), (0.06 * k, 0.42 * k), (0.05 * k, 0.33 * k)], 9, (*srgb(col), 0.0), (x, y, z))
+
+
+FRUIT = ((0xD8452F, 0xC23A2C), (0xE8912E, 0xF0A83C), (0x8FB23A, 0xA8C24A), (0x7A3C6E, 0x8E4A80), (0xE9C24A, 0xDFAE3A))
+CLOTHS = (0x4C6F8C, 0x9A4A3E, 0x5F7F56, 0xC79A4A, 0x7C5A86, 0xD9CDB4)
+
+
+def shopfront(s, w, h, x0, x1, f, trade, seed):
+    """An open shop let out of a house's wall (#274): panelled counter, turned columns, lit shelves, a painted board over it. `h`: what stands in its lamplight."""
+    rnd = np.random.default_rng(600 + seed)
+    paint = srgb({"fruit": 0x35604F, "ware": 0x7A3540}[trade])
+    col, dark, light = (*paint, 0.0), (*shade(paint, 0.62), 0.0), (*shade(paint, 1.3), 0.0)
+    out, top = f - 0.75, 2.3
+    long = x1 - x0
+    # The counter with its panels, on a stone foot.
+    box(s, x0 - 0.06, x1 + 0.06, out - 0.06, f, -0.3, 0.14, SILL, 0.03)
+    box(s, x0, x1, out, f, 0.14, 0.8, col, 0.02)
+    n = max(3, round(long / 0.85))
+    for i in range(n):
+        a, b = x0 + long * i / n + 0.09, x0 + long * (i + 1) / n - 0.09
+        quad(s, (a, out - 0.006, 0.24), (b, out - 0.006, 0.24), (b, out - 0.006, 0.7), (a, out - 0.006, 0.7), dark, (0, -1, 0))
+        bar(s, a + 0.07, b - 0.07, out - 0.04, out, 0.31, 0.63, light)
+    box(s, x0 - 0.05, x1 + 0.05, out - 0.14, f, 0.8, 0.88, TIMBER_L, 0.02)
+    # The room behind: boards, two shelves, a ceiling.
+    inner = (*srgb(0x9A6B42), 0.0)
+    quad(h, (x0, f - 0.02, 0.88), (x1, f - 0.02, 0.88), (x1, f - 0.02, top), (x0, f - 0.02, top), inner, (0, -1, 0))
+    for i in range(1, round(long / 0.3)):
+        q = x0 + long * i / round(long / 0.3)
+        bar(h, q - 0.01, q + 0.01, f - 0.03, f - 0.02, 0.88, top, (*shade(inner[:3], 0.6), 0.0))
+    for z in (1.36, 1.82):
+        bar(h, x0, x1, f - 0.34, f - 0.02, z - 0.04, z, TIMBER_L)
+    # Columns: at both ends and between, on the counter, a carved head, brass at the neck.
+    m = 2 if long < 4.8 else 3
+    for i in range(m + 1):
+        x = x0 + 0.09 + (long - 0.18) * i / m
+        spin(s, [(0.1, 0.88), (0.1, 0.96), (0.06, 1.02), (0.085, 1.3), (0.06, 1.95), (0.075, 2.0)], 8, light, (x, out + 0.07, 0))
+        spin(s, [(0.075, 2.0), (0.085, 2.03), (0.075, 2.06)], 8, BRASS, (x, out + 0.07, 0))
+        box(s, x - 0.12, x + 0.12, out - 0.04, out + 0.19, 2.06, top, col, 0.02)
+        # Swept heads on both sides carry the board like a flat arch.
+        for sx in (-1, 1):
+            if x0 < x + sx * 0.3 < x1:
+                stick(s, (x + sx * 0.06, out + 0.06, 2.02), (x + sx * 0.4, out + 0.06, top - 0.03), 0.09, 0.09, light)
+    for x, sx in ((x0, -1), (x1, 1)):
+        quad(s, (x, out + 0.15, 0.88), (x, f, 0.88), (x, f, top), (x, out + 0.15, top), col, (sx, 0, 0))
+    # The board: painted, brass above and below, a sign in the middle.
+    bar(s, x0 - 0.04, x1 + 0.04, out - 0.05, f, top, top + 0.27, col)
+    for z in (top + 0.02, top + 0.22):
+        bar(s, x0 - 0.05, x1 + 0.05, out - 0.075, out, z, z + 0.03, BRASS)
+    bar(s, x0 - 0.12, x1 + 0.12, out - 0.16, f, top + 0.27, top + 0.33, TIMBER_L)
+    mid = (x0 + x1) / 2
+    for i in range(-4, 5):
+        k = 0.055 if i else 0.09
+        c = np.array([mid + i * 0.24, out - 0.05, top + 0.135])
+        s.add(np.array([c + (-k, 0, 0), c + (0, -0.03, -k), c + (k, 0, 0), c + (0, -0.03, k)]), [[0, 1, 2, 3]], BRASS, n=np.tile([0, -1.0, 0], (4, 1)))
+    # Two small lamps under the board.
+    for i in range(m):
+        x = x0 + long * (i + 0.5) / m
+        bar(s, x - 0.008, x + 0.008, out + 0.3, out + 0.316, 2.12, top, IRON)
+        spin(w, [(0.001, 1.92), (0.075, 1.98), (0.08, 2.06), (0.03, 2.13)], 7, WARM, (x, out + 0.31, 0))
+    # What is sold.
+    if trade == "fruit":
+        for i in range(m * 2):
+            x = x0 + 0.42 + (long - 0.84) * i / (m * 2 - 1)
+            spin(h, [(0.2, 0.88), (0.29, 1.02), (0.27, 1.03), (0.19, 0.93)], 9, (*srgb(0xB98A52), 0.0), (x, out + 0.26, 0))
+            heap(h, x, out + 0.26, 0.98, 0.2, 0.2, 0.075, FRUIT[i % 5], 9, rnd)
+        for z in (1.36, 1.82):
+            x = x0 + 0.3
+            while x < x1 - 0.25:
+                if rnd.random() < 0.6:
+                    # A loaf on its side.
+                    long_ = rnd.uniform(0.13, 0.18)
+                    c = srgb((0xC98A44, 0xD9A05A, 0xA96C34)[rnd.integers(3)])
+                    q = Soup()
+                    spin(q, [(0.001, -long_), (0.07, -long_ * 0.7), (0.09, 0), (0.07, long_ * 0.7), (0.001, long_)], 7, (*c, 0.0))
+                    h.merge(q, np.array([[0, 0, 1, x], [0, 1, 0, f - 0.17], [-1, 0, 0, z + 0.08], [0, 0, 0, 1.0]]))
+                else:
+                    # A cheese.
+                    spin(h, [(0.13, 0), (0.14, 0.05), (0.13, 0.11), (0.001, 0.11)], 9, (*srgb((0xE9C65C, 0xE2B04A)[rnd.integers(2)]), 0.0), (x, f - 0.17, z))
+                x += rnd.uniform(0.36, 0.46)
+    else:
+        for i in range(m * 2):
+            x = x0 + 0.4 + (long - 0.8) * i / (m * 2 - 1)
+            if i % 2:
+                # Folded cloth in a pile.
+                for k in range(4):
+                    bar(h, x - 0.21 + k * 0.01, x + 0.2 - k * 0.012, out + 0.08, out + 0.44, 0.89 + k * 0.07, 0.95 + k * 0.07, (*srgb(CLOTHS[(i + k) % 6]), 0.0))
+            else:
+                jar(h, x, out + 0.26, 0.88, 1.15, (0x4C7C94, 0xB4683F, 0xE6DCC8)[i // 2 % 3], (0xE6DCC8, 0xE9C65C, 0x4C6F8C)[i // 2 % 3])
+        for z in (1.36, 1.82):
+            x = x0 + 0.28
+            while x < x1 - 0.22:
+                if rnd.random() < 0.7:
+                    jar(h, x, f - 0.18, z, rnd.uniform(0.7, 0.92), (0xB4683F, 0x4C7C94, 0xE6DCC8, 0x5F7F56)[rnd.integers(4)], (0xE9C65C, 0xF0E6D0)[rnd.integers(2)])
+                else:
+                    q = Soup()
+                    spin(q, [(0.001, 0), (0.09, 0.005), (0.17, 0.035)], 12, (*srgb((0x4C7C94, 0xE6DCC8)[rnd.integers(2)]), 0.0))
+                    h.merge(q, np.array([[1, 0, 0, x], [0, 0.26, -0.966, f - 0.05], [0, 0.966, 0.26, z + 0.17], [0, 0, 0, 1.0]]))
+                x += rnd.uniform(0.32, 0.42)
+    # On the street before it: crates that lean toward whoever walks by.
+    for i, x in enumerate((x0 + 0.55, x0 + 1.35) if trade == "fruit" else (x1 - 0.6,)):
+        q = Soup()
+        for a, b, c, d in ((-0.36, 0.36, -0.28, -0.25), (-0.36, 0.36, 0.25, 0.28), (-0.36, -0.33, -0.28, 0.28), (0.33, 0.36, -0.28, 0.28)):
+            bar(q, a, b, c, d, 0, 0.2, TIMBER_L)
+        quad(q, (-0.35, -0.27, 0.05), (0.35, -0.27, 0.05), (0.35, 0.27, 0.05), (-0.35, 0.27, 0.05), TIMBER, (0, 0, 1))
+        heap(q, 0, 0, 0.08, 0.27, 0.19, 0.07, FRUIT[(i * 2 + 1) % 5] if trade == "fruit" else CLOTHS[:4], 14, rnd)
+        a = math.radians(24)
+        h.merge(q, np.array([[1, 0, 0, x], [0, math.cos(a), -math.sin(a), out - 0.42], [0, math.sin(a), math.cos(a), 0.36], [0, 0, 0, 1.0]]))
+        bar(h, x - 0.32, x + 0.32, out - 0.6, out - 0.2, 0, 0.26, TIMBER)
+
+
+def common(name, wide, deep, h1, h2, rise, seed, cross=True, shop=None):
     """The common house on its narrow lot: a shop's width, a door, one great window over the street."""
     s, w = Soup(), Soup()
     x, y = wide / 2, deep / 2
@@ -390,7 +512,13 @@ def common(name, wide, deep, h1, h2, rise, seed, cross=True):
     dx = side * wide * 0.23
     door(s, w, dx, f)
     lantern(s, w, dx - side * 1.15, f, 1.75)
-    pane(s, w, -side * wide * 0.24, f, 1.05, 1.15, 1.2, (1, 2), flowers=RED if seed % 3 else PINK, seed=seed, stone=True)
+    bay = sorted((side * (wide * 0.23 - 1.8), -side * (x - 0.5)))
+    if shop:
+        h = Soup()
+        shopfront(s, w, h, *bay, f, shop, seed)
+        put(f"{name}-warm", h)
+    else:
+        pane(s, w, -side * wide * 0.24, f, 1.05, 1.15, 1.2, (1, 2), flowers=RED if seed % 3 else PINK, seed=seed, stone=True)
     for sx in (-1, 1):
         q, g = Soup(), Soup()
         pane(q, g, 0.3, 0, 1.15, 0.8, 1.1, (1, 1), stone=True)
@@ -405,15 +533,18 @@ def common(name, wide, deep, h1, h2, rise, seed, cross=True):
     pane(s, w, small, -y, h1 + 0.95, 0.8, 1.2, (1, 2), seed=seed + 2)
     # What makes it somebody's house: painted shutters, a carved board under the storey, a roof over the door, a trade's sign.
     shutters(s, small, -y, h1 + 0.95, 0.8, 1.2, seed)
-    shutters(s, -side * wide * 0.24, f, 1.05, 1.15, 1.2, seed, stone=True)
+    if not shop:
+        shutters(s, -side * wide * 0.24, f, 1.05, 1.15, 1.2, seed, stone=True)
     # Low enough for its carving, high enough for the beams' ends under it.
     frieze(s, -x, x, -y - 0.02, h1 - 0.24, 0.2)
     for i in range(round(wide / 1.3) + 1):
         q = -x + 0.2 + (wide - 0.4) * i / round(wide / 1.3)
+        if shop and bay[0] - 0.2 < q < bay[1] + 0.2:
+            continue
         stick(s, (q, -y - 0.06, h1 - 0.36), (q, f, h1 - 0.36), 0.2, 0.2, TIMBER_L)
         stick(s, (q, -y + 0.04, h1 - 0.46), (q, f, h1 - 0.86), 0.15, 0.15, TIMBER)
     hood(s, dx, f, 2.68 if h1 > 3.2 else 2.5, 1.95, 0.92)
-    if seed % 2 == 0:
+    if seed % 2 == 0 or shop:
         sign(s, side * -(x - 0.12), -y, h1 + 2.0)
     q = Soup()
     framed(q, wide, h1, z1, [big - 1.1, big + 1.1, small - 0.6, small + 0.6], (big, small))
@@ -433,7 +564,8 @@ def common(name, wide, deep, h1, h2, rise, seed, cross=True):
     chimney(s, -side * (x - 0.75), y * 0.3, z1, z1 + rise + 1.3)
     ivy(s, side * (x - 0.35), f - 0.05, 0, 0.7, h1 + h2 * 0.5, 70 + seed)
     pot(s, dx + side * 0.95, f - 0.35, 0.9, seed, RED)
-    bench(s, -side * wide * 0.24, f - 0.4)
+    if not shop:
+        bench(s, -side * wide * 0.24, f - 0.4)
     put(name, s)
     put(f"{name}-glass", w)
 
@@ -641,7 +773,7 @@ def preview(path):
 def main():
     kit.fresh(kit.Mood())
     common("cd-common-a", 7.0, 7.6, 3.1, 2.9, 4.6, 1)
-    common("cd-common-b", 9.0, 8.0, 3.0, 2.8, 4.8, 2, cross=False)
+    common("cd-common-b", 9.0, 8.0, 3.0, 2.8, 4.8, 2, cross=False, shop="fruit")
     tavern()
     street()
     lamp()
