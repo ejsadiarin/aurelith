@@ -2,16 +2,18 @@
  * Terrain foot IK for the skinned hero (#11 Part B).
  *
  * Clips are authored on flat ground at the root's height. Each frame this
- * samples the ground under both feet, lowers the pelvis by the larger
- * downward offset, solves an analytic two-bone IK (bend plane kept from the
- * animated knee) so each ankle lands at its own ground height, tilts planted
- * feet to the surface normal, and locks every planted foot in world space for
+ * samples the ground under both feet, shortens the stride along a slope
+ * (`SlopeGait`, #283), gives or takes a little height at the pelvis so that the
+ * standing leg keeps about the length its clip gave it, solves an analytic
+ * two-bone IK (bend plane kept from the animated knee) so each foot lands on its
+ * own ground, tilts feet about the toe-ball to the slope, and locks every planted foot in world space for
  * its stance, so gait blends and turning can't skate it. Standing, a foot whose
  * pose has moved away lifts and steps to it instead of sliding (#76).
  */
 import * as THREE from 'three';
 import { spring, stepSpring, type Spring } from '../anim/springs';
 import { clamp, damp } from '../characters/ProceduralKit';
+import { SlopeGait, stanceOn } from './SlopeGait';
 
 export type GroundSampler = (x: number, z: number) => number;
 
@@ -38,14 +40,24 @@ interface Leg {
   skim: number;
   /** Inverse of the foot's bind rotation in hero space. */
   bindInverse: THREE.Quaternion;
-  /** Smoothed ground offset (m) under this foot vs the root plane. */
-  offset: number;
+  /** Smoothed height of the ground under this foot, world. */
+  ground: number;
+  /** What this frame's first pass found for the second: the ankle's and foot's goal, and how much the leg carries. */
+  goal: THREE.Vector3;
+  turn: THREE.Quaternion;
+  toe: THREE.Vector3;
+  heading: number;
+  carries: number;
+  /** The ground it stands on is out of reach. */
+  strained: boolean;
   /** Last foot-to-ground clearance after IK (debug/metrics). */
   clearance: number;
   /** Last toe-ball-to-ground clearance after IK (slide metrics). */
   ballClearance: number;
-  /** Animated toe-ball last frame: hero space (stance detection) and world (its speed). */
+  /** Animated toe-ball last frame: from the root (stance detection) and in the world (its speed). */
   prev: THREE.Vector3;
+  /** Where the ground was last asked for. */
+  at: THREE.Vector2;
   prevWorld: THREE.Vector3;
   seen: boolean;
 }
@@ -74,9 +86,24 @@ const _foot = new THREE.Quaternion();
 const _root = new THREE.Vector3();
 const _travel = new THREE.Vector3();
 const _ahead = new THREE.Vector3();
+const _level = new THREE.Quaternion();
+const _tilt = new THREE.Quaternion();
+const _move = new THREE.Vector3();
 
-/** Feet higher than this above their ground are swinging, not planted. */
-const PLANT_HEIGHT = 0.06;
+/** A leg stretches to this share of its length before the hips come down for it. */
+const REACH = 0.985;
+/** Most a moving body sinks to reach a foot, m; most a heel comes up for it, radians. */
+const SINK = 0.03;
+const HEEL = 0.75;
+/** A moving foot this far out of the leg's reach lets go of the ground, m. */
+const STRAIN = 0.05;
+/** How far the feet go with hips that lean into a slope, m per rise. */
+const FEET_WITH = 0.16;
+/** How much of what a slope takes from or adds to the standing leg the hips make up. */
+const HIPS_GIVE = 0.35;
+/** Of the slope's tilt a foot in the air keeps this much; how much higher it is carried uphill, m per rise. */
+const SWING_TILT = 0.55;
+const SWING_RISE = 0.16;
 
 /** Standing: a foot this far (m) or this turned (rad) from its pose steps back to it. */
 const STEP_ERROR = 0.07;
@@ -115,6 +142,10 @@ export class FootIk {
   /** Unit travel direction in hero space. */
   private readonly travel = new THREE.Vector3(0, 0, 1);
   private pelvisDrop = 0;
+  /** The slope under the feet; `stride` goes to the graph, whose steps are as much quicker. */
+  readonly slope = new SlopeGait();
+  /** 0…1 standing, for the feet's nearness on a slope. */
+  private stands = 0;
   private lastYaw = Number.NaN;
   /** The body is turning: hold on for a moment after it ends, until both feet are under it. */
   private turning = 0;
@@ -134,7 +165,7 @@ export class FootIk {
       const calf = bones.get(`calf_${side}`);
       const foot = bones.get(`foot_${side}`);
       if (!thigh || !calf || !foot) continue;
-      this.legs.push({ thigh, calf, foot, ball: bones.get(`ball_${side}`) ?? null, lock: new THREE.Vector3(), lockYaw: 0, locked: false, offX: spring(), offZ: spring(), offYaw: spring(), step: -1, stepTime: 0.2, stepLift: 0.05, from: new THREE.Vector3(), fromYaw: 0, skim: 0, bindInverse: new THREE.Quaternion(), offset: 0, clearance: 0, ballClearance: 0, prev: new THREE.Vector3(), prevWorld: new THREE.Vector3(), seen: false });
+      this.legs.push({ thigh, calf, foot, ball: bones.get(`ball_${side}`) ?? null, lock: new THREE.Vector3(), lockYaw: 0, locked: false, offX: spring(), offZ: spring(), offYaw: spring(), step: -1, stepTime: 0.2, stepLift: 0.05, from: new THREE.Vector3(), fromYaw: 0, skim: 0, bindInverse: new THREE.Quaternion(), ground: 0, goal: new THREE.Vector3(), turn: new THREE.Quaternion(), toe: new THREE.Vector3(), heading: 0, carries: 0, strained: false, clearance: 0, ballClearance: 0, prev: new THREE.Vector3(), at: new THREE.Vector2(), prevWorld: new THREE.Vector3(), seen: false });
     }
     model.updateMatrixWorld(true);
     model.getWorldQuaternion(_q2);
@@ -164,6 +195,11 @@ export class FootIk {
     return this.legs.map((leg) => leg.ballClearance);
   }
 
+  /** Which feet hold their place on the ground right now. */
+  get planted(): boolean[] {
+    return this.legs.map((leg) => leg.locked);
+  }
+
   /** #125: how far each foot points away from its pose, radians (the hips lead by this much). */
   get twists(): number[] {
     return this.legs.map((leg) => leg.offYaw.x * this.weight);
@@ -188,69 +224,80 @@ export class FootIk {
     this.model.getWorldPosition(_root);
     const rootY = _root.y;
 
-    // Ground offsets under each foot (sole = ankle minus its rest height).
-    let lowest = 0;
-    for (const leg of this.legs) {
-      leg.foot.getWorldPosition(_a);
-      let g = ground(_a.x, _a.z);
-      if (leg.ball) {
-        leg.ball.getWorldPosition(_b);
-        g = Math.max(g, ground(_b.x, _b.z));
-      }
-      leg.offset = damp(leg.offset, clamp(g - rootY, -0.6, 0.6), 24, dt);
-      lowest = Math.min(lowest, leg.offset);
-    }
-    this.pelvisDrop = damp(this.pelvisDrop, lowest * this.weight, 16, dt);
+    // Direction of travel in hero space, from the root's own movement.
+    _travel.subVectors(_root, this.lastRoot);
+    this.lastRoot.copy(_root);
+    _travel.y = 0;
+    const moved = dt > 0 ? _travel.length() / dt : 0;
     if (this.weight < 0.001) {
-      this.lastRoot.copy(_root);
+      this.pelvisDrop = 0;
+      this.slope.forget();
       for (const leg of this.legs) {
         this.forget(leg);
         leg.clearance = this.clearance(leg, ground);
       }
       return;
     }
-
-    // Lower the pelvis so the downhill leg can reach.
-    if (Math.abs(this.pelvisDrop) > 1e-4 && this.pelvis.parent) {
-      this.pelvis.getWorldPosition(_a);
-      _a.y += this.pelvisDrop;
-      this.pelvis.parent.worldToLocal(_a);
-      this.pelvis.position.copy(_a);
-      this.pelvis.updateMatrixWorld(true);
+    if (moved > 40) {
+      this.slope.forget();
+      for (const leg of this.legs) this.forget(leg);
     }
-
-    // Direction of travel in hero space, from the root's own movement.
-    _travel.subVectors(_root, this.lastRoot);
-    this.lastRoot.copy(_root);
-    _travel.y = 0;
-    const moved = dt > 0 ? _travel.length() / dt : 0;
-    if (moved > 40) for (const leg of this.legs) this.forget(leg);
     if (moved > 0.4 && moved <= 40) {
       this.model.getWorldQuaternion(_q).invert();
       this.travel.copy(_travel.normalize().applyQuaternion(_q)).setY(0).normalize();
     } else if (moved < 0.05) this.travel.set(0, 0, 1);
 
+    // The body leans over its feet, the feet stay with the ground: they are read in the upright frame.
+    _tilt.setFromAxisAngle(_up, facing);
+    _level.copy(_tilt).multiply(this.model.getWorldQuaternion(_q).invert());
+    const way = _travel.copy(this.travel).applyQuaternion(_tilt);
+    const { slope } = this;
+    slope.update(dt, ground, _root.x, _root.z, way.x, way.z, !input.idle);
+    const { x: fallX, y: fallZ } = slope.fall;
+    const steep = Math.hypot(fallX, fallZ);
+    this.stands = damp(this.stands, input.idle ? 1 : 0, 10, dt);
+    const nearer = steep > 0.01 ? (1 - stanceOn(steep)) * this.stands : 0;
+    const shorter = 1 - slope.stride;
+    _n.set(-fallX, 1, -fallZ).normalize();
+    _tilt.setFromUnitVectors(_up, _n);
+
     for (const leg of this.legs) {
-      leg.foot.getWorldPosition(_c);
-      // Animated ankle height above the flat plane (lift during swing survives).
-      const lift = _c.y - this.pelvisDrop - rootY;
-      _t.set(_c.x, rootY + leg.offset + lift, _c.z);
+      const ball = leg.ball ?? leg.foot;
+      leg.foot.getWorldPosition(_c).sub(_root).applyQuaternion(_level);
+      ball.getWorldPosition(_b).sub(_root).applyQuaternion(_level);
+      // Shorter steps along the way, a narrower stand along the fall of the ground.
+      // The lean takes the hips ahead: the feet go part of the way with them.
+      const out = (_b.x * way.x + _b.z * way.z) * shorter - slope.grade * FEET_WITH;
+      const down = nearer > 0 ? ((_b.x * fallX + _b.z * fallZ) / (steep * steep)) * nearer : 0;
+      _move.set(-way.x * out - fallX * down, 0, -way.z * out - fallZ * down);
+      _b.add(_move).add(_root);
+      _c.add(_move).add(_root);
 
       // Stance detection on the toe-ball: low, and travelling against the body's
       // own movement (a swinging foot overtakes it). Idle feet are always stance.
-      const ball = leg.ball ?? leg.foot;
-      ball.getWorldPosition(_b);
-      const ballLift = _b.y - this.pelvisDrop - rootY;
-      this.model.worldToLocal(_n.copy(_b));
-      const along = dt > 0 && leg.seen ? _n.sub(leg.prev).dot(this.travel) / dt : 0;
-      this.model.worldToLocal(leg.prev.copy(_b));
+      const ballLift = _b.y - rootY;
+      _n.set(_b.x - _root.x, 0, _b.z - _root.z);
+      const along = dt > 0 && leg.seen ? _move.subVectors(_n, leg.prev).dot(way) / dt : 0;
+      leg.prev.copy(_n);
       const vx = dt > 0 && leg.seen ? (_b.x - leg.prevWorld.x) / dt : 0;
       const vz = dt > 0 && leg.seen ? (_b.z - leg.prevWorld.z) / dt : 0;
+
+      // The ground under the foot: carried along the slope as the foot goes, eased over what is not slope.
+      // A planted foot stands where it stands, not where its pose has got to.
+      const [gx, gz] = [_b.x + leg.offX.x, _b.z + leg.offZ.x];
+      let under = ground(gx, gz);
+      if (leg.ball) under = Math.max(under, ground(_c.x + leg.offX.x, _c.z + leg.offZ.x) - fallX * (_c.x - _b.x) - fallZ * (_c.z - _b.z));
+      const plane = rootY + fallX * (gx - _root.x) + fallZ * (gz - _root.z);
+      under = clamp(under, plane - 0.5, plane + 0.5);
+      leg.ground = leg.seen ? damp(leg.ground + fallX * (gx - leg.at.x) + fallZ * (gz - leg.at.y), under, leg.locked ? 45 : 24, dt) : under;
+      leg.at.set(gx, gz);
       leg.prevWorld.copy(_b);
       leg.seen = true;
+
       // Which way the foot points, read from its side axis: that stays level
       // however far the foot pitches.
-      leg.foot.getWorldQuaternion(_q).multiply(leg.bindInverse);
+      leg.foot.getWorldQuaternion(leg.turn).premultiply(_level);
+      _q.copy(leg.turn).multiply(leg.bindInverse);
       _n.set(1, 0, 0).applyQuaternion(_q);
       const yaw = Math.atan2(-_n.z, _n.x);
       const low = ballLift < this.ballRest + (input.idle ? 0.06 : 0.04);
@@ -272,7 +319,7 @@ export class FootIk {
         }
         // Hold until the foot lifts (or overreaches), so the catch-up to the
         // animated pose always happens in the air, never as a slide.
-        if (leg.locked && (!low || spun || this.weight <= 0.5 || Math.hypot(leg.lock.x - _b.x, leg.lock.z - _b.z) > 0.34)) this.release(leg, vx, vz);
+        if (leg.locked && (!low || spun || leg.strained || this.weight <= 0.5 || Math.hypot(leg.lock.x - _b.x, leg.lock.z - _b.z) > 0.34)) this.release(leg, vx, vz);
         if (leg.locked) this.hold(leg, yaw);
         else this.springHome(leg, dt);
       }
@@ -282,37 +329,85 @@ export class FootIk {
       const height = ballLift - this.ballRest;
       const skims = leg.locked || leg.step >= 0 ? 0 : clamp((Math.hypot(vx, vz) - 1.2) / 2.4, 0, 1) * (1 - clamp(height / 0.07, 0, 1));
       leg.skim = damp(leg.skim, skims * SKIM_CLEARANCE, 22, dt);
-      rise += leg.skim + Math.max(0, -height - 0.006);
+      const swings = clamp((height - 0.04) / 0.22, 0, 1);
+      rise += leg.skim + Math.max(0, -height - 0.006) + swings * Math.max(0, slope.grade) * SWING_RISE;
 
-      // Swing the ankle around the toe-ball by the foot's twist, then carry both.
+      // The foot as one piece: turned by its twist, laid to the slope about the toe-ball, carried to its place.
       const twist = leg.offYaw.x * this.weight;
-      if (Math.abs(twist) > 1e-4) {
-        _a.set(_t.x - _b.x, 0, _t.z - _b.z).applyAxisAngle(_up, twist);
-        _t.x = _b.x + _a.x;
-        _t.z = _b.z + _a.z;
-      }
-      _t.x += leg.offX.x;
-      _t.z += leg.offZ.x;
-      _t.y += rise;
+      _q.setFromAxisAngle(_up, twist);
+      _q2.identity().slerp(_tilt, (1 - slope.stepped) * (1 - swings * (1 - SWING_TILT)));
+      _q.premultiply(_q2);
+      leg.turn.premultiply(_q);
+      leg.heading = yaw + twist;
+      leg.toe.set(_b.x + leg.offX.x, leg.ground + ballLift + rise, _b.z + leg.offZ.x);
+      leg.goal.subVectors(_c, _b).applyQuaternion(_q).add(leg.toe);
+      leg.carries = leg.locked ? 1 : 1 - clamp(height / 0.12, 0, 1);
+    }
 
+    this.sink(dt, rootY);
+
+    for (const leg of this.legs) {
       // Blend toward the animated ankle by the IK weight.
-      _t.lerpVectors(_c, _t, this.weight);
-      leg.foot.getWorldQuaternion(_foot);
-      if (Math.abs(twist) > 1e-4) _foot.premultiply(_q.setFromAxisAngle(_up, twist));
-      const heading = yaw + twist;
-      this.solve(leg, _t, _ahead.set(Math.sin(heading), 0, Math.cos(heading)));
-
-      // Keep the animated foot orientation, tilted to the ground when planted.
-      if (low) {
-        const tilt = this.weight * (1 - clamp((lift - this.ankleRest) / PLANT_HEIGHT, 0, 1));
-        this.normal(_t.x, _t.z, ground, _n);
-        _q.setFromUnitVectors(_up, _n);
-        _q2.identity().slerp(_q, tilt);
-        _foot.premultiply(_q2);
-      }
+      leg.foot.getWorldPosition(_c);
+      _t.lerpVectors(_c, leg.goal, this.weight);
+      leg.foot.getWorldQuaternion(_foot).slerp(leg.turn, this.weight);
+      this.solve(leg, _t, _ahead.set(Math.sin(leg.heading), 0, Math.cos(leg.heading)));
       this.setWorldQuaternion(leg.foot, _foot);
+      if (leg.ball && leg.carries > 0.01) this.peel(leg, leg.ball);
       leg.clearance = this.clearance(leg, ground);
     }
+  }
+
+  /** A leg at its full length: the heel comes up, the toes stay where they stand. */
+  private peel(leg: Leg, ball: THREE.Bone): void {
+    leg.strained = false;
+    leg.foot.getWorldPosition(_a);
+    ball.getWorldPosition(_b);
+    _from.subVectors(_b, _a);
+    _to.subVectors(leg.toe, _a);
+    const angle = _from.angleTo(_to);
+    if (angle < 0.004) return;
+    _q.setFromUnitVectors(_from.normalize(), _to.normalize());
+    _q2.identity().slerp(_q, leg.carries * this.weight * Math.min(1, HEEL / angle));
+    leg.foot.getWorldQuaternion(_foot).premultiply(_q2);
+    this.setWorldQuaternion(leg.foot, _foot);
+    leg.strained = ball.getWorldPosition(_b).distanceTo(leg.toe) > STRAIN;
+  }
+
+  /**
+   * The hips' height: the leg that carries keeps about the length its clip gave it (on the flat: no change), and comes
+   * down only as far as the lower foot needs to be reached with a leg all but straight.
+   */
+  private sink(dt: number, rootY: number): void {
+    const { pelvis } = this;
+    if (!pelvis?.parent) return;
+    let keep = 0;
+    let weights = 0;
+    let need = -Infinity;
+    for (const leg of this.legs) {
+      leg.thigh.getWorldPosition(_a);
+      leg.calf.getWorldPosition(_b);
+      leg.foot.getWorldPosition(_c);
+      const own = _a.distanceTo(_c);
+      const long = Math.max(own, (_a.distanceTo(_b) + _b.distanceTo(_c)) * REACH);
+      const flat = Math.hypot(leg.goal.x - _a.x, leg.goal.z - _a.z);
+      const height = _a.y - leg.goal.y;
+      const at = (r: number): number => height - Math.sqrt(Math.max(0.04, r * r - flat * flat));
+      keep += at(own) * leg.carries;
+      weights += leg.carries;
+      if (leg.carries > 0.02) need = Math.max(need, at(long) - (1 - leg.carries) * 0.2);
+    }
+    const give = weights > 0 ? (keep / Math.max(1, weights)) * HIPS_GIVE : 0;
+    // On the move a leg that gets too short pushes off its toes instead (`peel`); only a body that stands comes down for it.
+    const most = SINK + (0.6 - SINK) * this.stands + clamp(rootY - this.slope.here, 0, 0.5);
+    const drop = clamp(Math.max(give, Math.min(need, most)), -0.12, 0.6) * this.weight;
+    this.pelvisDrop = damp(this.pelvisDrop, -drop, -drop < this.pelvisDrop ? 20 : 10, dt);
+    if (Math.abs(this.pelvisDrop) < 1e-4) return;
+    pelvis.getWorldPosition(_a);
+    _a.y += this.pelvisDrop;
+    pelvis.parent.worldToLocal(_a);
+    pelvis.position.copy(_a);
+    pelvis.updateMatrixWorld(true);
   }
 
   /**
@@ -459,13 +554,6 @@ export class FootIk {
     parent.getWorldQuaternion(_q);
     bone.quaternion.copy(_q.invert().multiply(world));
     bone.updateMatrixWorld(true);
-  }
-
-  private normal(x: number, z: number, ground: GroundSampler, out: THREE.Vector3): THREE.Vector3 {
-    const e = 0.18;
-    const dx = ground(x + e, z) - ground(x - e, z);
-    const dz = ground(x, z + e) - ground(x, z - e);
-    return out.set(-dx / (2 * e), 1, -dz / (2 * e)).normalize();
   }
 
   private clearance(leg: Leg, ground: GroundSampler): number {

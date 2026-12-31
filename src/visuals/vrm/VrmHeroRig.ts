@@ -268,11 +268,13 @@ export class VrmHeroRig implements HeroBody {
     const swims = input.swim !== undefined;
     this.graph.shapeHands(swims ? 'open' : this.weaponPose.shape('r', swing), swims ? 'open' : this.weaponPose.shape('l', swing));
     this.graph.relaxed = input.stance?.relaxed ?? false;
+    this.graph.stepLength = this.footIk.slope.stride;
     this.graph.update(dt, input);
     this.weaponPose.body(dt, swing, this.graph, this.root);
     const rests = input.rest?.weight ?? 0;
     const rides = Math.max(input.saddle?.weight ?? 0, rests);
     this.gait.scabbard = !this.graph.relaxed && this.carry.atHip(this.family, this.other);
+    this.gait.grade = this.footIk.slope.grade;
     this.gait.update(dt, this.graph, this.root, !swing && !input.stroke?.on && input.swim === undefined && rides < 0.01);
     const atEase = !(rests > 0 && input.rest?.kind === 'lie') && this.hasEye && !swing && !input.stroke?.on && !swims && !this.graph.upperActive && this.graph.state === 'loco' && this.graph.runs < 0.3;
     this.viewer.update(dt, atEase ? this.eye : null, this.root);

@@ -288,6 +288,7 @@ export class HeroRig implements HeroBody {
     const swing = input.swing ?? null;
     this.graph.shapeHands(this.weaponPose.shape('r', swing), this.weaponPose.shape('l', swing));
     this.graph.relaxed = input.stance?.relaxed ?? false;
+    this.graph.stepLength = this.footIk.slope.stride;
     this.graph.update(dt, input);
     this.weaponPose.body(dt, swing, this.graph, this.root);
     this.petHand?.lean(this.root);
