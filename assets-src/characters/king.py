@@ -73,7 +73,7 @@ h.FACEW = [[r, w + float(np.interp(r, [108, 124, 136, 146, 155, 162, 166.4], [0,
 h.EYE = (20.6, 110.8)
 
 h.SKIN, h.SKIN_LOW, h.NECK, h.ROSE = RGB(0xF8E2D1, 0xDDB2A0, 0xCE9C8C, 0xC79184)
-h.HAIR, h.HAIR_LIT, h.HAIR_LOW, h.GLOSS, h.STRAND, h.UNDER = RGB(0xEAE8EA, 0xFAF9F9, 0xBDBAC4, 0xFFFFFF, 0x76717E, 0xA5A1AC)
+h.HAIR, h.HAIR_LIT, h.HAIR_LOW, h.GLOSS, h.STRAND, h.UNDER = RGB(0xE6E5EB, 0xFAF9FB, 0xA9A8BA, 0xFFFFFF, 0x5F5C6E, 0x93909F)
 
 # ---------------------------------------------------------------- his colours
 
@@ -90,12 +90,15 @@ h.LOCKS.clear()
 at_ = h.at_
 
 
-# Slicked back (owner: no volume): long flat locks from the brow over the skull, close at the sides, sharp tips behind.
-for k_, o_ in enumerate((-35, -23, -11, 1, 13, 25, 36)):
-    d_, e_ = (abs(o_) / 35) ** 2, 7 * math.sin(k_ * 2.4 + 1)
-    j_ = 1.5 * (k_ % 2)  # every second lock lies on its neighbours
-    at_(f"up{k_}", 12.5, (o_ * 0.95, 65 + 7 * d_, 553 + 8 * d_), (o_ * 1.0, 53 + 7 * d_, 544 + 11 * d_), (o_ * 1.08, 35 + 11 * d_ - j_, 550 + 11 * d_), (o_ * 1.13, 23.5 + 14 * d_ - j_, 577 + 5 * d_), (o_ * 1.15, 24 + 16 * d_ - j_, 610),
-        (o_ * 1.15, 34.5 + 15 * d_ - j_, 641 + j_), (o_ * 1.12, 57 + 11 * d_, 661 - 4 * d_ + j_), (o_ * 1.08, 82 + e_, 668 - 5 * d_ + j_), (o_ * 1.06 + e_ * 0.3, 104 + e_, 674 - 5 * d_ + j_), peak=0.32)
+# Slicked back (owner: clean): from a hairline with a peak and two corners every lock climbs, bends over and runs to the back of the head, each one
+# to be seen; close at the sides, sharp tips behind.
+for k_, o_ in enumerate((-41, -32, -23, -14, -5, 4, 13, 22, 31, 40)):
+    d_, e_ = (abs(o_) / 40) ** 2, 7 * math.sin(k_ * 2.4 + 1)
+    j_ = 2.0 * (k_ % 2)  # every second lock lies on its neighbours
+    line_ = float(np.interp(abs(o_), [0, 6, 17, 29, 41], [68, 66, 60, 65, 80]))  # the peak in the middle, the corners beside it
+    lean_ = 5 * (1 - d_)  # all of it a little to his left, or it is a comb
+    at_(f"sw{k_}", 10.0, (o_ * 0.97, line_, 553.5 + 8.5 * d_), (o_ * 0.99 + lean_ * 0.2, line_ - 13, 544.5 + 10 * d_ - j_ * 0.5), (o_ * 1.05 + lean_ * 0.6, 29 + 15 * d_ - j_, 551 + 13 * d_), (o_ * 1.15 + lean_, 19 + 19 * d_ - j_, 577 + 6 * d_), (o_ * 1.20 + lean_, 21 + 20 * d_ - j_, 610),
+        (o_ * 1.18 + lean_ * 0.7, 33 + 18 * d_ - j_, 638 + j_), (o_ * 1.12 + lean_ * 0.4, 56 + 11 * d_, 658 - 4 * d_ + j_), (o_ * 1.08, 82 + e_, 665 - 5 * d_ + j_), (o_ * 1.06 + e_ * 0.3, 104 + e_, 672 - 5 * d_ + j_), peak=0.24)
 for sg, k_ in ((1, "L"), (-1, "R")):
     e_ = 3 * sg
     at_("tma" + k_, 12, (sg * 41, 82, 566), (sg * 47, 68, 563.5), (sg * 52, 60, 575), (sg * 55.5, 60, 597), (sg * 57, 71, 621), (sg * 56, 90, 640), (sg * 54, 112 + e_, 654), peak=0.5)
@@ -107,11 +110,36 @@ for sg, k_ in ((1, "L"), (-1, "R")):
     at_("nape" + k_, 13, (sg * 14, 76, 659), (sg * 17, 95, 663), (sg * 17, 116, 661), (sg * 14, 136, 658), (sg * 14 + 2, 156 + e_, 664), peak=0.5)
     at_("burn" + k_, 6.5, (sg * 46, 82, 573), (sg * 49, 92, 582), (sg * 49.5, 103, 588), (sg * 48, 117, 592), peak=0.4)
 at_("back", 11, (0, 74, 662), (0, 94, 666), (1, 116, 664), (0, 134, 661), (-2, 151, 667), peak=0.5)
-# One strand and its little brother have escaped, away from the scar.
-at_("f_a", 4.6, (-4, 61, 555), (-9, 53, 541), (-16, 64, 539), (-21, 79, 543), (-21, 93, 548), peak=0.4)
-at_("f_b", 3.0, (-8, 62, 555), (-16, 55, 543), (-24, 66, 543), (-29, 79, 549), peak=0.4)
-h.FRINGE = [h.outline(k)[0] for k in ("f_a", "f_b")] + [[(-60, 40), (60, 40), (50, 88), (41, 79), (25, 69), (0, 67), (-25, 69), (-41, 79), (-50, 88)]]
+# Thin strands that have escaped: one falls between the eyes, one beside it, a hair each at the temples. They start under the crown's band.
+at_("f_a", 3.0, (-3, 66, 554), (-5.5, 73, 549), (-9.5, 84, 546.5), (-10, 96, 547.5), (-5.5, 110, 551), peak=0.35)
+at_("f_b", 2.0, (-5, 66, 554), (-11, 72, 549.5), (-18, 80, 548), (-22.5, 91, 550), peak=0.35)
+at_("f_c", 1.8, (-1, 66, 554), (0.5, 73, 549), (0.5, 83, 547), (-3, 94, 548.5), peak=0.35)
+h.FRINGE = [h.outline(k)[0] for k in ("f_a", "f_b", "f_c")] + [[(-60, 40), (60, 40), (50, 88), (41, 79), (25, 69), (0, 67), (-25, 69), (-41, 79), (-50, 88)]]
 h.SIDES = [h.outline("tmbL")[1]]
+
+
+def combed():
+    """The strokes of the comb: on the locks that climb from the brow a shade along one edge and two long lines, from the hairline over the crown of the head."""
+    for name, q in h.model.charts.items():
+        if not name.startswith("lock_sw"):
+            continue
+        k = int(name[7:])
+
+        def paint(p, was=q["paint"], k=k):
+            c, u, t_ = was(p), p.uv[:, 0], p.uv[:, 1]
+            on = 1 - smooth(t_, 0.50, 0.62)
+            c = mixed(c, mixed(h.HAIR, h.HAIR_LIT, 0.6 * smooth(t_, 0.10, 0.2)), on)  # what was drawn for a lock that hangs
+            side = u if k % 2 else 1 - u
+            c = mixed(c, h.HAIR_LOW, 0.95 * on * (1 - smooth(side - 0.10 * np.sin(t_ * 9 + k), *((0.30, 0.33) if k % 3 else (0.12, 0.15)))))
+            c = mixed(c, h.HAIR_LOW, 0.8 * on * (1 - smooth(t_, 0.02, 0.055 + 0.02 * np.sin(u * 14 + k))))
+            # Few and uneven, or it is a comb: one long line on most, a short second one on some, the seam only where two clumps part.
+            strokes = [(0.50 + 0.10 * math.sin(k * 2.1), 0.0, 0.40 + 0.08 * math.sin(k * 5), 0.020)] * (k % 3 != 1) + [(0.74, 0.02, 0.24, 0.016)] * (k % 4 == 0) + [(0.04, 0.0, 0.6, 0.040)] * (k % 2 == 0)
+            for at__, a, b, wide in strokes:
+                w_ = wide * np.clip(4 * (t_ - a) / (b - a) * (1 - (t_ - a) / (b - a)) + 0.25 * (t_ < a + 0.05), 0, 1) ** 0.6
+                c = mixed(c, h.STRAND, 0.85 * (np.abs(u - at__ - 0.03 * np.sin(t_ * 7 + k)) < w_) * (t_ >= a) * (t_ <= b))
+            return c
+
+        q["paint"] = paint
 
 
 # ---------------------------------------------------------------- his jaw
@@ -814,7 +842,7 @@ def crown_():
     Between them before the brow stands a pointed shield with the dragon; under it the white stone."""
     path = lambda a: 63 + 10 * (1 - np.cos(np.radians(a))) / 2 * np.ones_like(a)
     at = lambda a, lift, dr=0.0: (lambda q: XYZ(*h.tall(np.atleast_2d(q)).T))(h.scalp(a, path(np.asarray(a, float)) + dr, lift))
-    stands = lambda a: np.interp(a, [0, 18, 55, 90, 125, 180], [3.2, 3.4, 6.0, 7.6, 10.0, 9.4])  # over the locks it holds
+    stands = lambda a: np.interp(a, [0, 18, 36, 52, 90, 125, 150, 180], [4.0, 4.6, 10.0, 9.2, 8.6, 11.5, 15.5, 13.0])  # over the locks it holds
     head = lambda p: Weights(rig, len(p)).add("Bip_C_Head", 1.0).done()
     turns = np.linspace(-180, 180, 97)
     prof = [(5.6, -1.0), (6.0, 1.2), (5.2, 2.4), (4.0, 1.6), (3.2, 0.7), (-3.2, 0.7), (-4.0, 1.6), (-5.2, 2.4), (-6.0, 1.2), (-5.6, -1.0)]
@@ -927,6 +955,7 @@ if __name__ == "__main__":
     moods()
     years()
     h.hair()
+    combed()
     chart("inside", 64, 64, lambda q: np.repeat(h.HAIR_LOW[None], len(q.uv), 0))
     h.collars(bv, bw, arm)
     if not BARE:
