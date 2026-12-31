@@ -71,7 +71,41 @@ def plain_arches(s, x0, x1, z0, z1, y0, y1, holes, col, n=14, ends=True):
     cd.hb.arch_wall(s, x0, x1, z0, z1, y0, y1, holes, col, 4, ends)
 
 
+def blob(s, v, c, square=False):
+    """A ware from across the square: its size and its mean colour, eight triangles round or five faces square."""
+    lo, hi = v.min(0), v.max(0)
+    m, h = (lo + hi) / 2, (hi - lo) / 2
+    if square:
+        for ax, sg in ((1, -1), (0, -1), (0, 1), (2, 1)):
+            a, b = [i for i in range(3) if i != ax]
+            p = [m + [0 if i == ax else (x if i == a else y) * h[i] for i in range(3)] + [sg * h[i] if i == ax else 0 for i in range(3)] for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            quad(s, *p, (*c[:3], 0.0), [sg if i == ax else 0 for i in range(3)])
+        return
+    tips = np.array([(1, 0, 0), (0, 1, 0), (-1, 0, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float)
+    s.add(m + tips * h * 1.1, [[i, (i + 1) % 4, 4] for i in range(4)] + [[(i + 1) % 4, i, 5] for i in range(4)], (*c[:3], 0.0), n=tips)
+
+
+class PlainGoods:
+    """caldrath_goods for the light versions: everything sold as one `blob`, a heap as a single one."""
+
+    pose = staticmethod(goods.pose)
+
+    def __getattr__(self, name):
+        real, square = getattr(goods, name), name in ("folded", "bolt", "draped")
+
+        def plain(s, *a, **k):
+            q = Soup()
+            # What a heap is made of comes in as a light version itself.
+            back = real(q, *(getattr(x, "real", x) for x in a), **k)
+            blob(s, q.verts(), np.concatenate(q.c).mean(0), square)
+            return back
+
+        plain.real = real
+        return plain
+
+
 LITE = dict(
+    goods=PlainGoods(), jar=lambda s, x, y, z, k, col, band: blob(s, np.array([[x - 0.15 * k, y - 0.15 * k, z], [x + 0.15 * k, y + 0.15 * k, z + 0.4 * k]]), srgb(col)),
     stick=flat, box=plain_box, spin=plain_spin, bar=plain_bar, roof=plain_roof, arch_wall=plain_arches,
     timber=lambda s, a, b, t=0.22, col=TIMBER, depth=None: flat(s, a, b, depth or t, t, col),
     put=lambda name, *s: _put(f"{name[:-6]}-lite-glass" if name.endswith("-glass") else f"{name[:-5]}-lite-warm" if name.endswith("-warm") else f"{name}-lite", *s),

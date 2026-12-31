@@ -32,6 +32,9 @@ export const reachOf = (name: string): Reach =>
 interface Bucket {
   mesh: THREE.InstancedMesh;
   used: number;
+  /** Whether this kind throws shadows, and whether one of those drawn now can throw one into the picture. */
+  readonly casts: boolean;
+  shade: boolean;
 }
 
 /** Things that stand together, seen or unseen as one. */
@@ -96,35 +99,45 @@ export class CityField {
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     const solid = !/-(glass|water)$/.test(part);
-    mesh.castShadow = solid && !bloom && !part.startsWith('cd-bush');
+    // Wares lie under a cloth or behind a counter, in shade already.
+    mesh.castShadow = solid && !bloom && !part.startsWith('cd-bush') && !/^cd-(stall|common).*-warm$/.test(part);
     mesh.receiveShadow = solid;
     mesh.count = 0;
     mesh.visible = false;
     this.group.add(mesh);
-    const made = { mesh, used: 0 };
+    const made: Bucket = { mesh, used: 0, casts: mesh.castShadow, shade: false };
     this.buckets.set(key, made);
     return made;
   }
 
   cull(eye: THREE.Vector3, seen: THREE.Frustum, shade: THREE.Frustum): void {
-    for (const b of this.buckets.values()) b.used = 0;
+    for (const b of this.buckets.values()) {
+      b.used = 0;
+      b.shade = false;
+    }
     for (const quarter of this.quarters.values()) {
       const inView = seen.intersectsSphere(quarter.ball);
       const inShade = shade.intersectsSphere(quarter.ball);
       if (!inView && !inShade) continue;
       for (const thing of quarter.things) {
         const { ball, to } = thing;
-        if (!(inView && seen.intersectsSphere(ball)) && !(inShade && shade.intersectsSphere(ball))) continue;
+        const shades = inShade && shade.intersectsSphere(ball);
+        if (!shades && !(inView && seen.intersectsSphere(ball))) continue;
         const d = eye.distanceTo(ball.center);
         let k = 0;
         while (k < to.length && d > to[k]) k++;
         if (k === to.length) continue;
-        for (const b of thing.versions[k]) thing.at.toArray(b.mesh.instanceMatrix.array, b.used++ * 16);
+        for (const b of thing.versions[k]) {
+          thing.at.toArray(b.mesh.instanceMatrix.array, b.used++ * 16);
+          if (shades) b.shade = true;
+        }
       }
     }
-    for (const { mesh, used } of this.buckets.values()) {
+    for (const { mesh, used, casts, shade: shades } of this.buckets.values()) {
       mesh.count = used;
       mesh.visible = used > 0;
+      // Far houses alone in their bucket cost no draw in the shadow map.
+      mesh.castShadow = casts && shades;
       if (used === 0) continue;
       mesh.instanceMatrix.clearUpdateRanges();
       mesh.instanceMatrix.addUpdateRange(0, used * 16);
