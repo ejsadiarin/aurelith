@@ -1,5 +1,6 @@
 /** Does one stand and walk safely along the kingdom's main way (#264)? SMOKE_URL= a running server. */
 import { closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
+import { HARBOUR } from '../src/world/kingdom/harbour';
 import { ASCENT, AXIS, CARRIAGE, kingdomFloor, onAxis, SHOPS, SQUARES, KINGDOM } from '../src/world/kingdom/plan';
 
 /** A point of the carriage road as metres toward the gate and to the side. */
@@ -26,7 +27,7 @@ try {
   const low: Array<[string, number, number]> = [['school gate', ...near('school', 36, 0)], ['pond walk', ...near('school', 14, 8)], ['hall door', ...near('school', -40, 0)], ['Oath Wall', ...near('school', -21.7, -30.3)], ['arcade', ...near('school', 20, 52)], ['training hall', ...near('school', -40.5, 96)], ['riding hall', ...near('school', -46, -89)], ['drill ground', ...near('school', 10, 95)], ['library', ...near('school', 5, -95)], ['before the riding hall', ...near('school', -38.5, -89)], ['ring', ...near('school', -58, -88)], ['gallery of the riding hall', ...near('school', -69, -88)], ['stable aisle', ...near('school', -56, -108.3)], ['tack room', ...near('school', -46, -111)], ['dormitory arcade', ...near('school', 34, -103)], ['common room', ...near('school', 26, -107.5)], ['reading garden', ...near('school', -16.5, -114)], ['stadium field', ...near('lists', 8, 0)], ['stadium gate', ...near('lists', 0, 66)], ['stadium walk', ...near('lists', 68, 0)]];
   const inside = new Set(low.map(([name]) => name));
   if (process.env.ONLY) spots.length = 0; // ONLY=low: the squares below; lodge: these and only the ways through the academy's houses
-  if (!['royal', 'gateway', 'stair', 'ascent', 'lodge', 'shops'].includes(process.env.ONLY ?? '')) spots.push(...low);
+  if (!['royal', 'gateway', 'stair', 'ascent', 'lodge', 'shops', 'harbour'].includes(process.env.ONLY ?? '')) spots.push(...low);
   /** Walks from point to point; right when it gets to the last one, `end` metres high if given. */
   const follow = async (name: string, way: ReadonlyArray<readonly [number, number]>, place: (f: number, s: number) => [number, number], y: number, end?: number): Promise<void> => {
     const goal = way.map(([f, s]) => place(f, s));
@@ -61,6 +62,16 @@ try {
       ['the last of the carriage road', [onSide(26), onSide(29), onSide(31), [56, 24], [48, 22]]],
     ];
     for (const [name, way] of ways) await follow(name, way, onAxis, name.startsWith('down') ? 60 : 56);
+  }
+  // The harbour town (#279): `harbour`. From its middle, the second number toward the sea.
+  if (process.env.ONLY === 'harbour') {
+    const port = (dx: number, dz: number): [number, number] => [HARBOUR.x + dx, HARBOUR.z + dz];
+    const { causeway: c, piers, deck } = HARBOUR;
+    const out = (f: number): [number, number] => [c.x + Math.sin(c.yaw) * f, c.z + Math.cos(c.yaw) * f];
+    await follow('from the square to the quay', [[4, 14], [5, 59], [6, 90], [6, 108]], port, 6, deck);
+    for (const p of piers) await follow(`pier ${p}`, [[p, 108], [p, 125], [p, 150], [p + 1, 160]], port, 4, deck);
+    await follow('along the quay', [[-62, 105.3], [-38.5, 107.8], [-17, 107.8], [18, 109.6], [25, 107], [44, 106.6], [60, 108]], port, 4, deck);
+    await follow('causeway and up the lighthouse stair', [out(-6), out(4), out(20), out(35), out(43)], port, 4);
   }
   // Off the great market into its shops (#274): `low` or `shops`. Metres from the middle of the front: beside it, before it.
   if (['low', 'shops'].includes(process.env.ONLY ?? 'low')) {
