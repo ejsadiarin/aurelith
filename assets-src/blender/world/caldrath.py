@@ -33,6 +33,7 @@ LEAD = (*srgb(0x55617A), 0.0)
 DOOR = (*srgb(0x7B4A2A), 0.0)
 IRON = (*srgb(0x3C3A40), 0.0)
 WARM = (*srgb(0xFFC978), 0.0)
+BRASS = (*srgb(0xD9A441), 0.0)
 # The alpha that tells a pane with a room behind it.
 ROOM = 0.3
 AWNING = (*srgb(0x9C2F3C), 0.0)
@@ -328,6 +329,56 @@ def sides(s, w, wide, deep, z0, z1, jet, seed, posts=2):
         timber(s, (q, -y + 0.14, z0 - 0.12), (q, -y + jet - 0.02, z0 - 0.62), 0.15, TIMBER_L)
 
 
+# What a house paints its shutters with.
+SHUTTERS = [0x4C6F8C, 0x5F7F56, 0x9A4A3E, 0x3F7672]
+
+
+def shutters(s, x, y, z, wide, tall, seed, stone=False):
+    """Two leaves folded back beside a window: a painted board, a darker field in it, three slats."""
+    col = srgb(SHUTTERS[seed % 4])
+    long, r = wide * (0.36 if wide > 1.3 else 0.44), 0.18 if stone else 0.14
+    for sx in (-1, 1):
+        a, b = sorted((x + sx * (wide / 2 + r), x + sx * (wide / 2 + r + long)))
+        bar(s, a, b, y - 0.12, y - 0.05, z - 0.02, z + tall + 0.02, (*col, 0.0))
+        for i in range(2):
+            z0, z1 = z + 0.08 + i * tall / 2, z + (i + 1) * tall / 2 - 0.06
+            quad(s, (a + 0.06, y - 0.124, z0), (b - 0.06, y - 0.124, z0), (b - 0.06, y - 0.124, z1), (a + 0.06, y - 0.124, z1), (*shade(col, 0.66), 0.0), (0, -1, 0))
+            for k in range(1, 4):
+                q = z0 + (z1 - z0) * k / 4
+                quad(s, (a + 0.06, y - 0.15, q - 0.035), (b - 0.06, y - 0.15, q - 0.035), (b - 0.06, y - 0.126, q + 0.035), (a + 0.06, y - 0.126, q + 0.035), (*shade(col, 1.08), 0.0), (0, -0.8, 0.6))
+
+
+def frieze(s, x0, x1, y, z, tall=0.3):
+    """A carved board under a storey that leans out: a cornice, a row of raised diamonds, a line of brass."""
+    bar(s, x0, x1, y - 0.1, y + 0.1, z, z + tall, TIMBER)
+    bar(s, x0 - 0.05, x1 + 0.05, y - 0.19, y + 0.1, z + tall, z + tall + 0.09, TIMBER_L)
+    bar(s, x0 - 0.02, x1 + 0.02, y - 0.135, y, z - 0.05, z, BRASS)
+    n = max(3, round((x1 - x0) / 0.5))
+    h, w_ = tall * 0.36, (x1 - x0) / n * 0.36
+    for i in range(n):
+        x = x0 + (x1 - x0) * (i + 0.5) / n
+        c = z + tall / 2
+        ring = [(x - w_, y - 0.1, c), (x, y - 0.1, c - h), (x + w_, y - 0.1, c), (x, y - 0.1, c + h)]
+        for k, (p, q) in enumerate(zip(ring, ring[1:] + ring[:1])):
+            v = np.array([p, q, (x, y - 0.17, c)])
+            s.add(v, [[0, 1, 2]], (*shade(TIMBER_L[:3], (0.72, 0.8, 1.25, 1.15)[k]), 0.0), n=np.tile([(-0.5, -0.8, -0.4), (0.5, -0.8, -0.4), (0.5, -0.8, 0.4), (-0.5, -0.8, 0.4)][k], (3, 1)))
+
+
+def hood(s, x, y, z, wide, out=0.95):
+    """A small slate roof over a door on two swept brackets."""
+    hw = wide / 2
+    quad(s, (x - hw, y - out, z), (x + hw, y - out, z), (x + hw - 0.12, y, z + 0.62), (x - hw + 0.12, y, z + 0.62), SLATE, (0, -0.55, 0.83))
+    quad(s, (x - hw, y - out, z - 0.09), (x + hw, y - out, z - 0.09), (x + hw - 0.12, y, z + 0.5), (x - hw + 0.12, y, z + 0.5), TIMBER, (0, 0.55, -0.83))
+    bar(s, x - hw - 0.03, x + hw + 0.03, y - out - 0.05, y - out + 0.03, z - 0.13, z + 0.03, TIMBER_L)
+    for sx in (-1, 1):
+        q = x + sx * (hw - 0.16)
+        v = np.array([(x + sx * hw, y - out, z), (x + sx * (hw - 0.12), y, z + 0.62), (x + sx * (hw - 0.12), y, z + 0.5), (x + sx * hw, y - out, z - 0.09)])
+        s.add(v, [[0, 1, 2, 3]], TIMBER_L, n=np.tile([float(sx), 0, 0], (4, 1)))
+        p = [(y - 0.03, z - 0.75), (y - 0.16, z - 0.42), (y - 0.45, z - 0.16), (y - out + 0.1, z - 0.06)]
+        for (y0, z0), (y1, z1) in zip(p, p[1:]):
+            stick(s, (q, y0, z0), (q, y1, z1), 0.11, 0.13, TIMBER)
+
+
 def common(name, wide, deep, h1, h2, rise, seed, cross=True):
     """The common house on its narrow lot: a shop's width, a door, one great window over the street."""
     s, w = Soup(), Soup()
@@ -352,6 +403,13 @@ def common(name, wide, deep, h1, h2, rise, seed, cross=True):
     small = side * wide * 0.27
     pane(s, w, big, -y, h1 + 0.8, 1.7, 1.45, (2, 2), flowers=RED if seed % 2 else WHITE, seed=seed + 1)
     pane(s, w, small, -y, h1 + 0.95, 0.8, 1.2, (1, 2), seed=seed + 2)
+    # What makes it somebody's house: painted shutters, a carved board under the storey, a roof over the door, a trade's sign.
+    shutters(s, small, -y, h1 + 0.95, 0.8, 1.2, seed)
+    shutters(s, -side * wide * 0.24, f, 1.05, 1.15, 1.2, seed, stone=True)
+    frieze(s, -x, x, -y - 0.02, h1 - 0.34)
+    hood(s, dx, f, 2.68 if h1 > 3.2 else 2.5, 1.95, 0.92)
+    if seed % 2 == 0:
+        sign(s, side * -(x - 0.12), -y, h1 + 2.0)
     q = Soup()
     framed(q, wide, h1, z1, [big - 1.1, big + 1.1, small - 0.6, small + 0.6], (big, small))
     s.merge(q, turned(0, 0, -y))
@@ -479,6 +537,8 @@ def tavern():
     awning(s, 1.45, x - 0.3, f, 3.15, 1.9)
     for i, (a, b) in enumerate(((-4.4, -1.5), (-2.4, -2.0), (2.5, -1.6), (4.6, -2.0))):
         table(s, a, f + b, i * 1.3)
+    frieze(s, -x, x, -y - 0.02, h1 - 0.02 - 0.3)
+    frieze(s, -x, x, -y - 0.02, h1 + h2 - 0.14, 0.26)
     sign(s, -x + 0.15, -y, h1 + 2.4)
     sign(s, x - 0.1, -y, h1 + 2.4)
     barrel(s, -x - 0.45, f + 0.5)

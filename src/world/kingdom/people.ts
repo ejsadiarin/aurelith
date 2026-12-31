@@ -112,8 +112,8 @@ const roomOf = (name: string): number => (/lamp/.test(name) ? 0.7 : /tree|standa
 const TOWN: readonly Who[] = ['man', 'woman', 'man2', 'woman2'];
 const RICH: readonly Who[] = ['noble', 'noblef'];
 
-/** Everybody on the capital's streets. `middle`: the castle; within `inner` metres of it live the nobles. */
-export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squares: ReadonlyArray<{ x: number; z: number; r: number; groups: number }>, middle: { x: number; z: number; inner: number }): Person[] {
+/** Everybody on the capital's streets. `middle`: the castle; within `inner` metres of it live the nobles, round them runs the moat. */
+export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squares: ReadonlyArray<{ x: number; z: number; r: number; groups: number }>, middle: { x: number; z: number; inner: number; moat: { from: number; to: number } }): Person[] {
   const rnd = mulberry32(266);
   const people: Person[] = [];
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
@@ -124,6 +124,9 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squ
     (cells.get(key) ?? cells.set(key, []).get(key)!).push(s);
   }
   const free = (x: number, z: number): boolean => {
+    // Nobody walks on the moat.
+    const r = Math.hypot(x - middle.x, z - middle.z);
+    if (r > middle.moat.from - 0.5 && r < middle.moat.to + 0.5) return false;
     const [i, k] = [Math.floor(x / 12), Math.floor(z / 12)];
     for (let a = i - 1; a <= i + 1; a++) for (let b = k - 1; b <= k + 1; b++) for (const s of cells.get(`${a},${b}`) ?? []) if (Math.hypot(s.x - x, s.z - z) < s.r) return false;
     return true;

@@ -513,7 +513,7 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     const on = (r: number): P2 => (k === 0 ? onAxis(r) : k === 1 ? onAxis(0, r) : k === 2 ? onAxis(-r) : onAxis(0, -r));
     return ([[k ? 106 : 63, k ? 204 : 140], [246, k ? 402 : 284], [378, 412]] as const).filter(([from]) => k === 0 || from !== 378).map(([from, to]): Paving => ({ pts: [on(from), on(to)], half: 9, stroll: 9 }));
   });
-  people.push(...townsfolk(city, [...paving, ...great], squares, { x: CAP.x, z: CAP.z, inner: CAP.inner }));
+  people.push(...townsfolk(city, [...paving, ...great], squares, { x: CAP.x, z: CAP.z, inner: CAP.inner, moat: CAP.moat }));
   return { blocks, city, paving, pools, people, houses: [inCity, houses - inCity] };
 }
 
@@ -697,7 +697,7 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
       const floor = r === CAP.r ? CAP.level : CAP.innerLevel;
       city.push({ name: r === CAP.r ? 'cd-citygate' : 'cd-ringgate', x: gx, y: floor, z: gz, yaw: Math.atan2(Math.cos(a), Math.sin(a)), size: 1 });
       for (const s of [-1, 1]) {
-        figure(...polar(r + 9, a + (s * 6) / r), 'guard', undefined, Math.atan2(Math.cos(a), Math.sin(a)));
+        figure(...polar(r + 9, a + (s * 6) / r), 'guard', r === CAP.r ? undefined : CAP.innerLevel + 0.12, Math.atan2(Math.cos(a), Math.sin(a)));
       }
     }
   }
@@ -779,6 +779,11 @@ function capital(g: Ground, add: Add, tower: Tower, figure: Figure, statue: Stat
       city.push({ name: (i + k) % 3 === 0 ? 'cd-tree-c' : (i + k) % 3 === 1 ? 'cd-tree-a' : 'cd-tree-b', x, y: y + 0.3, z, yaw: i * 1.9 + k, size: 1.02 + ((i * 5 + k * 3) % 4) * 0.06 });
     }
   });
+  // Behind the gardens stand old trees, dark and tall as houses: they frame the stair and hide where hill and terraces meet.
+  for (const [f, s, k] of [[150, -21, 1.75], [137, -23.5, 2.05], [122, -20.5, 1.8], [107, -23, 2], [91, -21, 1.7], [124, 21.5, 1.9], [108, 23, 2.05], [92, 21, 1.75], [77, 23, 1.6]]) {
+    const [x, z] = onAxis(f, s);
+    city.push({ name: 'cd-tree-b', x, y: g(x, z) - 0.2, z, yaw: f * 1.3, size: k });
+  }
   for (const [f, s] of [[157.8, 5.2], [118.7, 4.9], [64.6, 4.9]]) {
     for (const side of [-1, 1]) {
       const [x, z] = onAxis(f, side * s);
