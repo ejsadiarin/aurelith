@@ -265,8 +265,8 @@ def trousers(w, col, low_col, top=356, low=752):
     w.shell("trousers", g, 2.0, (900, 900), paint, "warm")
 
 
-def boots(w, cuff, col, low, lit, top=None, fold=True):
-    """Boots of soft hide on a flat sole, turned down at the top (`cuff`: its rows). `top`: a lower shaft."""
+def boots(w, cuff, col, low, lit, top=None, fold=True, point=0.0):
+    """Boots of soft hide on a flat sole, turned down at the top (`cuff`: its rows). `top`: a lower shaft. `point`: how far the toe runs out to a point."""
     h, him, table = w.h, w.him, w.boots
     ankle, heel = (912.0, 987.0) if him else (900.0, 968.0)
     top = table[0][0] if top is None else top
@@ -307,6 +307,11 @@ def boots(w, cuff, col, low, lit, top=None, fold=True):
         v = h.rings(table, rr, 40, sg, np.interp(rows, [ankle, ankle + 60], [1, 1.12]))
         m = h.X(sg * curve(table, rr)[:, 0])[:, None]
         v[..., 0] = m + (v[..., 0] - m) * (1 - 0.24 * smooth(h.zed(v), 600, 655) * smooth(rows, ankle + 25, ankle + 58)[:, None])
+        if point:
+            on = point * smooth(rows, ankle + 6, ankle + 44)[:, None]
+            tip = smooth(-h.zed(v), -606, -552) * on
+            v[..., 0] = m + (v[..., 0] - m) * (1 - 0.62 * tip)
+            v[..., 2] -= 9 * h.S * tip**2 * np.exp(-(((v[..., 0] - m) / (9 * h.S)) ** 2))
         mid = v[:, :-1].mean(1)[:, None]
         v = v + unit((v - mid) * P(1, 0, 1)) * np.asarray(out, float)[:, None, None] * h.S
         v[..., 1] = h.Y(rows)[:, None]

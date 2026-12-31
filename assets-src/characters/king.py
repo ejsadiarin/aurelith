@@ -1,4 +1,5 @@
-"""The king of Caldrath (#276): a Black Knight, the highest rank, of the house Dragonheart. First model.
+"""Darius Dragonheart, king of Caldrath (#276): one of the ten Black Knights, called the White Knight. Second model: about 37 to look at,
+short white spikes, a scar over his left eye, black steel edged with gold, a white cape, the golden crown of wings, the gloves of his house.
 
     python3 assets-src/characters/king.py .cache/king.vrm            # about 15 s; --bare leaves armour and cape out, to judge the figure
 
@@ -33,6 +34,8 @@ PATCH = [
     ("top, low = np.array([(-11, -8.6), (-5.5, -10.4), (2.5, -12.6), (8.5, -13.1), (17, -9.6)]), np.array([(-11, -6.6), (-5.5, -8.0), (2.5, -10.0), (8.5, -11.2), (17, -9.4)])",
      "top, low = np.array([(-11.6, -9.2), (-5.5, -10.6), (2.5, -12.5), (9.5, -13.0), (17.4, -8.2)]), np.array([(-11.6, -5.7), (-5.5, -7.0), (2.5, -8.9), (9, -10.2), (17.4, -8.0)])"),
     ("4.5 * np.abs(2 * (ang / 7.3 % 1) - 1) ** 1.4 * smooth(ang, 66, 50) - 1.5", "1.6 * np.abs(2 * (ang / 5.1 % 1) - 1) ** 1.4 * smooth(ang, 66, 50) - 1.0"),
+    ("* (1 - smooth(x, 15.4, 16.8))", "* (1 - smooth(x, 15.4, 16.8)) * (1 - (q.sg > 0) * (1 - smooth(np.abs(x + 0.6 - 0.24 * (y + 10)), 0.8, 1.15)))"),  # the scar parts his left brow
+    ("0.0015, brow, 16)", "0.0015, brow, 16, solo=True)"),
     ("lashes += [flick(", "lashes += [] and [flick("),  # plain lashes
     ("keep=170, nv=17", "keep=260, nv=25"),
     ("w = wide * np.where(t < peak, 0.14 + 0.86 *", "w = wide * np.where(t < peak, 0.4 + 0.6 *"),  # his locks leave the hairline broad
@@ -62,11 +65,11 @@ XYZ, S, rig, put, chart = h.XYZ, h.S, h.rig, h.put, h.chart
 row, off, zed = h.row, h.off, h.zed
 
 # Broader over chest and shoulders than Elian, no narrow waist.
-broad = lambda r: float(np.interp(r, [170, 190, 208, 260, 330, 380, 440, 480], [1, 1.04, 1.075, 1.075, 1.09, 1.07, 1.02, 1]))
+broad = lambda r: float(np.interp(r, [170, 190, 208, 260, 330, 380, 440, 480], [1, 1.05, 1.085, 1.075, 1.04, 1.02, 1.0, 1]))
 h.TRUNK = [[r, w * broad(r), f - 2.5 * float(np.interp(r, [190, 240, 300, 400], [0, 1, 0.6, 0])), b + 2 * float(np.interp(r, [190, 240, 320], [0, 1, 0]))] for r, w, f, b in h.TRUNK]
 h.TRUNK_OWN = [[r, w * broad(r), f, b] for r, w, f, b in h.TRUNK_OWN]
 # A square jaw, a broad chin.
-h.FACEW = [[r, w + float(np.interp(r, [108, 124, 136, 146, 155, 162, 166.4], [0, 0.6, 1.9, 3.6, 3.9, 3.0, 1.0]))] for r, w in h.FACEW]
+h.FACEW = [[r, w + float(np.interp(r, [108, 124, 136, 146, 155, 162, 166.4], [0, 0.3, 0.8, 1.2, 1.1, 0.8, 0]))] for r, w in h.FACEW]
 h.EYE = (20.6, 110.8)
 
 h.SKIN, h.SKIN_LOW, h.NECK, h.ROSE = RGB(0xF8E2D1, 0xDDB2A0, 0xCE9C8C, 0xC79184)
@@ -75,7 +78,8 @@ h.HAIR, h.HAIR_LIT, h.HAIR_LOW, h.GLOSS, h.STRAND, h.UNDER = RGB(0xEAE8EA, 0xFAF
 # ---------------------------------------------------------------- his colours
 
 PLATE, PLATE_LIT, PLATE_LOW, SHEEN, WORN, WARM = RGB(0x34353F, 0x5A5D6C, 0x1B1B23, 0x8A90A4, 0xAEB1BE, 0x46343A)
-IVORY, IVORY_LIT, IVORY_LOW, IVORY_DEEP = RGB(0xEBE2D0, 0xFBF6EA, 0xC2B09A, 0x8C7867)
+GOLD, GOLD_LIT, GOLD_LOW, GOLD_DEEP = RGB(0xDDAE55, 0xFFE9A8, 0xA8702C, 0x6A411B)
+WHITE, WHITE_LIT, WHITE_LOW, WHITE_DEEP = RGB(0xEFECEC, 0xFFFFFF, 0xC6C3D2, 0x9C99B0)
 CLOTH, CLOTH_LIT, CLOTH_LOW = RGB(0x24232B, 0x393843, 0x15141B)
 CRIM, CRIM_LIT, CRIM_LOW, CRIM_DEEP = RGB(0x86192C, 0xA52C3D, 0x5C0F20, 0x3A0915)
 INK = h.INK
@@ -84,94 +88,78 @@ INK = h.INK
 
 h.LOCKS.clear()
 at_ = h.at_
-for k_, o_ in enumerate((-33, -17, 0.5, 18, 34)):
-    d_, e_ = (abs(o_) / 34) ** 2, 6 * math.sin(k_ * 2.4 + 1)
-    j_ = 1.8 * (k_ % 2)  # every second lock lies on its neighbours, or they cut through one another
-    at_(f"up{k_}", 16.5, (o_ * 0.97, 63 + 6 * d_, 552 + 8 * d_), (o_ * 1.03, 53 + 7 * d_, 547.5 + 11 * d_), (o_ * 1.1, 39 + 11 * d_, 557 + 11 * d_), (o_ * 1.14, 28 + 14 * d_ - j_, 582 + 4 * d_), (o_ * 1.16, 26.5 + 16 * d_ - j_, 612), (o_ * 1.17, 36 + 15 * d_ - j_, 641 + j_),
-        (o_ * 1.16, 60 + 10 * d_, 662 - 4 * d_ + j_), (o_ * 1.12, 95, 667 - 5 * d_ + j_), (o_ * 1.08, 130, 664 - 5 * d_ + j_), (o_ * 1.04, 165 + e_ * 0.5, 667 - 4 * d_), (o_ * 1.02 + e_ * 0.4, 203 + e_, 683 - 3 * d_), peak=0.5)
+
+
+def spike(name, wide, root, tip, lift, peak=0.36, bend=0.0):
+    """A lock that stands: from its root on the skull, bowed outward by `lift` (off, row, z), to a sharp tip."""
+    a, b, up = (np.array(q, float) for q in (root, tip, lift))
+    at_(name, wide, *[tuple(a + (b - a) * k + up * math.sin(math.pi * k**0.8) + np.array([bend, 0, 0]) * math.sin(math.pi * k)) for k in (0, 0.22, 0.48, 0.75, 1)], peak=peak)
+
+
+# Over the band: thrown up and back, narrow and sharp, every tip its own height. What lies behind the crown of the head runs down the skull: seen from
+# behind, a lock that points at one is a petal.
+for k_, (o_, w_, x_, y_) in enumerate([(-34, 8.5, -9, 15), (-24, 9, -4, 4), (-14, 9.5, -7, 8), (-4, 10, -1, -3), (6, 9.5, 5, 4), (16, 10, 2, -1), (26, 9, 8, 9), (35, 8, 7, 17)]):
+    d_ = (abs(o_) / 36) ** 2
+    spike(f"q{k_}", w_, (o_, 62 + 7 * d_, 557 + 7 * d_), (o_ * 1.1 + x_, y_ + 5, 588 + 6 * d_), (0, -4, -10), 0.38)
+for k_, (o_, w_, x_, y_) in enumerate([(-43, 9.5, -9, 27), (-31, 10, -9, 13), (-18, 10.5, -2, 8), (-6, 11, -5, 2), (8, 11, 5, 7), (20, 10.5, 1, 5), (32, 10, 9, 16), (43, 9.5, 8, 24)]):
+    d_ = (abs(o_) / 42) ** 2
+    spike(f"r{k_}", w_, (o_, 36 + 17 * d_, 577), (o_ * 1.06 + x_, y_ + 5, 632), (o_ * 0.10, -7, -3), 0.36)
+for k_, (o_, w_, x_, y_) in enumerate([(-46, 11, -7, 48), (-33, 12, -6, 33), (-17, 12.5, 2, 27), (0, 13, -5, 21), (16, 12.5, 4, 29), (32, 12, 4, 31), (46, 11, 8, 46)]):
+    d_ = (abs(o_) / 44) ** 2
+    spike(f"s{k_}", w_, (o_, 29 + 18 * d_, 606), (o_ * 1.04 + x_, y_, 676 - 10 * d_), (o_ * 0.12, -9, 5), 0.4)
+for k_, (o_, w_, x_, y_) in enumerate([(-38, 13, -4, 74), (-20, 14, -4, 70), (0, 14, 3, 66), (20, 14, 3, 72), (38, 13, 5, 75)]):
+    d_ = (abs(o_) / 36) ** 2
+    spike(f"t{k_}", w_, (o_ * 0.9, 34 + 9 * d_, 634), (o_ * 0.98 + x_ * 0.6, y_ - 14, 668 - 14 * d_), (o_ * 0.10, -4, 12), 0.45)
 for sg, k_ in ((1, "L"), (-1, "R")):
-    e_ = 3 * sg
-    at_("tma" + k_, 13, (sg * 41, 82, 566), (sg * 47, 66, 562.5), (sg * 53, 56, 575), (sg * 57, 56, 597), (sg * 59, 68, 621), (sg * 57, 92, 640), (sg * 53, 122, 648), (sg * 49, 155, 654), (sg * 52, 198 + e_, 674), peak=0.5)
-    at_("tmb" + k_, 12, (sg * 46.5, 93, 579), (sg * 52, 79, 580), (sg * 57, 73, 596), (sg * 60, 80, 616), (sg * 60, 99, 632), (sg * 55, 126, 641), (sg * 49, 154, 647), (sg * 56, 190 - e_, 664), peak=0.5)
-    at_("tmc" + k_, 9, (sg * 49, 101, 600), (sg * 55, 92, 607), (sg * 58, 97, 622), (sg * 55, 117, 633), (sg * 48, 142, 640), (sg * 44, 176 + e_, 657), peak=0.5)
-    at_("tme" + k_, 11.5, (sg * 29, 68, 554), (sg * 39.5, 73, 558.5), (sg * 47, 82, 569), (sg * 52.5, 88, 586), (sg * 56.5, 93, 605), (sg * 57, 106, 626), (sg * 51, 134, 642), (sg * 47, 168 - e_, 655), peak=0.45)  # along the hairline of the temple
-    at_("back0" + k_, 15, (sg * 14, 70, 655), (sg * 18, 100, 661), (sg * 20, 135, 659), (sg * 21, 170, 664), (sg * 25, 212 + e_, 684), peak=0.5)
-    at_("back1" + k_, 14, (sg * 34, 76, 648), (sg * 38, 105, 652), (sg * 38, 138, 651), (sg * 37, 172, 660), (sg * 42, 205 - e_, 680), peak=0.5)
-for sg, k_ in ((1, "L"), (-1, "R")):  # before the ear, down into the beard
-    at_("burn" + k_, 8, (sg * 46, 80, 573), (sg * 49, 90, 581), (sg * 49, 102, 587), (sg * 46.5, 115, 593), (sg * 42.5, 130, 598), peak=0.45)
-h.FRINGE = [[(-60, 40), (60, 40), (50, 88), (41, 79), (25, 69), (0, 67), (-25, 69), (-41, 79), (-50, 88)]]
-h.SIDES = [h.outline(k)[1] for k in ("tmbL",)]
+    e_ = 2.5 * sg
+    # Under the band: close at the temple, tips that flick back over the ear and out at the nape.
+    at_("over" + k_, 12, (sg * 45, 78, 570), (sg * 51, 78, 582), (sg * 55, 82, 598), (sg * 57.5, 88, 614), (sg * 63, 94 + e_, 631), peak=0.45)
+    at_("ovr" + k_, 10, (sg * 47, 90, 578), (sg * 51, 92, 590), (sg * 54, 96, 603), (sg * 56, 101, 616), (sg * 60, 108 - e_, 629), peak=0.45)
+    at_("behind" + k_, 14, (sg * 55, 74, 618), (sg * 55.5, 88, 628), (sg * 52, 104, 637), (sg * 50, 120, 645), (sg * 53, 136 + e_, 658), peak=0.45)
+    at_("hind" + k_, 14, (sg * 40, 72, 645), (sg * 41, 90, 650), (sg * 38, 110, 652), (sg * 34, 128, 655), (sg * 36, 146 - e_, 667), peak=0.45)
+    at_("nape" + k_, 13, (sg * 17, 72, 657), (sg * 19, 92, 662), (sg * 18, 114, 660), (sg * 15, 134, 658), (sg * 15 + 2, 154 + e_, 666), peak=0.45)
+    at_("burn" + k_, 6.5, (sg * 46, 82, 573), (sg * 49, 92, 582), (sg * 49.5, 103, 588), (sg * 48, 117, 592), peak=0.4)
+at_("back", 11, (0, 72, 660), (0, 92, 665), (1, 114, 663), (0, 132, 661), (-2, 148, 670), peak=0.45)
+# Three points that escaped the crown fall on the brow, away from the scar.
+at_("f_a", 7.5, (6, 57, 556), (1, 63, 547), (-6, 72, 543), (-11, 81, 543.5), (-13, 91, 546), peak=0.4)
+at_("f_b", 6.5, (-12, 58, 557), (-19, 64, 550), (-26, 73, 549), (-31, 83, 552), (-32, 93, 555), peak=0.4)
+at_("f_c", 6.5, (20, 58, 558), (27, 64, 552), (34, 71, 553), (39, 79, 558), (41, 87, 562), peak=0.4)
+h.FRINGE = [h.outline(k)[0] for k in ("f_a", "f_b", "f_c")] + [[(-60, 40), (60, 40), (50, 88), (41, 79), (25, 69), (0, 67), (-25, 69), (-41, 79), (-50, 88)]]
+h.SIDES = [h.outline("overL")[1]]
 
 
-def swing_hair():
-    """Below the ears his hair hangs on three chains; above it goes with the head."""
-    marks = (138, 162, 186, 206)
-    names = [rig.chain(f"LongHair_{n}_", [XYZ(o, r, z) for r, z in zip(marks, (652, 657, 668, 680))], "Bip_C_Head") for n, o in (("L", 38), ("M", 0), ("R", -38))]
-    for p in h.model.parts:
-        if not p["name"].startswith("lock_") or p["name"].startswith("lock_burn"):
-            continue
-        v = p["v"]
-        r, o = row(v), off(v)
-        w = Weights(rig, len(v))
-        g, d = np.interp(o, [-38, 0, 38], [2, 1, 0]), np.interp(r, [120, 148, 174, 196], np.arange(4))
-        for i in range(3):
-            rig.column(names[i], "Bip_C_Head", d, w, np.clip(1 - np.abs(g - i), 0, 1))
-        p["w"] = w.done()
+# ---------------------------------------------------------------- his jaw
+
+# row, half width as seen from ahead: down from the cheekbone, a corner, a straight line to a square chin
+JAWLINE = [[118, 39.6], [126, 38.2], [134, 36.2], [140, 33.9], [146, 30.6], [151, 26.4], [155, 22.4], [159, 17.6], [162, 13.2], [164.5, 8.4], [166.2, 4]]
 
 
-# ---------------------------------------------------------------- beard, the years in his face
-
-
-def beard():
-    """A short white beard: the face's own skin raised and cut to an outline, so it goes along with every expression; tufts along the jaw end it."""
+def jaw():
+    """The builder warps by rows of four pixels, and the edge wavers. Here it is measured again, finely, along every edge of the skin, and laid on JAWLINE."""
     face = next(p for p in h.model.parts if p["name"] == "face")
-    v, f, m = face["v"], face["f"], face["morph"]
-    o, r, z = off(v), row(v), zed(v)
-    a = np.abs(o)
-    # From before: cheek line, moustache, the bare lip. From the side: up to the ear.
-    top = np.interp(a, [0, 7, 11.5, 15, 17, 21, 26, 31, 35.5, 40, 44], [151.4, 152.0, 150.6, 148.4, 147, 143.5, 142, 139, 131, 116, 103])
-    chin = r - top
-    tash = inside([(0, 138.6), (6, 139.2), (13, 142.5), (18.5, 149), (20.5, 156), (15.8, 155), (13.4, 149.6), (8, 145.9), (2.2, 145.2), (0, 145.8), (-2.2, 145.2), (-8, 145.9), (-13.4, 149.6), (-15.8, 155), (-20.5, 156), (-18.5, 149), (-13, 142.5), (-6, 139.2)], o, r)
-    g = np.maximum(chin, np.where(z < 580, tash, -9))
-    g = np.clip(np.where(z > 612, -9, g), -9, 9)
-    n = calm(v, f, 6)
-    ext = np.concatenate([g[:, None], n, m.transpose(1, 0, 2).reshape(len(v), -1)], 1)
-    v2, e, f2 = cut_along(v, ext, f, g)
-    g2, n2, m2 = e[:, 0], unit(e[:, 1:4]), e[:, 4:].reshape(len(v2), len(m), 3).transpose(1, 0, 2)
-    low = smooth(row(v2), 146, 162)
-    v2 = v2 + n2 * ((0.25 + (1.3 + 1.6 * low) * smooth(g2, 0, 4.5)) * S)[:, None] + P(0, -1, 0) * (1.8 * S * smooth(row(v2), 157, 165))[:, None]
-    head = lambda k: Weights(rig, k).add("Bip_C_Head", 1.0).done()
+    f = face["f"]
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    s = np.linspace(0, 1, 9)[:, None, None]
+    for _ in range(4):
+        v = face["v"]
+        q = (v[e[:, 0]] * (1 - s) + v[e[:, 1]] * s).reshape(-1, 3)
+        q = q[zed(q) < 606]
+        rows, to = np.arange(118, 166.3, 0.8), np.array(JAWLINE, float).T
+        r, a = row(q), np.abs(off(q))
+        now = np.array([a[np.abs(r - k) < 0.45].max() for k in rows])
+        k = np.clip(curve(JAWLINE, rows)[:, 0] / now, 0.8, 1.25)
+        k = 1 + (np.interp(row(v), rows, k) - 1) * smooth(row(v), 118, 126) * (1 - smooth(row(v), 164.8, 166.2)) * (1 - smooth(zed(v), 604, 612))
+        face["v"] = v * np.stack([k, np.ones_like(k), np.ones_like(k)], 1)
+    print("jaw, how far it still is off:", float(np.abs(now - curve(JAWLINE, rows)[:, 0]).max().round(2)), "px")
 
-    def paint(q):
-        a, r, z = np.abs(off(q.p)), row(q.p), zed(q.p)
-        side = smooth(z, 572, 582)
-        c = np.repeat(h.HAIR[None], len(a), 0)
-        # Broad strokes that run down and back with the jaw, never a comb.
-        x = np.where(side > 0.5, (z - 560) * 0.9 + (r - 130) * 0.45, a * 1.0 + (r - 150) * 0.28)
-        k = np.sin(x * 0.72) + 0.5 * np.sin(x * 1.63 + 1.1)
-        c = mixed(c, h.HAIR_LOW, 0.5 * smooth(k, 1.1, 1.2) * (1 - 0.6 * side) * smooth(q.g, 1.2, 4))
-        c = mixed(c, h.HAIR_LIT, 0.9 * smooth(-k, 0.8, 0.95))
-        c = mixed(c, h.HAIR_LOW, 0.8 * smooth(r, 163, 165.5))
-        c = mixed(c, h.HAIR_LOW, 0.8 * pen([(-8, 146.4), (0, 146.2), (8, 146.4)], off(q.p), r, 0.7, 0.4))
-        return mixed(c, h.STRAND, 0.75 * (1 - smooth(q.g, 0.12, 0.5)))
 
-    chart("beard", 760, 620, paint)
-    uv = np.stack([np.clip(0.5 + (off(v2) + np.sign(off(v2)) * 0.8 * np.maximum(zed(v2) - 574, 0)) / 160, 0, 1), np.clip((row(v2) - 98) / 74, 0, 1)], 1)
-    put("beard", v2, f2, uv, "beard", head(len(v2)), "beard", n=unit(n2 * 0.5 + unit(v2 - XYZ(0, 118, 612)) * 0.5), morph=m2, extra=dict(g=g2), keep=True)
-    # Tufts: they hide the jaw's open edge and give the beard its points.
-    chart("tuft", 90, 200, lambda q: mixed(mixed(np.repeat(h.HAIR[None], len(q.uv), 0), h.HAIR_LOW, 0.55 * smooth(q.uv[:, 1], 0.72, 0.8) * line(q.uv[:, 0] - 0.35, 0.09, 0.03)), h.STRAND, 0.45 * smooth(q.uv[:, 1], 0.95, 1)))
-    rows_ = [(0, 164, 558.6, 7.5, 176, 563), (7, 163.5, 559.5, 7.0, 173, 565), (13.5, 161, 563, 6.6, 169, 570), (19.5, 157, 569, 6.2, 164.5, 577), (25, 152, 577, 6.0, 159.5, 586), (30, 146, 586, 5.6, 153, 594), (34.5, 137, 594, 5.0, 145, 601)]
-    v_far = np.stack([off(v), row(v), zed(v)], 1)
-    for i, (o0, r0, z0, wd, r1, z1) in enumerate(rows_):
-        for sg in (1, -1) if o0 else (1,):
-            b = [(sg * o0, r0 - 5, z0 + 1.5, wd * 0.5, 0.9), (sg * o0, r0, z0 - 0.6, wd, 1.9), (sg * (o0 * 0.97), (r0 + r1) / 2 + 1, (z0 + z1) / 2 - 0.6, wd * 0.8, 1.6), (sg * (o0 * 0.9), r1, z1, 0.3, 0.3)]
-            t, ft, ut, _ = tress(XYZ, b, (0, 118, 612), 8, 9)
-            d = ((np.stack([off(t), row(t), zed(t)], 1)[:, None] - v_far[None]) ** 2).sum(-1)
-            put(f"tuft{i}{'L' if sg > 0 else 'R'}", t, ft, ut, "tuft", head(len(t)), "beard", n=unit(normals(t, ft) * 0.15 + unit(t - XYZ(0, 118, 612)) * 0.85), morph=m[:, d.argmin(1)], keep=True)
+# ---------------------------------------------------------------- the years and the wound in his face
+
+SCAR = [[(-4.2, -27.5), (-2.6, -21), (-0.6, -13.5), (0.2, -8)], [(1.0, 8.6), (2.4, 15), (4.6, 22), (5.2, 26.5)]]  # from the eye's middle: over the brow, on the cheek
 
 
 def years():
-    """A few drawn lines: brow, the eyes' corners, the cheek. Two shades at most, or he looks ill."""
+    """What says forty and not twenty: a firm fold beside the mouth, a trace under the eye, the shade of a shaven beard. And the scar over his left eye."""
     was = h.model.charts["face"]["paint"]
 
     def paint(q):
@@ -180,15 +168,17 @@ def years():
         a = np.abs(o)
         ex, er = a - h.EYE[0], r - h.EYE[1]
         soft, dark = RGB(0xD79F8E, 0xA8695C)
-        c = mixed(c, soft, 0.75 * pen([(-13, 88.4), (0, 87.2), (12, 88.6)], o, r, 0.34, 0.25))
-        c = mixed(c, soft, 0.55 * pen([(-9, 81.6), (1, 80.7), (10, 81.8)], o, r, 0.28, 0.25))
-        c = mixed(c, dark, 0.7 * pen([(3.0, 99.5), (3.7, 102.5), (3.2, 105.5)], a, r, 0.3, 0.2))  # between the brows
-        c = mixed(c, soft, 0.9 * pen([(-7, 6.6), (0, 8.2), (8.5, 6.6)], ex, er, 0.34, 0.25))  # under the eye
-        for y0, y1 in ((0.6, -0.9), (2.6, 2.8), (4.4, 6.0)):
-            c = mixed(c, soft, 0.85 * pen([(14.8, y0), (16.6, (y0 + y1) / 2), (18.2, y1)], ex, er, 0.28, 0.2))
-        c = mixed(c, dark, 0.45 * pen([(7.2, 132.5), (11.5, 136.5), (15.2, 143)], a, r, 0.34, 0.25))  # from the nose to the beard
+        c = mixed(c, dark, 0.5 * pen([(3.0, 99.5), (3.6, 102.5), (3.2, 105)], a, r, 0.26, 0.2))  # between the brows
+        c = mixed(c, soft, 0.6 * pen([(-6, 7.4), (0, 8.6), (7.5, 7.2)], ex, er, 0.28, 0.25))  # under the eye
+        c = mixed(c, dark, 0.32 * pen([(8.6, 134), (12, 138.5), (14, 144)], a, r, 0.3, 0.25))  # from the nose to the mouth's corner
         # The cheek is flatter: one shade under its bone.
-        return mixed(c, h.SKIN_LOW, 0.32 * smooth(inside([(38, 121), (31, 127), (25, 137), (27, 144), (34, 136), (41, 124)], a, r), -0.5, 0.5))
+        c = mixed(c, h.SKIN_LOW, 0.28 * smooth(inside([(36, 122), (31, 128), (25, 138), (26, 147), (31, 138), (36, 127)], a, r), -2.2, 2.2))
+        # The scar: a drawn cut, healed pale, its lower side in shade.
+        x, y = o - h.EYE[0], er
+        for way in SCAR:
+            c = mixed(c, RGB(0xB5685C)[0], 0.95 * pen([(u + 0.35, v) for u, v in way], x, y, 1.25, 0.25))
+            c = mixed(c, RGB(0xFBE3D8)[0], 0.95 * pen([(u - 0.25, v) for u, v in way], x, y, 0.62, 0.2))
+        return mixed(c, RGB(0xB5685C)[0], 0.8 * pen([(0.6, 17.5), (3.2, 17.2), (6.0, 15.8)], x, y, 0.45, 0.2))
 
     h.model.charts["face"]["paint"] = paint
 
@@ -211,25 +201,24 @@ def steel(q, edge=None, seed=0.0, k=1.0, rim=1.3):
         c = mixed(c, PLATE_LOW, 0.7 * line(d - wide * 1.9, wide * 0.5, 0.02) * smooth(up, -0.3, -0.1) * k)
     if edge is not None:
         c = mixed(c, PLATE_LOW, 0.8 * line(edge - rim * 2.7, 0.45))
-        c = mixed(c, WORN, 1 - smooth(edge, rim - 0.25, rim + 0.25))
+        c = mixed(c, gilt(q), 1 - smooth(edge, rim + 0.35, rim + 0.85))
     return c
 
 
-def ivory(q, t=None):
-    """Horn and bone: warm white, a shaded underside, old rings toward its root (`t`: 0 root, 1 tip)."""
-    c = np.repeat(IVORY[None], len(q.p), 0)
-    c = mixed(c, IVORY_LIT, 0.9 * smooth(q.n[:, 1] - 0.3 * q.n[:, 2], 0.42, 0.5))
-    c = mixed(c, IVORY_LOW, 0.85 * smooth(-q.n[:, 1] + 0.2 * q.n[:, 2], 0.18, 0.28))
-    if t is not None:
-        c = mixed(c, IVORY_DEEP, 0.75 * (1 - smooth(t, 0.04, 0.2)))
-        c = mixed(c, IVORY_DEEP, 0.6 * line((t * 11) % 1 - 0.5, 0.07, 0.04) * (1 - smooth(t, 0.22, 0.3)))
-    return c
+def gilt(q):
+    """Gold as a painter does it: three flat tones by where it looks, and a hard white-gold light."""
+    up, sd = q.n[:, 1], q.n[:, 0]
+    c = np.repeat(GOLD[None], len(up), 0)
+    c = mixed(c, GOLD_LOW, 0.95 * smooth(-up + 0.25 * sd, 0.16, 0.24))
+    c = mixed(c, GOLD_DEEP, 0.8 * smooth(-up + 0.25 * sd, 0.62, 0.7))
+    c = mixed(c, GOLD_LIT, 0.95 * smooth(up - 0.3 * sd, 0.34, 0.42))
+    return mixed(c, GOLD_LIT, 0.9 * line(sd + 0.32 + 0.2 * up, 0.07, 0.02) * smooth(up, -0.3, -0.1))
 
 
 CREST = [[np.array(r, float) for r in shape] for shape in json.load(open(os.path.join(HERE, "..", "blender", "world", "crest.json")))]
 
 
-def crest(c, x, y, tall, tone=IVORY, low=IVORY_LOW):
+def crest(c, x, y, tall, tone=GOLD, low=GOLD_LOW):
     """The country's white dragon (blender/world/crest.json), `tall` px high about (0, 0); x to his left, y down."""
     d = np.full(len(x), -1e3)
     near_ = (np.abs(x) < tall * 0.75) & (np.abs(y) < tall * 0.75)
@@ -245,24 +234,29 @@ def crest(c, x, y, tall, tone=IVORY, low=IVORY_LOW):
 chart_plain = lambda name, tone, size=48: chart(name, size, size, lambda q: np.repeat(tone[None], len(q.uv), 0))
 
 
-def horn(name, pts, w, mat="ivory", nu=12, nv=22, flat=0.85):
-    """A horn along points (metres, radius px): round, a little flat, to a sharp tip."""
-    q = np.array([[*p, r] for p, r in pts], float)
-    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q[:, :3], axis=0), axis=1))])
-    t = np.linspace(0, 1, nv)
-    c = curve(np.concatenate([s[:, None], q], 1), t * s[-1])
-    p, r = c[:, :3], np.maximum(c[:, 3], 0.05) * S
-    T = unit(np.gradient(p, axis=0))
-    side = np.zeros_like(T)
-    side[0] = unit(np.cross(T[0], P(0.3, 0.2, 1.0)))
-    for i in range(1, nv):  # carried along the bend, or it would flip where the horn straightens
-        side[i] = unit(side[i - 1] - T[i] * (side[i - 1] @ T[i]))
-    up = np.cross(side, T)
-    a = np.linspace(0, math.tau, nu + 1)
-    v = (p[:, None] + r[:, None, None] * (np.cos(a)[None, :, None] * side[:, None] * flat + np.sin(a)[None, :, None] * up[:, None])).reshape(-1, 3)
-    f = quads(nu + 1, nv)
-    f = outward(v, f, np.repeat(p, nu + 1, 0)[f].mean(1))
-    put(name, v, f, grid_uv(nu + 1, nv), "horn", w(v), mat, n=normals(v, f), extra=dict(t=np.repeat(t, nu + 1)), keep=True)
+def blade(name, pts, turned_from, w, nu=12, nv=20):
+    """A long pointed plate, the finger of a wing. `pts`: (off, row, z, half breadth, half depth)."""
+    v, f, uv, t = tress(XYZ, pts, turned_from, nu, nv)
+    put(name, v, f, uv, "blade", w(v), "black", n=normals(v, f), extra=dict(t=t), keep=True)
+
+
+def jewel(name, at__, wide, tall, w, deep=5.0, way=(0, 0, -1)):
+    """A white stone, cut, in a setting of gold. It looks along `way`."""
+    c, n = XYZ(*at__), unit(np.array(way, float))
+    s1 = unit(np.cross(P(0, 1, 0), n))
+    s2 = np.cross(n, s1)
+    on = lambda k, d: c + S * ((k * wide * np.sin(b))[:, None] * s1 + (k * tall * np.cos(b))[:, None] * s2 + d * n)
+    b = np.linspace(0, math.tau, 9)
+    v = np.concatenate([on(0.0, deep), on(0.5, deep), on(0.98, deep * 0.35)])
+    f = outward(v, quads(9, 3), c)
+    f = f[np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1) > 1e-12]
+    chart("stone", 160, 64, lambda q: mixed(mixed(np.repeat(WHITE_LIT[None], len(q.uv), 0), RGB(0xC9DCF4)[0], 0.9 * ((np.floor(q.uv[:, 0] * 8) % 3 == 1) & (q.uv[:, 1] > 0.5))), RGB(0x9FB9E2)[0], 0.8 * ((np.floor(q.uv[:, 0] * 8) % 8 == 3) & (q.uv[:, 1] > 0.5))))
+    put(name, v, f, grid_uv(9, 3), "stone", w(v), "ivory", n=np.repeat(n[None], len(v), 0), keep=True)
+    b = np.linspace(0, math.tau, 25)
+    v = np.concatenate([on(k, d) for k, d in ((0.94, 0.0), (1.02, deep * 0.55), (1.22, deep * 0.5), (1.3, -2.0))])
+    f = outward(v, quads(25, 4), c - n * 0.02)
+    chart("gilt", 96, 48, gilt)
+    put(name + "set", v, f, grid_uv(25, 4), "gilt", w(v), "ivory", n=normals(v, f), keep=True)
 
 
 # ---------------------------------------------------------------- what he wears
@@ -289,7 +283,7 @@ def plate_shell(w, name, g, lift, size, paint, times=60, mat="steel", pipe=1.5, 
     """Plate over the body: its own calm normals, or every muscle under it would show in the mirror; a rolled edge, for the cut itself is a saw."""
     b, w.b = w.b, dict(w.b, n=calm(w.v, w.b["f"], times))
     chart("roll", 48, 96, lambda q: mixed(mixed(np.repeat(WORN[None], len(q.p), 0), SHEEN, 0.7 * smooth(-q.n[:, 1], -0.1, 0.0)), PLATE_LOW, 0.8 * smooth(-q.n[:, 1], 0.45, 0.55)))
-    chart("bone", 48, 96, lambda q: mixed(mixed(np.repeat(IVORY[None], len(q.p), 0), IVORY_LIT, 0.8 * smooth(q.n[:, 1], 0.45, 0.55)), IVORY_LOW, 0.8 * smooth(-q.n[:, 1], 0.0, 0.1)))
+    chart("bone", 48, 96, gilt)
     w.piped(name, g, lift, size, paint, mat, roll, thick=pipe, calm_=16, only=only)
     w.b = b
 
@@ -349,7 +343,7 @@ def legs(w):
         # The thigh plate: before and outside, free behind and between the legs.
         g = np.where(t > -0.5, -12, np.minimum(np.minimum(r - 540, 664 + 6 * np.cos(away / 14) - r), np.minimum(624 - z + 0.6 * away, away + 27)))
         plate_shell(w, "cuisse" + s, np.clip(g, -12, 12), 4.4, (420, 520), lambda q: steel(q, q.g, 1.0, rim=1.2), mat="black")
-    shape = outfits.boots(w, None, PLATE, PLATE_LOW, PLATE_LIT)
+    shape = outfits.boots(w, None, PLATE, PLATE_LOW, PLATE_LIT, point=1.0)
     was_n = None
 
     def sabaton(q):
@@ -360,7 +354,7 @@ def legs(w):
         on = (y > 898) & (y < 963)
         for at__ in (572, 588, 604, 620):
             c = mixed(c, PLATE_LOW, 0.8 * smooth(s - at__, 0.2, 0.6) * (1 - smooth(s - at__, 3.0, 4.5)) * on)
-            c = mixed(c, WORN, 0.85 * line(s - at__ + 0.5, 0.75, 0.3) * on)
+            c = mixed(c, gilt(q), 0.95 * line(s - at__ + 0.5, 0.95, 0.3) * on)
         return mixed(c, PLATE_LOW * 0.7, smooth(y, 962, 963))
 
     h.model.charts["boot"]["paint"] = sabaton
@@ -374,7 +368,9 @@ def legs(w):
         fr = 1 - smooth(q.n[:, 2], -0.1, 0.1)
         c = steel(q, e, 3.0, rim=1.3)
         c = mixed(c, PLATE_LOW, 0.9 * fr * smooth(q.fx, 0.2, 0.7) * (1 - smooth(q.fx, 4.5, 6)))
-        c = mixed(c, WORN, 0.95 * line(q.fx, 0.75, 0.3) * fr * (e > 3))
+        c = mixed(c, gilt(q), 0.95 * line(q.fx, 1.0, 0.3) * fr * (e > 3))
+        for y0 in (0, 13, 26):  # a wing drawn over the shin, three feathers to a side
+            c = mixed(c, GOLD, 0.9 * fr * pen([(1.5, 776 + y0 * 1.6), (9, 758 + y0 * 1.5), (19, 736 + y0 * 1.5)], np.abs(q.fx), q.fr, 1.3 - y0 * 0.015, 0.3))
         return mixed(c, PLATE_LOW, (1 - fr) * 0.8 * line(q.fx, 0.5))
 
     chart("greave", 620, 620, greave)
@@ -406,6 +402,12 @@ def legs(w):
 FAULD = [[300, 92, 536, 672], [330, 80, 540, 658], [352, 72.5, 542, 652], [372, 72, 541, 653], [396, 76, 538.5, 658], [420, 82, 536, 664], [450, 89, 533, 669], [480, 94, 532, 672]]
 
 
+# A dragon's wing, from the stone outward and up: its outline, the shaded skin between the fingers, the fingers (his left; y down from the stone).
+WING = [(5, -4), (13, -20), (27, -33), (45, -37), (68, -36), (57, -25), (52, -17), (62, -12), (69, -3), (55, -5), (46, 0), (51, 9), (52, 20), (41, 12), (32, 13), (31, 22), (26, 32), (20, 20), (12, 12), (6, 8)]
+WING_SHADE = [[(27, -29), (54, -23), (50, -17), (30, -24)], [(24, -22), (52, -8), (45, -1), (24, -16)], [(20, -16), (42, 8), (32, 11), (18, -10)], [(15, -10), (28, 18), (22, 20), (12, -2)]]
+WING_BONES = [[(5, -2), (13, -19), (27, -32), (45, -35.5), (67, -35.5)], [(26, -31), (48, -19), (68, -4)], [(23, -27), (42, -4), (51.5, 19)], [(17, -21), (25, 4), (26, 31)]]
+
+
 def trunk(w):
     r, o, z, t, a = w.r, w.o, w.z, w.t, np.abs(w.o)
     hold = w.hold(k=12)
@@ -435,16 +437,26 @@ def trunk(w):
         c = cut_folds(c, a, r, [[(8, 244), (24, 243), (46, 249), (62, 236), (58, 270), (34, 300), (10, 310)]], PLATE_LOW, 0.7 * bk)
         c = mixed(c, PLATE_LOW, 0.9 * line(a, 0.8) * bk)
         c = mixed(c, WORN, 0.9 * line(a, 0.6, 0.3) * fr * smooth(r, 284, 290))
-        c = np.where((fr > 0.5)[:, None], crest(c, o, r - 247, 66), c)
-        # Two ribs of ivory inlaid under the chest, as a wing is drawn.
-        for pts, wd in (([(7, 300), (32, 293), (66, 268)], 1.1), ([(7, 310), (30, 305), (62, 285)], 0.8)):
-            c = mixed(c, PLATE_LOW, 0.9 * fr * pen(pts, a, r, wd + 0.8, 0.3))
-            c = mixed(c, IVORY_LOW, fr * pen(pts, a, r, wd, 0.25))
+        # Two wings of gold spread from the heart stone over his chest.
+        x, y = a, r - 262
+        g_ = inside(WING, x, y)
+        c = mixed(c, PLATE_LOW, 0.9 * fr * smooth(g_, -1.6, -1.1))
+        gold = mixed(np.repeat(GOLD[None], len(r), 0), GOLD_LOW, 0.9 * smooth(np.max([inside(k, x, y) for k in WING_SHADE], 0), -0.3, 0.3))
+        for way in WING_BONES:
+            gold = mixed(gold, GOLD_DEEP, 0.9 * pen([(u + 0.9, v + 1.0) for u, v in way], x, y, 1.0, 0.25))
+            gold = mixed(gold, GOLD_LIT, 0.95 * pen(way, x, y, 1.15, 0.25))
+        c = mixed(c, gold, fr * smooth(g_, -0.3, 0.3))
+        for pts, wd in (([(8, 312), (32, 306), (62, 286)], 1.3), ([(8, 322), (30, 317), (54, 302)], 1.0)):
+            c = mixed(c, PLATE_LOW, 0.9 * fr * pen(pts, a, r, wd + 0.9, 0.3))
+            c = mixed(c, GOLD, fr * pen(pts, a, r, wd, 0.25))
         return mixed(c, PLATE_LOW, 0.9 * line(q.g - 3.4, 0.6))
 
     flat, g = unrolled(w, np.clip(g, -12, 12))
     plate_shell(flat, "breast", g, 7.0, (2300, 640), breast, 90, "black", pipe=1.9, roll="bone", only=lambda c: np.abs(off(c)).mean() < 66)
     w.v = keep_v
+    front = next(q["v"] for q in h.model.parts if q["name"] == "breast")
+    z_ = zed(front[(np.abs(off(front)) < 9) & (np.abs(row(front) - 262) < 12) & (zed(front) < 600)]).min()
+    jewel("heart", (0, 262, z_ - 0.6), 9.0, 13.0, hold, 6.0)
     # Three lames round the waist, each under the one above.
     chart("lame", 1000, 110, lambda q: steel(q, np.minimum((1 - q.uv[:, 1]) * 34, 9), 5.0, 0.9, rim=1.3))
     for i, (r0, r1, o0, o1) in enumerate(((322, 356, -10.0, -1.5), (350, 378, -9.0, 2.0), (372, 402, -6.5, 5.2))):
@@ -464,6 +476,7 @@ def trunk(w):
     # Its skirt lies on the breastplate all round.
     b = next(q for q in h.model.parts if q["name"] == "breast")
     far = np.repeat(ks, 65)
+    p0_ = p.copy()
     for turn_ in range(5):
         off_ = np.zeros_like(p)
         for i in np.nonzero(far >= 1.2)[0]:
@@ -473,11 +486,14 @@ def trunk(w):
             off_[i] = b["n"][q] * max(lies - d, 0) * S
         if turn_ < 4:  # what one point is lifted its neighbours are too: no dents
             g = off_.reshape(len(ks), 65, 3)
-            for _ in range(6):
+            for _ in range(16):
                 g[:, :-1] = (np.roll(g[:, :-1], 1, 1) + 2 * g[:, :-1] + np.roll(g[:, :-1], -1, 1)) / 4
                 g[5:-1] = (g[4:-2] + 2 * g[5:-1] + g[6:]) / 4
                 g[:, -1] = g[:, 0]
         p = p + off_
+        up_ = p - p0_  # over the shoulder the nearest place of the plate is its cut edge: what is lifted there would stand up as a peak
+        up_[:, 1] = np.minimum(up_[:, 1], 3.0 * S)
+        p = p0_ + up_
     f = outward(p, f, np.repeat(XYZ(0, 215, 613)[None], len(f), 0))
     n = normals(p, f)
 
@@ -485,7 +501,7 @@ def trunk(w):
         c = steel(q, None, 7.0, 1.0)
         for e, m in ((q.k * 21, 1), ((2.0 - q.k) * 26, 1)):
             c = mixed(c, PLATE_LOW, 0.9 * line(e - 4.2, 0.6))
-            c = mixed(c, mixed(IVORY, IVORY_LOW, 0.7 * smooth(np.abs(q.n[:, 0]), 0.8, 0.85)), 1 - smooth(e, 3.2, 3.6))
+            c = mixed(c, mixed(GOLD, GOLD_LOW, 0.7 * smooth(np.abs(q.n[:, 0]), 0.8, 0.85)), 1 - smooth(e, 3.2, 3.6))
         return c
 
     chart("gorget", 1000, 330, neck)
@@ -499,7 +515,7 @@ def trunk(w):
 
 def belt_(w):
     hold = w.hold(k=12)
-    outfits.belt(w, hold, CLOTH, CLOTH_LOW, CLOTH_LIT, IVORY_DEEP, buckle=False, wide=1.15)
+    outfits.belt(w, hold, CLOTH, CLOTH_LOW, CLOTH_LIT, GOLD_DEEP, buckle=False, wide=1.15)
     # Its boss: the dragon on a round of dark steel, held by an ivory ring.
     zb = 531.0
     prof = [(0.01, 5.2), (0.45, 4.8), (0.72, 3.8), (0.78, 3.4), (0.84, 4.8), (0.95, 4.6), (1.0, 2.8), (1.01, -3)]
@@ -512,7 +528,7 @@ def belt_(w):
         k = np.hypot(x, y)
         c = mixed(PLATE, PLATE_LIT, smooth(-(x * 0.5 + y), 3, 5) * 0.8)
         c = crest(c, x, y, 21)
-        rimmed = mixed(mixed(IVORY, IVORY_LIT, smooth(-(x * 0.4 + y), 5, 8)), IVORY_LOW, smooth(x * 0.4 + y, 7, 10))
+        rimmed = mixed(mixed(GOLD, GOLD_LIT, smooth(-(x * 0.4 + y), 5, 8)), GOLD_LOW, smooth(x * 0.4 + y, 7, 10))
         return mixed(np.where((k > 14.6)[:, None], rimmed, c), INK, 0.85 * line(k - 14.6, 0.5))
 
     chart("boss", 260, 260, boss)
@@ -550,20 +566,20 @@ w_top = 404.0
 
 
 def tassets(w):
-    outfits.tails(w, CLOTH, CLOTH_LOW, CLOTH_LIT, IVORY, IVORY_LOW, hem=640, longer=lambda k: 26 * smooth(k, 0.25, 1.0) - 14 * np.exp(-k / 0.08), inside=CRIM_LOW, amp=1.2, mat="black", border=6.2, paint_more=scales_)
+    outfits.tails(w, CLOTH, CLOTH_LOW, CLOTH_LIT, GOLD, GOLD_LOW, hem=640, longer=lambda k: 26 * smooth(k, 0.25, 1.0) - 14 * np.exp(-k / 0.08), inside=CRIM_LOW, amp=1.2, mat="black", border=6.2, paint_more=scales_)
 
     def cloth(q):
         x, y = q.uv[:, 0] * 2 - 1, q.uv[:, 1]
-        c = np.repeat(CRIM[None], len(x), 0)
-        c = cut_folds(c, x * 30, y * 260, [[(-16, 0), (-9, 0), (-11, 120), (-14, 260), (-19, 260), (-17, 120)], [(9, 0), (15, 0), (17, 130), (16, 260), (11, 260), (12, 130)]], CRIM_LOW, 0.9)
-        c = cut_folds(c, x * 30, y * 260, [[(-7, 20), (-3, 20), (-4, 160), (-6, 240)], [(3, 90), (7, 90), (8, 260), (4, 260)]], CRIM_LIT, 0.7)
-        c = mixed(c, CRIM_DEEP, 0.9 * (1 - smooth(y, 0.05, 0.08)))
-        c = crest(c, x * 21, (y - 0.60) * 300, 34)
+        c = np.repeat(WHITE[None], len(x), 0)
+        c = cut_folds(c, x * 30, y * 260, [[(-16, 0), (-9, 0), (-11, 120), (-14, 260), (-19, 260), (-17, 120)], [(9, 0), (15, 0), (17, 130), (16, 260), (11, 260), (12, 130)]], WHITE_LOW, 0.9)
+        c = cut_folds(c, x * 30, y * 260, [[(-7, 20), (-3, 20), (-4, 160), (-6, 240)], [(3, 90), (7, 90), (8, 260), (4, 260)]], WHITE_LIT, 0.7)
+        c = mixed(c, WHITE_DEEP, 0.9 * (1 - smooth(y, 0.05, 0.08)))
+        c = crest(c, x * 21, (y - 0.66) * 300, 38, GOLD, GOLD_LOW)
         e = np.minimum((1 - np.abs(x)) * 21, (1 - y) * 300 - 9 * np.abs(x))
         c = mixed(c, INK, 0.7 * line(e - 3.6, 0.35))
-        return mixed(c, IVORY, 1 - smooth(e, 3.0, 3.3))
+        return mixed(c, GOLD, 1 - smooth(e, 3.0, 3.3))
 
-    outfits.banner(w, "tabard", [(0, 412, 538), (0, 430, 535), (0, 465, 529), (0, 520, 529), (0, 590, 532), (0, 660, 536), (0, 712, 540)], (19, 21, 22, 23, 24, 25), (452, 690), "Bip_C_Hips", "Coat_Q_", cloth, "red", size=(320, 1300))
+    outfits.banner(w, "tabard", [(0, 412, 538), (0, 430, 535), (0, 465, 529), (0, 520, 529), (0, 590, 532), (0, 660, 536), (0, 712, 540)], (19, 21, 22, 23, 24, 25), (452, 690), "Bip_C_Hips", "Coat_Q_", cloth, "white", size=(320, 1300))
 
 
 def arms(w):
@@ -577,7 +593,7 @@ def arms(w):
         k = np.cos(a)
         c = mixed(c, WORN, 0.9 * line(a - np.where(a > 4, math.tau, 0), 0.035, 0.015) * smooth(t, lo + 0.04, lo + 0.06))
         c = mixed(c, PLATE_LOW, 0.8 * smooth(np.abs(a - math.tau * 0.5), 0.52, 0.46))
-        return mixed(c, IVORY, line(t - 1.80, 0.018, 0.004) * (np.abs(a - math.pi) > 0.6))
+        return mixed(c, gilt(q), line(t - 1.80, 0.018, 0.004) * (np.abs(a - math.pi) > 0.6))
 
     chart("vamb", 560, 460, vamb)
     limb = w.limb
@@ -607,18 +623,47 @@ def arms(w):
         ww = Weights(rig, len(p)).add(f"Bip_{s}_LowerArm", 0.5).add(f"Bip_{s}_UpperArm", 0.5).done()
         put("cop" + s, p, f, np.stack([(x.ravel() + 1) / 2, (y.ravel() + 1) / 2], 1), "cop", ww, "black", n=normals(p, f), extra=dict(e=(1 - k.ravel()) * 38), keep=True)
         put("copin" + s, p - normals(p, f) * 0.0015, f[:, ::-1], np.stack([(x.ravel() + 1) / 2, (y.ravel() + 1) / 2], 1), "dark", ww, "liner", n=-normals(p, f))
-        # The back of the hand: one plate, lames on the fingers are drawn on the glove.
+        # The glove of the Dragonhearts: on the back of the hand the white dragon in a frame of gold. Only that blood wears it.
         nx = calm(w.v, w.b["f"], 8)[:, 0] * -sg
         t = np.where(w.o * sg > 0, w.t, -1.0)
-        g = np.where(t > 0, np.minimum(np.minimum(t - 1.92, 2.36 - t) * 109, (nx - 0.30) * 13), -12)
-        plate_shell(w, "hand" + s, np.clip(g, -12, 12), 2.8, (200, 200), lambda q: steel(q, None, 13.0, 0.8), 12, "black", pipe=0.8)
+        g = np.where(t > 0, np.minimum(np.minimum(t - 1.93, 2.40 - t) * 109, (nx - 0.22) * 15), -12)
+        some = (g > 0) & (t > 2.0) & (t < 2.3)
+        zc = float(zed(w.v[some]).mean())
+
+        def back_of(q, sg=sg, zc=zc):
+            x, y = (zed(q.p) - zc - 2.5) * sg, (q.arm - 2.13) * 109
+            c = mixed(np.repeat(CLOTH_LOW[None], len(q.p), 0), CLOTH, smooth(q.n[:, 1], -0.1, 0.1))
+            for e in (-19.5, 22.5):
+                c = mixed(c, GOLD, line(y - e - 0.012 * x * x, 0.55, 0.2))
+            return crest(c, x, y, 31, WHITE_LIT, WHITE_LOW)
+
+        b = w.b
+        w.b = dict(b, n=calm(w.v, b["f"], 12), uv=np.stack([zed(w.v) / 100, w.t], 1))
+        w.shell("hand" + s, np.clip(g, -12, 12), 2.4, (480, 560), back_of, "cloth")
+        w.b = b
     chart("cop", 220, 220, lambda q: steel(q, q.e, 10.0, rim=1.3))
 
 
 def pauldrons(w):
-    """Over each shoulder one great plate and two lames; out of it grow the dragon's horns."""
+    """Over each shoulder one great plate and two lames; from it a folded wing of steel rises, three long blades."""
     j = rig.POSED
-    chart("horn", 260, 420, lambda q: ivory(q, q.t))
+
+    def finger(q):
+        c = gilt(q)
+        mid = np.minimum(np.abs(q.uv[:, 0] - 0.5), np.minimum(q.uv[:, 0], 1 - q.uv[:, 0]))
+        c = mixed(c, GOLD_DEEP, 0.9 * line(mid - 0.055, 0.012, 0.006) * smooth(q.t, 0.0, 0.1) * (1 - smooth(q.t, 0.7, 0.85)))
+        return mixed(c, GOLD_LIT, 0.8 * (1 - smooth(mid, 0.03, 0.04)) * (1 - smooth(q.t, 0.7, 0.85)))
+
+    chart("blade", 320, 420, finger)
+
+    def skin(q):
+        c = mixed(np.repeat(CRIM_LOW[None], len(q.k), 0), CRIM_DEEP, 0.9 * smooth(0.55 - q.k, 0.0, 0.05))
+        c = mixed(c, CRIM, 0.9 * inside_(q.u, 0.42, 0.62) * smooth(q.k, 0.45, 0.8))
+        c = mixed(c, CRIM_DEEP, 0.8 * (1 - smooth(np.minimum(q.u, 1 - q.u), 0.08, 0.16)))
+        return mixed(c, gilt(q), smooth(q.k, 0.90, 0.92))
+
+    inside_ = lambda x, a, b: smooth(x, a, a + 0.03) * (1 - smooth(x, b, b + 0.03))
+    chart("wingskin", 300, 260, skin)
 
     def great(q):
         e = (1 - q.uv[:, 1]) * 62
@@ -633,7 +678,7 @@ def pauldrons(w):
         c = mixed(c, PLATE_LOW, 0.9 * line(d, 0.13, 0.04) * on)
         c = mixed(c, WORN, 0.8 * line(d + 0.18, 0.05, 0.03) * on)
         c = mixed(c, PLATE_LOW, 0.9 * line(rim - 3.6, 0.6))
-        return mixed(c, mixed(IVORY, IVORY_LOW, 0.8 * smooth(-q.n[:, 1], -0.05, 0.05)), 1 - smooth(rim, 2.5, 2.9))
+        return mixed(c, mixed(GOLD, GOLD_LOW, 0.8 * smooth(-q.n[:, 1], -0.05, 0.05)), 1 - smooth(rim, 2.5, 2.9))
 
     chart("great", 900, 420, great)
     chart("shlame", 700, 130, lambda q: steel(q, np.minimum((1 - q.uv[:, 1]) * 28, np.minimum(q.uv[:, 0], 1 - q.uv[:, 0]) * 110), 12.0, rim=1.3))
@@ -669,15 +714,31 @@ def pauldrons(w):
             put(f"shlame{i}in{s}", p - n * 0.0016, f[:, ::-1], grid_uv(29, 6), "dark", wl, "liner", n=-n)
         # The horns: a great one outward and up, two smaller behind it.
         hold = lambda p: Weights(rig, len(p)).add(f"Bip_{s}_Shoulder", 0.8).add(f"Bip_{s}_UpperArm", 0.2).done()
-        for i, pts in enumerate(([(112, 190, 626, 11), (128, 176, 627, 9.5), (148, 161, 631, 7.4), (165, 141, 638, 4.6), (175, 118, 648, 0.2)],
-                                 [(108, 188, 650, 8), (120, 176, 656, 6.8), (135, 163, 664, 5), (146, 148, 674, 3), (152, 132, 684, 0.2)],
-                                 [(116, 194, 604, 7), (129, 184, 600, 5.8), (143, 173, 598, 4.2), (153, 160, 599, 2.4), (159, 146, 602, 0.2)])):
-            horn(f"horn{i}{s}", [(XYZ(sg * a, r, z), rr) for a, r, z, rr in pts], hold)
+        fingers = ([(90, 192, 632, 6, 3), (108, 174, 634, 7.5, 3.4), (128, 150, 640, 6.5, 3), (145, 122, 650, 4, 2.2), (154, 88, 664, 0.3, 0.3)],
+                   [(98, 202, 641, 5.5, 3), (122, 187, 645, 7, 3.2), (148, 168, 652, 6, 2.8), (170, 142, 663, 3.6, 2), (184, 110, 680, 0.3, 0.3)],
+                   [(104, 214, 650, 5, 2.6), (131, 206, 655, 6.2, 2.8), (158, 192, 663, 5.2, 2.4), (181, 170, 676, 3, 1.8), (197, 142, 694, 0.3, 0.3)],
+                   [(104, 226, 656, 4.5, 2.4), (130, 225, 662, 5.5, 2.4), (156, 219, 671, 4.6, 2), (177, 206, 684, 2.6, 1.6), (194, 186, 700, 0.3, 0.3)])
+        ways = []
+        for i, pts in enumerate(fingers):
+            a0, r0, z0 = pts[0][:3]  # drawn in: it is worn at court, not flown with
+            pts = [(a0 + (a - a0) * 0.86, r0 + (r - r0) * 0.86, z0 + (z - z0) * 0.86, b * 1.12, d) for a, r, z, b, d in pts]
+            blade(f"wing{i}{s}", [(sg * a, r, z, b, d) for a, r, z, b, d in pts], (sg * 70, 240, 730), hold)
+            q = np.array([(sg * a, r, z) for a, r, z, _b, _d in pts], float)
+            ways.append(lambda x, q=q: XYZ(*np.stack([curve(np.c_[np.linspace(0, 1, 5), q], x)[..., m] for m in range(3)], 0)))
+        for i in range(3):  # the skin hangs from finger to finger, cut round between their tips
+            u, k = np.meshgrid(np.linspace(0, 1, 13), np.linspace(0, 1, 9))
+            x = k * (0.95 - 0.36 * np.sin(math.pi * u) ** 0.7)
+            v = ways[i](x) * (1 - u[..., None]) + ways[i + 1](x) * u[..., None] + P(0, 0, 1) * (3.0 * S * np.sin(math.pi * u) * k)[..., None]
+            p, f = v.reshape(-1, 3), quads(13, 9)
+            f = outward(p, f, np.repeat(XYZ(sg * 70, 240, 760)[None], len(f), 0))
+            n, e = normals(p, f), dict(k=k.ravel(), u=u.ravel())
+            put(f"skin{i}{s}", p + n * 0.0008, f, grid_uv(13, 9), "wingskin", hold(p), "black", n=n, extra=e, keep=True)
+            put(f"skinb{i}{s}", p - n * 0.0008, f[:, ::-1], grid_uv(13, 9), "wingskin", hold(p), "black", n=-n, extra=e, keep=True)
 
 
 #        row   half width, middle (z), edge (z)
-CAPE = [[186, 40, 668, 652], [198, 52, 678, 660], [214, 66, 686, 668], [240, 78, 690, 676], [280, 84, 690, 680], [330, 88, 688, 680], [390, 94, 690, 680], [450, 102, 694, 682], [520, 112, 701, 686], [600, 122, 710, 692], [690, 133, 721, 699], [780, 143, 731, 705], [860, 151, 740, 710], [946, 158, 749, 714]]
-CAPE_HEM = [(-160, 916), (-120, 930), (-60, 938), (0, 940), (60, 938), (120, 930), (160, 916)]
+CAPE = [[186, 42, 668, 652], [198, 56, 678, 658], [214, 72, 686, 665], [240, 88, 690, 672], [280, 97, 691, 676], [330, 104, 690, 677], [390, 112, 692, 678], [450, 121, 697, 680], [520, 132, 705, 684], [600, 144, 715, 690], [690, 157, 727, 697], [780, 169, 739, 703], [860, 179, 750, 709], [946, 188, 761, 714]]
+CAPE_HEM = [(-190, 912), (-140, 930), (-70, 940), (0, 943), (70, 940), (140, 930), (190, 912)]
 
 
 def cape(w):
@@ -711,16 +772,16 @@ def cape(w):
 
     def paint(q):
         k, on = wave(q), smooth(q.r, 236, 420)
-        c = np.repeat(CLOTH[None], len(q.u), 0)
+        c = np.repeat(WHITE[None], len(q.u), 0)
         # Folds run out to the top: deep where the cloth goes in, a lit side on every ridge.
-        c = mixed(c, CLOTH_LOW, 0.95 * smooth(-k - 1.1 * (1 - on), 0.15, 0.22))
-        c = mixed(c, CLOTH_LOW * 0.7, 0.9 * smooth(-k - 1.2 * (1 - on), 0.85, 0.92))
-        c = mixed(c, CLOTH_LIT, 0.95 * smooth(k - 1.1 * (1 - on), 0.72, 0.8))
+        c = mixed(c, WHITE_LOW, 0.95 * smooth(-k - 1.1 * (1 - on), 0.15, 0.22))
+        c = mixed(c, WHITE_DEEP, 0.9 * smooth(-k - 1.2 * (1 - on), 0.85, 0.92))
+        c = mixed(c, WHITE_LIT, 0.95 * smooth(k - 1.1 * (1 - on), 0.72, 0.8))
         e = np.minimum(q.hem, q.side)
-        c = mixed(c, IVORY_LOW, line(e - 13.2, 0.8) * smooth(q.r, 230, 236))
-        c = mixed(c, mixed(IVORY, IVORY_LOW, 0.45 * smooth(-k, 0.15, 0.6)), (1 - smooth(e, 6.4, 6.9)) * smooth(q.r, 230, 236))
+        c = mixed(c, GOLD_LOW, line(e - 13.2, 0.8) * smooth(q.r, 230, 236))
+        c = mixed(c, mixed(GOLD, GOLD_LOW, 0.45 * smooth(-k, 0.15, 0.6)), (1 - smooth(e, 6.4, 6.9)) * smooth(q.r, 230, 236))
         c = mixed(c, INK, 0.7 * line(e - 7.1, 0.45))
-        return np.where(((np.abs(q.x) < 60) & (q.r > 380) & (q.r < 640))[:, None], crest(c, -q.x, q.r - 505, 118, IVORY * 0.93, IVORY_LOW), c)
+        return np.where(((np.abs(q.x) < 100) & (q.r > 370) & (q.r < 610))[:, None], crest(c, -q.x, q.r - 490, 168, GOLD, GOLD_LOW), c)
 
     def lining(q):
         k = -wave(q)
@@ -735,28 +796,87 @@ def cape(w):
     chart("capeinside", 520, 700, lining)
     uv = np.stack([(u + 1) / 2, (r - 186) / 754], 1)
     extra = dict(u=u, r=r, hem=hem, side=side, x=x)
-    put("cape", v, f, uv, "cape", ww, "black", n=n, extra=extra, keep=True)
+    put("cape", v, f, uv, "cape", ww, "white", n=n, extra=extra, keep=True)
     put("capeinside", v - n * (0.0010 + 0.0016 * smooth(np.minimum(hem, side), 0, 4))[:, None], f[:, ::-1], uv, "capeinside", ww, "red", n=-n, extra=extra, keep=True)
 
 
+TIPS = [(0, 33), (15, 13), (31, 30), (49, 27), (68, 23.5), (88, 20.5), (109, 18), (131, 16), (154, 14.5), (180, 17)]  # degrees from the brow, px high
+
+
 def crown_():
-    """A slim band and seven horns of ivory, the tallest over the temples, all leaning back."""
-    turns = np.linspace(-180, 180, 73)
-    path = lambda a: 62.5 + 12 * (1 - np.cos(np.radians(a))) / 2 * np.ones_like(a)
+    """The golden crown: a band of dragon's scales, and on it two spread wings that meet behind; every finger of a wing is a point of the crown.
+    Between them before the brow stands a pointed shield with the dragon; under it the white stone."""
+    path = lambda a: 63 + 10 * (1 - np.cos(np.radians(a))) / 2 * np.ones_like(a)
     at = lambda a, lift, dr=0.0: (lambda q: XYZ(*h.tall(np.atleast_2d(q)).T))(h.scalp(a, path(np.asarray(a, float)) + dr, lift))
-    stands = lambda a: np.interp(a, [0, 18, 55, 90, 125, 180], [1.6, 1.8, 4.8, 6.4, 9.6, 8.8])  # over the locks it holds
+    stands = lambda a: np.interp(a, [0, 18, 55, 90, 125, 180], [3.2, 3.4, 6.0, 7.6, 10.0, 9.4])  # over the locks it holds
     head = lambda p: Weights(rig, len(p)).add("Bip_C_Head", 1.0).done()
-    prof = [(3.4, 1.5), (3.6, 3.4), (0, 4.6), (-3.6, 3.4), (-3.4, 1.5)]
+    turns = np.linspace(-180, 180, 97)
+    prof = [(5.6, -1.0), (6.0, 1.2), (5.2, 2.4), (4.0, 1.6), (3.2, 0.7), (-3.2, 0.7), (-4.0, 1.6), (-5.2, 2.4), (-6.0, 1.2), (-5.6, -1.0)]
     v = np.stack([at(turns, lift + stands(np.abs(turns)), dr) for dr, lift in prof])
-    p, f = v.reshape(-1, 3), quads(73, len(prof))
-    cen = np.repeat(v[2].mean(0)[None], len(f), 0)
-    chart("band", 700, 60, lambda q: mixed(mixed(steel(q, None, 3.0), WORN, np.maximum(line(q.uv[:, 1] - 0.27, 0.05, 0.02), line(q.uv[:, 1] - 0.73, 0.05, 0.02))), CRIM_LIT, 0.0))
-    put("crownband", p, outward(p, f, cen), grid_uv(73, len(prof)), "band", head(p), "black", keep=True)
-    for i, (a, tall, wide) in enumerate(((0, 25, 4.2), (24, 19, 3.6), (-24, 19, 3.6), (50, 35, 5.0), (-50, 35, 5.0), (80, 24, 4.0), (-80, 24, 4.0))):
-        b = at(np.array([float(a)]), 1.6 + float(stands(abs(a))))[0]
-        out = unit((b - XYZ(0, 60, 602)) * P(1, 0, 1))
-        way = lambda t: b + S * (out * (tall * (0.30 * t - 0.12 * t * t)) + P(0, 1, 0) * tall * (t - 0.10 * t * t) + P(0, 0, 1) * tall * 0.62 * t**2)
-        horn(f"crownhorn{i}", [(way(t), wide * k) for t, k in ((-0.08, 0.8), (0.12, 1.0), (0.45, 0.78), (0.75, 0.46), (1.0, 0.04))], head, nv=14, nu=10)
+    p, f = v.reshape(-1, 3), quads(97, len(prof))
+
+    def band(q):
+        u, y = q.uv[:, 0] * 66, (q.uv[:, 1] - 0.5) * 9 * 2.0
+        c = gilt(q)
+        k = np.floor(y / 3.1)
+        x = (u + 0.5 * (k % 2)) % 1 - 0.5
+        mid = np.abs(q.uv[:, 1] - 0.5) < 0.095
+        c = np.where(mid[:, None], mixed(np.repeat(GOLD_LOW[None], len(u), 0), GOLD, smooth((y / 3.1 - k) - 1.0 + 2.2 * x**2, -0.35, -0.25)), c)
+        return mixed(c, GOLD_DEEP, 0.9 * line(np.abs(q.uv[:, 1] - 0.5) - 0.12, 0.014, 0.006))
+
+    chart("band", 1500, 130, band)
+    put("crownband", p, outward(p, f, np.repeat(v[4].mean(0)[None], len(f), 0)), grid_uv(97, len(prof)), "band", head(p), "ivory", keep=True)
+    # The wings and the shield: a sheet round the head, cut to their outline.
+    deg = np.linspace(-180, 180, 361)
+    a = np.abs(deg)
+    ta, th = np.array(TIPS, float).T
+    i = np.clip(np.searchsorted(ta, a, "right") - 1, 0, len(ta) - 2)
+    u = (a - ta[i]) / (ta[i + 1] - ta[i])
+    high = th[i] + (th[i + 1] - th[i]) * u - np.where(i == 0, 0, 0.62 * np.minimum(th[i], th[i + 1]) * np.sin(math.pi * u) ** 0.62)  # skin hangs between the fingers
+    high = np.where(a < 13.5, 33 - 17 * (a / 13.5) ** 1.25, high)
+    high = np.where((a >= 13.5) & (a < 31), 7.5 + 22.5 * np.clip((a - 13.5) / 17.5, 0, 1) ** 1.9, high)
+    y = np.concatenate([np.linspace(0, 6, 3), np.linspace(7.5, 34, 19)])
+    A, Y = np.meshgrid(np.arange(361), y)
+    foot = at(deg, 0.9 + stands(a), -4.0)
+    out = unit((foot - XYZ(0, 60, 606)) * P(1, 0, 1))
+    v = foot[A] + S * (P(0, 1, 0) * Y[..., None] + out[A] * (0.10 * Y + 0.004 * Y**2)[..., None])
+    p, f = v.reshape(-1, 3), quads(361, len(y))
+    f = outward(p, f, np.repeat(XYZ(0, 50, 606)[None], len(f), 0))
+    n = normals(p, f)
+    g = np.clip((high[A] - Y).ravel(), -9, 9)
+    p, e, f = cut_along(p, np.concatenate([n, deg[A].reshape(-1, 1), Y.reshape(-1, 1)], 1), f, g)
+    n, d, y = unit(e[:, :3]), e[:, 3], e[:, 4]
+    uv = np.stack([d / 360 + 0.5, 1 - y / 36], 1)
+
+    def wings(q):
+        d, y = (q.uv[:, 0] - 0.5) * 360, (1 - q.uv[:, 1]) * 36
+        a, x = np.abs(d), np.abs(d) * 1.12
+        c = np.repeat(GOLD[None], len(a), 0)
+        rim = np.interp(d, deg, high) - y
+        # Skin between the fingers lies deeper and darker, lit again toward its edge.
+        skin = a > 15
+        c = np.where(skin[:, None], mixed(np.repeat(GOLD_LOW[None], len(a), 0), GOLD, 0.8 * smooth(4.5 - rim, 0, 0.8)), c)
+        for t0, t1 in TIPS[2:]:
+            root = 24 + (t0 - 24) * 0.86
+            way = [(root * 1.12, 0), ((root + t0) / 2 * 1.12 + 1.2, t1 * 0.5), (t0 * 1.12, t1)]
+            c = mixed(c, GOLD_DEEP, 0.95 * pen([(u + 1.4, v) for u, v in way], x, y, 1.7, 0.3) * skin)
+            c = mixed(c, GOLD_LIT, 0.95 * pen(way, x, y, 1.5, 0.3) * skin)
+        # The shield: a rim, a dark ground, the dragon.
+        shield = 33 - 17 * (a / 13.5) ** 1.25 - y
+        inner = np.minimum(shield * 0.62, 14.6 - x)
+        ground = mixed(np.repeat(GOLD_LOW[None], len(a), 0), GOLD_DEEP, 0.6 * smooth(x, 5, 9))
+        ground = crest(ground, d * 1.12, 12.5 - y, 20, GOLD_LIT, GOLD)
+        c = np.where((~skin & (inner > 2.4))[:, None], ground, c)
+        c = mixed(c, GOLD_LIT, 0.95 * line(inner - 1.2, 0.7, 0.25) * ~skin)
+        return mixed(c, GOLD_LIT, 0.8 * (1 - smooth(rim, 0.5, 0.8)))
+
+    chart("wings", 2300, 230, wings)
+    back = np.repeat(GOLD_LOW[None], 1, 0)
+    chart("wingsin", 64, 64, lambda q: np.repeat(back, len(q.uv), 0))
+    put("crownwings", p + n * 0.0006, f, uv, "wings", head(p), "ivory", n=n, keep=True)
+    put("crownwingsin", p - n * 0.0010, f[:, ::-1], uv, "wingsin", head(p), "ivory", n=-n, keep=True)
+    q = at(np.array([0.0]), 0.9 + 3.2)[0]
+    jewel("crownstone", (0, float(row(q[None])[0]), float(zed(q[None])[0]) - 0.6), 4.6, 6.4, head, 3.2)
 
 
 def king(w):
@@ -797,10 +917,9 @@ def colliders():
 if __name__ == "__main__":
     bv, bw, arm = h.seaside()
     h.face()
+    jaw()
     years()
-    beard()
     h.hair()
-    swing_hair()
     chart("inside", 64, 64, lambda q: np.repeat(h.HAIR_LOW[None], len(q.uv), 0))
     h.collars(bv, bw, arm)
     if not BARE:
@@ -808,16 +927,16 @@ if __name__ == "__main__":
     col = colliders()
     named = lambda n, **k: dict(name=f"King_Painted_{n}", **k)
     cloth_ = lambda n, *q: named(n + "_CLOTH", shade=q, outline=True)
-    mats = dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named("Lash_FACE", blend="blend"), beard=named("Beard_HAIR", shade=(0.86, 0.85, 0.90), outline=True),
-                cloth=cloth_("Cloth", 0.74, 0.74, 0.80), black=cloth_("Steel", 0.66, 0.67, 0.76), red=cloth_("Crimson", 0.72, 0.62, 0.68), ivory=cloth_("Ivory", 0.80, 0.76, 0.80), warm=cloth_("Hide", 0.70, 0.70, 0.76),
+    mats = dict(face=named("Face_SKIN", shade=(0.985, 0.93, 0.91), outline=True), eye=named("Eye_FACE"), flesh=named("Flesh_FACE"), lash=named("Lash_FACE", blend="blend"), white=cloth_("White", 0.80, 0.80, 0.90),
+                cloth=cloth_("Cloth", 0.74, 0.74, 0.80), black=cloth_("Steel", 0.66, 0.67, 0.76), red=cloth_("Crimson", 0.72, 0.62, 0.68), ivory=cloth_("Gold", 0.80, 0.72, 0.66), warm=cloth_("Hide", 0.70, 0.70, 0.76),
                 skin=named("Skin_SKIN", shade=h.SHADE["skin"], outline=True), hair=named("HAIR", shade=(0.84, 0.83, 0.89), outline=True), under=named("Under_HAIR", shade=(0.80, 0.80, 0.86)), liner=named("Liner_CLOTH", shade=(0.74, 0.74, 0.80)))
     # One sheet of 4096 for all of him: what is large and quiet gives a little of its room.
-    for name, k in dict(cape=0.8, capeinside=0.7, mail=0.62, glove=0.8, belt=0.8, tails=0.95, tabard=0.85, trousers=0.6, great=0.9, neck=0.8, nape=0.7, greave=0.9, boot=0.9).items():
+    for name, k in dict(cape=0.72, capeinside=0.55, wings=0.9, mail=0.55, glove=0.8, belt=0.8, tails=0.95, tabard=0.85, trousers=0.6, great=0.9, neck=0.8, nape=0.7, greave=0.9, boot=0.9).items():
         if name in h.model.charts:
             q = h.model.charts[name]
             q["w"], q["h"] = int(q["w"] * k), int(q["h"] * k)
     has = lambda pre: any(n.startswith("Sec_" + pre) for n in rig.NAMES)
     # stiffness, gravity, drag, radius, what it lies on
     springs = {k: q for k, q in dict(LongHair=(1.3, 0.12, 0.42, 0.012, [0]), Coat_=(1.4, 0.2, 0.4, 0.012, [2, 3, 4, 5]), CoatCape=(1.5, 0.6, 0.6, 0.03, [0, 1, 2, 3, 4, 5, *range(6, len(col))])).items() if has(k)}
-    h.model.write(OUT, "The King of Caldrath", {k: m for k, m in mats.items() if any(q["material"] == k for q in h.model.parts)}, springs, col)
+    h.model.write(OUT, "Darius Dragonheart", {k: m for k, m in mats.items() if any(q["material"] == k for q in h.model.parts)}, springs, col)
     print("triangles, unpacked:", sum(len(p["f"]) for p in h.model.parts))
