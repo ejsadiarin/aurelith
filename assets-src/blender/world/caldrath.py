@@ -493,12 +493,12 @@ def shopfront(s, w, h, x0, x1, f, trade, seed):
     for i, x in enumerate((x0 + 0.55, x0 + 1.35) if trade == "fruit" else (x1 - 0.6,)):
         q = Soup()
         for a, b, c, d in ((-0.36, 0.36, -0.28, -0.25), (-0.36, 0.36, 0.25, 0.28), (-0.36, -0.33, -0.28, 0.28), (0.33, 0.36, -0.28, 0.28)):
-            bar(q, a, b, c, d, 0, 0.2, TIMBER_L)
+            bar(q, a, b, c, d, 0, 0.2, (*shade(TIMBER_L[:3], 0.5), 0.0))
         quad(q, (-0.35, -0.27, 0.05), (0.35, -0.27, 0.05), (0.35, 0.27, 0.05), (-0.35, 0.27, 0.05), TIMBER, (0, 0, 1))
         heap(q, 0, 0, 0.08, 0.27, 0.19, 0.07, FRUIT[(i * 2 + 1) % 5] if trade == "fruit" else CLOTHS[:4], 14, rnd)
         a = math.radians(24)
         h.merge(q, np.array([[1, 0, 0, x], [0, math.cos(a), -math.sin(a), out - 0.42], [0, math.sin(a), math.cos(a), 0.36], [0, 0, 0, 1.0]]))
-        bar(h, x - 0.32, x + 0.32, out - 0.6, out - 0.2, 0, 0.26, TIMBER)
+        bar(h, x - 0.32, x + 0.32, out - 0.6, out - 0.2, 0, 0.26, (*shade(TIMBER[:3], 0.45), 0.0))
 
 
 def common(name, wide, deep, h1, h2, rise, seed, cross=True, shop=None):
