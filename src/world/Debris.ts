@@ -282,7 +282,7 @@ export class DebrisField {
       .setDensity(m.density)
       .setFriction(m.friction)
       .setRestitution(m.restitution)
-      .setCollisionGroups(groups(LAYER.DEBRIS, LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS | LAYER.PLAYER | LAYER.ENEMY | LAYER.QUERY));
+      .setCollisionGroups(groups(LAYER.DEBRIS, LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS | LAYER.PLAYER | LAYER.ENEMY | LAYER.QUERY | LAYER.FEET));
     world.createCollider(collider, body);
     return body;
   }

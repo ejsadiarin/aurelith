@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { DragonSays } from '../../audio/spatial';
-import type { MeshShape } from '../../physics/Physics';
+import type { Physics } from '../../physics/Physics';
 import { mood } from '../anime/moods';
+import { DragonBody } from './DragonBody';
 
 /* Its own space: +z is where it looks, y up, the floor under its belly at 0. The castle's: +z out of the gate, y = 0 the hall's floor. */
 
@@ -250,8 +251,9 @@ export class WhiteDragon {
   private readonly jaw = new THREE.Vector3();
   /** Somebody stands before it now. */
   near = false;
-  /** Its body has settled in a new place, or left: `null` while it is out. */
-  onSettle: ((shape: (() => MeshShape) | null) => void) | null = null;
+  /** Where it is solid; without it, it is only seen. */
+  physics: Physics | null = null;
+  private solid: DragonBody | null = null;
   /** What it does that can be heard: how strongly (0–1), and where in the world. */
   onSound: ((says: DragonSays, strength: number, at: THREE.Vector3) => void) | null = null;
   /** Its breath: 1 while it draws in, -1 while it lets go. */
@@ -259,7 +261,6 @@ export class WhiteDragon {
   private lungs = 0;
   /** How quickly the wings beat now (radians a second). */
   private pace = 0;
-  private settled: 'awake' | 'tended' | 'asleep' | 'out' | '' = '';
   private body: THREE.SkinnedMesh | null = null;
   private readonly breath = { value: 0 };
   private readonly hide = dragonHide(this.breath);
@@ -352,6 +353,7 @@ export class WhiteDragon {
       this.headDown = -Math.asin(head.dir.y);
       this.findJaw(head);
     }
+    if (this.body) this.solid = new DragonBody(this.body, this.joints.map((j) => ({ bone: j.bone, turn: j.rest, at: j.bone.getWorldPosition(new THREE.Vector3()) })));
     this.group.add(model);
     this.pose(0);
   }
@@ -455,11 +457,10 @@ export class WhiteDragon {
     // The model turns about its heart.
     this.group.quaternion.copy(this.turn);
     this.group.position.copy(HEART).applyQuaternion(this.turn).negate().add(HEART).add(this.at);
-    const now = !this.home ? 'out' : this.asleep === 1 ? 'asleep' : this.tend === 1 ? 'tended' : this.asleep === 0 && this.tend === 0 && this.doing === 'rest' ? 'awake' : this.settled;
-    if (now !== this.settled) {
-      this.settled = now;
-      this.onSettle?.(now === 'out' ? null : this.shape);
-    }
+    if (!this.physics || !this.solid) return;
+    const near = this.home && DragonBody.near(hero, LAIR);
+    if (near) this.group.updateWorldMatrix(true, true);
+    this.solid.follow(this.physics, near);
   }
 
   /** Lets hear what it does, from one of its joints. */
@@ -498,16 +499,10 @@ export class WhiteDragon {
     look.down += look.downBy * dt;
   }
 
-  /** Its skin as it lies now, in the world. */
-  private readonly shape = (): MeshShape => {
-    const mesh = this.body!;
-    mesh.updateWorldMatrix(true, true);
-    mesh.skeleton.update();
-    const n = mesh.geometry.getAttribute('position').count;
-    const v = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) mesh.getVertexPosition(i, _a).applyMatrix4(mesh.matrixWorld).toArray(v, i * 3);
-    return { v, index: Uint32Array.from(mesh.geometry.index!.array) };
-  };
+  /** Whoever stands where it lays its head or a paw is moved aside. */
+  makeRoom(dt: number, feet: THREE.Vector3): boolean {
+    return this.physics !== null && this.solid !== null && this.home && this.solid.aside(dt, feet, this.physics);
+  }
 
   private act(dt: number, hour: number): void {
     const t = this.clock;

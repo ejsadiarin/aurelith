@@ -5,7 +5,7 @@ import type { Piece } from '../anime/Places';
 import { mood } from '../anime/moods';
 import { daylight } from '../anime/royal';
 import { waxed } from '../anime/AirPass';
-import { LAIR, WhiteDragon } from './WhiteDragon';
+import { WhiteDragon } from './WhiteDragon';
 
 /** Metres from the gate's veil at which it begins to clear, and at which it is gone. */
 const VEIL = { from: 46, to: 17 } as const;
@@ -67,16 +67,7 @@ export class RoyalHall {
   /** The dragon moves in. */
   raiseDragon(gltf: GLTF, physics: Physics): WhiteDragon {
     const dragon = new WhiteDragon(gltf, this.ember);
-    const c = this.outside.localToWorld(LAIR.clone());
-    let made: Array<Parameters<Physics['removeCollider']>[0]> = [];
-    let stop = (): void => {};
-    dragon.onSettle = (shape) => {
-      stop();
-      for (const collider of made) physics.removeCollider(collider);
-      made = [];
-      const mine = made;
-      stop = shape ? physics.addTrimeshLater({ x: c.x, z: c.z, r: 14 }, shape, undefined, (collider) => void mine.push(collider)) : () => {};
-    };
+    dragon.physics = physics;
     this.outside.add(dragon.group);
     return (this.dragon = dragon);
   }

@@ -109,6 +109,7 @@ export class Game extends SettingsLayer {
       this.flyPilot(dt);
       this.updateTidalMode(dt);
       this.playerSpeed = this.updateMovement(this.bodyTime(dt));
+      this.world.makeRoom(dt, this.playerPos);
       this.updateFacing(this.bodyTime(dt));
       this.updateCombatState(dt);
       this.updateVerbs(dt);

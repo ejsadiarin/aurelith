@@ -140,8 +140,8 @@ const SMALL_VOLUME = 0.05;
 const MAX_HULL_POINTS = 48;
 /** Loose pieces' hulls shrink toward their centre by this much (see addPiece). */
 const HULL_INSET = 0.95;
-const LOOSE_FILTER = LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS | LAYER.PLAYER | LAYER.ENEMY | LAYER.QUERY | LAYER.DASH | LAYER.MEMBER;
-const MEMBER_FILTER = LAYER.PLAYER | LAYER.ENEMY | LAYER.QUERY | LAYER.DASH | LAYER.PROJECTILE | LAYER.PROP;
+const LOOSE_FILTER = LAYER.TERRAIN | LAYER.STATIC | LAYER.PROP | LAYER.DEBRIS | LAYER.PLAYER | LAYER.ENEMY | LAYER.QUERY | LAYER.DASH | LAYER.FEET | LAYER.MEMBER;
+const MEMBER_FILTER = LAYER.PLAYER | LAYER.ENEMY | LAYER.QUERY | LAYER.DASH | LAYER.FEET | LAYER.PROJECTILE | LAYER.PROP;
 /** Slant of the default cut (rad from horizontal): it falls away from the hero. */
 const SLANT = 0.5;
 /** Fresh cuts are slick (s): a severed top slides off instead of sticking. */

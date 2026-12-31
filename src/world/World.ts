@@ -750,6 +750,11 @@ export class World {
     return this.capital?.royal.dragon ?? null;
   }
 
+  /** #282: whoever stands where the dragon lays its head is moved aside. */
+  makeRoom(dt: number, feet: THREE.Vector3): void {
+    if (this.zoneId === 'valley') this.dragon?.makeRoom(dt, feet);
+  }
+
   private capital: CapitalScene | null = null;
   private people: readonly Person[] = [];
   /** #266: Caldrath's people, once somebody has come near. */
