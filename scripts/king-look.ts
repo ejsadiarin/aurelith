@@ -36,6 +36,8 @@ const SHOTS: Array<[string, Place, boolean, P, P, P]> = [
   ['arm-front', 'throne', false, [0, 0, 9], [-0.2, 1.9, 2.3], [-0.2, 1.6, 0.4]],
   ['arm-side', 'throne', false, [0, 0, 9], [-1.5, 2.2, 1.7], [-0.2, 1.65, 0.4]],
   ['arm-right', 'throne', false, [0, 0, 9], [1.1, 1.9, 1.8], [-0.2, 1.6, 0.4]],
+  ['head-front', 'throne', false, [0, 0, 9], [-0.75, 2.15, 1.75], [-0.7, 2.0, 0.2]],
+  ['head-left', 'throne', false, [0, 0, 9], [-2.4, 2.3, 1.4], [-0.6, 1.95, 0.2]],
   ['grave-front', 'throne', true, [0, 0, 9], [0, 2.1, 4.6], [0, 1.95, 0]],
   ['grave-left', 'throne', true, [0, 0, 9], [3.4, 2.5, 2.4], [0, 1.9, 0]],
   ['grave-near', 'throne', true, [0, 0, 4], [0.1, 2.2, 2.0], [0, 2.3, 0]],
