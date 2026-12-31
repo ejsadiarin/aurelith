@@ -131,6 +131,15 @@ def seawall(s, a, b, out, lite, seed=0, foot=-8.0, batter=0.07, top=-0.28, furni
         s.add(np.array([at(u, z + 0.01, r * 0.9), *ring]), [[0, 1 + i, 1 + (i + 1) % 5] for i in range(5)], np.array([c(0x5A5A50)] + [c(0xB9B4A2)] * 5), n=np.tile(out, (6, 1)))
 
 
+def pillar(s, x, y, lite, r=0.42):
+    """A stout round corner of stone from the sea bed to the coping: where two walls meet at an angle it closes the joint."""
+    n = 5 if lite else 8
+    zs = [-8.0, SEA - 0.5, SEA + 0.1, SEA + 0.45, SEA + 0.72, SEA + 1.05, -0.3]
+    for z0, z1 in zip(zs, zs[1:]):
+        spin(s, [(r * (1.0 - 0.055 * z0), z0), (r * (1.0 - 0.055 * z1), z1)], n, (*soaked(k_(QUAY, 0.96), (x, y, (max(z0, SEA - 0.9) + z1) / 2), 3)[:3], 0.0), (x, y, 0))
+    spin(s, [(r * 1.28, -0.3), (r * 1.3, -0.02), (r * 1.18, 0.05), (0.001, 0.06)], n, k_(COPING, 0.97), (x, y, 0), smooth_=False)
+
+
 def floor(s, x0, x1, y0, y1, lite, seed=0, z=0.02):
     """Laid slabs with great soft stains on them."""
     nx, ny = (1, 1) if lite else (max(1, round((x1 - x0) / 0.9)), max(1, round((y1 - y0) / 0.9)))
@@ -259,6 +268,8 @@ def pier_end(lite):
         d = unit(np.array(b, float) - np.array(a, float))
         # The line runs so that the sea lies on its right hand.
         seawall(s, a, b, (d[1], -d[0]), lite, 31 + i)
+    for x, y in line[1:-1]:
+        pillar(s, x * 0.955, -2.3 + (y + 2.3) * 0.955, lite)
     floor(s, -2.5, 2.5, 1.25, 6, lite, 9)
     ring = [(-2.55, 1.25), (-4.0, -0.3), (-4.0, -4.0), (-2.5, -5.5), (2.5, -5.5), (4.0, -4.0), (4.0, -0.3), (2.55, 1.25)]
     v = np.array([(0, -2.3, 0.02)] + [(x * k, -2.3 + (y + 2.3) * k, 0.02) for k in (0.5, 1.0) for x, y in ring])
@@ -308,6 +319,10 @@ def quay(lite, steps=False):
         floor(s, a, b, 0.5, deep + 0.5, lite, k)
     seawall(s, (x0, deep), (x1, deep), (0, -1), lite, 63, foot=-3.2, batter=0.0, furnish=False)
     floor(s, -6, 6, deep + 0.5, 3, lite, 14)
+    for x in (x0 - 0.12, x1 + 0.12):
+        pillar(s, x, 0.24, lite, 0.34)
+    # The bay's upper end, down to the first treads.
+    quad(s, (x0, 0, -8), (x0, 0, 0), (x0, deep, 0), (x0, deep, -8), soaked(k_(QUAY, 0.9), (x0, 0, -0.9), 3), (1, 0, 0))
     rnd = np.random.default_rng(5)
     if lite:
         quad(s, (x0, 0, 0), (x0, deep, 0), (x0 + run, deep, low), (x0 + run, 0, low), k_(COPING, 0.9), (0.4, 0, 1))
@@ -334,7 +349,9 @@ def quay(lite, steps=False):
     bollard(s, 4.6, 1.0, lite, None, 100, 1)
     bollard(s, -4.6, 1.0, lite, None, 30)
     if not lite:
-        # A rope along the wall to hold on to.
+        # A rope along the wall to hold on to, through iron rings.
+        for i in range(1, 5):
+            iron_ring(s, turned(0, x0 + 0.2 + run * i / 4, deep - 0.02, low * i / 4 + 0.88), 0.09)
         pts = [(x0 + 0.2 + run * i / 4, deep - 0.09, low * i / 4 + 0.75) for i in range(1, 5)]
         for a, b in zip(pts, pts[1:]):
             rope(s, [a, b], 0.026, sag=0.1, many=6)
