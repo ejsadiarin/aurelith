@@ -31,19 +31,19 @@ interface Sitting {
 
 /**
  * The throne (`throne` in caldrath_hall.py): seat 1.48 high from z -0.5 to 0.48 and x ±0.56, armrests at x ±0.56…0.84, their tops 1.98, the step
- * under his feet 0.93. At ease he lies across it, face up (the owner's sketch): the head on one armrest, both knees over the other,
+ * under his feet 0.93. At ease he lies across it, face up (the owner's sketch): the neck on one armrest and the head hanging back over it, both legs over the other,
  * a hand on his belly, an arm hanging down before the seat.
  */
 export const LOUNGE: Sitting = {
-  hips: new THREE.Vector3(0.2, 1.62, 0.2),
+  hips: new THREE.Vector3(-0.13, 1.72, 0.22),
   yaw: Math.PI / 2,
   seat: {
-    turns: { pelvis: [-1.12, 0, 0], spine_02: [-0.05, 0, 0.05], neck_01: [-0.1, 0, 0.15], Head: [0, 0, 0.3] },
+    turns: { pelvis: [-0.86, 0, 0], spine_02: [-0.12, 0, 0.03], neck_01: [-0.6, 0, 0.1], Head: [-0.72, 0, 0.18] },
     limbs: {
-      thigh_l: ['calf_l', 0.1, 0.72, 0.66], calf_l: ['foot_l', 0.04, -0.1, 1], foot_l: ['ball_l', 0.2, 0.72, 0.6],
-      thigh_r: ['calf_r', -0.1, 0.78, 0.6], calf_r: ['foot_r', -0.05, -0.2, 1], foot_r: ['ball_r', -0.25, 0.62, 0.7],
+      thigh_l: ['calf_l', 0.1, 0.63, 0.77], calf_l: ['foot_l', 0.04, -0.1, 1], foot_l: ['ball_l', 0.2, 0.72, 0.6],
+      thigh_r: ['calf_r', -0.1, 0.7, 0.71], calf_r: ['foot_r', -0.05, -0.2, 1], foot_r: ['ball_r', -0.25, 0.62, 0.7],
       upperarm_l: ['lowerarm_l', 0.4, 0.3, 0.87], lowerarm_l: ['hand_l', -0.9, 0.32, 0.3], hand_l: ['middle_01_l', -0.9, -0.4, 0.2],
-      upperarm_r: ['lowerarm_r', -0.46, -0.88, 0.1], lowerarm_r: ['hand_r', -0.16, -0.97, 0.18], hand_r: ['middle_01_r', -0.08, -0.97, 0.24],
+      upperarm_r: ['lowerarm_r', -0.5, -0.86, 0.12], lowerarm_r: ['hand_r', -0.2, -0.97, 0.14], hand_r: ['middle_01_r', -0.08, -0.97, 0.24],
     },
   },
 };
@@ -64,7 +64,7 @@ export const UPRIGHT: Sitting = {
 /** Beside the dragon's chin: which way from it he stands (radians, the castle's), how far (m), how much he is turned from it, how far his hand goes to and fro. */
 export const BY_CHIN = { way: -0.75, far: 0.66, aside: -0.35, along: 0.1 };
 /** The sword leans on the throne: grip up, its point on the step. */
-export const SWORD = { at: new THREE.Vector3(-1.15, 0.91, 0.24), turn: new THREE.Euler(0, 1.35, -0.25, 'ZYX') };
+export const SWORD = { at: new THREE.Vector3(-1.17, 0.91, -0.34), turn: new THREE.Euler(0, 1.35, -0.25, 'ZYX') };
 /** The crown, forgotten on the seat when he goes out. */
 export const CROWN = { at: new THREE.Vector3(0.1, 1.5, 0.1), turn: new THREE.Euler(0.05, 0.3, 0.12) };
 /** In the city: before the market's great fountain. */
