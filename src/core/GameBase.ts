@@ -645,11 +645,17 @@ export class GameBase {
     const [{ prepareFolk, CALDRATH_FOLK }, { Crowd }] = await Promise.all([import('../visuals/hollow/AnimeKit'), import('../world/kingdom/Crowd')]);
     const kit = this.animeKit;
     const crowd = this.world.peopleCaldrath((people, ground) => new Crowd(people, ground, kit));
-    for (const who of ['man', 'woman', 'man2', 'woman2'] as const) await crowd.dress(who);
+    // Each kind takes a frame or two: with room between them nobody on the way there sees it.
+    const rest = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 150));
+    for (const who of ['man', 'woman', 'man2', 'woman2'] as const) {
+      await crowd.dress(who);
+      await rest();
+    }
     for (const who of CALDRATH_FOLK) {
       await prepareFolk(this.assets, [who]);
+      await rest();
       await crowd.dress(who);
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await rest();
     }
   }
 
