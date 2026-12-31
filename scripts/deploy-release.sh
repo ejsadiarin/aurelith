@@ -100,7 +100,8 @@ if [ "$on" = "$sha" ] && [ "$ahead" = 0 ]; then
   exit 0
 fi
 if [ -n "$on" ] && git merge-base --is-ancestor "$on" "$sha" 2>/dev/null; then
-  git log --format='      %h %s' "$on..$sha" | head -30
+  # Not `| head`: it closes the pipe on a long list, and pipefail ends the script without a word.
+  git log -n 30 --format='      %h %s' "$on..$sha"
 elif [ -n "$on" ]; then
   say "careful: the live version is not part of this one"
 fi

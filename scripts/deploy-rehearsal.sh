@@ -28,6 +28,8 @@ t 'the page is one' 0 'AURELITH one' page
 t 'again: nothing to do' 0 'already live' $R --yes
 echo '<title>AURELITH two</title>' > dist/index.html; git add -f dist/index.html; git commit -qm two
 t 'dry run changes nothing' 0 'dry run' $R --dry-run
+for i in $(seq 60); do git commit -q --allow-empty -m "$i $(printf 'x%.0s' $(seq 2000))"; done
+t 'a long list of commits does not end it' 0 'dry run' $R --dry-run
 t 'nobody to answer: stops' 1 'nobody here' $R
 t 'GitHub untouched so far' 0 '1' git rev-list --count origin/main..main
 echo b > docs/shots/a.jpg
