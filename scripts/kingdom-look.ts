@@ -147,6 +147,7 @@ const POSES: Array<[string, P, P]> = [
   ['99-seam-street', on(384, 6, 24), on(362, 0, 16)],
   ['99-seam-far', on(395, 0, 40), on(360, 6, 16)],
   ['99-seam-ring', on(338, 34, 24), on(322, 46, 16)],
+  ['99-inlay', on(341, 2, 20), on(330, 0, 16)],
   ['99-market-low', on(360, 4, 17.8), on(330, 8, 16)],
   ['99-market-steep', on(346, 4, 30), on(338, 8, 16)],
   ['46-fountain', on(347, 3.4, 17.9), on(330, -13, 21.4)],
