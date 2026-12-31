@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { AudioDirector } from '../audio/Audio';
 import { CUES, resolveCue } from '../audio/cues';
-import { dragonGain, type DragonSays } from '../audio/spatial';
+import { DRAGON_NEAR, dragonGain, type DragonSays } from '../audio/spatial';
 import { bodyCue, bodyOf, HARD_BODIES, touchOf } from '../audio/matter';
 import type { CombatEventMap, TypedEventBus } from './events';
 
@@ -124,7 +124,9 @@ export class AudioBridge {
 
   /** The dragon's breath, wings, claws and call, from where it is; nothing for whoever is too far. */
   private readonly dragonSays = (says: DragonSays, strength: number, at: THREE.Vector3): void => {
-    const gain = strength * dragonGain(says, at.distanceTo(this.host.camera.position));
+    const far = at.distanceTo(this.host.camera.position);
+    if (far < DRAGON_NEAR) this.host.audio.loadPlace();
+    const gain = strength * dragonGain(says, far);
     if (gain <= 0) return;
     const deep = (says === 'in' || says === 'out') && this.host.dragon!()!.state().asleep > 0.5;
     this.host.audio.cue(`dragon:${says}${deep ? ':asleep' : ''}`, { at, gain, aside: true });

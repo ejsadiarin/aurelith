@@ -1,4 +1,3 @@
-import bootTiles from './bootTiles.json';
 import type { HeightJob } from './heights.worker';
 import { COARSE, FINE, coarseGround, readyTiles } from './HeightStore';
 import { TERRAIN_SIZE } from '../Terrain';
@@ -8,13 +7,14 @@ const BATCH = 6;
 /**
  * #217: building the world asks for the height of some hundred thousand points, on the thread that draws the page.
  * Which tiles it will want is known (`scripts/boot-tiles.ts` writes them down), so the other cores work them out
- * while the files are still coming. A tile that is missing here is simply worked out on the spot, as before.
+ * while the files are still coming; the kingdom's (`kingdomTiles.json`) behind the title, before it is laid out. A tile that is missing here is simply worked out on the spot, as before.
  */
-export function heightsAhead(): Promise<void> {
+export function heightsAhead(tiles: readonly number[]): Promise<void> {
   if (typeof Worker === 'undefined') return Promise.resolve();
   const jobs: HeightJob[] = [];
-  for (let i = 0; i < bootTiles.length; i += BATCH) jobs.push({ tiles: bootTiles.slice(i, i + BATCH) });
-  const rows = Array.from({ length: TERRAIN_SIZE / FINE / COARSE + 1 }, (_, j) => j);
+  for (let i = 0; i < tiles.length; i += BATCH) jobs.push({ tiles: tiles.slice(i, i + BATCH) });
+  // The far land's coarse grid once, with the first tiles.
+  const rows = coarseGround.rows.length > 0 ? [] : Array.from({ length: TERRAIN_SIZE / FINE / COARSE + 1 }, (_, j) => j);
   for (let j = 0; j < rows.length; j += BATCH * 4) jobs.push({ rows: rows.slice(j, j + BATCH * 4) });
   const hands = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
   const workers: Worker[] = [];

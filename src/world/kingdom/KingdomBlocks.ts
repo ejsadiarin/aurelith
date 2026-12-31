@@ -28,11 +28,12 @@ export class KingdomBlocks {
   readonly city: readonly Stand[];
   /** Who lives there, for `Crowd`. */
   readonly people: readonly Person[];
+  private readonly ways: readonly Paving[];
   private readonly paving = masonry('ways');
   private readonly water = new THREE.MeshStandardMaterial({ color: 0x3f9fc4, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.86 });
   private readonly material = masonry('castle');
 
-  constructor(physics: Physics, ground: (x: number, z: number) => number, royal: Royal) {
+  constructor(physics: Physics, private readonly ground: (x: number, z: number) => number, royal: Royal) {
     this.group.name = 'kingdom-blocks';
     this.paving.side = THREE.DoubleSide;
     this.paving.polygonOffset = true;
@@ -81,7 +82,7 @@ export class KingdomBlocks {
       physics.addTrimeshLater({ x: center.x, z: center.z, r: radius }, (): MeshShape => ({ v: Float32Array.from(position), index: Uint32Array.from({ length: position.length / 3 }, (_, i) => i) }));
     }
     for (const s of Object.values(shapes)) s.dispose();
-    this.pave(plan.paving, ground);
+    this.ways = plan.paving;
     for (const p of plan.pools) {
       const g = new THREE.RingGeometry(p.inner, p.r, p.inner ? 160 : 28).rotateX(-Math.PI / 2);
       const mesh = new THREE.Mesh(g, this.water);
@@ -90,8 +91,9 @@ export class KingdomBlocks {
     }
   }
 
-  /** Slabs laid on the land, a hand above it: only to look at. */
-  private pave(paving: readonly Paving[], ground: (x: number, z: number) => number): void {
+  /** Slabs laid on the land, a hand above it: only to look at. A step of its own, so that the title can draw in between. */
+  pave(): void {
+    const { ways: paving, ground } = this;
     const cells = new Map<string, number[]>();
     const { x: cx, z: cz } = KINGDOM.capital;
     const along = ([x, z]: number[]): number => (x - cx) * AXIS.x + (z - cz) * AXIS.z;

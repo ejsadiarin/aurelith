@@ -14,6 +14,7 @@
  *   AUDIO_ONLY=audition,mix,blows,stress   # parts of it; give each its own AUDIO_PORT to run them side by side
  */
 import { readdirSync, statSync } from 'node:fs';
+import { PLACE_FAMILIES, SAMPLE_FAMILIES } from '../src/audio/cues';
 import { closeBrowser, captureErrors, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
 interface AudioState {
@@ -38,9 +39,13 @@ const fail = (m: string): void => {
 
 const dir = 'public/assets/audio/sfx';
 const files = readdirSync(dir).filter((f) => f.endsWith('.ogg'));
-const bytes = files.reduce((sum, f) => sum + statSync(`${dir}/${f}`).size, 0);
-if (bytes <= 6 * 1024 * 1024) ok(`audio payload ${(bytes / 1024 / 1024).toFixed(2)} MB in ${files.length} CC0 Ogg files (≤ 6 MB)`);
-else fail(`audio payload ${(bytes / 1024 / 1024).toFixed(2)} MB > 6 MB`);
+const placed = (f: string): boolean => PLACE_FAMILIES.some((p) => f.startsWith(`${p}_`));
+const weigh = (list: string[]): number => list.reduce((sum, f) => sum + statSync(`${dir}/${f}`).size, 0);
+const MB = 1024 * 1024;
+const [bytes, placeBytes] = [weigh(files.filter((f) => !placed(f))), weigh(files.filter(placed))];
+const sizes = `${(bytes / MB).toFixed(2)} MB for everybody (≤ 6), ${(placeBytes / MB).toFixed(2)} MB more near the dragon (≤ 0.5)`;
+if (bytes <= 6 * MB && placeBytes <= 0.5 * MB) ok(`audio payload: ${sizes}, ${files.length} CC0 Ogg files`);
+else fail(`audio payload: ${sizes}`);
 
 const preview = await startPreview(Number(process.env.AUDIO_PORT ?? 4199));
 const browser = await launchChromium(false);
@@ -59,6 +64,16 @@ try {
   }
   if (s.running && s.samples.state === 'ready') ok(`WebAudio running; samples ${s.samples.buffers} buffers in ${s.samples.families} families (${(s.samples.bytes / 1024).toFixed(0)} KB fetched lazily after the first gesture)`);
   else fail(`audio not ready: running ${s.running}, samples ${s.samples.state}`);
+  // The dragon's sounds stay away until somebody comes near it, and then all of them arrive.
+  if (s.samples.bytes === bytes) ok('nothing of a single place is fetched at the start');
+  else fail(`fetched ${s.samples.bytes} bytes at the start, expected ${bytes}`);
+  await debug(page, '__a.audio.loadPlace()');
+  for (let i = 0; i < 40 && s.samples.families < Object.keys(SAMPLE_FAMILIES).length; i++) {
+    await page.waitForTimeout(100);
+    s = await state();
+  }
+  if (s.samples.families === Object.keys(SAMPLE_FAMILIES).length) ok('near the dragon its sounds are fetched as well');
+  else fail(`only ${s.samples.families} sample families after coming near the dragon`);
 
   if (runs('audition')) {
     // Audition every cue (the Training Grounds fold plays the same call).

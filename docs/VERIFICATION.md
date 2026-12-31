@@ -125,7 +125,7 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   damage per focus of each new art within ±25 % of the existing arts' median. Shots → `docs/shots/25/`. `tests/animeArts.test.ts`.
   `ARTS_ONLY=loadout,sheet,hundredfold,corona,moonfang,world,balance`. `__a.loadout.{get,set,reset,open}`,
   `__a.arts.{state,coronaPress,resetCorona,face,cost}`.
-- Audio (#17): `npm run audio:check` (production preview, real WebAudio, Training Grounds): payload ≤ 6 MB, the sample
+- Audio (#17): `npm run audio:check` (production preview, real WebAudio, Training Grounds): payload ≤ 6 MB for everybody, the dragon's sounds only near it (`PLACE_FAMILIES`), the sample
   library loads after the first gesture, every cue auditions (Training panel → Audio audition), Hollow Purple and
   Honoikazuchi duck music/ambience to −10 dB with the 75 ms SFX gate and music low-pass (bus-gain log printed), a source to
   the camera's left is heard on the left (stereo-side maths + an offline PannerNode render), 120 cues in 3 s stay ≤ 32 voices

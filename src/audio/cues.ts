@@ -132,9 +132,12 @@ export const SAMPLE_FAMILIES = {
 
 export type SampleFamily = keyof typeof SAMPLE_FAMILIES;
 
-/** Families the combat group loads lazily (everything but UI and steps loads with it). */
+/** Families heard in one place only: fetched when somebody comes within earshot of it (`AudioDirector.loadPlace`), never at the start. */
+export const PLACE_FAMILIES = (Object.keys(SAMPLE_FAMILIES) as SampleFamily[]).filter((f) => f.startsWith('dragon_'));
+
+/** Families the combat group loads lazily (everything but UI, steps and the places' own loads with it). */
 export const COMBAT_FAMILIES = (Object.keys(SAMPLE_FAMILIES) as SampleFamily[]).filter(
-  (f) => !f.startsWith('ui_') && !f.startsWith('step_'),
+  (f) => !f.startsWith('ui_') && !f.startsWith('step_') && !PLACE_FAMILIES.includes(f),
 );
 
 export type SynthLayer =

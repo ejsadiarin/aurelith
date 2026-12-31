@@ -33,6 +33,8 @@ export function distanceGain(distance: number): number {
 
 /** What the white dragon says (#265), and how far each carries: metres to half its strength, and to silence. */
 export const DRAGON_REACH = { in: [12, 32], out: [12, 32], wing: [38, 240], claw: [16, 80], land: [34, 200], call: [170, 950] } as const;
+/** From here on its sounds are fetched: well before the farthest of them, the call, can be heard. */
+export const DRAGON_NEAR = 1200;
 export type DragonSays = keyof typeof DRAGON_REACH;
 
 /** How loud something of the dragon's is at this distance, as a gain for its cue: the panner's own fall is taken out, so that silence is silence. */

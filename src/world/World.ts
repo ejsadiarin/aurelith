@@ -85,7 +85,8 @@ import { BELL, bellGrass, bellPaved } from './highbell';
 import { CapitalScene } from './kingdom/CapitalScene';
 import { KingdomBlocks } from './kingdom/KingdomBlocks';
 import { KINGDOM, kingdomFloor, kingdomSeen, type Royal, type Stand } from './kingdom/plan';
-import { paws } from './kingdom/paws';
+import { heightsAhead } from './terrain/heightsAhead';
+import { paws, type Paws } from './kingdom/paws';
 import type { Crowd } from './kingdom/Crowd';
 import type { Person } from './kingdom/people';
 import type { Voice } from './kingdom/voices';
@@ -688,6 +689,32 @@ export class World {
     this.valleyGroups.push(this.home.group);
   }
 
+  /**
+   * #264: the country's plan in stone: walls, bridges, roads, the gateway behind Highbell. Two kilometres from where everybody
+   * starts, so it is laid out behind the title (`GameBase.raiseCaldrath`), its paving in a breath of its own; not in the picture yet.
+   */
+  async raiseKingdom(tiles: readonly number[]): Promise<THREE.Group> {
+    // Its land first: heights on the other cores, its roads and waters here in small bites meanwhile.
+    await Promise.all([heightsAhead(tiles), this.terrainField.finishFarMask()]);
+    const royal = new URLSearchParams(location.search).get('royal') as Royal | null;
+    const kingdom = new KingdomBlocks(this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), royal ?? 'built');
+    this.city = kingdom.city;
+    this.people = kingdom.people;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    kingdom.pave();
+    this.kingdom.name = 'kingdom';
+    for (const mesh of [...kingdom.group.children]) {
+      const ball = mesh instanceof THREE.Mesh && mesh.geometry.boundingSphere;
+      if (ball && ball.center.x + mesh.position.x + ball.radius < KINGDOM.hall.from) this.kingdom.add(mesh);
+    }
+    this.gateway = kingdom.group;
+    return kingdom.group;
+  }
+
+  /** What of it lies at Highbell and is seen from the coast. */
+  private gateway: THREE.Group | null = null;
+  private kingdomStands = false;
+
   /** #265: the capital's finished streets. */
   raiseCapital(files: ReadonlyArray<GLTF | null>, dragon: GLTF | null = null): THREE.Group | null {
     if (!files[0]) return null;
@@ -699,6 +726,8 @@ export class World {
 
   /** Its programs are built: into the picture with it. */
   showCapital(): void {
+    if (this.gateway) this.group.add(this.gateway);
+    this.kingdomStands = true;
     if (!this.raised) return;
     this.capital = this.raised;
     this.group.add(this.capital.group);
@@ -777,16 +806,6 @@ export class World {
       stand: (name, x, y, z, yaw, scale) => void places.stand(name, x, y, z, yaw, scale),
     });
     this.group.add(this.highbell.group);
-    const royal = new URLSearchParams(location.search).get('royal') as Royal | null;
-    const kingdom = new KingdomBlocks(this.valleyPhysics, (x, z) => this.terrainField.heightAt(x, z), royal ?? 'built');
-    this.city = kingdom.city;
-    this.people = kingdom.people;
-    this.group.add(kingdom.group);
-    this.kingdom.name = 'kingdom';
-    for (const mesh of [...kingdom.group.children]) {
-      const ball = mesh instanceof THREE.Mesh && mesh.geometry.boundingSphere;
-      if (ball && ball.center.x + mesh.position.x + ball.radius < KINGDOM.hall.from) this.kingdom.add(mesh);
-    }
     this.valleyGroups.push(this.highbell.group);
     const t = this.terrainField;
     this.verge = new Verge({ ground: (x, z) => t.heightAt(x, z), road: (x, z) => t.pathEdge(x, z), water: (x, z) => t.waterMask(x, z, 0.3), wind: this.flora.windUniforms, focus: this.vergeEye });
@@ -862,13 +881,15 @@ export class World {
   raiseCreatures(models: ReadonlyMap<CreatureKind, GLTF>): void {
     if (this.creatures || models.size === 0) return;
     const t = this.terrainField;
-    const city = paws(this.city);
+    // The city comes later than its animals: until it stands, its land is land like any other.
+    let known: Paws | null = null;
+    const city = (): Paws | null => (known ??= this.city.length > 0 ? paws(this.city) : null);
     this.creatures = new Creatures(models, {
       water: (x, z) => this.waterAt(x, z),
       roofs: () => this.destruction.marks('chimney'),
-      ground: (x, z) => t.heightAt(x, z) + city.floor(x, z),
-      road: (x, z) => city.floor(x, z) > 0 || t.pathEdge(x, z) < 0.2,
-      open: (x, z, bulk) => city.open(x, z, bulk) ?? (t.waterMask(x, z, 0.1) < 0.02 && this.walkable(x, z, bulk) && !this.scatterField?.trunkAt(x, z, bulk) && this.destruction.matterAt(x, z) === null),
+      ground: (x, z) => t.heightAt(x, z) + (city()?.floor(x, z) ?? 0),
+      road: (x, z) => (city()?.floor(x, z) ?? 0) > 0 || t.pathEdge(x, z) < 0.2,
+      open: (x, z, bulk) => city()?.open(x, z, bulk) ?? (t.waterMask(x, z, 0.1) < 0.02 && this.walkable(x, z, bulk) && !this.scatterField?.trunkAt(x, z, bulk) && this.destruction.matterAt(x, z) === null),
     });
     this.group.add(this.creatures.group);
     this.valleyGroups.push(this.creatures.group);
@@ -1974,6 +1995,7 @@ export class World {
    * its dragon or sorts its houses for a hero at the coast. From high up one sees over them.
    */
   private showKingdom(): void {
+    if (!this.kingdomStands) return;
     const { x, y, z } = this.seenAt;
     const near = kingdomSeen(x, y, z);
     for (const group of [this.capital?.group, this.kingdom]) {
@@ -1983,8 +2005,8 @@ export class World {
     }
   }
 
-  /** Its paving, roads and blocks behind the hall; what lies at Highbell stays. */
-  private readonly kingdom = new THREE.Group();
+  /** Its paving, roads and blocks behind the hall; what lies at Highbell stays (`gateway`). */
+  readonly kingdom = new THREE.Group();
 
   /** #240: right before a frame is drawn: trees and rocks nobody sees are left out. */
   cullScatter(camera: THREE.Camera): void {

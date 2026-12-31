@@ -23,6 +23,7 @@ import { gpuName, isIntegrated, isSoftware, noteIntegrated, noteSoftware } from 
 import { initPhysics } from './physics/Physics';
 import { prefetchBoot, prefetchCode } from './assets/prefetch';
 import { heightsAhead } from './world/terrain/heightsAhead';
+import bootTiles from './world/terrain/bootTiles.json';
 import { vrmRigRequested } from './visuals/vrm/flag';
 
 loadIcons(import.meta.env.BASE_URL ?? '/');
@@ -106,7 +107,7 @@ async function boot(): Promise<void> {
     setBootProgress(0.04, 'Waking the old laws');
     prefetchBoot(vrmRigRequested());
     if (vrmRigRequested()) prefetchCode();
-    const heights = heightsAhead();
+    const heights = heightsAhead(bootTiles);
     // Rapier's WASM (#5) must be ready before the world builds its colliders.
     await initPhysics();
     setBootProgress(0.08, 'Raising the valley');

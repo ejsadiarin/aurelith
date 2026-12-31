@@ -18,6 +18,8 @@ import { inland, landDistance, MOVED, rimAt, RIVERS, ROADS, type RiverNode } fro
 /** The whole map (#136): 3 km, a multiple of the largest chunk (512 m); the old 220 m valley is its heart. */
 export const TERRAIN_SIZE = 6144;
 export const TERRAIN_HALF = TERRAIN_SIZE / 2;
+/** Roads and waters this far out are painted before the title stands; the rest of the land behind it (`finishFarMask`). */
+const FAR_AT_START = 1280;
 /** Half extent of the valley's rampart ring (the original 220 m map). */
 export const RING_HALF = 110;
 
@@ -1328,13 +1330,37 @@ export class Terrain {
   /** The same for all of an open world, 4 m a texel: roads and rivers seen from afar. */
   private buildFarMask(): WorldField {
     const half = this.half - 256;
-    return this.bakeAll(new WorldField(-half, -half, half, half, 4));
+    const field = new WorldField(-half, -half, half, half, 4);
+    for (let j = 0; j < field.depth; j++) if (Math.abs(field.z(j)) <= FAR_AT_START) this.bakeRow(field, j, (x) => Math.abs(x) <= FAR_AT_START);
+    field.texture.needsUpdate = true;
+    return field;
+  }
+
+  /** The far mask beyond `FAR_AT_START`, a few rows at a time between the title's frames (#274). */
+  async finishFarMask(): Promise<void> {
+    const render = this.render;
+    if (!render?.window || this.half - 256 <= FAR_AT_START) return;
+    const field = render.paint;
+    let since = performance.now();
+    for (let j = 0; j < field.depth; j++) {
+      const inner = Math.abs(field.z(j)) <= FAR_AT_START;
+      this.bakeRow(field, j, (x) => !inner || Math.abs(x) > FAR_AT_START);
+      if (performance.now() - since < 5) continue;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      since = performance.now();
+    }
+    field.texture.needsUpdate = true;
   }
 
   private bakeAll(field: WorldField): WorldField {
-    for (let j = 0; j < field.depth; j++) for (let i = 0; i < field.width; i++) this.bakeMask(field.x(i), field.z(j), field.data, (j * field.width + i) * 4);
+    for (let j = 0; j < field.depth; j++) this.bakeRow(field, j);
     field.texture.needsUpdate = true;
     return field;
+  }
+
+  private bakeRow(field: WorldField, j: number, wanted?: (x: number) => boolean): void {
+    const z = field.z(j);
+    for (let i = 0; i < field.width; i++) if (!wanted || wanted(field.x(i))) this.bakeMask(field.x(i), z, field.data, (j * field.width + i) * 4);
   }
 
   /** One texel: trodden path, water's bed, shore. */

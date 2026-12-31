@@ -74,6 +74,7 @@ import { LocomotionModel } from '../game/Locomotion';
 import { AssetLoader } from '../assets/AssetLoader';
 import { ASSET_INDEX, type AssetGroup } from '../assets/AssetManifest';
 import { SettingsStore } from './settings';
+import kingdomTiles from '../world/terrain/kingdomTiles.json';
 import type { InputGuards } from './KeyboardCapture';
 import { BindingMap, keyLabel, type ActionId } from './bindings';
 import type { Afterimages } from '../visuals/Afterimages';
@@ -617,6 +618,7 @@ export class GameBase {
    */
   raiseCaldrath(): Promise<void> {
     return (this.caldrath ??= (async () => {
+      const land = await this.world.raiseKingdom(kingdomTiles);
       const files: Array<GLTF | null> = [];
       // One after another: each is unpacked in a piece.
       for (const part of ['', '-castle', '-market', '-way', '-dragon']) {
@@ -626,12 +628,11 @@ export class GameBase {
       }
       const dragon = files.pop() ?? null;
       const group = this.world.raiseCapital(files, dragon);
-      if (!group) return;
       const previous = this.renderer.getRenderTarget();
       this.renderer.setRenderTarget(this.postFx.composer.inputBuffer);
-      const built = this.renderer.compileAsync(group, this.camera, this.scene);
+      const built = [land, this.world.kingdom, group].flatMap((part) => (part ? [this.renderer.compileAsync(part, this.camera, this.scene)] : []));
       this.renderer.setRenderTarget(previous);
-      await built.catch(() => undefined);
+      await Promise.all(built).catch(() => undefined);
       this.world.showCapital();
     })());
   }
@@ -1637,10 +1638,12 @@ export class GameBase {
     init: () => void;
     beds: typeof measureBeds;
     place: AudioDirector['renderPlace'];
+    loadPlace: () => void;
   } {
     return {
       beds: measureBeds,
       place: (...args) => this.audio.renderPlace(...args),
+      loadPlace: () => this.audio.loadPlace(),
       init: () => this.audio.init(),
       state: () => this.audio.debugState(),
       cues: () => [...CUE_IDS],

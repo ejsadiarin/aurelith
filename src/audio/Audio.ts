@@ -1,6 +1,6 @@
 import { BossMusic } from './music/BossMusic';
 import { renderPlace, Soundscape, type Surroundings } from './Soundscape';
-import { CUES, COMBAT_FAMILIES, SAMPLE_FAMILIES, cueTrim, type SampleFamily } from './cues';
+import { CUES, COMBAT_FAMILIES, PLACE_FAMILIES, SAMPLE_FAMILIES, cueTrim, type SampleFamily } from './cues';
 import { ChargeVoice, layerSeconds, playLayer, type CueSource } from './cuePlayer';
 import { makeSynthCtx, noise as synthNoise, tone as synthTone } from './synth';
 import { airCutoff, makePanner, placeListener, type Vec3 } from './spatial';
@@ -140,6 +140,8 @@ export class AudioDirector {
   private source: CueSource | null = null;
   private readonly samples = new Map<SampleFamily, AudioBuffer[]>();
   private samplesBytes = 0;
+  /** The one place with sounds of its own has been asked for (`loadPlace`). */
+  private placeAsked = false;
   private samplesState: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
   private hrtf = true;
   private readonly listenerAt: Vec3 = { x: 0, y: 0, z: 0 };
@@ -1009,31 +1011,41 @@ export class AudioDirector {
   private async loadSamples(ctx: AudioContext): Promise<void> {
     if (this.samplesState !== 'idle') return;
     this.samplesState = 'loading';
-    const base = `${import.meta.env?.BASE_URL ?? '/'}assets/audio/sfx/`;
     // UI and footsteps first (small); the combat group follows lazily.
     const all = Object.keys(SAMPLE_FAMILIES) as SampleFamily[];
-    const order = [...all.filter((f) => !COMBAT_FAMILIES.includes(f)), ...COMBAT_FAMILIES];
+    const order = [...all.filter((f) => !COMBAT_FAMILIES.includes(f) && !PLACE_FAMILIES.includes(f)), ...COMBAT_FAMILIES];
     let loaded = 0;
-    for (const family of order) {
-      const list: AudioBuffer[] = [];
-      await Promise.all(
-        Array.from({ length: SAMPLE_FAMILIES[family] }, async (_, i) => {
-          try {
-            const res = await fetch(`${base}${family}_${i}.ogg`);
-            if (!res.ok) return;
-            const bytes = await res.arrayBuffer();
-            this.samplesBytes += bytes.byteLength;
-            list[i] = await ctx.decodeAudioData(bytes);
-            loaded++;
-          } catch {
-            // Procedural fallback: the synth layers of every cue still play.
-          }
-        }),
-      );
-      const ok = list.filter(Boolean);
-      if (ok.length) this.samples.set(family, ok);
-    }
+    for (const family of order) loaded += await this.loadFamily(ctx, family);
     this.samplesState = loaded > 0 ? 'ready' : 'failed';
+  }
+
+  /** The sounds of one place (`PLACE_FAMILIES`), once somebody is near enough to hear them soon. Safe to call again and again. */
+  loadPlace(): void {
+    const ctx = this.engine?.ctx;
+    if (!ctx || this.placeAsked) return;
+    this.placeAsked = true;
+    for (const family of PLACE_FAMILIES) void this.loadFamily(ctx, family);
+  }
+
+  private async loadFamily(ctx: AudioContext, family: SampleFamily): Promise<number> {
+    const base = `${import.meta.env?.BASE_URL ?? '/'}assets/audio/sfx/`;
+    const list: AudioBuffer[] = [];
+    await Promise.all(
+      Array.from({ length: SAMPLE_FAMILIES[family] }, async (_, i) => {
+        try {
+          const res = await fetch(`${base}${family}_${i}.ogg`);
+          if (!res.ok) return;
+          const bytes = await res.arrayBuffer();
+          this.samplesBytes += bytes.byteLength;
+          list[i] = await ctx.decodeAudioData(bytes);
+        } catch {
+          // Procedural fallback: the synth layers of every cue still play.
+        }
+      }),
+    );
+    const ok = list.filter(Boolean);
+    if (ok.length) this.samples.set(family, ok);
+    return ok.length;
   }
 
   /** Claim one of 32 voices; when full, steal a lower-priority one (fade) or refuse. */
