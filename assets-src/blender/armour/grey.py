@@ -841,7 +841,7 @@ def main():
         # Tips and poles leave triangles of no size behind.
         q = v[f]
         f = f[np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) > 1e-10]
-        table.append(dict(name=p.name + ("-r" if mirrored else ""), bone=p.bone if not p.mirror or p.bone.split(">")[0].split("/")[0] in CENTRE else sided(p.bone, "right" if mirrored else "left"), vertices=[k, k + len(v)], triangles=len(f)))
+        table.append(dict(name=p.name + ("-r" if mirrored else ""), bone=p.bone if not p.mirror else sided(p.bone, "right" if mirrored else "left"), vertices=[k, k + len(v)], triangles=len(f)))
         tris[p.name] = tris.get(p.name, 0) + len(f)
         V.append(v), W.append(n), T.append(t), F.append(f + k)
         k += len(v)
