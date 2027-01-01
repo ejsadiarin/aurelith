@@ -87,9 +87,9 @@ const browed = (color: string, strong = 1): Grade => (data, w, h) => {
     });
   }
 };
-/** The Hollow's eyes lie in black: all of the sample's line, its faint fringe as well, passes the cut. */
-const lined: Grade = (data) => {
-  for (let i = 0; i < data.length; i += 4) data.set([18, 10, 20, Math.min(255, data[i + 3] * 6)], i);
+/** The line of the eyes: how much of the sample's faint fringe passes the cut as well. The Hollow's eyes lie in black. */
+const lined = (strong: number): Grade => (data) => {
+  for (let i = 0; i < data.length; i += 4) data.set([18, 10, 20, Math.min(255, data[i + 3] * strong)], i);
 };
 /** Their strength at the nose, px of the sample's 256. */
 const BROW = 40;
@@ -124,7 +124,7 @@ export function sheet(p: Paint, name: string, look: Look): Recipe['sheets'] {
     { paint: p.swatches(...new Array<string>(8).fill(look.eyes[1])), rect: [640, 0, 128, 64], outline: 0 },
     { material: /EyeIris/, rect: [640, 64, 128, 64], outline: 0, grade: p.ramp([[0, look.eyes[0]], [0.35, look.eyes[1]], [1, '#fff4d8']]) },
     { material: /EyeWhite/, rect: [768, 0, 128, 64], outline: 0, grade: p.multiply(look.folk ? '#fff6ee' : '#4a3440') },
-    { material: /FaceEyeline/, rect: [768, 64, 128, 64], outline: 0, grade: look.folk ? p.ramp([[0, '#120a14'], [1, '#3a2230']]) : lined },
+    { material: /FaceEyeline/, rect: [768, 64, 128, 64], outline: 0, grade: lined(look.folk ? 3 : 6) },
     { material: /FaceBrow/, rect: [640, 128, 128, 64], outline: 0, grade: look.folk ? browed(look.hair[0][1]) : browed('#17111c', 1.25) },
     { material: /FaceMouth/, rect: [896, 0, 128, 128], outline: 0, grade: p.multiply(look.folk ? '#ffe2d6' : '#7a5a68') },
     { material: /HairBack/, rect: [640, 192, 128, 192], grade: lift(p.ramp(look.hair), 0.85) },
