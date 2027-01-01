@@ -698,6 +698,16 @@ class Suit:
 
 def glb(path, v, n, t, f, bones=None):
     """One mesh without a material (the game has its own), y up, facing +z. `bones`: (indices, weights), without a skin: wear.ts has the joints."""
+    # Where a piece runs out to nothing a corner may have no direction of its own: as the faces about it. Without one it is drawn as no number at all.
+    lost = np.linalg.norm(n, axis=1) < 0.5
+    if lost.any():
+        face = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+        about = np.zeros_like(n)
+        for k in range(3):
+            np.add.at(about, f[:, k], face)
+        none = np.linalg.norm(about, axis=1) < 1e-14
+        about[none] = v[none] * (1, 1, 0) + (0, 0, 1e-6)
+        n = np.where(lost[:, None], unit(about * 1e6), n)
     up = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1).astype("<f4")
     v, n, t, f = up(v), up(n), t.astype("<f4"), f.astype("<u4").ravel()
     blobs, views, acc = b"", [], []

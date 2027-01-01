@@ -153,7 +153,7 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'world-caldrath-dragon', url: 'assets/world/caldrath-dragon.glb', kind: 'gltf', group: 'lazy', bytes: 439564 },
   { id: 'world-caldrath-way', url: 'assets/world/caldrath-way.glb', kind: 'gltf', group: 'lazy', bytes: 803688 },
   // Its rooms (#286): assets-src/blender/world/caldrath_rooms.py.
-  { id: 'world-caldrath-rooms', url: 'assets/world/caldrath-rooms.glb', kind: 'gltf', group: 'lazy', bytes: 2611808 },
+  { id: 'world-caldrath-rooms', url: 'assets/world/caldrath-rooms.glb', kind: 'gltf', group: 'lazy', bytes: 2530956 },
   // Suits of armour (#295): assets-src/blender/armour, scripts/assets/build-armour.ts.
   { id: 'armour-grey', url: 'assets/models/armour/grey.glb', kind: 'gltf', group: 'lazy', bytes: 209740 },
   { id: 'armour-grey-color', url: 'assets/models/armour/grey-color.webp', kind: 'texture', group: 'lazy', bytes: 276300 },
@@ -163,6 +163,10 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'armour-plume-color', url: 'assets/models/armour/plume-color.webp', kind: 'texture', group: 'lazy', bytes: 411654 },
   { id: 'armour-plume-normal', url: 'assets/models/armour/plume-normal.webp', kind: 'texture', group: 'lazy', bytes: 659096 },
   { id: 'armour-plume-orm', url: 'assets/models/armour/plume-orm.webp', kind: 'texture', group: 'lazy', bytes: 346244 },
+  { id: 'armour-horns', url: 'assets/models/armour/horns.glb', kind: 'gltf', group: 'lazy', bytes: 287768 },
+  { id: 'armour-horns-color', url: 'assets/models/armour/horns-color.webp', kind: 'texture', group: 'lazy', bytes: 378414 },
+  { id: 'armour-horns-normal', url: 'assets/models/armour/horns-normal.webp', kind: 'texture', group: 'lazy', bytes: 671374 },
+  { id: 'armour-horns-orm', url: 'assets/models/armour/horns-orm.webp', kind: 'texture', group: 'lazy', bytes: 357956 },
   // The harbour town (#279): assets-src/blender/world/caldrath_harbour.py.
   { id: 'world-caldrath-harbour', url: 'assets/world/caldrath-harbour.glb', kind: 'gltf', group: 'lazy', bytes: 1756176 },
   // Emberwick's houses: assets-src/blender/world/houses.py.

@@ -129,7 +129,7 @@ export function armourMaterial(maps: ArmourMaps, light: ArmourLight = STUDIO_LIG
       .replace('#include <aomap_fragment>', '')
       // The fine brushing goes, rims and ornament stay.
       .replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'texture2D( map, vMapUv, 0.7 )'))
-      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'texture2D( normalMap, vNormalMapUv, 0.8 )'));
+      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'texture2D( normalMap, vNormalMapUv, 0.8 )') + '\n  // Two sides that meet at a point may cancel out: no number may reach the picture, the glow would smear it.\n  normal = dot(normal, normal) > 0.25 ? normal : normalize(vViewPosition);');
     if (scene) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${ARRIVES}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHADE}`);
     else shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', SHADE).replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '');
   };

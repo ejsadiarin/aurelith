@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
+import { MeshoptDecoder } from 'meshoptimizer';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
+import { SUIT_IDS } from '../src/game/suits';
 import { ARMOUR_BONES, fit, WornSuit } from '../src/visuals/armour/wear';
 
 const PX = 0.00233;
@@ -57,5 +60,19 @@ describe('a suit of armour on a body (#295)', () => {
     };
     const here = at(0, 0);
     at(-1600, 460).forEach((v, i) => expect(v).toBeCloseTo(here[i], 4));
+  });
+  it('every suit’s file: no corner without a direction or a bone', async () => {
+    await MeshoptDecoder.ready;
+    for (const id of SUIT_IDS) {
+      const b = readFileSync(`public/assets/models/armour/${id}.glb`);
+      const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, '');
+      const meshes: THREE.Mesh[] = [];
+      gltf.scene.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
+      expect(meshes, id).toHaveLength(1);
+      const { normal, skinWeight } = meshes[0].geometry.attributes;
+      let bad = 0;
+      for (let i = 0; i < normal.count; i++) if (!(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) > 0.5 && skinWeight.getX(i) + skinWeight.getY(i) > 0.5)) bad++;
+      expect(bad, id).toBe(0);
+    }
   });
 });

@@ -128,6 +128,7 @@ credited per author here and on the title screen.
 - `public/assets/world/caldrath-rooms.glb`: own work, `assets-src/blender/world/caldrath_rooms.py` (the rooms behind the doors of tavern, café and shops, and what their people hold). 2027-01-01, #286.
 - `public/assets/models/armour/grey.glb`, `grey-{color,normal,orm}.webp`: own work, `assets-src/blender/armour/grey.py` (shapes, pictures and paint all from formulas), packed by `scripts/assets/build-armour.ts`. 2027-01-01, #295.
 - `public/assets/models/armour/plume.glb`, `plume-{color,normal,orm}.webp`: own work, `assets-src/blender/armour/plume.py`, made and packed the same way. 2027-01-02, #295.
+- `public/assets/models/armour/horns.glb`, `horns-{color,normal,orm}.webp`: own work, `assets-src/blender/armour/{horns,dragon_parts}.py`, made and packed the same way. 2027-01-02, #295.
 - `public/assets/world/caldrath-market.glb`: own work, `assets-src/blender/world/caldrath_shops.py` (the great market's six shops, benches, crates and flower beds between them). 2026-12-31, #274.
 - `public/assets/world/caldrath-castle.glb`: own work, `assets-src/blender/world/caldrath_castle.py` with `_hall`, `_stair`, `_statues`, `_academy`, `_campus`, `_lodge`, `_stadium`. 2026-12-31, #265, #272.
 - `public/assets/world/caldrath-dragon.glb`: own work, `assets-src/blender/world/caldrath_dragon.py`. 2026-12-31, #265.
