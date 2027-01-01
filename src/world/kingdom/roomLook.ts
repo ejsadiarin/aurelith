@@ -91,6 +91,12 @@ const SURFACE = /* glsl */ `
     float pore = smoothstep(0.58, 0.86, maNoise(vec2(q.x * 7.0, (q.y + bow) * 210.0)));
     float split = smoothstep(0.83, 0.9, maNoise(vec2(q.x * 0.9 + 3.0, (q.y + bow) * 30.0 + 7.0)));
     float rub = maFbm(q * vec2(1.1, 1.9) + 4.0);
+    // Paint is dull, and gone where knees and hands have been: the wood shows.
+    vec3 coat = diffuseColor.rgb;
+    if (!(coat.r > coat.g * 1.3 && coat.g > coat.b * 1.2)) {
+      coat = mix(vec3(dot(coat, vec3(0.35, 0.5, 0.15))), coat, 0.76);
+      diffuseColor.rgb = mix(coat, vec3(0.2, 0.12, 0.066), 0.85 * smoothstep(0.75, 0.8, maFbm(q * vec2(1.6, 7.0) + 60.0) + 0.12 * (maNoise(q * vec2(9.0, 70.0)) - 0.5)));
+    }
     diffuseColor.rgb *= (0.8 + 0.5 * broad) * (0.86 + 0.24 * ring) * (0.84 + 0.34 * rub);
     diffuseColor.rgb *= 1.0 - 0.42 * pore * rmNear;
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.3, 0.25, 0.22), clamp(knot * 1.1 + split * rmNear, 0.0, 1.0));
@@ -174,7 +180,7 @@ export function roomStone(kind: RoomKind): THREE.MeshStandardMaterial {
   const tint = Array.from({ length: MOST }, (_, i) => new THREE.Vector4(...(lamps[i]?.slice(4, 8) ?? [0, 0, 0, 0])));
   const material = masonry('town');
   material.name = `room-${kind}`;
-  material.defines = { ...material.defines, ANIME_SUN: '0.0', ANIME_OPEN: '0.3' };
+  material.defines = { ...material.defines, MA_ROOM: '', ANIME_SUN: '0.0', ANIME_OPEN: '0.3' };
   const before = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
@@ -184,16 +190,16 @@ export function roomStone(kind: RoomKind): THREE.MeshStandardMaterial {
       rmAt: { value: at }, rmTint: { value: tint }, rmCount: { value: Math.min(MOST, lamps.length) }, rmNow: roomNow,
       rmLow: { value: new THREE.Vector3(box[0], box[1], box[2]) }, rmHigh: { value: new THREE.Vector3(box[3], box[4], box[5]) },
     });
-    // Metal (4/255) and leather (6/255) lie where the city's banners do (masonry.ts): in here only those wave.
+    // Leather (6/255) lies where the city's banners do (masonry.ts): in here only those wave.
     shader.vertexShader = shader.vertexShader
-      .replace('color.a > 0.012 && color.a < 0.028', 'color.a > 0.018 && color.a < 0.0215')
+      .replace('color.a > 0.018 && color.a < 0.028', 'color.a > 0.018 && color.a < 0.0215')
       .replace('#include <common>', '#include <common>\nvarying vec3 vRmEye;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vRmEye = transpose(mat3(modelViewMatrix)) * -mvPosition.xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `${PARS}\nvoid main() {`)
       .replace('#include <lights_physical_fragment>', `${SURFACE}\n  totalEmissiveRadiance = roomLight(vMaP, roomRelief(rmFace, rmH), diffuseColor.rgb, rmShine, rmMetal);\n  diffuseColor.rgb *= 1.0 - 0.7 * rmMetal;\n#include <lights_physical_fragment>`);
   };
-  material.customProgramCacheKey = () => 'aurelith-room-5';
+  material.customProgramCacheKey = () => 'aurelith-room-8';
   return material;
 }
 

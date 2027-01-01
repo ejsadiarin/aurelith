@@ -18,7 +18,7 @@ import caldrath_goods as goods
 import highbell as hb
 import kit
 from build import beam as raw_beam, shade
-from highbell import arc, arch_wall, box, mark, put, quad, spin
+from highbell import arc, arch_wall, box, mark, quad, spin
 from kit import Soup, srgb
 
 ARGS = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
@@ -44,6 +44,49 @@ POT = (*srgb(0xB4683F), 0.0)
 RED = srgb(0xD2453C)
 WHITE = srgb(0xF6F0E4)
 PINK = srgb(0xE58AA0)
+
+METALS = (0x3C3A40, 0xD9A441, 0xE2AC47, 0xAEB8C6, 0x6C7686, 0xD6DDE5, 0xB2BBC7, 0x6A7280, 0x2B2D34, 0xE0B252, 0xA9733C, 0x6E7480, 0x474A53, 0xC3CAD2, 0xE6ECF4, 0x8C95A4, 0xC9D0DA, 0x59606C, 0x8F9CB0, 0x343943, 0x3A3F4A, 0xDDE3EA)
+PAINTS = set()  # what a front's carved wood is painted with: wood all the same
+HIDES = (0x5B2A2A, 0x2C3A63, 0x3C4A2C, 0x2A2320)
+WOODS = (0x4A2F22, 0x6B4530, 0x6E452B, 0x85573A, 0x6B4429, 0x94633A, 0x4B2E1E, 0xB98A58, 0x8A6A4A)
+
+
+def stuffs(s, hides=()):
+    """Paint that has a metal's, a hide's or a wood's colour is one, however much lighter or darker: the builders need not say so
+    (alpha 4/255, 6/255; wood 1/255 to 3/255, its grain along the longest edge)."""
+    if not s.v:
+        return
+    col, v = np.concatenate(s.c).copy(), s.verts()
+    plain = col[:, 3] < 1e-6
+    rgb = lambda h: h if isinstance(h, tuple) else srgb(h)
+    way = col[:, :3] / np.maximum(np.linalg.norm(col[:, :3], axis=1, keepdims=True), 1e-6)
+    like = lambda h: plain & (np.abs(way - np.array(rgb(h)) / np.linalg.norm(rgb(h))).max(1) < 0.0035)
+    grain, long = np.full(len(v), 3 / 255), np.zeros(len(v))
+    for part in s.f:
+        f = np.atleast_2d(part)
+        for a, b in zip(f.T, np.roll(f, -1, 1).T):
+            d = np.abs(v[b] - v[a])
+            k, n = d.max(1), (np.array([1, 2, 3]) / 255)[d.argmax(1)]
+            for i in (*f.T,):
+                more = k > long[i]
+                long[i[more]], grain[i[more]] = k[more], n[more]
+    for h in (*WOODS, *PAINTS):
+        m = like(h)
+        col[m, 3] = grain[m]
+    for names, tag in ((METALS, 4 / 255), (hides, 6 / 255)):
+        for h in names:
+            col[like(h), 3] = tag
+    s.c = [col.astype(np.float32)]
+
+
+def put(name, s):
+    """A piece of its own in the file; its wood and metal marked as such (panes and coals are neither)."""
+    if not name.endswith(("-glass", "-bloom", "-warm", "-water", "-block")):
+        stuffs(s)
+    return hb.put(name, s)
+
+
+_near = put
 
 
 def turned(deg, x=0.0, y=0.0, z=0.0):
@@ -129,14 +172,34 @@ def door(s, w, x, y, wide=1.15, tall=2.15, steps=True):
     n = 10
     a = np.linspace(0, math.pi, n + 1)
     v = np.concatenate([[(x - hw, y - 0.03, 0), (x + hw, y - 0.03, 0)], np.stack([x + hw * np.cos(a), np.full(n + 1, y - 0.03), spring + hw * np.sin(a)], 1)])
-    s.add(v, [[0, 1, 2]] + [[0, 2 + i, 3 + i] for i in range(n)], DOOR, n=np.tile([0, -1.0, 0], (len(v), 1)))
-    for i in range(1, 5):
-        q = x - hw + wide * i / 5
-        top = spring + math.sqrt(max(0, hw * hw - (q - x) ** 2))
-        bar(s, q - 0.012, q + 0.012, y - 0.05, y - 0.02, 0.03, top - 0.03, (*shade(DOOR[:3], 0.62), 0.0))
-    for z in (0.45, 1.35):
-        box(s, x - hw + 0.03, x + hw * 0.55, y - 0.07, y - 0.03, z, z + 0.07, IRON, 0.01)
-    spin(s, [(0.001, 0), (0.05, 0.01), (0.05, 0.05), (0.001, 0.07)], 8, (*srgb(0xD9A441), 0.0), (x + hw * 0.68, y - 0.09, 1.0))
+    if put is not _near:
+        # Seen from afar.
+        s.add(v, [[0, 1, 2]] + [[0, 2 + i, 3 + i] for i in range(n)], (*DOOR[:3], 3 / 255), n=np.tile([0, -1.0, 0], (len(v), 1)))
+    else:
+        s.add(v, [[0, 1, 2]] + [[0, 2 + i, 3 + i] for i in range(n)], (*shade(DOOR[:3], 0.16), 3 / 255), n=np.tile([0, -1.0, 0], (len(v), 1)))
+        rnd = np.random.default_rng(int(abs(x * 31 + tall * 100)) + 5)
+        k = np.cumsum(rnd.uniform(0.8, 1.25, max(5, round(wide / 0.2))))
+        k = x - hw + wide * np.concatenate([[0], k / k[-1]])
+        up = lambda q: spring + math.sqrt(max(0, hw * hw - (q - x) ** 2))
+        for p, q in zip(k, k[1:]):
+            p, q = p + 0.006, q - 0.006
+            at, tone = y - 0.055 - rnd.uniform(0, 0.008), (*shade(DOOR[:3], rnd.uniform(0.72, 1.14)), 3 / 255)
+            line = [(p, 0.03), (q, 0.03), *[(u, up(u) - 0.012) for u in np.linspace(q, p, 4)]]
+            s.add([(a, at, b) for a, b in line], [[0, i, i + 1] for i in range(1, 5)], tone, n=np.tile([0, -1.0, 0], (6, 1)))
+            for u, sg in ((p, -1), (q, 1)):
+                quad(s, (u, at, 0.03), (u, y - 0.03, 0.03), (u, y - 0.03, up(u) - 0.012), (u, at, up(u) - 0.012), (*shade(tone[:3], 0.6), 3 / 255), (sg, 0, 0))
+        for z in (0.42, 1.38):
+            e = x + hw * 0.6
+            box(s, x - hw + 0.02, e, y - 0.082, y - 0.05, z, z + 0.075, IRON, 0.008)
+            for sg in (-1, 1):
+                stick(s, (e - 0.02, y - 0.072, z + 0.037), (e + hw * 0.16, y - 0.072, z + 0.037 + sg * 0.08), 0.026, 0.02, IRON)
+            for u in np.linspace(x - hw + 0.08, e - 0.06, 5):
+                box(s, u - 0.016, u + 0.016, y - 0.1, y - 0.07, z + 0.022, z + 0.054, IRON, 0.008)
+        hx = x + hw * 0.72
+        box(s, hx - 0.05, hx + 0.05, y - 0.075, y - 0.05, 0.88, 1.12, IRON, 0.008)
+        ring = [(hx + math.cos(a) * 0.06, y - 0.1, 0.99 + math.sin(a) * 0.06) for a in np.linspace(0, math.tau, 11)]
+        for p, q in zip(ring, ring[1:]):
+            stick(s, p, q, 0.018, 0.018, BRASS)
     # Voussoirs, each stone a little different.
     m = 9
     for i in range(m):

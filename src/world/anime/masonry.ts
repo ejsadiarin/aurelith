@@ -293,6 +293,33 @@ ${ROYAL_FLOOR}
         vec3 coat = pick < 1.4 ? vec3(1.0) : pick < 2.5 ? vec3(1.02, 0.86, 0.6) : pick < 3.4 ? vec3(1.02, 0.8, 0.72) : pick < 4.2 ? vec3(0.84, 0.92, 0.98) : vec3(0.95, 0.96, 0.8);
         maC *= coat * (0.9 + 0.16 * maFbm(maWall * vec2(0.7, 1.9))) * mix(vec3(1.0), vec3(0.86, 0.84, 0.8), smoothstep(0.55, 0.8, maNoise(vec2(maWall.x * 1.7, maWall.y * 0.16 + 5.0))) * 0.6);
       }
+#ifndef MA_ROOM
+      // Sawn wood (1/255, 2/255, 3/255: grain along x, z, upright), painted or not: grain, splits, paint rubbed off at the edges of years.
+      if (vMaA > 0.002 && vMaA < 0.0135) {
+        float along = floor(vMaA * 255.0 + 0.5), near = exp(-maFar * 0.09);
+        vec2 q = along < 1.5 ? vec2(vMaP.x, vMaP.y + vMaP.z) : along < 2.5 ? vec2(vMaP.z, vMaP.y + vMaP.x) : vec2(vMaP.y, vMaP.x + vMaP.z);
+        float bow = maNoise(q * vec2(0.8, 2.3)) * 0.09;
+        // Paint is dull, and gone where it was touched or the rain ran: the wood shows.
+        if (!(maC.r > maC.g * 1.3 && maC.g > maC.b * 1.2)) {
+          maC = mix(vec3(dot(maC, vec3(0.35, 0.5, 0.15))), maC, 0.8);
+          maC = mix(maC, vec3(0.2, 0.12, 0.066), 0.85 * smoothstep(0.75, 0.8, maFbm(q * vec2(1.6, 7.0) + 60.0) + 0.12 * (maNoise(q * vec2(9.0, 70.0)) - 0.5)));
+        }
+        float broad = maNoise(vec2(q.x * 0.6, (q.y + bow) * 24.0)), fine = maNoise(vec2(q.x * 4.0, (q.y + bow) * 130.0));
+        float split = smoothstep(0.8, 0.9, maNoise(vec2(q.x * 0.9 + 3.0, (q.y + bow) * 30.0 + 7.0)));
+        maC *= (0.72 + 0.5 * broad) * (1.0 + (fine - 0.5) * 0.4 * near) * (1.0 - 0.55 * split * near);
+        maC = mix(maC, maC * vec3(0.62, 0.58, 0.55), 0.6 * smoothstep(0.5, 0.75, maFbm(q * 2.1 + 20.0)));
+        maTilt = vec3(broad - 0.5, 0.0, fine - 0.5) * 0.35 * near;
+        maRough = 0.7;
+      } else if (vMaA > 0.0135 && vMaA < 0.018) {
+        // Forged iron, lead, brass: beaten, a little rust where the rain stays.
+        vec2 q = maWall + vMaP.zx * 0.4;
+        float beat = maFbm(q * 27.0), rust = smoothstep(0.52, 0.72, maFbm(q * 5.0 + 9.0)) * step(max(maC.r, maC.g), 0.16);
+        maC *= 0.7 + 0.7 * beat;
+        maC = mix(maC, vec3(0.16, 0.075, 0.04) * (0.7 + 0.6 * beat), rust * 0.45);
+        maTilt = vec3(beat - 0.5, maNoise(q * 31.0) - 0.5, maNoise(q * 27.0 + 5.0) - 0.5) * 0.5 * exp(-maFar * 0.08);
+        maRough = mix(0.34, 0.75, rust);
+      }
+#endif
       maC *= 0.93 + 0.14 * maFbm(maWall * 1.3 + vMaP.y);
 #ifdef MA_WAYS
       // Kerbs, gutters and what is let into the floor: hewn stone and old brass, not paint.
@@ -349,7 +376,7 @@ export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStan
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float maBreeze;\nvarying vec3 vMaP;\nvarying vec3 vMaN;\nvarying float vMaA;\nvarying float vMaOwn;\n#ifdef MA_HALL\nvarying vec3 vMaV;\nvarying vec3 vMaW;\n#endif')
       .replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef MA_HALL\n  vMaV = (vec4(-mvPosition.xyz, 0.0) * viewMatrix).xyz;\n  vMaW = (vec4(normalize(transformedNormal), 0.0) * viewMatrix).xyz;\n#endif')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;\n  vMaOwn = 0.0;\n  // Banners (a trace of alpha, caldrath_castle.py): waves run down the cloth, each hangs in a wind of its own.\n  if (color.a > 0.012 && color.a < 0.028) {\n    float w = dot(position.xz, vec2(0.23, 0.31));\n    transformed += normal * (0.11 * sin(position.y * 0.8 + w + maBreeze * 1.5) + 0.03 * sin(position.y * 1.7 - w * 1.7 + maBreeze * 2.9)) * (0.6 + 0.4 * sin(maBreeze * 0.37 + w * 2.0));\n  }\n#ifdef USE_INSTANCING\n  vMaOwn = fract(sin(dot(floor(instanceMatrix[3].xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);\n  // Laid slabs count from the world, turned pieces too: they run on from bay to bay and from a street into its square.\n  if (abs(vMaA - 0.75) < 0.1) vMaP.xz = (instanceMatrix * vec4(position, 1.0)).xz;\n#endif');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vMaP = position;\n  vMaN = normal;\n  vMaA = color.a;\n  vMaOwn = 0.0;\n  // Banners (a trace of alpha, caldrath_castle.py): waves run down the cloth, each hangs in a wind of its own.\n  if (color.a > 0.018 && color.a < 0.028) {\n    float w = dot(position.xz, vec2(0.23, 0.31));\n    transformed += normal * (0.11 * sin(position.y * 0.8 + w + maBreeze * 1.5) + 0.03 * sin(position.y * 1.7 - w * 1.7 + maBreeze * 2.9)) * (0.6 + 0.4 * sin(maBreeze * 0.37 + w * 2.0));\n  }\n#ifdef USE_INSTANCING\n  vMaOwn = fract(sin(dot(floor(instanceMatrix[3].xz * 2.0), vec2(12.9898, 78.233))) * 43758.5453);\n  // Laid slabs count from the world, turned pieces too: they run on from bay to bay and from a street into its square.\n  if (abs(vMaA - 0.75) < 0.1) vMaP.xz = (instanceMatrix * vec4(position, 1.0)).xz;\n#endif');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${PARS}${ways ? WAYS_PARS : ''}${hall ? ROYAL_PARS : ''}`)
       // How much the floor mirrors, for `AirPass`: 1 is dull.
@@ -359,6 +386,6 @@ export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStan
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb * mix(1.0, maFires(vMaP, vMaN), maFlood);' + (ways ? '\n  totalEmissiveRadiance += vec3(0.13, 0.08, 0.034) * maGlint;' : '') + (hall ? '\n  totalEmissiveRadiance += maShine;' : ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n  normal = normalize(normal + ${ways ? '(viewMatrix * vec4(maTilt, 0.0)).xyz' : 'maTilt'});`);
   };
-  material.customProgramCacheKey = () => `aurelith-masonry-17${ways ? '-ways' : hall ? '-hall' : ''}`;
+  material.customProgramCacheKey = () => `aurelith-masonry-20${ways ? '-ways' : hall ? '-hall' : ''}`;
   return material;
 }

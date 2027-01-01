@@ -47,6 +47,8 @@ IVORY = c(0xF3E6CC)
 STEEL = c(0xAEB8C6)
 STEEL_D = c(0x6C7686)
 SOOT = c(0x2C2523)
+# Forged iron and lead by their alpha (`masonry.ts`): they gleam.
+FORGED, LEADED = c(0x3E3D44, 4 / 255), c(0x5A5E68, 4 / 255)
 BRICK = c(0x8A5A44)
 STEP = c(0xCFC3AD)
 VIOLET = srgb(0x8A63D8)
@@ -454,25 +456,61 @@ def door(s, w, x0, x1, y, paint, trim, leaf, z1=2.86, back=0.95, glow=0xFFB85A):
     bx(s, x0, x1, y, d, z1, z1 + 0.06, OAK, 0, True)
     lw = h - 0.12
     zs = F + 1.72
-    shape = [(m - lw, F + 0.02), (m + lw, F + 0.02), *castle.pointed(m, lw, zs, 0.55, 5)[::-1]]
-    extrude(s, shape, at(0, d - 0.05), 0.1, leaf, back=False)
-    gw = lw - 0.17
-    light = [(m - gw, F + 0.95), (m + gw, F + 0.95), *castle.pointed(m, gw, zs - 0.02, 0.4, 4)[::-1]]
+    arch = castle.pointed(m, lw, zs, 0.55, 9)
+    shape = [(m - lw, F + 0.02), (m + lw, F + 0.02), *arch[::-1]]
+    gw, g0 = lw * 0.5, F + 1.2
+    light = [(m - gw, g0), (m + gw, g0), *castle.pointed(m, gw, zs - 0.02, 0.32, 6)[::-1]]
     extrude(w, light, at(0, d - 0.112), 0.004, lit(glow, 0.95), back=False)
     if LITE:
-        return
+        return extrude(s, shape, at(0, d - 0.05), 0.1, (*leaf[:3], 3 / 255), back=False)
+    # Planks of uneven width and tone with real gaps between them, over a dark core.
+    extrude(s, shape, at(0, d - 0.035), 0.07, (*shade(leaf[:3], 0.16), 3 / 255), back=False)
+    rnd = np.random.default_rng(int(abs(m) * 100) + 3)
+    k = np.cumsum(rnd.uniform(0.8, 1.25, max(5, round(2 * lw / 0.19))))
+    k = np.concatenate([[0], k / k[-1]]) * 2 * lw + m - lw
+    up = lambda x: float(np.interp(x, arch[:, 0], arch[:, 1]))
+    for a, b in zip(k, k[1:]):
+        a, b = a + 0.005, b - 0.005
+        xs = np.linspace(b, a, 5)
+        extrude(s, [(a, F + 0.025), (b, F + 0.025), *[(x, up(x) - 0.006) for x in xs]], at(0, d - 0.05 - rnd.uniform(0, 0.007)), 0.1, (*shade(leaf[:3], rnd.uniform(0.72, 1.14)), 3 / 255), back=False)
     for x in (m - lw - 0.06, m + lw + 0.06):
-        raw_stick(s, (x, d - 0.06, F), (x, d - 0.06, zs), 0.1, 0.14, paint)
-    p = castle.pointed(m, lw + 0.06, zs, 0.6, 5)
+        raw_stick(s, (x, d - 0.06, F), (x, d - 0.06, zs), 0.1, 0.14, (*paint[:3], 3 / 255))
+    p = castle.pointed(m, lw + 0.06, zs, 0.6, 7)
     for a, b in zip(p, p[1:]):
         raw_stick(s, (a[0], d - 0.08, a[1]), (b[0], d - 0.08, b[1]), 0.12, 0.1, trim)
-    for i in (-1, 0, 1):
-        raw_stick(s, (m + i * gw * 0.5, d - 0.12, F + 0.95), (m + i * gw * 0.5, d - 0.12, zs + (0.36 if i == 0 else 0.16)), 0.025, 0.03, leaf)
-    for z in (F + 1.25, F + 1.6):
-        raw_stick(s, (m - gw, d - 0.12, z), (m + gw, d - 0.12, z), 0.03, 0.025, leaf)
+
+    def stud(x, z, k=1.0):
+        raw_box(s, x - 0.014 * k, x + 0.014 * k, d - 0.142, d - 0.11, z - 0.014 * k, z + 0.014 * k, FORGED, 0.008 * k)
+
+    # Straps of forged iron from the hinges, split and curled at their ends; a plate against boots.
+    for z in (F + 0.34, F + 1.06):
+        e = m + lw * 0.62
+        raw_box(s, m - lw + 0.01, e, d - 0.122, d - 0.095, z - 0.036, z + 0.036, FORGED, 0.006)
+        for sg in (-1, 1):
+            tube(s, [(e - 0.02, d - 0.112, z), (e + lw * 0.1, d - 0.114, z + sg * 0.03), (e + lw * 0.2, d - 0.114, z + sg * 0.085), (e + lw * 0.13, d - 0.114, z + sg * 0.125), (e + lw * 0.07, d - 0.114, z + sg * 0.1)], [0.022, 0.018, 0.014, 0.011, 0.006], 6, FORGED)
+        for x in np.linspace(m - lw + 0.06, e - 0.05, 5):
+            stud(x, z)
+    raw_box(s, m - lw + 0.02, m + lw - 0.02, d - 0.116, d - 0.095, F + 0.03, F + 0.16, FORGED, 0.006)
+    for x in np.linspace(m - lw + 0.06, m + lw - 0.06, 6):
+        stud(x, F + 0.095, 0.8)
+    # Its light: an iron frame riveted on, lead between the panes.
+    rim = [*light, light[0]]
+    for a, b in zip(rim, rim[1:]):
+        raw_stick(s, (a[0], d - 0.122, a[1]), (b[0], d - 0.122, b[1]), 0.045, 0.045, FORGED)
+    top = lambda x: float(np.interp(x, *np.array(light[2:][::-1]).T))
     for sg in (-1, 1):
-        raw_box(s, m + sg * lw * 0.5 - lw * 0.36, m + sg * lw * 0.5 + lw * 0.36, d - 0.13, d - 0.08, F + 0.16, F + 0.78, (*shade(leaf[:3], 1.2), 0.0), 0.02)
-    tube(s, [(m + lw * 0.72, d - 0.13, F + 0.98), (m + lw * 0.72, d - 0.2, F + 1.02), (m + lw * 0.72, d - 0.2, F + 1.2), (m + lw * 0.72, d - 0.13, F + 1.24)], 0.022, 5, trim)
+        for o in np.arange(-1.6, 1.6, 0.155):
+            x = np.linspace(m - gw, m + gw, 41)
+            z = g0 + 0.35 + o + sg * (x - m) * 1.5
+            ok = [(a, c_) for a, c_ in zip(x, z) if g0 < c_ < top(a)]
+            if len(ok) > 2:
+                raw_stick(s, (ok[0][0], d - 0.119, ok[0][1]), (ok[-1][0], d - 0.119, ok[-1][1]), 0.011, 0.011, LEADED)
+    # A ring to pull, on a plate with its keyhole.
+    hx, hz = m + lw * 0.74, F + 0.84
+    extrude(s, [(hx - 0.045, hz - 0.13), (hx + 0.045, hz - 0.13), (hx + 0.045, hz + 0.09), (hx, hz + 0.14), (hx - 0.045, hz + 0.09)], at(0, d - 0.112), 0.02, FORGED, back=False)
+    tube(s, [(hx + math.cos(a) * 0.055, d - 0.145 - 0.012 * math.cos(a * 0.5), hz - 0.005 + math.sin(a) * 0.055) for a in np.linspace(math.pi / 2, math.pi * 2.5, 15)], 0.0095, 7, trim)
+    raw_box(s, hx - 0.018, hx + 0.018, d - 0.15, d - 0.11, hz + 0.036, hz + 0.066, trim, 0.008)
+    raw_box(s, hx - 0.007, hx + 0.007, d - 0.124, d - 0.118, hz - 0.11, hz - 0.08, c(0x0A0808), 0)
     # The lamp in the niche.
     raw_stick(s, (m, y + back * 0.4, z1), (m, y + back * 0.4, z1 - 0.2), 0.02, 0.02, IRON)
     raw_spin(s, [(0.001, z1 - 0.18), (0.13, z1 - 0.28)], 6, IRON, (m, y + back * 0.4, 0))
@@ -741,6 +779,7 @@ def great_forge(s, w, x, y, z):
 def smith():
     s, w = Soup(), Soup()
     trade = c(0x3B3034)
+    cd.PAINTS.add(trade[:3])
     x0, x1, mid = -7.4, 7.4, 1.9  # the open forge to the left of `mid`, the shop to its right
     back, h = 8.0, 4.05
     apron(s, x0 - 0.1, x1 + 0.1)
@@ -896,6 +935,7 @@ def smith():
 def small(s, w, paint, trim, bays, cloth, cloth2, leaf, goods, tints, rise=5.2, front=True, windows=((-3.6, 1.5), (3.6, 1.5)), seed=5, dormers=(), flowers=(VIOLET, SNOW), glow=0xFFC36A, crest_at=None, tower=False, awn=True):
     """Ground floor of stone, the whole width a front of carved wood, a framed storey and a steep roof over it."""
     x, h = 5.5, 4.0
+    cd.PAINTS.update((paint[:3], leaf[:3]))
     apron(s, -x - 0.2, x + 0.2)
     stone(s, -x, x, 1.2, 8.0, h)
     bx(s, -x, x, 0.02, 1.25, 2.9, h, paint, 0.03, True)

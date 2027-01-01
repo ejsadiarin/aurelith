@@ -7,7 +7,7 @@ know beside the picture: what is solid, where one sits and stands, where a lamp 
 
 Pieces: `cd-room-<name>`; `-glow` flames (vertex alpha 0.5, they flicker) and lamp glass; `-pane` windows, lit by the time of
 day; `-bloom` plants. What a face is, by vertex alpha, as in masonry.ts; and three of this script's own: wood with its grain
-along x (1/255), along y (2/255), upright (3/255); metal (4/255) and leather (6/255), told by their colours (`stuffs`); and hewn
+along x (1/255), along y (2/255), upright (3/255); metal (4/255) and leather (6/255), told by their colours (`stuffs`, caldrath.py); and hewn
 stone underfoot (8/255).
 """
 import json
@@ -59,22 +59,6 @@ FLAME = [srgb(h) for h in (0xFF7A18, 0xFFA235, 0xFFD778)]
 LAMP = (1.0, 0.72, 0.36, 1.0)
 
 ROOMS = {}
-
-
-METALS = (0x3C3A40, 0xD9A441, 0xE2AC47, 0xAEB8C6, 0x6C7686, ware.BRIGHT, ware.PLAIN, ware.DARK, ware.BLACK, ware.GOLD, ware.BRONZE, ware.GREY, 0x474A53, 0xC3CAD2, 0xE6ECF4, 0x8C95A4, 0xC9D0DA, 0x59606C, 0x8F9CB0, 0x343943, 0x3A3F4A, 0xDDE3EA)
-HIDES = ware.LEATHER[:4]
-
-
-def stuffs(s):
-    """Paint that has a metal's or a hide's colour is one, however much lighter or darker: the builders need not say so."""
-    col = np.concatenate([np.atleast_2d(a) for a in s.c]) if isinstance(s.c, list) else s.c
-    plain = col[:, 3] < 1e-6
-    way = col[:, :3] / np.maximum(np.linalg.norm(col[:, :3], axis=1, keepdims=True), 1e-6)
-    for names, tag in ((METALS, 4 / 255), (HIDES, 6 / 255)):
-        for h in names:
-            d = np.array(srgb(h)) / np.linalg.norm(srgb(h))
-            col[plain & (np.abs(way - d).max(1) < 0.0035), 3] = tag
-    s.c = [col] if isinstance(s.c, list) else col
 
 
 def nooks(s, rays=28, reach=0.55):
@@ -145,7 +129,7 @@ class Room:
 
     def done(self):
         n = f"cd-room-{self.name}"
-        stuffs(self.s)
+        cd.stuffs(self.s, cd.HIDES)
         nooks(self.s)
         hb.put(n, self.s)
         for tag, q in (("glow", self.g), ("pane", self.p)):
