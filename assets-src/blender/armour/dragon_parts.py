@@ -88,6 +88,7 @@ def over(S, e=1e-3):
     return f
 
 
+TILE = curve([0, 0.3, 0.6, 0.8, 0.92, 1], [0.92, 1.0, 1.0, 0.74, 0.36, 0.014])
 SHIELD = curve([0, 0.3, 0.55, 0.78, 0.92, 1], [0.86, 1.0, 0.94, 0.6, 0.24, 0.012])
 
 
@@ -98,16 +99,29 @@ def scale_relief(c):
     c.mark["shade"] = 0.75 * step(0.5, 0.12, c.v)
 
 
-def scale(suit, name, bone, S, p, q0, q1, half, base=0.0015, lift=0.008, sign=1.0, share=None, mirror=True, lean=0.0, **k):
+def tile_relief(c):
+    """A tile of a lame: gold along its hem only, a dark seam where it meets the next."""
+    x = np.abs(c.u * 2 - 1)
+    ridge(c, x * c.w * c.texel * 0.5, 0.0026, 0.0008)
+    e = np.minimum(c.edge["u0"], c.edge["u1"])
+    low = step(0.5, 0.62, c.v)
+    k = step(0.0078, 0.0066, e) * low
+    c.H += k * 0.0032 * np.sqrt(np.clip(1 - ((e - 0.0036) / 0.0042) ** 2, 0, 1)) - 0.0008 * np.exp(-(((e - 0.0088) / 0.0016) ** 2)) * low
+    c.mark["gold"] = k
+    c.H += 0.0013 * (fo.fbm(c.su * 60, c.sv * 9, 5, 2) - 0.5)
+    c.mark["shade"] = np.maximum(0.7 * step(0.5, 0.12, c.v), 0.5 * step(0.005, 0.0, e) * (1 - low))
+
+
+def scale(suit, name, bone, S, p, q0, q1, half, base=0.0015, lift=0.008, sign=1.0, share=None, mirror=True, lean=0.0, shape=SHIELD, **k):
     """One shingle on a surface S(p, q): root at q0, its point at q1, `half` wide in p; its point stands off by `lift`."""
     f = over(S)
 
     def P(u, v):
         x = 2 * u - 1
         o = base + lift * v**1.3 + 0.0035 * (1 - np.abs(x)) * (0.35 + v) * (1 - v**6)
-        return f(p + x * half * SHIELD(v) + lean * v, q0 + (q1 - q0) * v, o, sign)
+        return f(p + x * half * shape(v) + lean * v, q0 + (q1 - q0) * v, o, sign)
 
-    got = suit.add(name, bone, P, [0, 0.5, 1], [0, 0.42, 0.76, 1], rim=("u0", "u1"), relief=scale_relief, paint=ivory, lip=False, mirror=mirror, share=share, **{"bead": (0.0052, 0.0021), "open_": 0.5, "dense": 1.5, **k})
+    got = suit.add(name, bone, P, [0, 0.5, 1], [0, 0.42, 0.76, 1], paint=ivory, lip=False, mirror=mirror, share=share, **{"rim": ("u0", "u1"), "relief": scale_relief, "bead": (0.0052, 0.0021), "open_": 0.5, "dense": 1.5, **k})
     got.u = np.array([0, 0.5, 1.0])
     return got
 
@@ -154,9 +168,11 @@ def skull_relief(c):
     dx, dy = x - EYE_AT[0], y - EYE_AT[1]
     a, b = dx * 0.83 - dy * 0.56, dx * 0.56 + dy * 0.83
     r = np.hypot((a - 0.6) / 8.6, b / (3.1 - 0.13 * np.clip(a, -6, 8)))
-    c.H -= 0.0028 * step(1.3, 0.7, r)
-    c.H += 0.0022 * np.exp(-(((r - 1.55) / 0.28) ** 2)) * (1 + 0.8 * np.sign(b))
-    c.mark["dark"] = 0.95 * step(1.12, 0.94, r)
+    # On the cheek only: the forehead above it stands at the same height.
+    r = np.where(c.u > 0.24, r, 9)
+    c.H -= 0.0014 * step(1.3, 0.7, r)
+    c.H += np.exp(-(((r - 1.5) / 0.3) ** 2)) * np.where(b > 0, 0.0042, 0.0006)
+    c.mark["dark"] = 0.95 * step(1.12, 0.98, r)
     # Nostril.
     dx, dy = x - NOSTRIL[0], y - NOSTRIL[1]
     a, b = dx * 0.6 - dy * 0.8, dx * 0.8 + dy * 0.6
@@ -190,7 +206,7 @@ def blade(points, wide, thick, leaf):
     l = own(points)
     t = np.linspace(0, 1, len(l))
     path = curve(t, l)
-    W = curve([0, 0.3, 0.6, 0.85, 1], [0.72, 1.0, 0.72, 0.3, 0.01]) if leaf else curve([0, 0.3, 0.6, 0.85, 1], [1.0, 0.8, 0.52, 0.22, 0.01])
+    W = curve([0, 0.15, 0.4, 0.7, 0.88, 1], [0.62, 0.88, 1.0, 0.7, 0.3, 0.01]) if leaf else curve([0, 0.12, 0.3, 0.6, 0.85, 1], [0.6, 0.95, 0.84, 0.52, 0.22, 0.01])
 
     def P(u, v):
         v = np.asarray(v, float)
@@ -219,16 +235,16 @@ def blade_relief(c):
 
 #       name      points (front view: d, y, across)                                      wide thick leaf
 HORNS = [
-    ("browhorn", [(151, 133, 11), (143, 118, 14), (130, 100, 16)], 6.5, 5.0, False),
-    ("horn", [(133, 128, 11), (112, 115, 15), (90, 107.5, 18), (63, 88, 21)], 8.0, 6.0, False),
-    ("crest", [(133, 131, 14), (118, 119, 17), (106, 102, 18)], 7.0, 4.5, False),
-    ("leaf", [(137, 142, 19), (110, 134, 30), (84, 126, 37), (60, 112, 39)], 8.5, 5.0, True),
-    ("leaf", [(141, 141, 18), (124, 133, 23), (102, 124, 25)], 5.5, 4.5, True),
-    ("leaf", [(138, 152, 21), (111, 155, 34), (88, 154, 43), (62, 144, 47)], 10.5, 5.5, True),
-    ("leaf", [(133, 161, 22), (111, 167, 34), (88, 175, 41)], 7.0, 4.5, True),
-    ("leaf", [(133, 167, 22), (121, 175, 30), (108, 184, 34)], 8.0, 4.5, True),
-    ("hook", [(131, 176, 21), (127, 187, 24), (133, 198, 24)], 5.5, 4.0, False),
-    ("spine", [(138, 130, 0), (120, 117, 0), (101, 106, 0)], 6.0, 4.0, False),
+    ("browhorn", [(150, 141, 9), (143, 121, 13), (130, 100, 15)], 7.5, 5.0, False),
+    ("horn", [(144, 137, 9), (114, 117, 14), (90, 107, 18), (63, 88, 21)], 10.5, 6.5, False),
+    ("crest", [(138, 139, 13), (119, 120, 17), (106, 101, 18)], 8.5, 4.5, False),
+    ("leaf", [(150, 146, 13), (116, 133, 28), (86, 125, 36), (60, 112, 39)], 10.5, 5.5, True),
+    ("leaf", [(152, 146, 15), (130, 141, 24), (103, 137, 31), (80, 133, 35)], 7.5, 5.0, True),
+    ("leaf", [(151, 156, 15), (116, 153, 32), (90, 151, 41), (62, 144, 46)], 11.5, 6.0, True),
+    ("leaf", [(145, 162, 18), (117, 165, 33), (92, 168, 42), (74, 166, 46)], 8.5, 5.0, True),
+    ("leaf", [(140, 168, 21), (124, 174, 30), (106, 184, 35)], 8.5, 5.0, True),
+    ("hook", [(138, 172, 21), (130, 184, 25), (127, 199, 24)], 8.0, 4.0, False),
+    ("spine", [(144, 138, 0), (120, 117, 0), (101, 104, 0)], 8.0, 4.0, False),
 ]
 
 
@@ -258,13 +274,25 @@ def teeth():
     return up + low
 
 
+def _cheekbone():
+    """How far out the skull stands about the eye: across, as a square function of along and up."""
+    u, v = np.meshgrid(np.linspace(0.2, 0.52, 12), np.linspace(0.36, 0.58, 12))
+    q = SKULL(u, v).reshape(-1, 3)
+    m = lambda x, y: np.stack([np.ones_like(x), x, y, x * x, x * y, y * y], -1)
+    k = np.linalg.lstsq(m(q[:, 0] - EYE_AT[0], q[:, 1] - EYE_AT[1]), q[:, 2], rcond=None)[0]
+    return lambda x, y: m(x, y) @ k
+
+
+BONE = _cheekbone()
+
+
 def eye(u, v):
     """A lens in the hollow, slanting toward the nose."""
     a = u * 2 * np.pi
     k = 1 - v
-    x, y = np.cos(a) * 6.6 * k + 0.5, np.sin(a) * (2.7 - 0.5 * np.cos(a)) * k
-    d = np.stack([x * 0.83 + y * 0.56, -x * 0.56 + y * 0.83, 1.1 * (1 - k * k) - 0.24 * (x * 0.83 + y * 0.56) + 0.25 * (y * 0.83 - x * 0.56)], -1)
-    return EYE_AT + [0, 0, 0.1] + d
+    x, y = np.cos(a) * 7.6 * k + 0.6, np.sin(a) * (3.0 - 0.5 * np.cos(a)) * k
+    x, y = x * 0.83 + y * 0.56, -x * 0.56 + y * 0.83
+    return np.stack([EYE_AT[0] + x, EYE_AT[1] + y, BONE(x, y) + 0.25 + 1.0 * (1 - k * k)], -1)
 
 
 def eye_relief(c):
@@ -316,52 +344,49 @@ def head(suit, at=(D0, Y0, S0), size=1.0, turn=23.0, tilt=0.0, bone="upperArm/sh
 
 # ================================================================ the lames under it
 
-CAP = Arches([(0.0, (72, 132), (62, 160), 1078, 1164, 1.0, 1.0), (0.2, (88, 138), (65, 170), 1076, 1167, 0.95, 1.05), (0.45, (114, 156), (70, 183), 1073, 1170, 0.85, 1.15), (0.7, (133, 182), (77, 197), 1070, 1172, 0.8, 1.3), (0.9, (148, 213), (86, 210), 1070, 1172, 0.78, 1.45), (1.0, (157, 240), (92, 217), 1071, 1171, 0.76, 1.5)])
-SECOND = Arches([(0, (126, 200), (90, 205), 1080, 1160, 0.78, 1.4), (0.5, (141, 226), (96, 224), 1077, 1162, 0.76, 1.4), (1, (156, 262), (101, 244), 1074, 1162, 0.74, 1.4)], 86)
-THIRD = Arches([(0, (122, 226), (98, 232), 1084, 1156, 0.78, 1.3), (0.5, (134, 246), (104, 246), 1081, 1157, 0.76, 1.3), (1, (148, 276), (109, 261), 1079, 1157, 0.74, 1.3)], 86)
-
-
-def pointed(u, deep=0.17, side=0.07):
-    """How far down a lame reaches at u: a point in the middle, a smaller one on either side."""
-    x = np.abs(2 * np.asarray(u, float) - 1)
-    return 1 - np.minimum(deep * np.clip(x / 0.46, 0, 1) ** 0.75, deep + side * 0 + 0.0) - side * np.clip((x - 0.72) / 0.28, 0, 1) ** 1.5 + 0.05 * np.exp(-(((x - 0.6) / 0.07) ** 2))
-
-
-def lame_relief(at):
-    def relief(c):
-        x = c.u * 2 - 1
-        wide = float(np.median(c.su[:, -1]))
-        for k in at:
-            # A seam between two scales, leaning in toward the root: the outer one lies under the middle one.
-            for s in (1, -1):
-                d = (s * x - k * (0.7 + 0.3 * c.v)) * wide / 2
-                c.H -= 0.0016 * step(-0.0015, 0.0015, d) * (1 if k else 0)
-                c.H -= 0.0009 * np.exp(-((d / 0.0016) ** 2))
-                c.mark["shade"] = np.maximum(c.mark.get("shade", 0), 0.5 * np.exp(-np.clip(d, 0, 1) / 0.006) * step(-0.0006, 0.0006, d))
-        for k in (0, *[(a + b) / 2 for a, b in zip(at, (*at[1:], 1))]):
-            for s in (1, -1):
-                ridge(c, (s * x - k * (0.7 + 0.3 * c.v)) * wide / 2, 0.003, 0.0009)
-        c.H += 0.0016 * (fo.fbm(c.su * 60, c.sv * 9, 6, 3) - 0.5)
-        c.mark["shade"] = np.maximum(c.mark.get("shade", 0), 0.45 * step(0.45, 0.1, c.v))
-
-    return relief
-
-
-U = [0, 0.07, 0.14, 0.2, 0.27, 0.35, 0.43, 0.5, 0.57, 0.65, 0.73, 0.8, 0.86, 0.93, 1]
+CAP = Arches([(0.0, (76, 131), (64, 158), 1066, 1170, 1.0, 1.0), (0.2, (90, 138), (66, 168), 1060, 1175, 0.95, 1.05), (0.45, (108, 154), (69, 180), 1054, 1180, 0.85, 1.15), (0.7, (126, 184), (74, 192), 1053, 1182, 0.8, 1.3), (0.9, (142, 214), (80, 202), 1056, 1180, 0.78, 1.45), (1.0, (152, 236), (85, 208), 1058, 1178, 0.76, 1.5)])
+SECOND = Arches([(0, (118, 196), (86, 204), 1076, 1164, 0.78, 1.4), (0.5, (136, 226), (92, 222), 1072, 1166, 0.76, 1.4), (1, (152, 260), (98, 240), 1070, 1165, 0.74, 1.4)], 86)
+THIRD = Arches([(0, (118, 226), (94, 230), 1080, 1160, 0.78, 1.3), (0.5, (132, 248), (101, 246), 1077, 1161, 0.76, 1.3), (1, (147, 274), (107, 260), 1075, 1160, 0.74, 1.3)], 86)
 
 
 def lames(suit, size=1.0, move=(0, 0, 0), bone="upperArm", middle=(104, 190, 1121)):
-    """A cap of scales over the shoulder and two lames beneath, in gold rims. `size` about `middle` (d, y, s), then moved by `move`."""
+    """A cap over the shoulder and two lames beneath, each a ground with shingles that hang over its edge, all rimmed in gold. `size` about
+    `middle` (d, y, s), then moved by `move`."""
     c0 = np.array([X(middle[0]), Y(middle[2]), Z(middle[1])])
     c1 = c0 + np.array([move[0], move[2], -move[1]]) * PX
 
     def on(A):
-        return lambda u, v: c1 + (A(u, np.asarray(v, float) * pointed(u)) - c0) * size
+        # Even steps along the hoop; past its ends it runs straight on.
+        k = np.linspace(0, 1, 90)
+        far = np.linalg.norm(np.diff(A(k, np.full(90, 0.75)), axis=0), axis=1)
+        even = curve(np.concatenate([[0], np.cumsum(far)]) / far.sum(), k)
 
-    wide = (0.0092, 0.0038)
-    suit.add("scale-cap", bone + "/shoulder", on(CAP), U, [0, 0.18, 0.38, 0.58, 0.76, 0.9, 1], rim=("v0", "v1", "u0", "u1"), relief=lame_relief((0.3, 0.64)), paint=ivory, out=(1, 0, 1), bead=wide, dense=1.1, open_=0.4).gilt = True
-    for i, a in enumerate((SECOND, THIRD), 2):
-        suit.add(f"scale-lame-{i}", bone, on(a), U, [0, 0.5, 1], rim=("v1", "u0", "u1"), relief=lame_relief((0.28, 0.62)), paint=ivory, out=(1, 0, 0.2), bead=wide, dense=1.1, open_=0.4).gilt = True
+        def S(u, v):
+            u = even(u)
+            u, v = np.broadcast_arrays(np.asarray(u, float), np.asarray(v, float))
+            w = np.clip(v, 0, 1)
+            return c1 + (A(np.clip(u, 0, 1), w) + (A(np.clip(u, 0, 1), np.ones_like(w)) - A(np.clip(u, 0, 1), np.full_like(w, 0.9))) * ((v - w) * 10)[..., None] - c0) * size
+
+        return S
+
+    shade = lambda c, seed: ivory(c, seed, (172, 170, 178))
+    cap = suit.add("scale-cap", bone + "/shoulder", on(CAP), [0, 0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9, 1], [0, 0.3, 0.6, 0.9], rim=("v0", "u0", "u1"), paint=shade, out=(1, 0, 1), bead=(0.0085, 0.0036), dense=0.55, open_=0.4)
+    cap.gilt = True
+    # (ground or None, its hoops, bone, rows of (from, to, half as wide, how far it stands off, places))
+    plan = (
+        (CAP, bone + "/shoulder", ((0.45, 1.06, 0.115, 0.006, (0.29, 0.71, 0.1, 0.9)), (0.45, 1.1, 0.125, 0.009, (0.5,)), (0.12, 0.74, 0.11, 0.013, (0.19, 0.38, 0.62, 0.81)))),
+        (SECOND, bone, ((0.05, 1.0, 0.125, 0.004, (0.1, 0.9)), (0.05, 1.06, 0.135, 0.0065, (0.29, 0.71)), (0.0, 1.12, 0.145, 0.009, (0.5,)))),
+        (THIRD, bone, ((0.05, 1.0, 0.125, 0.004, (0.1, 0.9)), (0.05, 1.06, 0.135, 0.0065, (0.29, 0.71)), (0.0, 1.12, 0.145, 0.009, (0.5,)))),
+    )
+    first = not any(q.name == "lame-scale" for q in suit.pieces)
+    for i, (A, b, rows) in enumerate(plan, 1):
+        if i > 1:
+            suit.add(f"scale-lame-{i}", b, on(A), [0, 0.15, 0.32, 0.5, 0.68, 0.85, 1], [0, 0.45, 0.86], rim=("u0", "u1"), paint=shade, out=(1, 0, 0.2), bead=(0.007, 0.003), dense=0.45, lip=False, open_=0.4).gilt = True
+        for j, (q0, q1, half, base, at) in enumerate(rows):
+            for p in at:
+                # Broader at the hem than a skirt's: these lie side by side like tiles.
+                scale(suit, "lame-scale" if first else f"lame-{i}-{j}-{p}", b, on(A), p, q0, q1, half, base=base, lift=0.006, sign=-1.0, share=None if first else "lame-scale", out=(1, 0, 0.3), shape=TILE, rim=(), relief=tile_relief, dense=1.9)
+                first = False
 
 
 def shoulder(suit, at=(D0, Y0, S0), size=1.0, turn=23.0, tilt=0.0, lame=1.0, move=(0, 0, 0), skip=()):
