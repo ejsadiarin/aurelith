@@ -21,7 +21,7 @@ const open = async (): Promise<void> => {
   await waitForPlaying(page, { timeout: 90_000 });
 };
 interface Seen { rain: number; king: string | null; grave: number; far: number; doing: string | null; asleep: number; flying: boolean }
-const seen = (): Promise<Seen> => debug(page, `(() => { const k = __a.king(), d = __a.dragon(), s = __a.state(); return { rain: __a.weather.state().amount ?? 0, king: k && k.place, grave: k ? k.grave : 0, far: k ? k.far : 999, doing: d && d.doing, asleep: d ? d.asleep : 0, flying: (s.player.flying ?? s.flying) === true }; })()`) as Promise<Seen>;
+const seen = (): Promise<Seen> => debug(page, `(() => { const k = __a.king(), d = __a.dragon(), s = __a.state(); return { rain: __a.weather.state().amount ?? 0, king: k && k.place, grave: k ? k.grave : 0, far: k ? k.far : 999, doing: d && d.doing, asleep: d ? d.asleep : 0, flying: s.locomotion.flying }; })()`) as Promise<Seen>;
 const until = async (what: string, test: (s: Seen) => boolean, seconds = 20): Promise<void> => {
   let last: Seen | null = null;
   for (let i = 0; i < seconds * 4; i++) {
