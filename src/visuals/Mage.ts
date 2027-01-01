@@ -9,6 +9,7 @@
  * Origin at the feet, facing +Z. `root.rotation.y` is the facing; the player
  * controller owns `root.rotation.x/z` (lean) and `root.scale` (squash).
  */
+import type { SuitModel } from './armour/wear';
 import type { Saddle } from './hero/SaddlePose';
 import type { Rest } from './hero/RestPose';
 import type { Stroke } from './hero/PetHand';
@@ -408,6 +409,13 @@ export class Mage {
   }
 
   /** Own colours for what the hero wears now; null: every outfit as dyed. */
+  /** #295: armour over whoever is played, whatever body they have; null takes it off. */
+  wearSuit(model: SuitModel | null, helmet = true): void {
+    this.suit = { model, helmet };
+    this.rig?.wearSuit?.(model, helmet);
+  }
+  private suit: { model: SuitModel | null; helmet: boolean } = { model: null, helmet: true };
+
   paint(colours: ReadonlyArray<string | null> | null): void {
     if (colours) this.rig?.paint?.(colours);
     else for (const rig of this.wardrobe.values()) rig.paint?.([]);
@@ -1024,6 +1032,7 @@ export class Mage {
         rig.setClass(FAMILY[this.first].kit, this.first, this.shield, this.second);
         if (this.family !== this.first) rig.take(this.family, this.first, this.first);
         rig.nameBlade?.(this.named);
+        rig.wearSuit?.(this.suit.model, this.suit.helmet);
       }
     }
     this.fallback?.setLook(this.hero, this.classId, this.family, this.shield);

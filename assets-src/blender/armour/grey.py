@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import numpy as np
 
+import bind
 import forge as fo
 from forge import PX, Arches, Suit, Tube, X, Y, Z, crease, curve, far_from, fold, mix, quilt, ridge, rings, smooth_line, step
 
@@ -835,16 +836,17 @@ def main(suit=suit):
     col, nor, orm = suit.forge(N, (lambda s, own, n: np.ones((n, n), np.float32)) if flat else occlude)
     for tag, im in (("color", col), ("normal", nor), ("orm", orm)):
         Image.fromarray((np.clip(im, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f"{stem}-{tag}.png")
-    V, W, T, F, table, k, tris = [], [], [], [], [], 0, {}
+    V, W, T, F, B, table, k, tris = [], [], [], [], [], [], 0, {}
     for p, mirrored, v, n, t, f in suit.parts(N):
         # Tips and poles leave triangles of no size behind.
         q = v[f]
         f = f[np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) > 1e-10]
         table.append(dict(name=p.name + ("-r" if mirrored else ""), bone=p.bone if not p.mirror else sided(p.bone, "right" if mirrored else "left"), vertices=[k, k + len(v)], triangles=len(f)))
+        B.append(bind.weights(table[-1]["bone"], v))
         tris[p.name] = tris.get(p.name, 0) + len(f)
         V.append(v), W.append(n), T.append(t), F.append(f + k)
         k += len(v)
-    fo.glb(stem + ".glb", *map(np.concatenate, (V, W, T, F)))
+    fo.glb(stem + ".glb", *map(np.concatenate, (V, W, T, F)), bones=[np.concatenate(q) for q in zip(*B)])
     with open(stem + "-bones.json", "w") as o:
         json.dump(table, o, indent=0)
     print(sum(tris.values()), "triangles", k, "vertices;", ", ".join(f"{a} {b}" for a, b in sorted(tris.items(), key=lambda q: -q[1])[:24]))

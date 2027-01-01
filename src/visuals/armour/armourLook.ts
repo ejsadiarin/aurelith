@@ -21,6 +21,23 @@ export interface ArmourLight {
 /** The plain grey room of the reference sheets. */
 export const STUDIO_LIGHT: ArmourLight = { key: 'studio', glsl: 'vec3 armourLight(vec3 p, vec3 n) { return vec3(1.0); }', uniforms: {} };
 
+/** On somebody who walks about: the sun, its shadow and the sky of the scene itself, as every other body has them. */
+export const SCENE_LIGHT: ArmourLight = { key: 'scene', glsl: 'vec3 armourLight(vec3 p, vec3 n) { return vec3(1.0); }', uniforms: {} };
+/** three's own loop over the lights, asked only how much arrives: a soft wrap, for the plates mirror the rest. */
+const ARRIVES = /* glsl */ `
+void RE_Direct_Armour(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  reflectedLight.directDiffuse += directLight.color * smoothstep(-0.3, 0.9, dot(geometryNormal, directLight.direction));
+}
+void RE_IndirectDiffuse_Armour(const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  reflectedLight.indirectDiffuse += irradiance;
+}
+#undef RE_Direct
+#undef RE_IndirectDiffuse
+#undef RE_IndirectSpecular
+#define RE_Direct RE_Direct_Armour
+#define RE_IndirectDiffuse RE_IndirectDiffuse_Armour
+`;
+
 /**
  * What steel mirrors. Nothing in the game stands round a suit for it to reflect, so this is a smith's studio in numbers: a broad soft
  * window above the eye, a strip to either side, a floor in the dark. It turns with the eye about the upright axis (highlights stay
@@ -59,7 +76,15 @@ const SHADE = /* glsl */ `
   ao *= pow(ao, 1.5) * (1.0 - 0.72 * inside);
   rough = mix(rough, 0.8, inside);
   // Light as it comes from where the plate looks and from where it mirrors, in the suit's own space.
-  vec3 lit = armourLight(vArmourAt, normalize(vArmourN + 0.8 * reflect(-normalize(vArmourEye), vArmourN)));
+  #ifdef ARMOUR_SCENE
+    // The sky counts for more than it does on cloth: a plate in the shade still mirrors it.
+    vec3 lit = (reflectedLight.directDiffuse * 1.15 + reflectedLight.indirectDiffuse * 4.2) * RECIPROCAL_PI;
+    // Steel in the open is steel, not the sky's blue or the evening's orange through and through.
+    lit = mix(vec3(dot(lit, vec3(0.3, 0.55, 0.15))), lit, 0.4);
+    reflectedLight.indirectDiffuse = reflectedLight.directSpecular = reflectedLight.indirectSpecular = vec3(0.0);
+  #else
+    vec3 lit = armourLight(vArmourAt, normalize(vArmourN + 0.8 * reflect(-normalize(vArmourEye), vArmourN)));
+  #endif
   vec3 spec = mix(vec3(0.02), diffuseColor.rgb, metalnessFactor);
   spec += (max(vec3(1.0 - rough), spec) - spec) * pow(1.0 - facing, 5.0) * (0.25 + 0.35 * metalnessFactor);
   float hidden = clamp(pow(facing + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
@@ -76,7 +101,8 @@ const SHADE = /* glsl */ `
 export function armourMaterial(maps: ArmourMaps, light: ArmourLight = STUDIO_LIGHT, gain = 1.28, place = new THREE.Matrix4()): THREE.MeshStandardMaterial {
   const material = new THREE.MeshStandardMaterial({ map: maps.color, normalMap: maps.normal, aoMap: maps.orm, roughnessMap: maps.orm, metalnessMap: maps.orm, roughness: 1, metalness: 1, side: THREE.DoubleSide });
   material.name = `armour-${light.key}`;
-  material.defines = { ...material.defines, ARMOUR_GAIN: gain.toFixed(3) };
+  const scene = light === SCENE_LIGHT;
+  material.defines = { ...material.defines, ARMOUR_GAIN: gain.toFixed(3), ...(scene ? { ARMOUR_SCENE: '', PLAIN_LIGHT: '' } : {}) };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, light.uniforms, { armourPlace: { value: place.clone() } });
     shader.vertexShader = shader.vertexShader
@@ -87,10 +113,12 @@ export function armourMaterial(maps: ArmourMaps, light: ArmourLight = STUDIO_LIG
   vArmourEye = (armourPlace * inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz - vArmourAt;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `varying vec3 vArmourAt;\nvarying vec3 vArmourN;\nvarying vec3 vArmourEye;\n${STUDIO}\n${light.glsl}\nvoid main() {`)
-      .replace('#include <lights_fragment_begin>', SHADE)
-      .replace('#include <lights_fragment_maps>', '')
-      .replace('#include <lights_fragment_end>', '')
       .replace('#include <aomap_fragment>', '');
+    shader.fragmentShader = scene
+      ? shader.fragmentShader
+          .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${ARRIVES}`)
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHADE}`)
+      : shader.fragmentShader.replace('#include <lights_fragment_begin>', SHADE).replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '');
   };
   material.customProgramCacheKey = () => `aurelith-armour-${light.key}-${gain}`;
   return material;

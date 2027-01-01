@@ -155,11 +155,11 @@ export const ASSETS: readonly AssetEntry[] = [
   // Its rooms (#286): assets-src/blender/world/caldrath_rooms.py.
   { id: 'world-caldrath-rooms', url: 'assets/world/caldrath-rooms.glb', kind: 'gltf', group: 'lazy', bytes: 2611808 },
   // Suits of armour (#295): assets-src/blender/armour, scripts/assets/build-armour.ts.
-  { id: 'armour-grey', url: 'assets/models/armour/grey.glb', kind: 'gltf', group: 'lazy', bytes: 202748 },
+  { id: 'armour-grey', url: 'assets/models/armour/grey.glb', kind: 'gltf', group: 'lazy', bytes: 209740 },
   { id: 'armour-grey-color', url: 'assets/models/armour/grey-color.webp', kind: 'texture', group: 'lazy', bytes: 276300 },
   { id: 'armour-grey-normal', url: 'assets/models/armour/grey-normal.webp', kind: 'texture', group: 'lazy', bytes: 553720 },
   { id: 'armour-grey-orm', url: 'assets/models/armour/grey-orm.webp', kind: 'texture', group: 'lazy', bytes: 291682 },
-  { id: 'armour-plume', url: 'assets/models/armour/plume.glb', kind: 'gltf', group: 'lazy', bytes: 208148 },
+  { id: 'armour-plume', url: 'assets/models/armour/plume.glb', kind: 'gltf', group: 'lazy', bytes: 214428 },
   { id: 'armour-plume-color', url: 'assets/models/armour/plume-color.webp', kind: 'texture', group: 'lazy', bytes: 411654 },
   { id: 'armour-plume-normal', url: 'assets/models/armour/plume-normal.webp', kind: 'texture', group: 'lazy', bytes: 659096 },
   { id: 'armour-plume-orm', url: 'assets/models/armour/plume-orm.webp', kind: 'texture', group: 'lazy', bytes: 346244 },

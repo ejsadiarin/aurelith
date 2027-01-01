@@ -1722,12 +1722,19 @@ export class GameBase {
     };
   }
 
-  debugMood(): { state: () => { id: string; weights: Record<string, number>; lamps: number; sound: unknown }; hold: (id: MoodId | null) => void; wear: (attire: Attire, dye?: string) => Promise<boolean>; emote: (mood: Mood, seconds?: number) => void; hour: (h: number | null) => { hour: number; shares: number[]; light: number; night: number }; quality: (steps: number) => void } {
+  debugMood(): { state: () => { id: string; weights: Record<string, number>; lamps: number; sound: unknown }; hold: (id: MoodId | null) => void; armour: (id: string | null, helmet?: boolean) => Promise<boolean>; wear: (attire: Attire, dye?: string) => Promise<boolean>; emote: (mood: Mood, seconds?: number) => void; hour: (h: number | null) => { hour: number; shares: number[]; light: number; night: number }; quality: (steps: number) => void } {
     return {
       state: () => ({ id: mood.id, weights: { ...mood.weights }, lamps: mood.lamps.length, sound: { ...this.audio.scapeStats } }),
       hold: (id) => void (mood.forced = id),
       // #149: put on 'traveller' or 'seaside'.
       wear: (attire, dye) => this.wearAttire(attire, dye),
+      // #295: a suit of armour ('grey', 'plume'; null: off), with or without its helmet.
+      armour: async (id, helmet = true) => {
+        const { loadSuit } = await import('../visuals/armour/suits');
+        const model = id && (await loadSuit(this.assets, id));
+        this.mage.wearSuit(model || null, helmet);
+        return Boolean(model);
+      },
       emote: (mood, seconds = 3) => this.mage.emote(mood, seconds),
       // #138: set and hold an hour, or let the day run on from here.
       hour: (h) => {
