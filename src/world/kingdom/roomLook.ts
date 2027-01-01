@@ -121,6 +121,31 @@ const SURFACE = /* glsl */ `
     diffuseColor.rgb *= (0.66 + 0.6 * fold) * (0.82 + 0.32 * cells);
     rmH = 0.0005 * cells * rmNear + 0.0016 * fold;
     rmShine = vec2(0.75 * (0.5 + 0.8 * fold), 20.0);
+  } else if (vMaA > 0.0255 && vMaA < 0.0295) {
+    // Cloth: warp and weft, a slub here and there, soft where it lies in folds; it takes light at its rim, not in a gleam.
+    vec2 q = rmWall + vMaP.yx * vec2(0.31, 0.17);
+    float px = length(fwidth(rmWall)), fine = 1.0 - smoothstep(0.0006, 0.0022, px);
+    float warp = sin(q.x * 1900.0), weft = sin(q.y * 1900.0), slub = maNoise(q * vec2(24.0, 420.0)) + maNoise(q * vec2(420.0, 24.0));
+    float soft = maFbm(rmWall * 7.0 + vMaP.y * 2.0);
+    diffuseColor.rgb *= (0.84 + 0.3 * soft) * (1.0 + 0.1 * warp * weft * fine) * (1.0 + (slub - 1.0) * 0.22 * rmNear);
+    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.35, 0.5, 0.15))), diffuseColor.rgb, 0.86);
+    rmH = 0.0024 * soft + 0.00012 * (warp + weft) * fine;
+    rmShine = vec2(0.34, 5.0);
+  } else if (vMaA > 0.034 && vMaA < 0.0365) {
+    // Crust: blistered, browner in patches, flour where nobody brushed it off.
+    vec3 q = vMaP;
+    float patch_ = maFbm(rmWall * 17.0 + q.y * 9.0), blister = maNoise(rmWall * 95.0 + q.y * 40.0);
+    float flour = smoothstep(0.5, 0.72, maFbm(q.xz * 21.0 + 7.0)) * smoothstep(0.2, 0.8, rmFace.y);
+    diffuseColor.rgb *= mix(vec3(0.66, 0.56, 0.48), vec3(1.12, 1.08, 1.02), smoothstep(0.3, 0.68, patch_)) * (0.86 + 0.26 * blister);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.8, 0.66), 0.5 * flour);
+    rmH = 0.0022 * patch_ + 0.0007 * blister * rmNear;
+    rmShine = vec2(0.5 * (1.0 - flour), 15.0);
+  } else if (vMaA > 0.0375 && vMaA < 0.041) {
+    // Glazed, iced, cut: smooth and wet to the eye.
+    float pool = maFbm(rmWall * 12.0);
+    diffuseColor.rgb *= 0.9 + 0.18 * pool;
+    rmH = 0.0004 * pool;
+    rmShine = vec2(1.5, 90.0);
   } else if (vMaA > 0.03 && vMaA < 0.033) {
     // Hewn flags: clouded, pitted, rubbed smooth where one walks.
     vec2 q = vMaP.xz;
@@ -196,10 +221,12 @@ export function roomStone(kind: RoomKind): THREE.MeshStandardMaterial {
       .replace('#include <common>', '#include <common>\nvarying vec3 vRmEye;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n  vRmEye = transpose(mat3(modelViewMatrix)) * -mvPosition.xyz;');
     shader.fragmentShader = shader.fragmentShader
+      // No hedge is clipped in a room: its number is glaze here.
+      .replace('if (vMaA > 0.036 && vMaA < 0.052) {', 'if (false) {')
       .replace('void main() {', `${PARS}\nvoid main() {`)
       .replace('#include <lights_physical_fragment>', `${SURFACE}\n  totalEmissiveRadiance = roomLight(vMaP, roomRelief(rmFace, rmH), diffuseColor.rgb, rmShine, rmMetal);\n  diffuseColor.rgb *= 1.0 - 0.7 * rmMetal;\n#include <lights_physical_fragment>`);
   };
-  material.customProgramCacheKey = () => 'aurelith-room-8';
+  material.customProgramCacheKey = () => 'aurelith-room-9';
   return material;
 }
 

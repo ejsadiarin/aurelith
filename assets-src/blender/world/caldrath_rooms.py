@@ -7,8 +7,8 @@ know beside the picture: what is solid, where one sits and stands, where a lamp 
 
 Pieces: `cd-room-<name>`; `-glow` flames (vertex alpha 0.5, they flicker) and lamp glass; `-pane` windows, lit by the time of
 day; `-bloom` plants. What a face is, by vertex alpha, as in masonry.ts; and three of this script's own: wood with its grain
-along x (1/255), along y (2/255), upright (3/255); metal (4/255) and leather (6/255), told by their colours (`stuffs`, caldrath.py); and hewn
-stone underfoot (8/255).
+along x (1/255), along y (2/255), upright (3/255); metal (4/255) and leather (6/255), told by their colours (`stuffs`, caldrath.py); cloth (7/255), crust (9/255)
+and what is glazed (10/255) in caldrath_fare.py; and hewn stone underfoot (8/255).
 """
 import json
 import math
@@ -25,6 +25,7 @@ from mathutils.geometry import tessellate_polygon
 import caldrath as cd
 import caldrath_bloom as bloom
 import caldrath_castle as castle
+import caldrath_fare as fare
 import caldrath_shops as sh
 import caldrath_wares as ware
 from build import shade
@@ -42,6 +43,8 @@ def finer(s, prof, sides, col, at=(0, 0, 0), smooth_=True, turn=0.0):
 
 
 sh.raw_spin = finer
+for name in ("loaf", "cake", "bolt", "gown", "gem"):
+    setattr(sh, name, getattr(fare, name))
 GX, GY, GZ = 1 / 255, 2 / 255, 3 / 255
 
 

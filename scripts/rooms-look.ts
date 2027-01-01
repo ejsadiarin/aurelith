@@ -34,7 +34,12 @@ for (const [piece, house] of Object.entries(HOUSES)) {
     ['in', () => go(x + 1, z1 - 1, y0 + 1), spot(x - 0.3, y0 + 1.75, z1 - 1.1), spot((x0 + x1) / 2, y0 + 1, z0 + 1)],
     ['left', () => go(x, z1 - 1.3, y0 + 1), spot(Math.min(x1 - 1, x + 3), y0 + 2, z1 - 0.9), spot(x0, y0 + 0.9, mid)],
   ];
+  // A counter or a shelf from where a customer stands.
+  const near: Partial<Record<string, [number[], number[]]>> = { baker: [[0.3, 1.95, -4.1], [0.5, 1.25, -5.6]], cafe: [[0.6, 1.9, -5.3], [1.5, 1.25, -6.6]], tailor: [[-3.0, 1.7, -3.2], [-4.6, 1.1, -3.5]], jeweller: [[0.4, 1.95, -4.6], [0.5, 1.15, -5.5]], flowers: [[0.2, 1.9, -4.4], [0.9, 1.4, -5.8]] };
+  const close = near[house.kind];
+  if (close) views.push(['near', () => go(x, z1 - 1, y0 + 1), spot(...(close[0] as [number, number, number])), spot(...(close[1] as [number, number, number]))]);
   for (const [name, set, eye, aim] of views) {
+    if (process.env.VIEW && !process.env.VIEW.split(',').includes(name)) continue;
     await set();
     await debug(page, `__a.camera(${eye}, ${aim})`);
     await page.waitForTimeout(first ? 9000 : name === 'street' || name === 'in' ? 1300 : 400);
