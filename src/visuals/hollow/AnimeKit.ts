@@ -56,6 +56,8 @@ interface Spec {
   glow: number;
   /** Weight in the step: slower idles for heavier bodies. */
   pace: number;
+  /** #277, a trial: a sheet of 2048 px, filtered like the heroes' and cut out along its own edges (`clear`). */
+  fine?: true;
   /** Width between the feet against the clips' own (default 0.95). */
   stance?: number;
 }
@@ -80,9 +82,9 @@ export const SPECS: Record<AnimeVariant, Spec> = {
   warden: { height: 5.8, moves: { idle: 'Sword_Idle', walk: 'Walk_Loop', run: 'Walk_Loop', attack: 'Sword_Attack' }, posture: LOOM, weapon: 'greatsword', glow: HOLLOW_EMBER, pace: 0.5 },
   wisp: { height: 1.62, moves: { idle: 'Spell_Simple_Idle_Loop', walk: 'Spell_Simple_Idle_Loop', run: 'Spell_Simple_Idle_Loop', attack: 'Spell_Simple_Shoot' }, posture: { spine_01: [0.05, 0, 0] }, glow: 0x5ff0dc, pace: 0.5 },
   flyer: { height: 1.85, moves: { idle: 'Jump_Loop', walk: 'Jump_Loop', run: 'Jump_Loop', attack: 'Shield_Dash' }, posture: { spine_01: [0.12, 0, 0], thigh: [0.25, 0, 0], calf: [0.35, 0, 0], Head: [-0.15, 0, 0] }, glow: HOLLOW_EMBER, pace: 0.8 },
-  man: { ...FOLK, height: 1.86 },
+  man: { ...FOLK, height: 1.86, fine: true },
   man2: { ...FOLK, height: 1.8, moves: { ...FOLK.moves, idle: 'Idle_FoldArms_Loop' } },
-  woman: { ...FOLK, height: 1.7 },
+  woman: { ...FOLK, height: 1.7, fine: true },
   woman2: { ...FOLK, height: 1.66, moves: { ...FOLK.moves, idle: 'Idle_Loop' } },
   guard: { ...FOLK, height: 1.88, moves: { ...FOLK.moves, idle: 'Idle_Loop', drill: 'Punch_Cross' }, posture: UPRIGHT, pace: 0.55, stance: 0.7 },
   knight: { ...FOLK, height: 1.74, moves: { ...FOLK.moves, idle: 'Idle_Loop' }, posture: UPRIGHT, pace: 0.65, stance: 0.7 },
@@ -312,6 +314,7 @@ async function prepare(variant: AnimeVariant, source: VrmSource, anims: GLTF, ma
   mesh.geometry.computeBoundingBox();
   const rawHeight = (mesh.geometry.boundingBox as THREE.Box3).max.y;
   dress(surface, outline, rawHeight, spec.glow);
+  if (spec.fine) clear(surface, outline);
 
   const names = new Set([...COMMON, ...Object.values(spec.moves).filter((name) => name !== true), ...(variant === 'warden' ? ['Fixing_Kneeling'] : [])]);
   const wanted = anims.animations.filter((clip) => names.has(clip.name));
@@ -409,6 +412,20 @@ function dress(surface: MToonMaterial, outline: MToonMaterial, tall: number, glo
   outline.outlineColorFactor.set(0x1c1020);
   outline.outlineLightingMixFactor = 0.6;
   sinkOutline(outline, 0.02);
+}
+
+/**
+ * #277: three-vrm hands a material's cut-off to its shader only in `MToonMaterial.update`, which nobody calls for these bodies:
+ * at 0 nothing is cut, and what the sheet leaves empty (round brows, lashes, strands, a collar) is drawn in black and grey.
+ */
+function clear(...materials: MToonMaterial[]): void {
+  for (const m of materials) {
+    (m.uniforms as unknown as Uniforms).alphaTest.value = m.alphaTest;
+    if (m.map && m.map.anisotropy < 4) {
+      m.map.anisotropy = 4;
+      m.map.needsUpdate = true;
+    }
+  }
 }
 
 const _q = new THREE.Quaternion();

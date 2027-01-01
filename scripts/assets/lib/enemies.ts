@@ -58,6 +58,15 @@ function stained(grade: Grade, ink: [number, number, number], dirt: number, vein
   };
 }
 
+/** Brows drawn in one tone; the sample's fade out so thinly that little of them passes the cut. */
+const browed = (color: string): Grade => (data) => {
+  const c = rgb(color);
+  for (let i = 0; i < data.length; i += 4) {
+    data.set(c, i);
+    data[i + 3] = Math.min(255, data[i + 3] * 4);
+  }
+};
+
 const INK: [number, number, number] = [30, 20, 38];
 
 export interface Look {
@@ -73,6 +82,8 @@ export interface Look {
   /** Swatches: 0 cloth, 1 trim, 2 plate, 3 dark plate, 4 bone, 5 leather, 6 inner dark, 7 accent. */
   parts: [string, string, string, string, string, string, string, string];
   veins?: number;
+  /** #277: brows in this colour and stronger, for bodies whose sheet is cut out along its edges (`clear`, AnimeKit.ts). */
+  brows?: string;
   /** Living people: clean clothes, white eyes. */
   folk?: boolean;
 }
@@ -89,7 +100,7 @@ export function sheet(p: Paint, name: string, look: Look): Recipe['sheets'] {
     { material: /EyeIris/, rect: [640, 64, 128, 64], outline: 0, grade: p.ramp([[0, look.eyes[0]], [0.35, look.eyes[1]], [1, '#fff4d8']]) },
     { material: /EyeWhite/, rect: [768, 0, 128, 64], outline: 0, grade: p.multiply(look.folk ? '#fff6ee' : '#4a3440') },
     { material: /FaceEyeline/, rect: [768, 64, 128, 64], outline: 0, grade: p.ramp([[0, '#120a14'], [1, '#3a2230']]) },
-    { material: /FaceBrow/, rect: [640, 128, 128, 64], outline: 0, grade: look.folk ? p.ramp(look.hair) : p.ramp([[0, '#17111c'], [1, '#3a2f40']]) },
+    { material: /FaceBrow/, rect: [640, 128, 128, 64], outline: 0, grade: look.brows ? browed(look.brows) : look.folk ? p.ramp(look.hair) : p.ramp([[0, '#17111c'], [1, '#3a2f40']]) },
     { material: /FaceMouth/, rect: [896, 0, 128, 128], outline: 0, grade: p.multiply(look.folk ? '#ffe2d6' : '#7a5a68') },
     { material: /HairBack/, rect: [640, 192, 128, 192], grade: lift(p.ramp(look.hair), 0.85) },
     { material: /Hair_00_HAIR(_01)?$/, rect: [768, 128, 256, 256], grade: lift(p.ramp(look.hair), 0.85) },
@@ -443,15 +454,17 @@ export function enemyRecipes(p: Paint): Record<string, Recipe> {
     const w = o.w ?? [0.136, 0.113];
     t.coat({ name: 'Rag', top: hips.at[1] + 0.07, hem: hips.at[1] * o.hem, waist: w, skirt: [w[0] + o.flare, w[1] + o.flare], z: hips.at[2], front: o.front, torn: o.torn, still: true, uv: COAT_UV(rect) });
   };
+  /** #277, a trial: a 2048 sheet for two of the townspeople. */
+  const FINE: Partial<Record<string, number>> = { man: 2, woman: 2 };
   const FOLK_MAN: Shape = { ...knight(0.98, 0.93), face: { ...MAN_FACE, eyes: [0.97, 0.88], chin: 1.05 } };
   const FOLK_WOMAN: Shape = { ...LADY, parts: { ...LADY.parts, Hips: { scale: [1.05, 1.02, 1.04] }, UpperArm: { scale: [1.07, 1, 1] }, LowerArm: { scale: [1.07, 1, 1] }, Hand: { scale: [1.08, 1.04, 1.04] }, Head: { scale: [0.9, 0.91, 0.9] }, 'J_Sec_*Skirt*': { scale: [1, 1.45, 1] } }, face: { eyeY: 1.478, eyeX: 0.044, eyes: [0.93, 0.86], jaw: 1.12, chin: 0.98, cheeks: 1 } };
   const brown: Stop[] = [[0.05, '#24160f'], [0.2, '#4a2f1f'], [0.45, '#7c553a'], [1, '#d2a67c']];
   const straw: Stop[] = [[0.05, '#5c4020'], [0.2, '#8f6b36'], [0.45, '#c79f5c'], [1, '#f6e2ae']];
   const dress = (a: string, b: string, c: string): Grade => p.ramp([[0, a], [0.6, a], [0.85, b], [1, c]]);
   const man = (id: string, hair: Stop[], skin: string, cloth: [string, string, string], trousers: [string, string], coatOver: boolean): Recipe => ({
-    ...out(id), source: M_HAIR, shape: FOLK_MAN, enemy: keep(0.42, 0.35), drop: tops,
+    ...out(id), source: M_HAIR, shape: FOLK_MAN, enemy: keep(0.42, 0.35), drop: tops, fine: FINE[id],
     sheets: sheet(p, id, {
-      folk: true, skin, eyes: ['#2a1c12', '#6b4a2e'], hair,
+      folk: true, skin, eyes: ['#2a1c12', '#6b4a2e'], hair, brows: FINE[id] ? hair[1][1] : undefined,
       suit: coatOver ? shirt('#d5dce2', '#b4bec8', cloth[1], '#d8b26a', true) : shirt('#8fa9bd', '#7b95aa', '#5a3a26', '#3e281a', false),
       bottoms: p.ramp([[0, trousers[0]], [0.4, trousers[1]], [1, '#cbb89a']]),
       shoes: p.ramp([[0, '#20140e'], [0.3, '#5a3a24'], [1, '#b58a5c']]),
@@ -464,11 +477,11 @@ export function enemyRecipes(p: Paint): Record<string, Recipe> {
     },
   });
   const woman = (id: string, hair: Stop[], skin: string, cloth: [string, string, string]): Recipe => ({
-    ...out(id), source: F_DRESS, shape: FOLK_WOMAN, enemy: keep(0.42, 0.45),
+    ...out(id), source: F_DRESS, shape: FOLK_WOMAN, enemy: keep(0.42, 0.45), fine: FINE[id],
     // The sample's cat ears go.
     drop: (m, _bone, at) => (/HAIR/.test(m) && at[1] > 1.632) || tails(m, at),
     sheets: sheet(p, id, {
-      folk: true, skin, eyes: ['#1c2a1c', '#5c7a4a'], hair,
+      folk: true, skin, eyes: ['#1c2a1c', '#5c7a4a'], hair, brows: FINE[id] ? hair[1][1] : undefined,
       tops: dress(...cloth), shoes: p.ramp([[0, '#2a1a12'], [0.7, '#6a4630'], [1, '#a87c54']]),
       coat: p.coatCloth(cloth[1], cloth[1], cloth[2], '#f4ead4'),
       parts: [cloth[1], '#d8b26a', '#8a8f98', '#4a3a30', '#f0e6d0', '#5a3a26', '#2a1e18', '#a04a3a'],
