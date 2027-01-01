@@ -312,6 +312,8 @@ async function prepare(variant: AnimeVariant, source: VrmSource, anims: GLTF, ma
   mesh.geometry.computeBoundingBox();
   const rawHeight = (mesh.geometry.boundingBox as THREE.Box3).max.y;
   dress(surface, outline, rawHeight, spec.glow);
+  clear(surface, outline);
+  await sizeSheet(surface.map);
 
   const names = new Set([...COMMON, ...Object.values(spec.moves).filter((name) => name !== true), ...(variant === 'warden' ? ['Fixing_Kneeling'] : [])]);
   const wanted = anims.animations.filter((clip) => names.has(clip.name));
@@ -409,6 +411,48 @@ function dress(surface: MToonMaterial, outline: MToonMaterial, tall: number, glo
   outline.outlineColorFactor.set(0x1c1020);
   outline.outlineLightingMixFactor = 0.6;
   sinkOutline(outline, 0.02);
+}
+
+/**
+ * #277: three-vrm hands a material's cut-off to its shader only in `MToonMaterial.update`, which nobody calls for these bodies:
+ * at 0 nothing is cut, and what the sheet leaves empty (round brows, lashes, strands, a collar) is drawn in black and grey.
+ */
+function clear(...materials: MToonMaterial[]): void {
+  for (const m of materials) {
+    (m.uniforms as unknown as Uniforms).alphaTest.value = m.alphaTest;
+    if (m.map && m.map.anisotropy < 4) {
+      m.map.anisotropy = 4;
+      m.map.needsUpdate = true;
+    }
+  }
+}
+
+/** #277: on Low and Medium the townspeople's sheets of 2048 px go to the card at this size: a quarter of the memory. */
+const SMALL = 1024;
+let small = false;
+const whole = new WeakMap<THREE.Texture, ImageBitmap>();
+
+async function sizeSheet(map: THREE.Texture | null): Promise<void> {
+  const now = map?.image as ImageBitmap | undefined;
+  if (!map || !now) return;
+  const full = whole.get(map) ?? now;
+  const want = small && full.width > SMALL;
+  if (want === now.width < full.width) return;
+  const image = want ? await createImageBitmap(full, { resizeWidth: SMALL, resizeHeight: SMALL, resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }).catch(() => null) : full;
+  // The setting may have turned meanwhile: whoever turned it asks again.
+  if (!image || want !== small) return;
+  whole.set(map, full);
+  // The card's copy has a fixed size: a new one is made.
+  map.dispose();
+  map.image = image;
+  map.needsUpdate = true;
+}
+
+/** Settings → Graphics, at any time: everybody already there changes over as well. */
+export function setSmallSheets(on: boolean): void {
+  if (small === on) return;
+  small = on;
+  for (const template of Object.values(kit?.templates ?? {})) void sizeSheet(template.surface.map);
 }
 
 const _q = new THREE.Quaternion();
