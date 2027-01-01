@@ -109,7 +109,8 @@ describe('backpack (#58)', () => {
     expect('inventory' in migrated).toBe(false);
     expect(migrated.bag).toEqual(bagFromLegacy(items));
     const pilgrim = new Pilgrim(migrated, 'mage');
-    expect(pilgrim.bag.map((e) => e.uid)).toEqual(items.map((i) => i.id));
+    // #290: the wind scale joins every bag.
+    expect(pilgrim.bag.filter((e) => e.uid !== 'wind-scale').map((e) => e.uid)).toEqual(items.map((i) => i.id));
     for (const version of [1, 2, 3, 4, 5, 6]) {
       const old = { ...Pilgrim.makeStarterSave(), version, inventory: items } as SaveData;
       delete old.bag;

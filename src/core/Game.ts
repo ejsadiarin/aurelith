@@ -7,7 +7,12 @@ import type { KingPlace } from '../world/kingdom/king';
 import type { SmithBody } from '../world/kingdom/SmithBody';
 import type { Act } from '../world/kingdom/smithWork';
 import type { WhiteDragon } from '../world/kingdom/WhiteDragon';
+import type { EventHost } from './worldEvents';
 import { mood } from '../world/anime/moods';
+import { EMBERWICK } from '../world/village/Emberwick';
+import { weather } from '../world/weather';
+import { IN_CITY } from '../world/kingdom/KingBody';
+import { KINGDOM, onAxis } from '../world/kingdom/plan';
 import { MatterView } from '../visuals/vfx/matter/MatterView';
 import { CAMERA } from './cameraRig';
 import { isChargeSpell } from '../game/aimShapes';
@@ -712,6 +717,61 @@ export class Game extends SettingsLayer {
   debugRooms() {
     const { rooms } = this.world;
     return rooms && { ...rooms.state(), places: rooms.places.map(({ id, piece, x, y, z, yaw }) => ({ id, piece, x, y, z, yaw })) };
+  }
+
+  /** #289: what the events of the stats window do. Only on a journey: the Training Grounds have hours and rain of their own. */
+  protected override eventHost(): EventHost {
+    /** Before somebody in the castle or the city: in front of the throne, beside the dragon, on the street. */
+    const SPOT: Record<KingPlace, { stand: readonly [number, number]; y?: number; look: readonly [number, number] }> = {
+      throne: { stand: onAxis(9), y: KINGDOM.capital.hillLevel + 1.6, look: onAxis(0) },
+      dragon: { stand: onAxis(-12, 13), y: KINGDOM.capital.hillLevel + 1.6, look: onAxis(-15) },
+      city: { stand: onAxis(IN_CITY.f + 4, IN_CITY.s), look: onAxis(IN_CITY.f, IN_CITY.s) },
+    };
+    const free = (): boolean => this.pilgrim !== null && !this.pilgrim.dead && !this.trainingRun && this.activeShrine === null && !this.bossSpawned;
+    return {
+      hour: (h) => void this.debugMood().hour(h),
+      rain: (amount) => (amount === null ? void (weather.forced = null) : weather.set(amount)),
+      visit: (place) => {
+        if (!free()) return;
+        const { stand, y, look } = SPOT[place];
+        // Out of a talk, then off a seat.
+        if (this.leaveTalk()) this.leaveTalk();
+        this.debugTeleport(stand[0], stand[1], y);
+        this.faceTo(Math.atan2(look[0] - stand[0], look[1] - stand[1]));
+      },
+      king: (place, grave) => {
+        const { king } = this.world;
+        king?.put(place, grave);
+        return king !== null;
+      },
+      dragon: (what) => {
+        const { dragon, king } = this.world;
+        if (!dragon || !king) return false;
+        if (what === 'flight') dragon.begin('crouch');
+        else if (what === 'perch') dragon.begin('perch');
+        else if (what === 'home') dragon.begin('down');
+        else if (what === 'sleep') dragon.lie();
+        else {
+          // He turns grave, it starts up; he laughs again, it lies down.
+          dragon.begin('rest');
+          king.put('throne', true);
+          window.setTimeout(() => king.put('throne', null), 8000);
+        }
+        return true;
+      },
+      siege: (id) => free() && this.debugSiege().begin(id),
+      raid: () => {
+        if (!free() || this.raid.state === 'active') return false;
+        this.raid = { state: 'idle', alarm: 0 };
+        this.debugTeleport(EMBERWICK.x, EMBERWICK.z - 6);
+        return true;
+      },
+      warden: () => {
+        if (!free()) return false;
+        this.beginBossEncounter();
+        return this.bossSpawned;
+      },
+    };
   }
 
   /** #285: the smith; `act` keeps him at one part of his work, `null` lets go. */

@@ -53,8 +53,8 @@ const TO_PERCH = bows(onRound(ASIDE.from), [onRound(ASIDE.from, 90), v3(-82, 108
 const FROM_PERCH = bows(PERCH, [v3(-13, 104, -45.4), v3(-62, 96, -43), v3(-125, 87, -38)], [v3(-191, 83.4, -32), onRound(ASIDE.to, -72), onRound(ASIDE.to)]);
 const TO_LONG = TO_PERCH.getLength();
 const FROM_LONG = FROM_PERCH.getLength();
-/** Seconds: how long it rests between two flights, gathers itself, climbs, comes down, folds up. */
-const TIME = { rest: 75, crouch: 2.4, climb: 9.5, down: 12.5, fold: 4.2, perch: 46, spread: 1.8 } as const;
+/** Seconds (`doze`: asleep after it was roused): how long it rests between two flights, gathers itself, climbs, comes down, folds up. */
+const TIME = { rest: 75, crouch: 2.4, climb: 9.5, down: 12.5, fold: 4.2, perch: 46, spread: 1.8, doze: 45 } as const;
 /** It lies down for the night, and wakes, in this many seconds. */
 const TO_BED = 7;
 /** By then it is on its way home (hours). */
@@ -251,12 +251,16 @@ export class WhiteDragon {
   readonly group = new THREE.Group();
   /** The player has stood before it (saved with the pilgrim): only then does it fly. */
   met = false;
-  /** The king is with it, or on his way (#276): it stays home, and lays its head down to him. */
+  /** The king is with it (#276): it lays its head down to him. */
   attended = false;
+  /** He means to come (#288): it stays home, and lies as it lay. He only ever moves unseen, so that can take long. */
+  awaited = false;
   private tend = 0;
   /** The king has turned grave: it wakes, starts up behind him and stares. */
   roused = false;
   private alarm = 0;
+  /** Seconds it still sleeps after it was roused (#288). */
+  private doze = 0;
   /** Under its jaw, in the head bone's own space. */
   private readonly jaw = new THREE.Vector3();
   /** Somebody stands before it now. */
@@ -382,6 +386,12 @@ export class WhiteDragon {
     this.speed = doing === 'leave' && !into ? 1 : SPEED;
   }
 
+  /** #289: it lies down and sleeps a while, by day too. */
+  lie(): void {
+    if (this.doing !== 'rest') this.begin('rest');
+    this.doze = TIME.doze;
+  }
+
   /** The skin under the right of its jaw, where he stands: as modelled, what hangs lowest there behind the beard's spikes. */
   private findJaw(head: Joint): void {
     const mesh = this.body;
@@ -454,7 +464,12 @@ export class WhiteDragon {
     this.time += dt;
     this.clock += dt;
     const night = hour >= DAY.sleep || hour < DAY.wake;
-    this.asleep = THREE.MathUtils.clamp(this.asleep + ((night && this.doing === 'rest' ? 1 : -1) * dt) / TO_BED, 0, 1);
+    // Roused and calm again it lies down for good, its head on the floor, and sleeps a while.
+    if (this.attended || this.doing !== 'rest') this.doze = 0;
+    else if (this.roused) this.doze = TIME.doze;
+    else if (this.asleep === 1) this.doze = Math.max(0, this.doze - dt);
+    const lies = this.doing === 'rest' && !this.roused && (night || this.doze > 0);
+    this.asleep = THREE.MathUtils.clamp(this.asleep + ((lies ? 1 : -1) * dt) / TO_BED, 0, 1);
     this.near = this.home && hero.distanceTo(LAIR) < MET && hero.y < 30;
     if (this.near && !this.met && this.greeting === null) {
       this.greeting = -1;
@@ -477,7 +492,7 @@ export class WhiteDragon {
     // On the wing its breath is lost in the wind.
     if (drawing && drawing !== this.drawing && this.calm > 0.9) this.say(drawing > 0 ? 'in' : 'out', 1, 'head');
     if (drawing) this.drawing = drawing;
-    if (this.lids) this.lids.visible = this.alarm < 0.12 && (sleep > 0.45 || this.tend > 0.75 || (this.calm > 0.6 && this.time % 6.3 < 0.16));
+    if (this.lids) this.lids.visible = this.alarm < 0.12 && (sleep > 0.9 || this.tend > 0.9 || (this.calm > 0.6 && this.time % 6.3 < 0.16));
     // Its eyes burn cold.
     this.ember.color.setRGB(1 - 0.1 * alarm, 1 + 1.3 * alarm, 1 + 48 * alarm);
     // Between the hall's fires warm light holds against the blue shade; under the open sky it is plain white.
@@ -548,7 +563,7 @@ export class WhiteDragon {
     if (this.doing === 'rest') {
       this.at.copy(LAIR);
       this.face.set(0, 0, 1);
-      if (this.attended || this.alarm > 0) this.clock = Math.min(t, TIME.rest - 20);
+      if (this.attended || this.awaited || this.alarm > 0) this.clock = Math.min(t, TIME.rest - 20);
       else if (this.met && t > TIME.rest && this.asleep === 0 && hour > DAY.from && hour < DAY.to) this.begin('crouch');
     } else if (this.doing === 'crouch') {
       const k = smooth(t / TIME.crouch, 0, 1);

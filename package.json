@@ -41,6 +41,8 @@
     "ability:sheet": "tsx scripts/ability-sheet.ts",
     "pose:pop": "tsx scripts/pose-pop.ts",
     "run:check": "tsx scripts/run-check.ts",
+    "knees:check": "tsx scripts/knees-check.ts",
+    "panel:check": "tsx scripts/panel-check.ts",
     "motion:probe": "tsx scripts/motion-probe.ts",
     "swing:lab": "tsx scripts/swing-lab.ts",
     "market:check": "tsx scripts/market-check.ts",

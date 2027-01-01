@@ -289,7 +289,6 @@ export class KingBody {
   update(dt: number, elapsed: number, hero: THREE.Vector3): void {
     const dragon = this.dragon();
     const wish = this.held ?? kingWish(this.memory.talks, mood.hour);
-    if (dragon) dragon.attended = wish === 'dragon' || this.place === 'dragon';
     const place = this.held ?? kingPlace(this.memory.talks, mood.hour, dragon?.home ?? false);
     if (!this.line && place !== this.place) {
       const [a, b] = [this.spots[this.place], this.spots[place]];
@@ -297,6 +296,10 @@ export class KingBody {
         this.place = place;
         this.settle();
       }
+    }
+    if (dragon) {
+      dragon.attended = this.place === 'dragon';
+      dragon.awaited = wish === 'dragon';
     }
     const { root } = this.rig;
     this.far = Math.hypot(root.position.x - hero.x, root.position.z - hero.z);

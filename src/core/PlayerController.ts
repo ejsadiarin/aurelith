@@ -30,7 +30,7 @@ const _landAt = new THREE.Vector3();
 const _airJumpAt = new THREE.Vector3();
 const _flipCentre = new THREE.Vector3();
 const _glideWind = new THREE.Vector3();
-const _claim: FlightClaim = { training: false, sandbox: false, stones: 0, sealed: false, fight: false };
+const _claim: FlightClaim = { training: false, sandbox: false, stones: 0, relic: false, sealed: false, fight: false };
 /** #163: the body's lean on the wind, hanging still and added at full speed (rad). */
 const GLIDE_LEAN = [0.3, 0.5] as const;
 /** Height (m) the double jump's flip turns about. */
@@ -929,6 +929,7 @@ export class PlayerController extends CameraDirector {
     _claim.training = this.trainingRun;
     _claim.sandbox = p.sandbox;
     _claim.stones = p.litShrineCount;
+    _claim.relic = p.equipped.charm?.flies === true;
     _claim.sealed = this.bossSpawned || this.activeShrine !== null;
     _claim.fight = this.fight.on;
     return flightRefusal(_claim);
@@ -1128,7 +1129,7 @@ export class PlayerController extends CameraDirector {
       this.ui.showTutorial(
         refused === 'fight'
           ? 'The wind will not lift you in the middle of a fight.'
-          : `Flight wakes with the third Halo Stone: ${left === 1 ? 'one more' : `${left} more`} to light. Until then, hold ${this.keyOf('jump')} in a fall to glide.`,
+          : `Flight wakes with the third Halo Stone: ${left === 1 ? 'one more' : `${left} more`} to light, or wear the Scale of the White Wind from your backpack. Until then, hold ${this.keyOf('jump')} in a fall to glide.`,
         5200,
       );
       this.audio.ui();

@@ -201,6 +201,8 @@ export interface Item {
   schools?: School[];
   /** #80: raiment and shields. */
   weight?: ArmourWeight;
+  /** #290: whoever wears it flies without the Halo Stones. */
+  flies?: true;
 }
 
 /** #80: one of the two saved builds: worn item ids and the arts on the keys. */

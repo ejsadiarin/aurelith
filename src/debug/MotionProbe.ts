@@ -68,6 +68,19 @@ const _w = new THREE.Vector3();
 const _q = new THREE.Quaternion();
 const _root = new THREE.Quaternion();
 
+/** How far each knee (left, right) stands outside the line from hip to ankle, seen from the front of the body, cm (#287); below 0 inside. */
+export function kneesOut(bones: ReadonlyMap<string, THREE.Object3D>, root: THREE.Object3D): [number, number] {
+  root.updateMatrixWorld(true);
+  const left = new THREE.Vector3(1, 0, 0).applyQuaternion(root.getWorldQuaternion(_q));
+  const at = (name: string): THREE.Vector3 => bones.get(name)?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3();
+  const one = (side: 'l' | 'r'): number => {
+    const [hip, knee, foot] = [at(`thigh_${side}`), at(`calf_${side}`), at(`foot_${side}`)];
+    const k = THREE.MathUtils.clamp((hip.y - knee.y) / Math.max(0.05, hip.y - foot.y), 0, 1);
+    return knee.sub(hip.lerp(foot, k)).dot(left) * (side === 'l' ? 100 : -100);
+  };
+  return [one('l'), one('r')];
+}
+
 export class MotionProbe {
   private samples: MotionSample[] = [];
   private tag = '';
@@ -136,6 +149,11 @@ export class MotionProbe {
       mark: this.tag,
     });
     this.tag = '';
+  }
+
+  knees(): [number, number] {
+    const { rig } = this.mage;
+    return rig ? kneesOut(rig.bones, this.mage.root) : [0, 0];
   }
 
   take(): MotionSample[] {

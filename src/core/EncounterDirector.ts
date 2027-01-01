@@ -1115,6 +1115,14 @@ export class EncounterDirector extends TidalStance {
     this.ui.pinSign.update(pin, (behind ? -at.x : at.x) * px, -at.y * px, behind, away);
   }
 
+  /** Looking that way at once, the camera behind. */
+  protected faceTo(facing: number): void {
+    this.playerFacing = facing;
+    this.mage.setFacing(facing, true);
+    this.loco.reset(facing);
+    this.cameraYaw = facing + Math.PI;
+  }
+
   private curtain: HTMLElement | null = null;
   /** #253: a town chosen on the map: the picture goes dark, the hero stands there, and it comes back. */
   protected override travelTo(place: Place | AreaName): void {
@@ -1144,10 +1152,7 @@ export class EncounterDirector extends TidalStance {
         this.airborne = false;
         this.resetLocomotion();
         this.standAt(to.x, to.z);
-        this.playerFacing = to.facing;
-        this.mage.setFacing(to.facing, true);
-        this.loco.reset(to.facing);
-        this.cameraYaw = to.facing + Math.PI;
+        this.faceTo(to.facing);
         this.steer = null;
         const pin = this.ui.pins.at;
         if (pin && Math.hypot(pin.x - place.x, pin.z - place.z) < 60) this.ui.pins.set(null);

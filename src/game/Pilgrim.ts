@@ -10,6 +10,7 @@ import {
   REPEATS,
   SPELLS,
   starterEquipment,
+  WIND_SCALE,
 } from './content';
 import { type Companion, sanitizeCompanions } from './companions';
 import { sanitizePurse } from './market';
@@ -239,6 +240,8 @@ export class Pilgrim {
         this.mana = this.stats.maxMana;
       }
     }
+    // #290: every journey carries it, old ones too; thrown away, it is there again the next time.
+    if (!this.equipped.charm?.flies && !this.bag.some((entry) => entry.kind === 'gear' && entry.item.flies)) addGear(this.bag, { ...WIND_SCALE });
   }
 
   /** The family in hand; bare hands draw runes. */
@@ -725,6 +728,8 @@ export class Pilgrim {
     } else if (item.slot === 'robe' && current && item.weight !== current.weight) {
       return false;
     }
+    // #290: what lets one fly is put on and taken off by hand.
+    if (current?.flies || item.flies) return false;
     if (current && !(current.schools ?? []).every((school) => item.schools?.includes(school))) return false;
     return !current || itemScore(item) > itemScore(current);
   }

@@ -47,7 +47,7 @@ export const PRICE: Record<ConsumableId, { buy: number; sell: number }> = {
 };
 
 export const relicPrice = (item: Item): number => Math.max(4, Math.round(itemScore(item) * WORTH[item.rarity]));
-export const relicOffer = (item: Item): number => (isArmouryItem(item) ? 0 : Math.max(1, Math.floor(relicPrice(item) * BACK)));
+export const relicOffer = (item: Item): number => (isArmouryItem(item) || item.flies ? 0 : Math.max(1, Math.floor(relicPrice(item) * BACK)));
 
 /** One relic, or one piece of a stack. */
 export const offerFor = (entry: BagEntry): number => (entry.kind === 'gear' ? relicOffer(entry.item) : PRICE[entry.id].sell);

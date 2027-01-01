@@ -321,6 +321,7 @@ export function itemTraits(item: Item): string {
   if (item.weight) parts.push(`${item.weight[0].toUpperCase()}${item.weight.slice(1)}`);
   if (item.schools?.length) parts.push(item.schools.map((school) => SCHOOL_NAMES[school]).join(', '));
   if (item.mastery && item.mastery > 1) parts.push(`Mastery ${item.mastery}`);
+  if (item.flies) parts.push('Worn, it lets you fly anywhere outside a fight');
   return parts.join(' · ');
 }
 
@@ -461,6 +462,13 @@ export function starterEquipment(start: ClassId | WeaponFamily = 'mage'): Record
     },
   };
 }
+
+/** #290: in every backpack, for travelling and for looking at things from above. Its strength is the wind alone: no stats. */
+export const WIND_SCALE: Readonly<Item> = {
+  id: 'wind-scale', name: 'Scale of the White Wind', slot: 'charm', rarity: 'legendary', level: 1,
+  power: 0, hp: 0, mana: 0, crit: 0, haste: 0, move: 0, flies: true,
+  flavor: 'Shed by a white dragon in the middle of a flight. It has not noticed yet that it fell.',
+};
 
 export interface TidalForm {
   name: string;

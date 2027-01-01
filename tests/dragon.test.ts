@@ -238,6 +238,44 @@ describe('the white dragon of Caldrath (#265)', () => {
     expect(count()).toBe(0);
   }, 60_000);
 
+  it('lies down for good after it was roused, and does not hold its chin out to nobody (#288)', async () => {
+    const dragon = new WhiteDragon(await glb('caldrath-dragon'), new THREE.MeshBasicMaterial());
+    const head = new THREE.Vector3();
+    const high = (): number => dragon.headOf(head).y - LAIR.y;
+    const live = (seconds: number): void => {
+      for (let t = 0; t < seconds; t += DT) dragon.update(DT, nobody);
+      dragon.group.updateMatrixWorld(true);
+    };
+    let lids: THREE.Object3D | null = null;
+    dragon.group.traverse((o) => void (o.name.includes('lids') && (lids = o)));
+    mood.hour = 12;
+    dragon.met = true;
+    // The king means to come and is not there yet.
+    dragon.awaited = true;
+    live(5);
+    // Awake, its head is up: not at a man's chest, where the king scratches it.
+    expect(high()).toBeGreaterThan(5);
+    dragon.roused = true;
+    live(4);
+    expect(dragon.alert).toBe(1);
+    dragon.roused = false;
+    // Its eyes stay open until its head is down; a blink is over in ten frames.
+    let shut = 0;
+    for (let i = 0; i < 20 / DT; i++) {
+      dragon.update(DT, nobody);
+      shut = lids!.visible ? shut + 1 : 0;
+      if (shut !== 12) continue;
+      dragon.group.updateMatrixWorld(true);
+      expect(high()).toBeLessThan(1.6);
+    }
+    dragon.group.updateMatrixWorld(true);
+    expect(dragon.state().asleep).toBe(1);
+    expect(high()).toBeLessThan(1);
+    // By day it wakes again.
+    live(70);
+    expect(dragon.state()).toMatchObject({ doing: 'rest', asleep: 0 });
+  });
+
   it('stops whoever walks at it in every pose, and moves aside whom it lays its head upon (#282)', async () => {
     await initPhysics();
     const physics = (dragon.physics = new Physics());

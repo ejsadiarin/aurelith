@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import { AssetLoader } from '../assets/AssetLoader';
+import { kneesOut } from './MotionProbe';
 import type { ClassId, HeroId } from '../game/types';
 import { installAnimeLight } from '../world/anime/light';
 import { mood } from '../world/anime/moods';
@@ -182,7 +183,22 @@ function slope(deg: number): void {
  * reading of two seconds: knee angles (180 straight; `stance`: least while that foot is planted), how far soles sink or float
  * (cm) and slide (cm a stance, median), how high the hips are (cm), the longest leg (share of its length).
  */
-function walkSlope(o: { deg: number; speed: number; side?: boolean; steps?: boolean }): Record<string, number> {
+/** #287: runs on the flat, lets go, and says where the knees are, frame by frame, from the moment of stopping. */
+function runAndStop(o: { speed: number; seconds: number; after: number; deg?: number }): number[][] {
+  walkSlope({ deg: o.deg ?? 0, speed: o.speed });
+  for (let i = 0; i < o.seconds * 60; i++) advance(1 / 60);
+  // As the game brakes (`LOCOMOTION`): about a fifth of a second.
+  const out: number[][] = [];
+  for (let i = 0; i < o.after * 60; i++) {
+    const v = o.speed * Math.max(0, 1 - i / 12);
+    drive({ speed: v, travel: v > 0 });
+    advance(1 / 60);
+    out.push(kneesOut(slots[0].mage.rig!.bones, slots[0].mage.root));
+  }
+  return out;
+}
+
+function walkSlope(o: { deg: number; speed: number; side?: boolean; steps?: boolean; front?: boolean }): Record<string, number> {
   const slot = slots[0];
   const { mage } = slot;
   const k = Math.tan((o.deg * Math.PI) / 180);
@@ -214,18 +230,24 @@ function walkSlope(o: { deg: number; speed: number; side?: boolean; steps?: bool
   // Slower up, a little faster down (`LOCOMOTION.slope`).
   o.speed *= 1 - (o.deg > 0 ? 0.25 : 0.08) * (o.side ? 0 : o.deg / 35);
   drive({ speed: o.speed, travel: o.speed > 0 });
-  setFollow(o.side ? { x: 0, y: 0.9, z: 5 } : { x: 0, y: 0.9, z: 5 });
+  setFollow(o.front ? { x: 5, y: 0.9 + 5 * Math.max(0, k), z: 0 } : { x: 0, y: 0.9, z: 5 });
   camera.fov = 30;
   camera.updateProjectionMatrix();
   for (let i = 0; i < 120; i++) advance(1 / 60);
   const bones = mage.rig!.bones;
   const at = (name: string): THREE.Vector3 => bones.get(name)!.getWorldPosition(new THREE.Vector3());
-  const out = { min: 180, max: 0, stance: 180, sink: 0, float: 0, slide: 0, hips: 0, stretch: 0 };
+  const out = { min: 180, max: 0, stance: 180, sink: 0, float: 0, slide: 0, hips: 0, stretch: 0, sway: 0, out: 0 };
+  const low = [99, 99];
+  const high = [-99, -99];
   const slides: number[] = [];
   const from: Array<THREE.Vector3 | null> = [null, null];
   for (let i = 0; i < 120; i++) {
     advance(1 / 60);
     mage.root.updateMatrixWorld(true);
+    kneesOut(mage.rig!.bones, mage.root).forEach((v, n) => {
+      low[n] = Math.min(low[n], v);
+      high[n] = Math.max(high[n], v);
+    });
     out.hips += (at('pelvis').y - mage.root.position.y) / 1.2;
     for (const [n, side] of (['l', 'r'] as const).entries()) {
       const [hip, knee, foot, ball] = [at(`thigh_${side}`), at(`calf_${side}`), at(`foot_${side}`), at(`ball_${side}`)];
@@ -244,6 +266,8 @@ function walkSlope(o: { deg: number; speed: number; side?: boolean; steps?: bool
       if (down && from[n]) slides.push(Math.hypot(ball.x - from[n]!.x, ball.z - from[n]!.z) * 100);
     }
   }
+  out.sway = Math.max(high[0] - low[0], high[1] - low[1]);
+  out.out = Math.max(...high);
   slides.sort((a, b) => a - b);
   out.slide = slides[Math.floor(slides.length * 0.9)] ?? 0;
   for (const key in out) out[key as keyof typeof out] = Math.round(out[key as keyof typeof out] * 100) / 100;
@@ -385,7 +409,7 @@ function tone(exposure: number): void {
   renderer.toneMappingExposure = exposure;
 }
 
-const lab = { lineup, tone, silhouette, ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, turn, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, walkSlope, feet, slots };
+const lab = { lineup, tone, silhouette, ready: false, rate: setRate, follow: setFollow, perform, releases, poseDelta, setup, turn, drive, act, step, camera: setCamera, stats, portrait, resetStage, slope, walkSlope, runAndStop, feet, slots };
 (window as unknown as { __lab: typeof lab }).__lab = lab;
 
 addEventListener('resize', () => {

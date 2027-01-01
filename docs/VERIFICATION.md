@@ -106,6 +106,10 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
   the body, nothing turns more than 14° in the hand. Saddle part (#247, ~35 s): every weapon and pair, drawn while getting on, is in its place (`__a.motion.astray()`, m) standing and at a gallop. Pictures → `.shots/run/`. Each weapon's place on the run is `RUN` in `procedural/Arms.ts` (`still`: standing too), carried by
   `WeaponPose.carry`; never leave a weapon to the clip's fists. A clip stretched to our pace can do the splits: look at a new gait from the side at full speed. Film with sound:
   `REEL_HERO=elian npx tsx scripts/sound-reel.ts run 1/2`.
+- Knees (#287): `npm run knees:check` (~50 s, four pages, about 3 GB; `KNEES_HERO`, `KNEES_ONLY=katana`, `KNEES_HELD=1`, `SMOKE_URL`): when a run ends, short or long, weapon in hand
+  and away, no knee swings out further than the stance it settles into (7 cm); pictures from ahead → `.shots/knees/`. Uphill in the hero lab: `VIEW=front npx tsx scripts/slope-look.ts`
+  (`sway`: how far a knee moves sideways in a stride, cm), a stop on the flat: `scripts/stop-look.ts`.
+- Stats window and events (#289): `npm run panel:check` (~45 s): dragged, it stays there after a reload; its events move the hour, the rain, the king and the dragon, and the wind scale (#290) carries its wearer.
 - Playstyles (#112, #113): `npm run styles:check` (production preview, GPU): takes each of the ten playstyles in the Training Grounds and plays every key with
   real keys and mouse: every skill goes off, every attack hurts, the Ultimate empties the gauge; then the combinations must pay (Sunrend → Cinderquake,
   Thunderstep → Skyclap, Icicle → Stormlance / Skybolt). `STYLES_ONLY=noon,thunder,combos`, `STYLES_PORT`. Reels: `npm run showcase -- styles pass2`.

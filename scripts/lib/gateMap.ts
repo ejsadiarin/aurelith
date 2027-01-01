@@ -319,6 +319,21 @@ export const GATES: readonly Gate[] = [
     browser: true,
     },
     {
+    // #287: no knee swings out when a run ends.
+    id: 'knees',
+    script: 'knees:check',
+    triggers: ['src/visuals/hero/FootIk.ts', 'src/visuals/hero/SlopeGait.ts', 'src/visuals/hero/AnimGraph.ts', 'src/visuals/hero/GaitLayer.ts', 'scripts/knees-check.ts'],
+    browser: true,
+  },
+  {
+    // #289, #290: the movable stats window, the events of the world by hand, and the relic that flies.
+    id: 'panel',
+    script: 'panel:check',
+    triggers: ['src/ui/PerfHud.ts', 'src/core/worldEvents.ts', 'src/game/travel.ts', 'src/world/kingdom/KingBody.ts', 'src/world/kingdom/WhiteDragon.ts', 'src/world/weather.ts', 'scripts/panel-check.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
     // #213: nothing held goes through the body or turns in the hand, on the run and round it.
     id: 'run',
     script: 'run:check',

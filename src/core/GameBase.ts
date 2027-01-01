@@ -63,6 +63,7 @@ import type { AreaName, Place } from '../ui/map/places';
 import { UI, type QuestState } from '../ui/UI';
 import { STRINGS } from '../ui/strings';
 import { PerfHud } from '../ui/PerfHud';
+import type { EventHost } from './worldEvents';
 import { createRenderer, renderPixelRatio } from './Renderer';
 import { PostFx } from './PostFx';
 import { ChargeController } from './ChargeController';
@@ -1170,10 +1171,15 @@ export class GameBase {
   private gpuShown: string | null = null;
   private statsPreset = '';
 
+  /** #289: what the stats window's events can touch. */
+  protected eventHost(): EventHost | null {
+    return null;
+  }
+
   protected showStats(on: boolean, preset: string): void {
     this.statsPreset = preset;
     if (on === (this.perfHud !== null)) return;
-    if (on) this.perfHud = new PerfHud();
+    if (on) this.perfHud = new PerfHud(document.body, this.eventHost());
     else {
       this.perfHud?.dispose();
       this.perfHud = null;

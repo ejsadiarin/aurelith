@@ -114,6 +114,11 @@ const SKIM_CLEARANCE = 0.055;
 const RELEASE_HZ = 4.5;
 /** Least the knee leads the hip–ankle line toward the toes when picking the bend plane, m. */
 const KNEE_GIVE = 0.05;
+/** Most the knee follows a foot that points aside of the body's facing, radians. */
+const KNEE_TURN = 0.3;
+/** #287: coming to a stop the knee stays over its foot: most it stands aside, m, and for how long after the last step, s. */
+const SETTLE_ASIDE = 0.025;
+const SETTLE = { full: 0.35, gone: 0.75 } as const;
 /** Most a planted foot may twist against its pose while the body turns over it. */
 const MAX_TWIST = 0.7;
 /**
@@ -147,6 +152,9 @@ export class FootIk {
   /** 0…1 standing, for the feet's nearness on a slope. */
   private stands = 0;
   private lastYaw = Number.NaN;
+  /** Seconds since it came to a stop, and how much of `SETTLE` that leaves. */
+  private stoodFor: number = SETTLE.gone;
+  private settles = 0;
   /** The body is turning: hold on for a moment after it ends, until both feet are under it. */
   private turning = 0;
   /** Ankle height above the sole when the foot is flat (bind pose). */
@@ -255,6 +263,8 @@ export class FootIk {
     slope.update(dt, ground, _root.x, _root.z, way.x, way.z, !input.idle);
     const { x: fallX, y: fallZ } = slope.fall;
     const steep = Math.hypot(fallX, fallZ);
+    this.stoodFor = input.idle ? Math.min(SETTLE.gone, this.stoodFor + dt) : 0;
+    this.settles = input.idle ? clamp((SETTLE.gone - this.stoodFor) / (SETTLE.gone - SETTLE.full), 0, 1) : 0;
     this.stands = damp(this.stands, input.idle ? 1 : 0, 10, dt);
     const nearer = steep > 0.01 ? (1 - stanceOn(steep)) * this.stands : 0;
     const shorter = 1 - slope.stride;
@@ -351,7 +361,9 @@ export class FootIk {
       leg.foot.getWorldPosition(_c);
       _t.lerpVectors(_c, leg.goal, this.weight);
       leg.foot.getWorldQuaternion(_foot).slerp(leg.turn, this.weight);
-      this.solve(leg, _t, _ahead.set(Math.sin(leg.heading), 0, Math.cos(leg.heading)));
+      const most = KNEE_TURN * (1 - 0.5 * this.settles);
+      const knee = facing + clamp(wrap(leg.heading - facing), -most, most);
+      this.solve(leg, _t, _ahead.set(Math.sin(knee), 0, Math.cos(knee)));
       this.setWorldQuaternion(leg.foot, _foot);
       if (leg.ball && leg.carries > 0.01) this.peel(leg, leg.ball);
       leg.clearance = this.clearance(leg, ground);
@@ -528,9 +540,33 @@ export class FootIk {
       const least = KNEE_GIVE * this.weight * clamp((-_axis.y - 0.35) / 0.35, 0, 1);
       if (give < least) _bend.addScaledVector(ahead, least - give);
     }
-    _bend.normalize();
     const along = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
     const height = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+    // #287: a leg bent further than its clip bends forward. Turning the plane as it is would carry a knee that stands a
+    // centimetre aside on a nearly straight leg a hand's breadth out on a bent one: it stays as far aside as it was.
+    const was = _bend.length();
+    if (ahead.lengthSq() > 0.05 && this.planting && height > was && was > 1e-5) {
+      const on = _bend.dot(ahead.normalize());
+      _bend.addScaledVector(ahead, -on);
+      const aside = _bend.length();
+      const keeps = Math.min(aside, height);
+      const forward = Math.sqrt(Math.max(0, height * height - keeps * keeps));
+      _knee.copy(_bend).multiplyScalar(aside > 1e-5 ? keeps / aside : 0).addScaledVector(ahead, forward);
+      // Only as far as the leg stands under the body: a flip or a fall keeps the clip's own knees.
+      _bend.addScaledVector(ahead, on).multiplyScalar(height / was);
+      _bend.lerp(_knee, this.weight * clamp((-_axis.y - 0.35) / 0.35, 0, 1));
+    }
+    _bend.normalize();
+    if (this.settles > 0 && this.planting && ahead.lengthSq() > 0.05) {
+      const on = _bend.dot(ahead.normalize());
+      _bend.addScaledVector(ahead, -on);
+      const aside = _bend.length();
+      const most = SETTLE_ASIDE / Math.max(height, 1e-4);
+      if (on > 0 && aside > most) {
+        const keeps = aside + (most - aside) * this.settles;
+        _bend.multiplyScalar(keeps / aside).addScaledVector(ahead, Math.sqrt(Math.max(0, 1 - keeps * keeps)));
+      } else _bend.addScaledVector(ahead, on);
+    }
     _knee.copy(_a).addScaledVector(_axis, along).addScaledVector(_bend, height);
 
     this.rotateToward(leg.thigh, _from.subVectors(_b, _a), _to.subVectors(_knee, _a));

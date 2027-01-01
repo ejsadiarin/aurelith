@@ -1,15 +1,35 @@
 import { describe, expect, it } from 'vitest';
+import { createItem } from '../src/game/content';
+import { Pilgrim } from '../src/game/Pilgrim';
 import { FightSense, FLIGHT_RULE, flightRefusal, type FlightClaim } from '../src/game/travel';
 import { LOCOMOTION, LocomotionModel, canGlide, glideFall } from '../src/game/Locomotion';
 
 const DT = 1 / 60;
 
 describe('who may fly (#163)', () => {
-  const claim = (over: Partial<FlightClaim> = {}): FlightClaim => ({ training: false, sandbox: false, stones: 3, sealed: false, fight: false, ...over });
+  const claim = (over: Partial<FlightClaim> = {}): FlightClaim => ({ training: false, sandbox: false, stones: 3, relic: false, sealed: false, fight: false, ...over });
 
   it('wakes with the third stone; a sandbox journey stands in for them', () => {
     expect([0, 1, 2, 3].map((stones) => flightRefusal(claim({ stones })))).toEqual(['stones', 'stones', 'stones', null]);
     expect(flightRefusal(claim({ stones: 0, sandbox: true }))).toBeNull();
+  });
+
+  it('carries whoever wears the wind scale, by the same rules (#290)', () => {
+    expect(flightRefusal(claim({ stones: 0, relic: true }))).toBeNull();
+    expect(flightRefusal(claim({ stones: 0, relic: true, fight: true }))).toBe('fight');
+    const hero = new Pilgrim(null, 'katana');
+    const entry = hero.bag.find((e) => e.kind === 'gear' && e.item.flies)!;
+    expect(hero.equipFromBag(entry.uid)).not.toBeNull();
+    // Found relics never take its place, and it comes through a save once, worn.
+    hero.addItem(createItem({ slot: 'charm', minRarity: 'legendary', level: 15 }));
+    expect(hero.equipped.charm?.flies).toBe(true);
+    const again = new Pilgrim(JSON.parse(JSON.stringify(hero.toSave())));
+    expect(again.equipped.charm?.flies).toBe(true);
+    expect(again.bag.some((e) => e.kind === 'gear' && e.item.flies)).toBe(false);
+    // A journey from before the relic finds it in its backpack.
+    const old = hero.toSave();
+    old.equipped = { ...old.equipped, charm: null };
+    expect(new Pilgrim(old).bag.some((e) => e.kind === 'gear' && e.item.flies)).toBe(true);
   });
 
   it('stays out of fights, the Court and sieges, but the Training Grounds are free', () => {

@@ -62,6 +62,8 @@ export interface FlightClaim {
   /** Sandbox journeys stand in for the stones. */
   sandbox: boolean;
   stones: number;
+  /** #290: wears the relic that carries its bearer. */
+  relic: boolean;
   /** The Hollow Court, or a shrine's siege. */
   sealed: boolean;
   fight: boolean;
@@ -70,6 +72,6 @@ export interface FlightClaim {
 /** Why the hero may not fly now; null: they may. */
 export function flightRefusal(c: FlightClaim): 'stones' | 'fight' | null {
   if (c.training) return null;
-  if (!c.sandbox && c.stones < FLIGHT_RULE.stones) return 'stones';
+  if (!c.sandbox && !c.relic && c.stones < FLIGHT_RULE.stones) return 'stones';
   return c.sealed || c.fight ? 'fight' : null;
 }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { kneesOut } from '../src/debug/MotionProbe';
 import { FootIk } from '../src/visuals/hero/FootIk';
 
 /** A UAL-named pelvis + two legs: thigh 0.45, calf 0.42, ankle 0.08 above the sole. */
@@ -55,6 +56,28 @@ describe('foot IK (#11 Part B)', () => {
     }
     for (const clearance of ik.clearances) expect(Math.abs(clearance)).toBeLessThan(0.04);
     expect(bones.get('pelvis')!.position.y).toBeLessThan(pelvisY - 0.02);
+  });
+
+  it('bends a leg further forward, not further aside: the knee stays as far out as its clip has it (#287)', () => {
+    const { model, bones } = rig();
+    // A nearly straight leg whose knee stands 2 cm outside.
+    bones.get('calf_l')!.position.x = 0.02;
+    bones.get('foot_l')!.position.x = -0.02;
+    const ik = new FootIk(model, bones);
+    const k = Math.tan((22 * Math.PI) / 180);
+    ik.ground = (_x, z) => z * k;
+    const pose = [...bones.values()].map((bone) => ({ bone, q: bone.quaternion.clone(), p: bone.position.clone() }));
+    let most = 0;
+    for (let i = 0; i < 120; i++) {
+      for (const { bone, q, p } of pose) (bone.quaternion.copy(q), bone.position.copy(p));
+      model.position.set(0, (i / 60) * k * 2, (i / 60) * 2);
+      // The foot ahead: the ground there is higher, the knee has to give.
+      bones.get('thigh_l')!.rotation.x = -0.5;
+      model.updateMatrixWorld(true);
+      ik.update(1 / 60, { weight: 1, idle: false });
+      if (i > 30) most = Math.max(most, kneesOut(bones, model)[0]);
+    }
+    expect(most).toBeLessThan(3.5);
   });
 
   it('locks planted feet while idling as the body turns', () => {

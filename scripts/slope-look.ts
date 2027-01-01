@@ -1,6 +1,6 @@
 /**
  * #283: the legs on a slope, in the hero lab: knee angles, feet over the ground and a row of frames from the side.
- *   LOOK_URL=http://127.0.0.1:5203 npx tsx scripts/slope-look.ts <tag> [seraphine|elian] [run,walk,sprint,stand,side] [-20,0,20]  → .shots/slope/<tag>-<hero>-<gait>.jpg
+ *   LOOK_URL=http://127.0.0.1:5203 npx tsx scripts/slope-look.ts <tag> [seraphine|elian] [run,walk,sprint,stand,side] [-20,0,20]  (VIEW=front: from ahead, #287)  → .shots/slope/<tag>-<hero>-<gait>.jpg
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
@@ -20,7 +20,7 @@ for (const gait of gaits.split(',')) {
   const tiles: sharp.OverlayOptions[] = [];
   const list = degrees.split(',').map(Number);
   for (const [row, deg] of list.entries()) {
-    const reading = await page.evaluate(`window.__lab.walkSlope(${JSON.stringify({ deg, speed: SPEED[gait], side: gait === 'side' || gait === 'stand-side', steps: gait === 'stairs' || gait === 'climb' })})`) as Reading;
+    const reading = await page.evaluate(`window.__lab.walkSlope(${JSON.stringify({ deg, speed: SPEED[gait], side: gait === 'side' || gait === 'stand-side', steps: gait === 'stairs' || gait === 'climb', front: process.env.VIEW === 'front' })})`) as Reading;
     console.log(tag, hero, gait, `${deg}°`, Object.entries(reading).map(([k, v]) => `${k} ${v}`).join('  '));
     for (let i = 0; i < N; i++) {
       await page.evaluate(`window.__lab.step(${gait.startsWith('stand') ? 0.5 : gait === 'walk' || gait === 'climb' ? 0.1 : 0.0667})`);

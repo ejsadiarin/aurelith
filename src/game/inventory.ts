@@ -263,6 +263,7 @@ export function sanitizeItem(raw: unknown): Item | null {
   }
   if (Array.isArray(item.schools)) out.schools = item.schools.filter(isSchool);
   if (isArmourWeight(item.weight)) out.weight = item.weight;
+  if (item.flies === true && out.slot === 'charm') out.flies = true;
   return out;
 }
 
