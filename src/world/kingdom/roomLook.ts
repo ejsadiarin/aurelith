@@ -97,7 +97,7 @@ export function roomGlow(): THREE.MeshBasicMaterial {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.rmNow = roomNow;
     // By night the eye is wide open: a fire as bright as by day would burn out to white.
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 rmNow;').replace('#include <color_fragment>', '#include <color_fragment>\n  if (vColor.a < 0.6) diffuseColor.rgb *= mix(vec3(0.88, 0.76, 0.6), vec3(1.0), rmNow.x);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 rmNow;').replace('#include <color_fragment>', '#include <color_fragment>\n  if (vColor.a < 0.6) diffuseColor.rgb *= mix(vec3(0.82, 0.74, 0.56), vec3(1.0), rmNow.x);');
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 rmNow;').replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
       if (color.a < 0.6 && abs(color.a - 0.5) > 0.02) {
         float big = step(0.5, color.a);

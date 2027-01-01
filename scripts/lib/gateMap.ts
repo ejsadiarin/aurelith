@@ -283,7 +283,7 @@ export const GATES: readonly Gate[] = [
     // #285: the smith at his anvil: the hammer lands on the steel, talk and wares side by side, a gift leaves the bag and is saved.
     id: 'smith',
     script: 'smith:check',
-    triggers: ['src/world/kingdom/SmithBody.ts', 'src/world/kingdom/smithWork.ts', 'src/world/kingdom/smithTalk.ts', 'src/world/kingdom/smithTopics.ts', 'src/world/kingdom/smithTools.ts', 'src/world/kingdom/plan.ts', 'src/game/friends.ts', 'src/game/talk.ts', 'src/core/Dialogue.ts', 'src/core/EncounterDirector.ts', 'public/assets/models/vrm/smith.vrm', 'scripts/smith-check.ts', 'scripts/lib/smithy.ts'],
+    triggers: ['src/world/kingdom/rooms.json', 'public/assets/world/caldrath-rooms.glb', 'src/world/kingdom/SmithBody.ts', 'src/world/kingdom/smithWork.ts', 'src/world/kingdom/smithTalk.ts', 'src/world/kingdom/smithTopics.ts', 'src/world/kingdom/smithTools.ts', 'src/world/kingdom/plan.ts', 'src/game/friends.ts', 'src/game/talk.ts', 'src/core/Dialogue.ts', 'src/core/EncounterDirector.ts', 'public/assets/models/vrm/smith.vrm', 'scripts/smith-check.ts', 'scripts/lib/smithy.ts'],
     browser: true,
     parallel: true,
   },
