@@ -29,6 +29,8 @@ export interface PerfSample {
   preset?: string;
   gpu?: string;
   place?: string;
+  /** On the title screen it is only read: clicks go through it to what lies beneath. */
+  title?: boolean;
 }
 
 const STYLE = `
@@ -41,6 +43,8 @@ const STYLE = `
 }
 #aurelith-perf .perf-head { display: flex; gap: 8px; align-items: flex-start; pointer-events: auto; cursor: grab; touch-action: none; }
 #aurelith-perf .perf-head > div { flex: 1; }
+#aurelith-perf.on-title * { pointer-events: none !important; }
+#aurelith-perf.on-title button { visibility: hidden; }
 #aurelith-perf.is-pulled .perf-head { cursor: grabbing; }
 #aurelith-perf button {
   font: inherit; color: #f3efe4; background: rgba(255, 255, 255, .1); border: 0; border-radius: 4px;
@@ -87,6 +91,7 @@ export class PerfHud {
     document.head.appendChild(this.style);
     this.el = document.createElement('div');
     this.el.id = 'aurelith-perf';
+    this.el.className = 'on-title';
     this.graph.width = W;
     this.graph.height = H;
     this.pen = this.graph.getContext('2d');
@@ -207,6 +212,7 @@ export class PerfHud {
   update(s: PerfSample, now: number): void {
     if (now - this.lastPaint < 220) return;
     this.lastPaint = now;
+    this.el.classList.toggle('on-title', s.title === true);
     this.text.innerHTML = `<b>${s.fps.toFixed(0)} fps</b>  ${s.frameMs.toFixed(1)} ms\ntypical ${s.p50.toFixed(1)} · slow ${s.p95.toFixed(1)} · late ${this.late}`;
     const lines = [
       ...(s.scriptMs !== undefined ? [`game code ${s.scriptMs.toFixed(1)} ms${s.physicsMs !== undefined ? ` · physics ${s.physicsMs.toFixed(1)}` : ''}`] : []),

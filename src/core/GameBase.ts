@@ -1160,6 +1160,7 @@ export class GameBase {
         sharp: this.qualityScale * this.renderScale,
         preset: this.statsPreset,
         gpu: (this.gpuShown ??= this.gpu()),
+        title: this.mode === 'title',
         place: `x ${this.playerPos.x.toFixed(0)} · z ${this.playerPos.z.toFixed(0)}`,
       },
       performance.now(),
