@@ -1343,7 +1343,7 @@ def jeweller():
 
 def smith():
     """The workshop of the best smith on the continent (#285): the open forge to the left, his shop behind its door to the right of it."""
-    r = small("smith", 5.2, 0xD8C7A6, 0x4A2E22, 0x7E5636, 2.12, 7.18, 6.4, 0.42)
+    r = small("smith", 5.2, 0xD8C7A6, 0x4A2E22, 0x7E5636, 2.12, 7.18, 6.4, 0.62)
     s, z = r.s, r.box[4]
     y1 = r.box[3]
     top = counter(r, 2.5, 4.3, 4.55, 0x4A2E22)

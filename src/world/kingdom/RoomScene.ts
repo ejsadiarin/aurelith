@@ -103,8 +103,7 @@ export class Rooms {
         const piece = host.pieces.get(name + tag);
         if (!piece) continue;
         let g = piece.geometry;
-        if (tag === '-bloom') g = outside(g, house);
-        else {
+        if (tag !== '-bloom') {
           for (const body of hollowBodies(house)) g = carve(g, body).left;
           if (bodies) {
             const { left, taken } = carve(g, bodies.leaf);
@@ -245,8 +244,8 @@ export class Rooms {
   }
 
   /** For checks: where the hero is, and which rooms are there. */
-  state(): { ready: boolean; inside: { id: number; piece: string } | null; kinds: Array<{ kind: RoomKind; place: number | null; open: boolean; shown: boolean }> } {
-    return { ready: this.furnished, inside: this.inside && { id: this.inside.id, piece: this.inside.piece }, kinds: [...this.kinds].map(([kind, k]) => ({ kind, place: k.place?.id ?? null, open: k.open, shown: k.inner.visible && k.place !== null })) };
+  state(): { ready: boolean; inside: { id: number; piece: string } | null; kinds: Array<{ kind: RoomKind; place: number | null; open: boolean; swing: number; shown: boolean }> } {
+    return { ready: this.furnished, inside: this.inside && { id: this.inside.id, piece: this.inside.piece }, kinds: [...this.kinds].map(([kind, k]) => ({ kind, place: k.place?.id ?? null, open: k.open, swing: k.swing, shown: k.inner.visible && k.place !== null })) };
   }
 }
 
@@ -256,19 +255,6 @@ const at3 = (p: Place, x: number, y: number, z: number): [number, number, number
   return [wx, p.y + y, wz];
 };
 export const matrixOf = (p: Pick<Place, 'x' | 'y' | 'z' | 'yaw'>): THREE.Matrix4 => new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.y, p.z);
-
-/** What climbs up a house, without the sprays that hang through its wall into the room. */
-function outside(g: THREE.BufferGeometry, house: House): THREE.BufferGeometry {
-  const at = g.getAttribute('position');
-  const index = g.index;
-  const kept: number[] = [];
-  for (let i = 0; i < (index ? index.count : at.count); i += 3) {
-    const v = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
-    const inside = (n: number): boolean => house.hollow.some(([x0, y0, z0, x1, y1, z1]) => at.getX(n) > x0 && at.getX(n) < x1 && at.getY(n) > y0 && at.getY(n) < y1 && at.getZ(n) > z0 && at.getZ(n) < z1);
-    if (!v.some(inside)) kept.push(...v);
-  }
-  return g.clone().setIndex(kept);
-}
 
 /** Metres from somebody to a house's door. */
 function doorway(p: Place, at: THREE.Vector3): number {

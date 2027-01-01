@@ -2,13 +2,13 @@
  * In and out of Caldrath's doors (#286, #278), by the keys a player presses: the door of the tavern opens as one comes, one walks
  * in without a loading screen, sits, orders, speaks with the innkeeper and is shown the wares, walks out, and the door falls shut;
  * the walls hold and the camera stays in the room; the café and a shop the same way; full in the evening, quiet in the morning, dry in the rain.
- * SMOKE_URL= a running server; HOMES_ONLY=tavern,cafe,baker; pictures in .shots/homes/.
+ * SMOKE_URL= a running server; HOMES_ONLY=tavern,cafe,baker,smith,customers; pictures in .shots/homes/.
  */
 import { mkdirSync } from 'node:fs';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 import { HOUSES, roomData, roomFor, toRoom, toWorld, within, type Place } from '../src/world/kingdom/rooms';
 
-interface Rooms { ready: boolean; inside: { id: number; piece: string } | null; kinds: Array<{ kind: string; place: number | null; open: boolean; shown: boolean }>; places: Array<Omit<Place, 'house'>> }
+interface Rooms { ready: boolean; inside: { id: number; piece: string } | null; kinds: Array<{ kind: string; place: number | null; open: boolean; swing: number; shown: boolean }>; places: Array<Omit<Place, 'house'>> }
 
 const own = process.env.SMOKE_URL ? null : await startPreview(4353);
 const only = process.env.HOMES_ONLY?.split(',');
@@ -36,7 +36,7 @@ try {
   const { places, ready } = await rooms();
   check('the rooms are there', ready, places.length);
 
-  for (const piece of ['cd-tavern', 'cd-shop-cafe', 'cd-shop-baker']) {
+  for (const piece of ['cd-tavern', 'cd-shop-cafe', 'cd-shop-baker', 'cd-shop-smith']) {
     const house = HOUSES[piece];
     const { kind } = house;
     if (only && !only.includes(kind)) continue;
@@ -73,7 +73,9 @@ try {
 
     await stand(wx, wz + 7, wx, wz, 0);
     await wait(900);
-    if (house.door) check(`${kind}: from the street the door is shut and the room is not drawn`, !(await mine()).open && !(await mine()).shown, await mine());
+    // A customer may just be holding it open.
+    for (let i = 0; i < 40 && house.door && (await mine()).swing > 0; i++) await wait(250);
+    if (house.door) check(`${kind}: from the street the door is shut${house.open ? '' : ' and the room is not drawn'}`, !(await mine()).open && (house.open || !(await mine()).shown), await mine());
     await shot(`${kind}-street`);
     await walk((_, v) => v < box[5] - 1.2);
     let at = await pos();
@@ -83,7 +85,7 @@ try {
     await shot(`${kind}-in`);
 
     // The camera stays under its roof, whichever way one looks.
-    const middle: [number, number] = kind === 'tavern' ? [0.2, -0.2] : kind === 'cafe' ? [2.4, -5.4] : [0.2, -3.2];
+    const middle: [number, number] = kind === 'tavern' ? [0.2, -0.2] : kind === 'cafe' ? [2.4, -5.4] : kind === 'smith' ? [4.7, -2.6] : [0.2, -3.2];
     await stand(...middle, middle[0], middle[1] - 3);
     for (const turn of [0, 1.57, 3.14, 4.71]) {
       await debug(page, `__a.view({ yaw: ${p.yaw + turn}, pitch: 0.2 })`);
@@ -103,6 +105,7 @@ try {
       check(`${kind}: the walls hold`, within(p, at.x, at.y, at.z), toRoom(p, at.x, at.z).map((n) => +n.toFixed(2)));
     }
 
+    if (seats.length > 0) {
     // Sits down on the first seat nobody has taken.
     let sat = false;
     for (const [x, y, z, turn] of seats) {
@@ -133,10 +136,11 @@ try {
     }
     await page.keyboard.press('Escape');
     await wait(700);
+    }
 
     // Speaks with whoever keeps the house, and is shown what there is.
     const [kx, , kz] = roomData(kind).spots.keeper[0];
-    await stand(kx + (kind === 'tavern' ? 0.42 : 0), kz + 1.55, kx, kz);
+    await stand(kx + (kind === 'tavern' ? 0.42 : kind === 'smith' ? 0.7 : 0), kz + 1.55, kx, kz);
     await wait(600);
     const talk = await prompt();
     check(`${kind}: the keeper can be spoken to`, /Talk to/.test(talk), talk);
@@ -162,6 +166,7 @@ try {
     await walk((_, v) => v > wz + 5);
     at = await pos();
     await wait(1600);
+    for (let i = 0; i < 40 && house.door && (await mine()).open; i++) await wait(250);
     check(`${kind}: out by the same door${house.door ? ', which shuts' : ''}`, !within(p, at.x, at.y, at.z) && (!house.door || !(await mine()).open), toRoom(p, at.x, at.z).map((n) => +n.toFixed(2)));
   }
 
@@ -183,6 +188,49 @@ try {
     const { top, cover } = await debug<{ top: number; cover: { roof: number } }>(page, '__a.weather.state()');
     check('no rain falls in the room: it stops at the roof', top > p.y + 3 && cover.roof > 0.8, { top: +(top - p.y).toFixed(1), roof: cover.roof });
     await shot('tavern-rain');
+  }
+  // #291: customers go in and out on their own: up the step, through an open door, and the door shuts behind them.
+  if (!only || only.includes('customers')) {
+    await debug(page, '(__a.mood.hour(12), __a.weather.set(0))');
+    for (const piece of ['cd-shop-baker', 'cd-shop-jeweller', 'cd-shop-smith']) {
+      const house = HOUSES[piece];
+      const p: Place = { ...places.find((q) => q.piece === piece)!, house };
+      const door = house.door!;
+      const [hx, hz] = toWorld(p, door.x + 2.4, 5);
+      await debug(page, `__a.teleport(${hx}, ${hz})`);
+      await wait(600);
+      const eye = toWorld(p, door.x + 1.6, 4.6);
+      const aim = toWorld(p, door.x, -0.6);
+      await debug(page, `__a.camera({ x: ${eye[0]}, y: ${p.y + 2}, z: ${eye[1]} }, { x: ${aim[0]}, y: ${p.y + 1.2}, z: ${aim[1]} })`);
+      // Asked in the page at every frame: the way over a sill takes a second.
+      const seen = await debug<{ crossings: number; shutOn: number; offStep: number; shutAgain: boolean }>(page, `new Promise((done) => {
+        const out = { crossings: 0, shutOn: 0, offStep: 0, shutAgain: false };
+        const before = new Map(); const from = performance.now(); let n = 0;
+        const [c, s] = [${Math.cos(p.yaw)}, ${Math.sin(p.yaw)}];
+        const look = () => {
+          const kind = __a.rooms().kinds.find((k) => k.kind === '${house.kind}');
+          const now = new Map();
+          for (const q of __a.citizens().near) {
+            if (q.calls !== ${p.id} || !q.moving) continue;
+            const u = (q.x - ${p.x}) * c - (q.z - ${p.z}) * s, v = (q.x - ${p.x}) * s + (q.z - ${p.z}) * c;
+            if (Math.abs(u - ${door.x}) > 1 || v < ${door.back - 1.5} || v > ${door.front + 1.5}) continue;
+            now.set(q.who, v);
+            const was = before.get(q.who);
+            if (was !== undefined && (was - ${door.back}) * (v - ${door.back}) < 0) {
+              out.crossings++;
+              if (kind.place !== ${p.id} || kind.swing < 1) out.shutOn++;
+              if (Math.abs(q.y - ${p.y + roomData(house.kind).box[1]}) > 0.15) out.offStep++;
+            }
+          }
+          before.clear(); for (const [k, v] of now) before.set(k, v);
+          if (out.crossings > 0 && !kind.open && kind.swing < 0.05) out.shutAgain = true;
+          if ((out.crossings >= 2 && out.shutAgain) || performance.now() - from > 50000) done(out); else requestAnimationFrame(look);
+        };
+        look();
+      })`);
+      check(`${house.kind}: customers come and go through an open door, which shuts again`, seen.crossings >= 2 && seen.shutOn === 0 && seen.offStep === 0 && seen.shutAgain, seen);
+      await shot(`customers-${house.kind}`);
+    }
   }
   // A dev server refuses the fonts that lie outside its folder.
   const real = errors.filter((e) => !/status of 403/.test(e));

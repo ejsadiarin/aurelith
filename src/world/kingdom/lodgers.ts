@@ -25,11 +25,11 @@ export const FULL = 15;
 /** #291: customers of a shop, in seconds: how long one looks at the wares, and how long until the next round; two share a place by turns. */
 const CALL = { looks: 26, away: 46, pace: 1.05 } as const;
 
-/** How a customer walks in a house's own frame: along the front, before the door, over the sill, in, and to their place. */
+/** How a customer walks in a house's own frame: along the front, before the door, over the sill, a step into the room, and to their place. */
 export function wayIn(p: Place, spot: readonly number[], side: number, far: number, row = 0): Array<[number, number]> {
   const { door } = p.house;
   const x = door!.x;
-  return [[x + side * far, 3.1 + row], [x + side * 1.2, 2.5], [x, 1.2], [x, door!.front], [x, door!.through - 0.35], [spot[0], spot[2]]];
+  return [[x + side * far, 3.1 + row], [x + side * 1.2, 2.5], [x, 1.2], [x, door!.front], [x, door!.through - 1], [spot[0], spot[2]]];
 }
 
 export function lodgers(places: readonly Place[], city: readonly Stand[] = []): Person[] {

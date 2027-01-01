@@ -818,7 +818,8 @@ def smith():
             pts = [(-2.0 + i * 0.6 + math.cos(a) * 0.1, 0.0, h - 0.33 + math.sin(a) * 0.13) for a in np.linspace(math.pi * 0.8, math.pi * 2.2, 6)]
             tube(s, pts, 0.022, 4, STEEL_D)
     # The shop beside it.
-    P = (mid + 0.12, 4.55, 5.85, x1 - 0.12)
+    # Its door is as wide as a knight in harness needs; the game's hero is 76 cm (`HOUSES`, rooms.ts).
+    P = (mid + 0.12, 4.34, 6.06, x1 - 0.12)
     for x in P:
         pilaster(s, x, 0.0, F, 2.95, trade, GILT)
 

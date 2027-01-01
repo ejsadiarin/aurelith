@@ -982,9 +982,10 @@ function shops(city: Stand[], g: Ground, paving: Paving[]): void {
       continue;
     }
     const u = -side * (w / 2 + 1.7);
-    const [tx, tz] = [x + nz * u - nx * 0.8, z - nx * u - nz * 0.8];
-    city.push({ name: 'cd-tree-c', x: tx, y: g(tx, tz), z: tz, yaw: turn, size: 0.95 });
-    yard('bed', u, -0.8);
+    // It stands and is turned so that neither kind of it (`variety`) grows through a shop's wall into the room (#291).
+    const [tx, tz] = [x + nz * u + nx * 0.2, z - nx * u + nz * 0.2];
+    city.push({ name: 'cd-tree-c', x: tx, y: g(tx, tz), z: tz, yaw: Math.atan2(nx, nz) + (u > 0 ? 1.75 : 0), size: 0.95 });
+    yard('bed', u, 0.2);
     yard('bench', u - side * 4.2, -1.6);
     if (trade === 'smith' || trade === 'cafe') yard('wares', side * (w / 2 + 2), -2.6);
   }

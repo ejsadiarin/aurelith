@@ -88,9 +88,10 @@ describe("the rooms behind Caldrath's doors (#286)", () => {
   });
 
   it('one can walk in: nothing stands in the way from the street to the middle of the room', () => {
-    for (const { kind, way, door } of Object.values(HOUSES)) {
+    // The hero is 0.38 to each side (`World.playerMover`), and with 4 cm of air he stuck in the smith's door (#291).
+    for (const { kind, way } of Object.values(HOUSES)) {
       const [, y0, , , , z1] = roomData(kind).box;
-      for (let z = way.z + 0.3; z > z1 - 1.1; z -= 0.1) expect(roomFor(kind, way.x, y0, z, door ? 0.3 : 0.4), `${kind} at ${z.toFixed(1)}`).toBe(true);
+      for (let z = way.z + 0.3; z > z1 - 1.1; z -= 0.1) expect(roomFor(kind, way.x, y0, z, 0.5), `${kind} at ${z.toFixed(1)}`).toBe(true);
     }
   });
 
