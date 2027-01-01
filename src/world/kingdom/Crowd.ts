@@ -656,7 +656,7 @@ export class Crowd {
       triangles[who] = drawings.map((d) => (d.mesh.geometry.index?.count ?? 0) / 3);
       drawings.forEach((d, i) => (drawn[i] += d.used));
     }
-    return { inside: this.within === null ? 0 : (this.lodgers.get(this.within) ?? []).filter((s) => s.abroad).length, people: this.souls.length, bodies: this.near.length, drawn, triangles, near: this.near.map(({ person, now, far, y }) => ({ who: person.who, y, calls: person.calls?.room ?? null, x: now.x, z: now.z, far, moving: now.moving, yaw: now.yaw })), walker: walker ? { x: walker.x, z: walker.z, yaw: walker.yaw } : null, dressing: Object.fromEntries(this.took) };
+    return { inside: this.within === null ? 0 : (this.lodgers.get(this.within) ?? []).filter((s) => s.abroad).length, people: this.souls.length, bodies: this.near.length, drawn, triangles, near: this.near.map(({ id, person, now, far, y }) => ({ id, who: person.who, y, calls: person.calls?.room ?? null, x: now.x, z: now.z, far, moving: now.moving, yaw: now.yaw })), walker: walker ? { x: walker.x, z: walker.z, yaw: walker.yaw } : null, dressing: Object.fromEntries(this.took) };
   }
 
   dispose(): void {

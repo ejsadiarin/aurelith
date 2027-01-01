@@ -214,8 +214,8 @@ try {
             if (q.calls !== ${p.id} || !q.moving) continue;
             const u = (q.x - ${p.x}) * c - (q.z - ${p.z}) * s, v = (q.x - ${p.x}) * s + (q.z - ${p.z}) * c;
             if (Math.abs(u - ${door.x}) > 1 || v < ${door.back - 1.5} || v > ${door.front + 1.5}) continue;
-            now.set(q.who, v);
-            const was = before.get(q.who);
+            now.set(q.id, v);
+            const was = before.get(q.id);
             if (was !== undefined && (was - ${door.back}) * (v - ${door.back}) < 0) {
               out.crossings++;
               if (kind.place !== ${p.id} || kind.swing < 1) out.shutOn++;
