@@ -728,7 +728,7 @@ def tavern():
     tube(s, [(bx0, by - 0.16, z0 + 0.17), (bx1, by - 0.16, z0 + 0.17)], 0.022, 6, GILT)
     for i in range(5):
         raw_stick(s, (bx0 + 0.2 + i * 1.22, by, z0 + 0.17), (bx0 + 0.2 + i * 1.22, by - 0.17, z0 + 0.17), 0.025, 0.025, GILT)
-    r.solid(bx0 - 0.08, bx1 + 0.08, by - 0.08, by + 0.54, z0, z0 + 1.07)
+    r.solid(bx0 - 0.08, bx1 + 0.08, by - 0.08, by + 0.54, z0, z0 + 1.3)
     for i, x in enumerate((-1.25, -0.4, 0.45, 1.3, 2.15, 3.0)):
         stool(r, x, by - 0.52, 0, 1, high=0.76)
     for i, x in enumerate((-1.2, 0.5, 1.35)):
@@ -889,7 +889,7 @@ def cafe():
     cakes = (((0xF2B7C4, 0xFBE9D2, 0xF2B7C4), 1.0), ((0x7A4128, 0xF3E3C6), 0.95), ((0xBFD9C0, 0xF7F0DC), 0.95), ((0xF6E7C8, 0xE9A6B4), 1.0), ((0xC9B6E8, 0xF6F0FA), 0.95), ((0xE8B45A, 0xF9E7BC), 0.95))
     for i, (cols, k) in enumerate(cakes):
         sh.cake(s, cx0 + 0.32 + i * 0.57, cy + 0.25, z0 + 0.62, k * 0.9, cols[:2], 0.0)
-    r.solid(cx0 - 0.05, cx1 + 0.05, cy - 0.05, cy + 0.6, z0, z0 + 1.1)
+    r.solid(cx0 - 0.05, cx1 + 0.05, cy - 0.05, cy + 0.6, z0, z0 + 1.45)
     r.lamp(0, cy - 0.35, z0 + 1.6, 3.6, 0.8, (1.0, 0.74, 0.44))
     q = Soup()
     raw_spin(q, [(a, b, srgb(t)) for a, b, t in ((0.17, 0, 0x7E4E2C), (0.2, 0.04, 0xA8703F), (0.08, 0.08, 0x7E4E2C), (0.2, 0.2, 0xA8703F), (0.23, 0.36, 0xD6A268), (0.19, 0.5, 0xE8BE86), (0.1, 0.58, 0xB88150), (0.06, 0.6, 0x7E4E2C), (0.07, 0.66, 0xD6A268), (0.001, 0.72, 0xE8BE86))], 22, c(0xB88150))
@@ -1042,7 +1042,8 @@ def counter(r, x0, x1, y, col, top=HONEY, high=0.98):
     for i in range(n):
         a, b = x0 + (x1 - x0) * i / n + 0.06, x0 + (x1 - x0) * (i + 1) / n - 0.06
         raw_box(s, a, b, y - 0.025, y + 0.01, z + 0.16, z + high - 0.12, wood(col, GZ, 1.25), 0.014)
-    r.solid(x0 - 0.05, x1 + 0.05, y - 0.05, y + 0.6, z, z + high + 0.07)
+    # Higher than its board: what lies on it keeps the camera off, too.
+    r.solid(x0 - 0.05, x1 + 0.05, y - 0.05, y + 0.6, z, z + high + 0.4)
     return z + high + 0.07
 
 

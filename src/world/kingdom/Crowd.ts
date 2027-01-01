@@ -102,6 +102,14 @@ interface Soul {
 
 const WATCHES = ['hand', 'sword', 'ease'] as const;
 
+/** How far somebody turns round to whoever speaks to them: on a bench not all the way, the head does the rest (#286). */
+const ROUND = 1.3;
+function turnedTo({ person, facing }: Soul): number {
+  if (!person.pose || person.pose === 'perch' || person.pose === 'serve') return facing;
+  const off = Math.atan2(Math.sin(facing - person.yaw), Math.cos(facing - person.yaw));
+  return person.yaw + THREE.MathUtils.clamp(off, -ROUND, ROUND);
+}
+
 /** What everybody of a rank wears alike. */
 const PLAIN: ReadonlySet<Who> = new Set(['guard', 'knight', 'pupil', 'pupilf']);
 
@@ -297,8 +305,7 @@ export class Crowd {
         now.moving = false;
       }
       if (!body) continue;
-      // Whoever sits only turns the head.
-      if (soul.held > 0 && !person.pose) now.yaw = soul.facing;
+      if (soul.held > 0) now.yaw = turnedTo(soul);
       if (person.pose) body.regard = soul.held > 0 ? _eye.set(hero.x, hero.y + 1.5, hero.z) : null;
       body.root.position.set(now.x, soul.y, now.z);
       const { rotation } = body.root;
@@ -424,7 +431,7 @@ export class Crowd {
       if (soul.far > REACH.far + 60 && (person.seed + Math.floor(this.clock * 4)) % 16 !== 0) continue;
       momentOf(person, this.clock - soul.time.late, now);
       if (soul.time.stopped) now.moving = false;
-      if (soul.held > 0 && !person.pose) now.yaw = soul.facing;
+      if (soul.held > 0) now.yaw = turnedTo(soul);
       const d = Math.hypot(now.x - eye.x, now.z - eye.z, soul.y - eye.y);
       soul.far = d;
       // Whoever stands by the hero has a body too, however far off the camera is.

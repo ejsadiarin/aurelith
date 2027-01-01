@@ -6,7 +6,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
-import { HOUSES, roomData, toRoom, toWorld, within, type Place } from '../src/world/kingdom/rooms';
+import { HOUSES, roomData, roomFor, toRoom, toWorld, within, type Place } from '../src/world/kingdom/rooms';
 
 interface Rooms { ready: boolean; inside: { id: number; piece: string } | null; kinds: Array<{ kind: string; place: number | null; open: boolean; shown: boolean }>; places: Array<Omit<Place, 'house'>> }
 
@@ -90,7 +90,8 @@ try {
       await wait(700);
       const [ex, ey, ez] = await debug<number[]>(page, '__a.cameraState().position');
       const [u, v] = toRoom(p, ex, ez);
-      const in_ = u > box[0] - 0.05 && u < box[3] + 0.05 && v > box[2] - 0.05 && v < (house.door ? box[5] + 0.05 : 1) && ey - p.y < box[4] + 0.05 && ey - p.y > box[1];
+      // Through its open door it may look in from the step.
+      const in_ = u > box[0] - 0.05 && u < box[3] + 0.05 && v > box[2] - 0.05 && v < (!house.door ? 1 : (await mine()).open && Math.abs(u - wx) < 0.8 ? wz + 0.6 : box[5] + 0.05) && ey - p.y < box[4] + 0.05 && ey - p.y > box[1];
       check(`${kind}: the camera is in the room, turned ${Math.round(turn * 57.3)}°`, in_, [u, v, ey - p.y].map((n) => +n.toFixed(2)));
       await shot(`${kind}-turn-${Math.round(turn * 57.3)}`);
     }
@@ -106,7 +107,10 @@ try {
     let sat = false;
     for (const [x, y, z, turn] of seats) {
       if (y - box[1] > 0.6) continue;
-      await stand(x + Math.sin(turn) * -0.55, z + Math.cos(turn) * -0.55, x, z);
+      // From behind a bench at a table, from before one at a wall.
+      const side = [-0.62, 0.62].find((d) => roomFor(kind, x + Math.sin(turn) * d, box[1], z + Math.cos(turn) * d, 0.2));
+      if (side === undefined) continue;
+      await stand(x + Math.sin(turn) * side, z + Math.cos(turn) * side, x, z);
       if (!/Sit down/.test(await prompt())) continue;
       await page.keyboard.press('KeyG');
       await wait(1900);
