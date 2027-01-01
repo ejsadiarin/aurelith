@@ -374,9 +374,9 @@ def lames(suit, size=1.0, move=(0, 0, 0), bone="upperArm", middle=(104, 190, 112
     cap.gilt = True
     # (ground or None, its hoops, bone, rows of (from, to, half as wide, how far it stands off, places))
     plan = (
-        (CAP, bone + "/shoulder", ((0.45, 1.06, 0.115, 0.006, (0.29, 0.71, 0.1, 0.9)), (0.45, 1.1, 0.125, 0.009, (0.5,)), (0.12, 0.74, 0.11, 0.013, (0.19, 0.38, 0.62, 0.81)))),
-        (SECOND, bone, ((0.05, 1.0, 0.125, 0.004, (0.1, 0.9)), (0.05, 1.06, 0.135, 0.0065, (0.29, 0.71)), (0.0, 1.12, 0.145, 0.009, (0.5,)))),
-        (THIRD, bone, ((0.05, 1.0, 0.125, 0.004, (0.1, 0.9)), (0.05, 1.06, 0.135, 0.0065, (0.29, 0.71)), (0.0, 1.12, 0.145, 0.009, (0.5,)))),
+        (CAP, bone + "/shoulder", ((0.45, 1.06, 0.115, 0.006, (0.29, 0.71, 0.1, 0.9)), (0.45, 1.06, 0.125, 0.009, (0.5,)), (0.12, 0.74, 0.11, 0.013, (0.19, 0.38, 0.62, 0.81)))),
+        (SECOND, bone, ((0.05, 1.0, 0.125, 0.004, (0.1, 0.9)), (0.05, 1.06, 0.135, 0.0065, (0.29, 0.71)), (0.0, 1.07, 0.145, 0.008, (0.5,)))),
+        (THIRD, bone, ((0.05, 1.0, 0.125, 0.004, (0.1, 0.9)), (0.05, 1.06, 0.135, 0.0065, (0.29, 0.71)), (0.0, 1.07, 0.145, 0.008, (0.5,)))),
     )
     first = not any(q.name == "lame-scale" for q in suit.pieces)
     for i, (A, b, rows) in enumerate(plan, 1):
@@ -385,7 +385,7 @@ def lames(suit, size=1.0, move=(0, 0, 0), bone="upperArm", middle=(104, 190, 112
         for j, (q0, q1, half, base, at) in enumerate(rows):
             for p in at:
                 # Broader at the hem than a skirt's: these lie side by side like tiles.
-                scale(suit, "lame-scale" if first else f"lame-{i}-{j}-{p}", b, on(A), p, q0, q1, half, base=base, lift=0.006, sign=-1.0, share=None if first else "lame-scale", out=(1, 0, 0.3), shape=TILE, rim=(), relief=tile_relief, dense=1.9)
+                scale(suit, "lame-scale" if first else f"lame-{i}-{j}-{p}", b, on(A), p, q0, q1, half, base=base, lift=0.0042, sign=-1.0, share=None if first else "lame-scale", out=(1, 0, 0.3), shape=TILE, rim=(), relief=tile_relief, dense=1.9)
                 first = False
 
 

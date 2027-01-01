@@ -23,8 +23,8 @@ from grey import around, drawn, front, line, side
 
 suit = Suit("horns")
 GREY = {p.name: p for p in g.suit.pieces}
-STEEL = (98, 100, 114)
-DARK = (82, 84, 97)
+STEEL = (88, 89, 100)
+DARK = (74, 75, 86)
 BROWN = (66, 46, 40)
 golden = dp.golden
 steel = lambda c, seed: fo.steel(c, STEEL, seed)
@@ -127,8 +127,8 @@ def breast(c):
     gold_line(c, drawn(c, [(46, 238), (56, 251), (67, 266)]), 0.003)
     for pts in ([(0, 221), (20, 206), (40, 191), (62, 178)], [(20, 314), (24, 290), (35, 268), (50, 252)], [(33, 314), (37, 295), (47, 277), (60, 264)]):
         ridge(c, drawn(c, pts), 0.0026, 0.001)
-    x = np.where(c.P[..., 0] > 0, (c.P[..., 0] - X(43)) * 1.16, 9)
-    m = crest(x, c.P[..., 2] - Z(189), 0.082)
+    x = np.where(c.P[..., 0] > 0, (c.P[..., 0] - X(38.5)) * 1.14, 9)
+    m = crest(x, c.P[..., 2] - Z(188), 0.078)
     c.mark["enamel"] = m
     c.H += 0.0007 * m + 0.0006 * (fo.fbm(c.su * 16, c.sv * 16, 3, 2) - 0.5)
 
@@ -139,7 +139,7 @@ def paint_breast(c, seed):
     c.col, c.rough, c.metal = mix(c.col, np.array((232, 231, 236.0)) * (0.45 + 0.55 * c.ao[..., None]), k), c.rough * (1 - k) + 0.5 * k, c.metal * (1 - k)
 
 
-take("breast", paint=paint_breast, relief=breast, dense=1.35, rivets=())
+take("breast", paint=paint_breast, relief=breast, dense=1.35, rivets=(), P=g.TRUNK.band(lambda v: -g.ARM(158 + v * 160), lambda v: g.ARM(158 + v * 160), lambda a: 157 + 13 * np.exp(-((a / 22) ** 2)), g.WAIST, 0.004))
 
 
 def backplate(c):
@@ -159,20 +159,23 @@ add("throat", "neck", Tube([(100, 0, 26, 1078, 1126), (122, 0, 26, 1080, 1128), 
 
 # The throat: a standing collar, the gorget under it with a long point on the breast and between the shoulders.
 COLLAR = Tube([(112, 0, 39, 1071, 1149.5, 0.05), (122, 0, 38.5, 1070, 1148.5, 0.05), (134, 0, 40.5, 1068, 1147, 0.05), (147, 0, 46, 1064, 1148, 0.05), (160, 0, 49, 1066, 1149, 0.05), (174, 0, 52, 1066, 1149, 0.05)], mid=1106, back_wedge=0.03)
-take("collar", relief=None, bead=(0.0075, 0.003), P=COLLAR.band(0, 180, g.TOP, lambda a: g.LOW(a) + 10, 0.002))
+take("collar", relief=None, bead=(0.0075, 0.003), P=COLLAR.band(0, 180, g.TOP, lambda a: g.LOW(a) + 10, lambda u, v, a: 0.002 - 0.010 * step(0.35, 0.8, v)))
 GORGET = Tube([(134, 0, 41.5, 1067, 1147, 0.05), (143, 0, 47, 1065, 1148, 0.05), (150, 0, 53, 1063, 1150, 0.05), (158, 0, 59, 1061, 1152, 0.05), (165, 0, 63, 1056, 1154, 0.05), (182, 0, 70.5, 1045, 1156, 0.05), (200, 0, 73, 1034, 1156, 0.05)], mid=1092, back_wedge=0.03)
 GLOW = around([(0, 199), (4, 190), (9, 179), (15, 168), (28, 163), (45, 155), (60, 151), (90, 149), (120, 150), (143, 153), (160, 163), (171, 176), (180, 188), (189, 176), (200, 163), (217, 153), (240, 150), (270, 149), (300, 151), (315, 155), (332, 163), (345, 168), (351, 179), (356, 190)])
+
+
+GTOP = around([(0, 165), (20, 158), (45, 149), (70, 143.5), (90, 141), (135, 138), (180, 138), (225, 138), (270, 141), (290, 143.5), (315, 149), (340, 158)])
 
 
 def gorget(c):
     d, y = front(c)
     ridge(c, d * PX, 0.0024, 0.0013)
     s, _ = side(c)
-    gold_line(c, np.where(s > 1100, drawn(c, [(0, 157), (10, 149), (24, 142), (43, 133)]), 1), 0.0028, 0.0016)
+    gold_line(c, np.where(s > 1100, drawn(c, [(0, 157), (10, 149), (23, 143), (37, 137)]), 1), 0.0028, 0.0016)
     fold(c, np.where(s > 1100, (y - 125 - 0.6 * (22 - d).clip(0)) * PX, 1), 0.003, 0.0012)
 
 
-add("gorget", "upperChest", GORGET.band(0, 180, g.LOW, GLOW, lambda u, v, a: 0.0085 - 0.003 * (1 - v)), [0, 0.022, 0.05, 0.083, 0.15, 0.25, 0.37, 0.5, 0.65, 0.79, 0.89, 0.95, 1], [0, 0.5, 1], rim=("v1",), relief=gorget, twin=True, bead=(0.0062, 0.0027), rivets=[(0.26, 0.6, 0.0034, 0.0016), (0.79, 0.6, 0.0034, 0.0016)])
+add("gorget", "upperChest", GORGET.band(0, 180, GTOP, GLOW, lambda u, v, a: 0.0085 - 0.0015 * (1 - v)), [0, 0.022, 0.05, 0.083, 0.15, 0.25, 0.37, 0.5, 0.65, 0.79, 0.89, 0.95, 1], [0, 0.5, 1], rim=("v1",), relief=gorget, twin=True, bead=(0.0062, 0.0027), rivets=[(0.26, 0.6, 0.0034, 0.0016), (0.79, 0.6, 0.0034, 0.0016)])
 
 
 def shoulder_strap(u, v):
@@ -338,7 +341,7 @@ CLOW = around([(-90, 331), (-45, 331), (0, 333), (45, 338), (75, 348), (90, 352)
 def cup(u, v, a):
     y = CTOP(a) + (CLOW(a) - CTOP(a)) * v
     k = np.exp(-(((a - 95) / 62) ** 2))
-    return 0.0085 + 0.02 * k * np.exp(-(((y - 311) / 20) ** 2)) + 0.007 * k * (1 - v) + 0.01 * np.exp(-(((a - 150) / 26) ** 2)) * np.exp(-(((y - 315) / 12) ** 2))
+    return 0.0085 + 0.0062 * v + 0.02 * k * np.exp(-(((y - 311) / 20) ** 2)) + 0.007 * k * (1 - v) + 0.01 * np.exp(-(((a - 150) / 26) ** 2)) * np.exp(-(((y - 315) / 12) ** 2))
 
 
 def couter(c):
@@ -363,7 +366,7 @@ def vambrace(c):
 take("vambrace-inner", paint=dark)
 take("vambrace", relief=vambrace, rivets=(), P=ARMS.band(g.INNER_EDGE, lambda v: 190 - 6 * v, lambda a: 318 + 0 * a, 386, lambda u, v, a: 0.0105 + 0.004 * v**2))
 GREY["cuff"].rim = ("v1", "u0", "u1")
-GREY["cuff"].P = ARMS.band(-14, 200, lambda a: 377 - 4 * np.cos(np.radians((a - 90) * 2)), lambda a: 403 + 5 * np.sin(np.radians(a)), lambda u, v, a: 0.0145 + 0.0125 * v**1.6 * np.clip(np.sin(np.radians(a)) + 0.4, 0.35, 1))
+GREY["cuff"].P = ARMS.band(-14, 200, lambda a: 377 - 4 * np.cos(np.radians((a - 90) * 2)), lambda a: 403 + 5 * np.sin(np.radians(a)), lambda u, v, a: 0.0185 + 0.0095 * v**1.6 * np.clip(np.sin(np.radians(a)) + 0.4, 0.35, 1))
 take("cuff", "vambrace-strap", "vambrace-buckle", "vambrace-buckle-tongue", "wrist-strap") if "vambrace-buckle" in GREY else take("cuff", "vambrace-strap", "wrist-strap")
 take("vambrace-buckle-2", "vambrace-buckle-2-tongue", "wrist-buckle", "wrist-buckle-tongue")
 GLOVE = lambda c, seed: fo.steel(c, (74, 73, 84), seed, 0.4)
@@ -377,7 +380,7 @@ WAIST = Tube([(278, 0, 61, 1029, 1128), (292, 0, 60, 1031, 1126), (303, 0, 62, 1
 add("waist", "hips/spine", WAIST.band(lambda v: 31 - 9 * v, 180, lambda a: 286 + 6 * step(100, 180, a), 308, 0.0065), [0, 0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 1], [0, 1], rim=("v0", "u0"), twin=False, relief=None)
 BELT = around([(0, 303), (90, 300), (180, 304), (270, 300)])
 g.band_of(WAIST, "belt", "hips/spine", 0, 180, BELT, 20, 0.0165, 18, twin=True, rivets=[(0.2, 0.5, 0.0028, 0.0014), (0.24, 0.5, 0.0028, 0.0014), (0.42, 0.5, 0.0028, 0.0014), (0.46, 0.5, 0.0028, 0.0014), (0.62, 0.5, 0.0028, 0.0014), (0.66, 0.5, 0.0028, 0.0014)])
-g.band_of(WAIST, "belt-low", "hips/spine", 38, 178, lambda a: 318 + 9 * np.sin(np.radians((a - 38) * 180 / 140)), 13, 0.021, 12)
+g.band_of(WAIST, "belt-low", "hips/spine", 38, 178, lambda a: 318 + 9 * np.sin(np.radians((a - 38) * 180 / 140)), 13, 0.0255, 12)
 for a in (47, 135):
     add(f"keeper-{a}", "hips/spine", WAIST.band(a - 6, a + 6, 297, 329, 0.0205), 2, 2, mat="leather", relief=g.strap, lip=0.004, share=None if a == 47 else "keeper-47", dense=1.1, out=(math.sin(math.radians(a)), -math.cos(math.radians(a)), 0))
 g.buckle("belt-buckle-side", WAIST, "hips/spine", 62, 312, 0.03, 0.048, 0.0185, r=0.0032)
@@ -407,7 +410,7 @@ def paint_boss(c, seed):
 
 add("boss", "hips/spine", boss, 20, [0, 0.05, 0.12, 0.22, 0.26, 0.6, 1], gold=False, lip=False, mirror=False, relief=boss_relief, paint=paint_boss, out=(0, -1, 0), dense=1.6)
 
-dp.skirt(suit, hem=curve([0, 0.15, 0.35, 0.55, 0.72, 0.84, 0.93, 1], [397, 406, 418, 436, 457, 464, 443, 410]))
+dp.skirt(suit, hem=curve([0, 0.15, 0.35, 0.55, 0.72, 0.84, 0.93, 1], [397, 406, 418, 436, 457, 464, 443, 410]), cols=3)
 
 # ---------------------------------------------------------------- cloth
 
@@ -454,7 +457,7 @@ def tabard(name, at, half, y0, y1, tip, turn):
         # A blade of gold that stands on the point, leaves and curls on either side.
         for pts, w in (([(0, 9), (0, 82)], 1.5), ([(0, 12), (5, 22), (2.5, 34), (0, 46)], 1.0), ([(1, 24), (8, 27), (13, 33), (12, 38), (8.5, 37.5), (9, 34.5)], 1.0), ([(2, 36), (8, 44), (7, 52), (3, 56), (0, 66)], 1.0), ([(9, 27), (17, 32), (23, 41), (26, 50)], 0.9), ([(4, 20), (9, 17), (11, 12.5)], 0.9)):
             d = far_from(x, z, smooth_line(pts))
-            thread(c, step(w + 0.35, w - 0.35, d * np.where(z > 60, 1 + (z - 60) / 26, 1)))
+            thread(c, step(0.78 * w + 0.3, 0.78 * w - 0.3, d * np.where(z > 60, 1 + (z - 60) / 26, 1)))
 
     add(name, "hips", P, [0, 0.12, 0.25, 0.38, 0.5, 0.62, 0.75, 0.88, 1], [0, 0.15, 0.32, 0.5, 0.68, 0.84, 1], mat="cloth", relief=relief, paint=woven, mirror=False, out=(0, -turn, 0), lip=0.004, dense=1.0, open_=0.5)
 
@@ -477,10 +480,10 @@ def sheet_of(rows):
 
 
 tail = sheet_of([(0, (66, 392, 1147), (88, 402, 1126)), (0.35, (88, 480, 1160), (110, 470, 1142)), (0.7, (108, 560, 1169), (134, 545, 1152)), (0.9, (120, 606, 1174), (145, 598, 1160)), (1, (129, 637, 1177), (131, 634, 1175))])
-add("tail", "hips>upperLeg", tail, [0, 0.25, 0.5, 0.75, 1], [0, 0.25, 0.5, 0.72, 0.9, 1], mat="cloth", relief=lambda c: border(c, ("u0", "u1")), paint=woven, out=(0.5, 1, 0), lip=0.004, dense=0.8, open_=0.5)
+add("tail", "hips/upperLeg", tail, [0, 0.25, 0.5, 0.75, 1], [0, 0.25, 0.5, 0.72, 0.9, 1], mat="cloth", relief=lambda c: border(c, ("u0", "u1")), paint=woven, out=(0.5, 1, 0), lip=0.004, dense=0.8, open_=0.5)
 strip = sheet_of([(0, (50, 385, 1156), (74, 392, 1150)), (0.5, (62, 475, 1160), (88, 480, 1158)), (0.88, (71, 540, 1163), (100, 556, 1163)), (1, (73, 549, 1163), (104, 570, 1165))])
-add("strip", "hips>upperLeg", strip, [0, 0.5, 1], [0, 0.35, 0.7, 1], rim=("u0", "u1", "v1"), relief=lambda c: ridge(c, (c.u - 0.55) * 0.06, 0.003, 0.0013), out=(0, 1, 0), lip=0.005, rivets=[(0.3, 0.9, 0.003, 0.0016)], dense=0.9)
-add("tail-lining", "hips>upperLeg", lambda u, v: tail(u, v) - [0, 0.008, 0], [0, 0.5, 1], [0, 0.5, 0.9, 1], mat="cloth", relief=lambda c: border(c, ("u0", "u1")), paint=woven, out=(0.2, -1, 0), lip=False, dense=0.7, open_=0.5)
+add("strip", "hips/upperLeg", strip, [0, 0.5, 1], [0, 0.35, 0.7, 1], rim=("u0", "u1", "v1"), relief=lambda c: ridge(c, (c.u - 0.55) * 0.06, 0.003, 0.0013), out=(0, 1, 0), lip=0.005, rivets=[(0.3, 0.9, 0.003, 0.0016)], dense=0.9)
+add("tail-lining", "hips/upperLeg", lambda u, v: tail(u, v) - [0, 0.008, 0], [0, 0.5, 1], [0, 0.5, 0.9, 1], mat="cloth", relief=lambda c: border(c, ("u0", "u1")), paint=woven, out=(0.2, -1, 0), lip=False, dense=0.7, open_=0.5)
 lining = sheet_of([(0, (0, 380, 1140), (74, 395, 1140)), (0.4, (0, 470, 1148), (92, 482, 1151)), (0.8, (0, 565, 1157), (112, 564, 1161)), (1, (0, 604, 1160), (121, 606, 1167))])
 
 
@@ -490,7 +493,7 @@ def ragged(u, v):
     return p
 
 
-add("lining", "hips", ragged, [0, 0.12, 0.24, 0.36, 0.55, 0.78, 1], [0, 0.35, 0.7, 0.9, 1], mat="cloth", paint=lambda c, seed: fo.cloth(c, seed, (26, 32, 50)), out=(0, -1, 0), lip=False, twin=True, dense=0.4, open_=0.5)
+add("lining", "hips/upperLeg", ragged, [0, 0.12, 0.24, 0.36, 0.55, 0.78, 1], [0, 0.35, 0.7, 0.9, 1], mat="cloth", paint=lambda c, seed: fo.cloth(c, seed, (26, 32, 50)), out=(0, -1, 0), lip=False, twin=True, dense=0.4, open_=0.5)
 
 # ================================================================ legs
 
