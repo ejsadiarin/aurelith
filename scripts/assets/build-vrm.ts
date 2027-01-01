@@ -68,6 +68,8 @@ interface Sheet {
   shadeShift: number;
   outlineWidth: number;
   quality: number;
+  /** #277: pixels drawn for one of `size` (default 1; only for bodies on one sheet): the layout, and with it what the game reads out by place, stays. */
+  fine?: number;
 }
 
 export interface Recipe {
@@ -1275,8 +1277,14 @@ async function build(id: string, recipe: Recipe): Promise<void> {
     return rebuilt.after[node];
   };
   const suitTile = recipe.sheets.flatMap((sheet, i) => sheet.tiles.filter((t) => t.suit).map((tile) => ({ sheet: i, tile })))[0];
-  const suitMap = suitTile ? bodyMap(json, bin, materialNames, rebuilt, recipe, suitTile.tile.rect) : null;
+  const fine = recipe.sheets[0].fine ?? 1;
+  const finer = <T extends number[]>(px: T): T => px.map((v) => v * fine) as T;
+  // What is painted here is drawn at twice a finer sheet's size and scaled down: its lines are hard, and would show their steps.
+  const soft = fine > 1 ? 2 : 1;
+  const suitMap = suitTile ? bodyMap(json, bin, materialNames, rebuilt, recipe, suitTile.tile.rect.map((v) => v * fine * soft) as Tile['rect']) : null;
   let suitPixels: Pixels | null = null;
+  // The cut follows the layout's own pixels, so that a finer sheet changes no triangle.
+  const cutMap = suitTile && fine > 1 ? bodyMap(json, bin, materialNames, rebuilt, recipe, suitTile.tile.rect) : suitMap;
 
   const writer = new Writer();
   const images: Json[] = [];
@@ -1293,7 +1301,8 @@ async function build(id: string, recipe: Recipe): Promise<void> {
   const outfits: Array<{ name: string; layers: sharp.OverlayOptions[]; size: [number, number]; quality: number }> = [];
   const sheetTextures: Array<{ main: number; outline: number | null }> = [];
   const sources = new Map<number, Pixels>();
-  for (const sheet of recipe.sheets) {
+  for (const coarse of recipe.sheets) {
+    const sheet: Sheet = fine === 1 ? coarse : { ...coarse, size: finer(coarse.size), tiles: coarse.tiles.map((t) => ({ ...t, rect: finer(t.rect) })) };
     const [W, H] = sheet.size;
     const layers: sharp.OverlayOptions[] = [];
     const masks: sharp.OverlayOptions[] = [];
@@ -1301,19 +1310,20 @@ async function build(id: string, recipe: Recipe): Promise<void> {
     for (const tile of sheet.tiles) {
       if (tile.suit && suitMap) {
         const [x, y, w, h] = tile.rect;
-        const drawn = (suit: Suit): Pixels => {
+        const painted = (suit: Suit, map: { on: Uint8Array; at: Float32Array }, width: number, height: number): Pixels => {
           const at = suit(jointAt);
-          const data = new Uint8Array(w * h * 4);
-          for (let i = 0; i < w * h; i++) {
-            if (!suitMap.on[i]) continue;
-            const c = at([suitMap.at[i * 3], suitMap.at[i * 3 + 1], suitMap.at[i * 3 + 2]]);
+          const data = new Uint8Array(width * height * 4);
+          for (let i = 0; i < width * height; i++) {
+            if (!map.on[i]) continue;
+            const c = at([map.at[i * 3], map.at[i * 3 + 1], map.at[i * 3 + 2]]);
             if (c) data.set([...c, 255], i * 4);
           }
-          return { data, width: w, height: h };
+          return { data, width, height };
         };
+        const drawn = (suit: Suit): Pixels => (soft === 1 ? painted(suit, suitMap, w, h) : seamed(halved(painted(suit, suitMap, w * soft, h * soft).data, w, h), suitMap.on));
         const png = (t: Pixels): Promise<Buffer> => sharp(bleed(t), { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
-        suitPixels = drawn(tile.suit);
-        layers.push({ input: await png(suitPixels), left: x, top: y });
+        suitPixels = painted(tile.suit, cutMap ?? suitMap, w / fine, h / fine);
+        layers.push({ input: await png(fine === 1 ? suitPixels : drawn(tile.suit)), left: x, top: y });
         for (const [classId, suit] of Object.entries(tile.suits ?? {})) if (suit) outfits.push({ name: classId, layers: [{ input: await png(drawn(suit)), left: x, top: y }], size: sheet.size, quality: sheet.quality });
         masks.push({ input: { create: { width: w / 4, height: h / 4, channels: 4, background: '#fff' } }, left: x / 4, top: y / 4 });
         continue;
@@ -1321,9 +1331,9 @@ async function build(id: string, recipe: Recipe): Promise<void> {
       if (tile.paint) {
         const [x, y, w, h] = tile.rect;
         const drawn = async (grade: Grade): Promise<Buffer> => {
-          const data = new Uint8Array(w * h * 4).fill(255);
-          grade(data, w, h);
-          return sharp(data, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
+          const data = new Uint8Array(w * h * soft * soft * 4).fill(255);
+          grade(data, w * soft, h * soft);
+          return sharp(soft === 1 ? data : halved(data, w, h).data, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
         };
         layers.push({ input: await drawn(tile.paint), left: x, top: y });
         for (const [classId, grade] of Object.entries(tile.outfits ?? {})) if (grade) outfits.push({ name: classId, layers: [{ input: await drawn(grade), left: x, top: y }], size: sheet.size, quality: sheet.quality });
@@ -1797,6 +1807,45 @@ function cutSuit(json: Json, bin: Buffer, mesh: Json, materials: string[], uv: F
     }
   }
   return { from, index, covered };
+}
+
+/** Half the size: the mean of the drawn ones among each four, and how many they are as its alpha: a cut runs smoothly between texels. */
+function halved(from: Uint8Array, w: number, h: number): Pixels {
+  const data = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const sum = [0, 0, 0];
+    let n = 0;
+    for (const k of [0, 1, w * 2, w * 2 + 1]) {
+      const i = (y * w * 4 + x * 2 + k) * 4;
+      if (from[i + 3] === 0) continue;
+      n++;
+      for (let c = 0; c < 3; c++) sum[c] += from[i + c];
+    }
+    if (n > 0) data.set([...sum.map((v) => Math.round(v / n)), Math.round((n / 4) * 255)], (y * w + x) * 4);
+  }
+  return { data, width: w, height: h };
+}
+
+/** Where a suit ends because the body's map does (`on`, twice the size), not because it is cut there, it runs on for two texels: no gap at a seam. */
+function seamed(tex: Pixels, on: Uint8Array): Pixels {
+  const { data, width: w, height: h } = tex;
+  for (let pass = 0; pass < 2; pass++) {
+    const was = Uint8Array.from(data);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const at = (y * w + x) * 4;
+      if (was[at + 3] === 255) continue;
+      const k = y * w * 4 + x * 2;
+      if (on[k] && on[k + 1] && on[k + w * 2] && on[k + w * 2 + 1]) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const [nx, ny] = [x + dx, y + dy];
+        const i = (ny * w + nx) * 4;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h || was[i + 3] !== 255) continue;
+        data.set(was.subarray(i, i + 4), at);
+        break;
+      }
+    }
+  }
+  return tex;
 }
 
 /** Spread edge colours a few texels into transparent areas. */

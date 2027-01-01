@@ -58,6 +58,42 @@ function stained(grade: Grade, ink: [number, number, number], dirt: number, vein
   };
 }
 
+/**
+ * #277: brows drawn as one dark stroke each, strong at the nose and running out at the temple. They follow the sample's own,
+ * smoothed and half as arched; those fade out so thinly that little of them passes the cut.
+ */
+const browed = (color: string, strong = 1): Grade => (data, w, h) => {
+  const c = rgb(color);
+  const top = Array.from({ length: w }, (_, x) => {
+    for (let y = 0; y < h; y++) if (data[(y * w + x) * 4 + 3] > 40) return y;
+    return -1;
+  });
+  for (let i = 0; i < data.length; i += 4) data.set([...c, 0], i);
+  for (const left of [true, false]) {
+    const columns = top.flatMap((y, x) => (y >= 0 && x < w / 2 === left ? [x] : []));
+    if (columns.length === 0) continue;
+    const [from, to] = [columns[0], columns[columns.length - 1]];
+    const edges = columns.map((x) => {
+      const near = top.slice(Math.max(from, x - 60), Math.min(to, x + 60) + 1).filter((y) => y >= 0);
+      return near.reduce((a, b) => a + b, 0) / near.length;
+    });
+    const high = Math.min(...edges);
+    columns.forEach((x, k) => {
+      const out = left ? (to - x) / (to - from) : (x - from) / (to - from);
+      // Round where it begins, a point where it ends; h / 256: the samples' brows are 256 px high.
+      const thick = (h / 256) * BROW * strong * Math.min(1, 0.55 + out * 6) * (1 - out) ** 0.45;
+      const edge = high + (edges[k] - high) * 0.5;
+      for (let y = Math.floor(edge); y <= Math.min(h - 1, edge + thick); y++) data[(y * w + x) * 4 + 3] = Math.round(255 * Math.max(0, Math.min(1, y + 1 - edge, edge + thick - y)));
+    });
+  }
+};
+/** The line of the eyes: how much of the sample's faint fringe passes the cut as well. The Hollow's eyes lie in black. */
+const lined = (strong: number): Grade => (data) => {
+  for (let i = 0; i < data.length; i += 4) data.set([18, 10, 20, Math.min(255, data[i + 3] * strong)], i);
+};
+/** Their strength at the nose, px of the sample's 256. */
+const BROW = 40;
+
 const INK: [number, number, number] = [30, 20, 38];
 
 export interface Look {
@@ -73,7 +109,7 @@ export interface Look {
   /** Swatches: 0 cloth, 1 trim, 2 plate, 3 dark plate, 4 bone, 5 leather, 6 inner dark, 7 accent. */
   parts: [string, string, string, string, string, string, string, string];
   veins?: number;
-  /** Living people: clean clothes, white eyes. */
+  /** Living people: clean clothes, white eyes, drawn brows, a sheet of 2048 px (#277). */
   folk?: boolean;
 }
 
@@ -88,8 +124,8 @@ export function sheet(p: Paint, name: string, look: Look): Recipe['sheets'] {
     { paint: p.swatches(...new Array<string>(8).fill(look.eyes[1])), rect: [640, 0, 128, 64], outline: 0 },
     { material: /EyeIris/, rect: [640, 64, 128, 64], outline: 0, grade: p.ramp([[0, look.eyes[0]], [0.35, look.eyes[1]], [1, '#fff4d8']]) },
     { material: /EyeWhite/, rect: [768, 0, 128, 64], outline: 0, grade: p.multiply(look.folk ? '#fff6ee' : '#4a3440') },
-    { material: /FaceEyeline/, rect: [768, 64, 128, 64], outline: 0, grade: p.ramp([[0, '#120a14'], [1, '#3a2230']]) },
-    { material: /FaceBrow/, rect: [640, 128, 128, 64], outline: 0, grade: look.folk ? p.ramp(look.hair) : p.ramp([[0, '#17111c'], [1, '#3a2f40']]) },
+    { material: /FaceEyeline/, rect: [768, 64, 128, 64], outline: 0, grade: lined(look.folk ? 3 : 6) },
+    { material: /FaceBrow/, rect: [640, 128, 128, 64], outline: 0, grade: look.folk ? browed(look.hair[0][1]) : browed('#17111c', 1.25) },
     { material: /FaceMouth/, rect: [896, 0, 128, 128], outline: 0, grade: p.multiply(look.folk ? '#ffe2d6' : '#7a5a68') },
     { material: /HairBack/, rect: [640, 192, 128, 192], grade: lift(p.ramp(look.hair), 0.85) },
     { material: /Hair_00_HAIR(_01)?$/, rect: [768, 128, 256, 256], grade: lift(p.ramp(look.hair), 0.85) },
@@ -99,7 +135,7 @@ export function sheet(p: Paint, name: string, look: Look): Recipe['sheets'] {
     { paint: worn(lift(look.coat, 0.74), INK, 0.8), rect: [192, 832, 832, 160] },
     { paint: lift(p.swatches(...look.parts), 0.82), rect: [192, 992, 832, 32] },
   ];
-  return [{ name: `${name}_01_CLOTH`, size: [1024, 1024], doubleSided: true, shade: [0.56, 0.48, 0.68], shadeShift: -0.05, outlineWidth: 0.075, quality: 86, tiles }];
+  return [{ name: `${name}_01_CLOTH`, size: [1024, 1024], doubleSided: true, shade: [0.56, 0.48, 0.68], shadeShift: -0.05, outlineWidth: 0.075, quality: 86, tiles, ...(look.folk ? { fine: 2 } : {}) }];
 }
 
 export const COAT_UV = (rect: Rect): UvRect => rect(194, 834, 828, 156);
