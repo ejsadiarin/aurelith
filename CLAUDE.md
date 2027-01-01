@@ -61,7 +61,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 - **Browser and desktop, both** (owner, 2026-12-27): one code base; the desktop app is this very build in Electron (#67), the browser stays first-class. Both draw on the graphics card through WebGL 2; no WebGPU port for now. No CDN or absolute asset URLs; browser-only calls stay in
   `src/core/KeyboardCapture.ts`.
 - **Bring ideas of your own** (owner, 2026-12-30): with every plan for places, lore, characters, outfits or skills add two or three short recommendations, with a favourite
-  and why. They choose; nothing of it is built before their yes.
+  and why. Since 2027-01-01 the favourite may be built without waiting (Decide and go on, below).
 - **Multiplayer is a future goal.** There is no server or networking today. Keep new combat rules pure and seeded, with an owner on
   whatever they spawn.
 
@@ -71,6 +71,19 @@ the machine you are on. Don't assume the machine from an earlier session or from
   game windows at a time. It holds for the session that takes over as well.
 - **Not every agent sees another one's private memory.** Rules, decisions and state go into `aurelith-notes` (`WORKFLOW.md`, `NEXT.md`, `STATE.md`; `HELPERS.md` for helpers), and into this
   file or `docs/` when they are about the code.
+
+## Decide and go on (owner, 2027-01-01)
+
+The owner wants the work to run by itself. Don't stop to ask "shall I go on?".
+
+1. **With a favourite, build it**, as long as it fits what the owner asked for, the goal and the game. Finished and checked work is released as always.
+2. **A question only the owner can answer**: notify them (a push notification, if your tool has one), with the options and your favourite, then go on with other work that does not depend on
+   the answer. Nothing else left: build the favourite in a way that is easy to change or take out, and say so.
+3. **Report it at the review**, when you show or release the work, in a short list: what you decided and which options there were, what you added of your own, and a question about what to
+   change or add. Write the same into the issue.
+
+Still wait for a yes: whatever cannot be undone (deleting the owner's files, saves or history), costs money, touches other machines or accounts, and what the owner has kept for
+themselves. Today that is the numbers of the bought armours' stats (#295) and the king's family (#268, talk first).
 
 ## Two agents (owner, 2026-12-30)
 
@@ -141,7 +154,7 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
    - follow-ups you deliberately left out (open new issues for them, labelled `agent-ready` if fully specified)
 6. **Assets and licensing.** Only use **CC0 / public-domain / MIT** assets, unless the ticket explicitly allows CC-BY with attribution. Record every external file in `ASSETS.md` (source URL, author, license, date fetched). Never commit login-walled assets (Mixamo, Sketchfab downloads, Unity/Unreal store assets). Keep `public/assets/` lean: compress with gltf-transform (#4). No single asset file over 8 MB unless the ticket says otherwise.
 7. **Don't break the game.** Keep save compatibility (`localStorage`), or migrate the save with a version bump. Keep every existing art, key binding and quest playable unless the ticket says to change it. If you must drop something, say so in the close-out.
-8. **When blocked** by a missing decision, choose the option that best matches the art direction ("sunlit painterly low-poly fantasy, golden hour forever" in `docs/ART_BIBLE.md`), document the choice in the issue and keep going. Don't stop and wait.
+8. **When blocked** by a missing decision, choose the option that best matches the art direction ("sunlit painterly low-poly fantasy, golden hour forever" in `docs/ART_BIBLE.md`), document the choice in the issue and keep going. Don't stop and wait (Decide and go on, above).
 
 ## Working on the look (owner, 2026-12-29)
 
