@@ -45,7 +45,9 @@ def side(c):
 
 def drawn(c, pts, view=front, behind=None):
     x, y = view(c)
-    return far_from(x, y, smooth_line(pts)) * PX
+    # It runs out into the plate at its upper end.
+    gone = 1 - np.clip(np.hypot(x - pts[-1][0], y - pts[-1][1]) / 16, 0, 1)
+    return (far_from(x, y, smooth_line(pts)) + 2.6 * gone**1.5) * PX
 
 
 # ================================================================ the trunk

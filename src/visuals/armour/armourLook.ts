@@ -30,8 +30,8 @@ const STUDIO = /* glsl */ `
 vec3 armourStudio(vec3 r, float rough) {
   float soft = clamp(rough * rough * 1.6, 0.02, 1.0);
   float k = 1.0 / soft;
-  float ground = mix(0.25, 0.28, smoothstep(-0.8 - soft, 0.2 + soft, r.y));
-  float sky = mix(ground, 1.0, smoothstep(0.05 - soft, 1.0, r.y));
+  float ground = mix(0.38, 0.28, smoothstep(-0.8 - soft, 0.2 + soft, r.y));
+  float sky = mix(ground, 1.12, smoothstep(0.05 - soft, 1.0, r.y));
   float key = exp((dot(r, vec3(-0.34, 0.68, 0.65)) - 1.0) * min(k * 2.6, 24.0));
   float fill = exp((dot(r, vec3(0.6, 0.5, 0.624)) - 1.0) * min(k * 2.8, 22.0));
   float side = exp(-pow(abs(abs(r.x) - 0.93) * 4.0, 2.0) / (0.35 + soft)) * smoothstep(-0.7, 0.3, r.y);

@@ -38,7 +38,7 @@ vec3 armourLight(vec3 p, vec3 n) {
     sum += amTint[i].rgb * 1.5 * fall * fall * k * smoothstep(-0.35, 0.9, dot(n, to / d));
   }
   // Eyes grow used to lamplight: steel is steel in it, not copper.
-  sum = mix(vec3(dot(sum, vec3(0.35, 0.5, 0.15))), sum, 0.62);
+  sum = mix(vec3(dot(sum, vec3(0.35, 0.5, 0.15))), sum, 0.4);
   return sum / (1.0 + 0.3 * max(sum.r, max(sum.g, sum.b)));
 }
 `,
@@ -68,7 +68,7 @@ export async function armourStands(assets: AssetLoader): Promise<Array<{ room: R
     const maps = { color: armourTexture(color, true), normal: armourTexture(normal, false), orm: armourTexture(orm, false) };
     body.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh) mesh.material = armourMaterial(maps, lampsOf(room), 1.3, mesh.matrixWorld);
+      if (mesh.isMesh) mesh.material = armourMaterial(maps, lampsOf(room), 2.5, mesh.matrixWorld);
     });
     out.push({ room, group });
   }

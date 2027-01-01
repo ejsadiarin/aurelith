@@ -499,16 +499,16 @@ def mail(c, seed=1):
     """Rings four in one: painted from the relief `rings` laid down."""
     k = c.mark["ring"]
     cloud = fbm(c.su * 30, c.sv * 30, seed, 3)
-    col = mix((16, 16, 19), (116, 115, 121), np.clip(k, 0, 1) ** 1.3 * (0.6 + 0.6 * cloud))
+    col = mix((24, 24, 27), (134, 132, 138), np.clip(k, 0, 1) ** 1.3 * (0.6 + 0.6 * cloud))
     col = mix(col, (8, 8, 10), np.clip((1 - c.ao) * 1.0, 0, 0.9))
     c.col, c.rough, c.metal = col, np.full(k.shape, 0.42), np.clip(k * 1.2, 0.25, 1)
 
 
-def cloth(c, seed=1, tone=(48, 48, 64)):
+def cloth(c, seed=1, tone=(70, 67, 80)):
     weave = fbm(c.su * 900, c.sv * 900, seed, 2)
     cloud = fbm(c.su * 25, c.sv * 25, seed + 1, 3)
     col = np.array(tone, float) * (0.8 + 0.3 * cloud + 0.2 * (weave - 0.5))[..., None]
-    col = mix(col, (66, 68, 92), 0.5 * np.clip(c.bend / 90, 0, 1))
+    col = mix(col, (92, 90, 106), 0.5 * np.clip(c.bend / 90, 0, 1))
     col = mix(col, (14, 14, 24), np.clip(0.75 * c.mark.get("seam", 0) + (1 - c.ao) ** 1.2, 0, 0.9))
     c.col, c.rough, c.metal = col, np.full(col.shape[:2], 0.82), np.zeros(col.shape[:2])
 
@@ -654,7 +654,7 @@ class Suit:
         r = fbm(np.linspace(0, 60, w)[None].repeat(h, 0), np.linspace(0, 2, h)[:, None].repeat(w, 1), 3, 3)
         fall = np.linspace(1, 0.55, h)[:, None]
         s = np.s_[y : y + h, x : x + w]
-        col[s] = (np.array((212, 210, 213)) * (0.8 + 0.3 * r)[..., None]) * fall[..., None]
+        col[s] = (np.array((172, 170, 174)) * (0.8 + 0.3 * r)[..., None]) * fall[..., None]
         nor[s] = (0, 0, 1)
         orm[s] = np.stack([fall.repeat(w, 1) ** 0.6, 0.36 + 0.2 * r, np.ones_like(r)], -1)
         full[s] = True
