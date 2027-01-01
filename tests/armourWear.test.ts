@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ARMOUR_BONES, fit } from '../src/visuals/armour/wear';
+import { ARMOUR_BONES, fit, WornSuit } from '../src/visuals/armour/wear';
 
 const PX = 0.00233;
 /** The table the suits are weighted by, read from the Blender side. */
@@ -37,5 +37,25 @@ describe('a suit of armour on a body (#295)', () => {
     const at = own();
     const fitted = fit(rest);
     for (let i = 0; i < 3; i++) for (const end of [i, i + 1]) expect(at.get(`left${arm[end]}`)!.clone().applyMatrix4(fitted.get(`left${arm[i]}`)!).distanceTo(rest.get(`left${arm[end]}`)!), arm[i] + end).toBeLessThan(2e-3);
+  });
+  it('is the same wherever in the world it is put on', () => {
+    const model = { geometry: new THREE.BufferGeometry(), maps: { color: new THREE.Texture(), normal: new THREE.Texture(), orm: new THREE.Texture() } };
+    const at = (x: number, z: number): number[] => {
+      const bones = [...own()].map(([name, p]) => {
+        const bone = new THREE.Bone();
+        bone.name = name;
+        bone.position.copy(p);
+        return bone;
+      });
+      const skin = new THREE.SkinnedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial());
+      const body = new THREE.Group().add(skin, ...bones);
+      body.updateMatrixWorld(true);
+      skin.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
+      body.position.set(x, 9, z);
+      body.updateMatrixWorld(true);
+      return new WornSuit(model, new Map(bones.map((b) => [b.name, b])), skin).mesh.skeleton.boneInverses.flatMap((m) => m.elements);
+    };
+    const here = at(0, 0);
+    at(-1600, 460).forEach((v, i) => expect(v).toBeCloseTo(here[i], 4));
   });
 });

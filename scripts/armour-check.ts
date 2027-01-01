@@ -19,8 +19,13 @@ const preview = process.env.SMOKE_URL ? null : await startPreview(4352);
 const url = process.env.SMOKE_URL ?? preview!.url;
 const browser = await launchChromium();
 mkdirSync('.shots/armour', { recursive: true });
-interface State { owned: string[]; worn: string | null; helmet: boolean; shown: boolean; drawn: string | null }
+interface State { owned: string[]; worn: string | null; helmet: boolean; shown: boolean; drawn: string | null; size: [number, number] | null }
 const state = (page: Page): Promise<State> => debug(page, '__a.armour.state()');
+/** As tall and broad as a person: it was fitted to where they stood once, not to their body. */
+const fits = async (page: Page, who: string): Promise<void> => {
+  const size = (await state(page)).size;
+  check(size !== null && size[0] > 1.4 && size[0] < 2.5 && size[1] < 2.2, `${who}: a person's size (${size?.map((n) => n.toFixed(2)).join(' × ')} m)`);
+};
 /** Until what is drawn is what was asked for. */
 const drawn = async (page: Page, want: string | null): Promise<boolean> => {
   for (let i = 0; i < 80; i++) {
@@ -55,6 +60,7 @@ async function buyer(): Promise<string[]> {
   await page.keyboard.press('KeyJ');
   await button.click();
   check(await drawn(page, 'suit'), 'bought, and worn at once');
+  await fits(page, 'in Caldrath');
   check(/^\D*7\D*$/.test((await page.textContent('#shop-purse')) ?? ''), 'the price is paid');
   check((await button.getAttribute('aria-disabled')) === 'true', 'sold once');
   await shot(page, 'shop');
@@ -86,6 +92,7 @@ async function trier(): Promise<string[]> {
   const errors = captureErrors(page);
   await openGame(page, url, 'play=1&training=1&hero=elian&seed=5&debug=1&mute=1');
   await waitForPlaying(page, { timeout: 120_000 });
+  await debug(page, '__a.teleport(24, 20)');
   await page.keyboard.press('KeyI');
   await page.locator('#harness-list').waitFor();
   check((await page.locator('#harness-list .harness-suit').count()) === SUIT_IDS.length, 'on the Training Grounds every suit can be tried on');
@@ -95,6 +102,7 @@ async function trier(): Promise<string[]> {
   for (const gender of ['female', 'male']) {
     await debug(page, `__a.armour.own('${gender}')`);
     check((await drawn(page, 'suit')) && (await page.locator('#harness-list').isVisible()), `a created hero (${gender}) wears it and can choose`);
+    await fits(page, gender);
   }
   await debug(page, '__a.armour.own(null)');
   check(await drawn(page, 'suit'), 'and Elian again');

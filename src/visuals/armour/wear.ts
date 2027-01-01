@@ -113,9 +113,11 @@ export class WornSuit {
 
   constructor(readonly model: SuitModel, bones: ReadonlyMap<string, THREE.Object3D>, skin: THREE.SkinnedMesh) {
     const rests = new Map<string, THREE.Matrix4>();
+    // Not `bindMatrixInverse`: three keeps the way from wherever the body stands in there.
+    const home = skin.bindMatrix.clone().invert();
     for (const [name, bone] of bones) {
       const i = skin.skeleton.bones.indexOf(bone as THREE.Bone);
-      if (i >= 0) rests.set(name, new THREE.Matrix4().multiplyMatrices(skin.bindMatrixInverse, skin.skeleton.boneInverses[i].clone().invert()));
+      if (i >= 0) rests.set(name, new THREE.Matrix4().multiplyMatrices(home, skin.skeleton.boneInverses[i].clone().invert()));
     }
     // A body of the older kind looks along -z.
     const left = new THREE.Vector3().setFromMatrixPosition(rests.get('leftUpperArm') ?? new THREE.Matrix4());

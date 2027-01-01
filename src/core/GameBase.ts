@@ -1752,9 +1752,9 @@ export class GameBase {
     };
   }
 
-  debugArmour(): { state: () => (Harness & { drawn: 'suit' | 'no helmet' | null }) | null; pence: (n: number) => void; own: (gender: Gender | null) => Promise<boolean> } {
+  debugArmour(): { state: () => (Harness & { drawn: 'suit' | 'no helmet' | null; size: [tall: number, broad: number] | null }) | null; pence: (n: number) => void; own: (gender: Gender | null) => Promise<boolean> } {
     return {
-      state: () => this.pilgrim && { ...structuredClone(this.pilgrim.harness), drawn: this.mage.suitDrawn },
+      state: () => this.pilgrim && { ...structuredClone(this.pilgrim.harness), drawn: this.mage.suitDrawn, size: this.mage.suitSize() },
       pence: (n) => {
         if (this.pilgrim) this.pilgrim.purse.pence = n;
       },

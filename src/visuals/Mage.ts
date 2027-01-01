@@ -421,6 +421,16 @@ export class Mage {
     return suit?.visible ? (suit.geometry.drawRange.count === Infinity ? 'suit' : 'no helmet') : null;
   }
 
+  /** How tall and broad it is drawn, in metres; for the checks. */
+  suitSize(): [tall: number, broad: number] | null {
+    const suit = this.rig?.root.getObjectByName('worn-suit') as THREE.SkinnedMesh | undefined;
+    if (!suit) return null;
+    suit.updateWorldMatrix(true, false);
+    suit.computeBoundingBox();
+    const size = suit.boundingBox!.getSize(new THREE.Vector3());
+    return [size.y, Math.max(size.x, size.z)];
+  }
+
   get wearsSuit(): boolean {
     return this.suit.model !== null;
   }
