@@ -164,13 +164,13 @@ GORGET = Tube([(134, 0, 36, 1067, 1146, 0.05), (143, 0, 41.5, 1066, 1148, 0.05),
 GLOW = around([(0, 182), (20, 177), (40, 166), (60, 156), (80, 151), (100, 149), (130, 153), (155, 161), (180, 165), (205, 161), (230, 153), (260, 149), (280, 151), (300, 156), (320, 166), (340, 177)])
 add("gorget", "upperChest", GORGET.band(0, 180, LOW, GLOW, lambda u, v, a: 0.0085 - 0.003 * (1 - v)), [0, 0.06, 0.13, 0.21, 0.3, 0.39, 0.49, 0.62, 0.76, 0.88, 1], [0, 0.5, 1], rim=("v1", "v0"), relief=keel, twin=True, bead=(0.0075, 0.003), rivets=[(0.02, 0.72), (0.21, 0.68), (0.3, 0.66), (0.8, 0.68), (0.985, 0.72)])
 THROAT = Tube([(100, 0, 27, 1076, 1134), (122, 0, 27, 1080, 1134), (150, 0, 29, 1082, 1136)], mid=1106)
-add("yoke", "upperChest", TRUNK.band(0, 180, 137, 262, -0.004), 8, [0, 0.12, 0.25, 0.45, 0.7, 1], mat="mail", relief=rings, lip=False, dense=0.6, twin=True)
+add("yoke", "upperChest", TRUNK.band(0, 180, 151, 262, -0.004), 8, [0, 0.12, 0.3, 0.5, 0.75, 1], mat="mail", relief=rings, lip=False, dense=0.6, twin=True)
 add("throat", "neck", THROAT.band(0, 180, 100, 150), 6, 1, mat="mail", relief=rings, lip=False, dense=0.5, twin=True)
 
 # ================================================================ the helmet
 
 SKULL = Tube(
-    [(33.6, 0, 1, 1093, 1097), (35, 0, 7.5, 1084, 1107), (38.5, 0, 14.5, 1075, 1117), (44, 0, 21.5, 1067, 1127), (52, 0, 28, 1060, 1136.5), (62, 0, 32, 1056, 1143), (74, 0, 35, 1055, 1146.5), (86, 0, 35.4, 1056, 1146.5), (97, 0, 34.5, 1058, 1143), (105, 0, 33.2, 1060, 1139.5), (110, 0, 33.2, 1060, 1140), (116, 0, 35.8, 1060, 1144.5)],
+    [(33.6, 0, 1, 1093, 1097), (35, 0, 7.5, 1084, 1107), (38.5, 0, 14.5, 1075, 1117), (44, 0, 21.5, 1067, 1127), (52, 0, 28, 1060, 1136.5), (62, 0, 32, 1056, 1143), (74, 0, 35, 1055, 1146.5), (86, 0, 35.4, 1056, 1146.5), (97, 0, 35.2, 1058, 1143.5), (105, 0, 34.6, 1060, 1141.5), (110, 0, 34.6, 1060, 1141.5), (116, 0, 36, 1060, 1144.5)],
     mid=1098,
 )
 NAPE = around([(0, 100), (80, 110), (110, 113), (180, 114), (250, 113), (280, 110)])
@@ -199,7 +199,7 @@ VISOR = Tube(
     [(50, 0, 30, 1060, 1120, 0.13), (58, 0, 33.5, 1054.5, 1120, 0.14), (70, 0, 36.4, 1047.5, 1120, 0.15), (86, 0, 37, 1042, 1120, 0.16), (97, 0, 36.6, 1041.5, 1120, 0.16), (110, 0, 35.8, 1046, 1120, 0.16), (125, 0, 34, 1054.5, 1120, 0.16), (143, 0, 31, 1063.5, 1120, 0.16)],
     mid=1098,
 )
-BROW = lambda a: 56 + 13.5 * (1 - np.exp(-np.abs(a) / 19))
+BROW = lambda a: 57.5 + 12 * (1 - np.exp(-np.abs(a) / 19))
 SIGHT = curve([0, 25, 50, 62, 98], [83, 82.3, 80, 77.5, 73.5])
 LIPS = curve([0, 25, 44, 53, 62, 98], [92, 89.5, 85.5, 81.5, 77.5, 73.5])
 CHIN = lambda a: 142 - 28 * (0.62 * np.sin(np.radians(np.clip(a, 0, 90))) + 0.38 * (1 - np.cos(np.radians(np.clip(a, 0, 90)))))
@@ -211,7 +211,7 @@ def brow(c):
     c.H += 0.0005 * (fo.fbm(c.su * 16, c.sv * 16, 9, 2) - 0.5)
 
 
-add("brow", "head", VISOR.band(0, 97, BROW, lambda a: SIGHT(a) + 0.0, 0.0035), [0, 0.12, 0.28, 0.44, 0.54, 0.64, 0.82, 1], 2, rim=("v0", "v1"), relief=brow, twin=True, dense=1.3, bead=(0.006, 0.0026))
+add("brow", "head", VISOR.band(0, 92, BROW, lambda a: SIGHT(a) + 0.0, 0.0035), [0, 0.12, 0.28, 0.44, 0.54, 0.64, 0.82, 1], 2, rim=("v0", "v1"), relief=brow, twin=True, dense=1.3, bead=(0.006, 0.0026))
 
 
 def bevor(c):
@@ -235,9 +235,9 @@ def paint_bevor(c, seed):
     c.ao = c.ao * (1 - k)
 
 
-add("bevor", "head", VISOR.band(0, lambda v: 97 - 5 * v, LIPS, CHIN, 0.005), [0, 0.12, 0.28, 0.44, 0.54, 0.64, 0.82, 1], [0, 0.3, 0.65, 1], rim=("v0", "v1", "u1"), relief=bevor, twin=True, dense=1.35, bead=(0.0068, 0.0028), paint=paint_bevor, rivets=[(0.93, 0.8)])
+add("bevor", "head", VISOR.band(0, lambda v: 91 - 4 * v, LIPS, CHIN, 0.005), [0, 0.12, 0.28, 0.44, 0.54, 0.64, 0.82, 1], [0, 0.3, 0.65, 1], rim=("v0", "v1", "u1"), relief=bevor, twin=True, dense=1.35, bead=(0.0068, 0.0028), paint=paint_bevor, rivets=[(0.93, 0.8)])
 
-OUTER = [(1052, 60), (1063.5, 41.5), (1080, 29), (1100, 24.3), (1122, 29), (1138, 45), (1146.5, 66)]
+OUTER = [(1050.5, 62), (1063.5, 41.5), (1080, 29), (1100, 24.3), (1122, 29), (1138, 45), (1146.5, 66)]
 INNER = [(1060, 66), (1074, 52), (1087, 43), (1101, 39.5), (1115, 43), (1128, 53), (1140, 69)]
 _o, _i = curve(np.linspace(0, 1, 7), OUTER), curve(np.linspace(0, 1, 7), INNER)
 
@@ -245,12 +245,12 @@ _o, _i = curve(np.linspace(0, 1, 7), OUTER), curve(np.linspace(0, 1, 7), INNER)
 def comb(u, v):
     o, i = _o(u), _i(u)
     q = i + (o - i) * v[..., None]
-    thick = np.sin(np.pi * np.clip(u * 0.94 + 0.03, 0, 1)) ** 0.4
-    d = (7.6 * (1 - v) ** 0.95 + 0.7) * thick + 0.15
+    thick = 0.3 * (1 - u) + np.sin(np.pi * np.clip(u * 0.94 + 0.03, 0, 1)) ** 0.5 * (0.7 + 0.3 * u)
+    d = (7.4 * (1 - v) ** 0.95 + 0.9 * np.sqrt(1 - v)) * thick + 0.02
     return np.stack([X(d), Y(q[..., 0]), Z(q[..., 1])], -1)
 
 
-add("comb", "head", comb, 18, [0, 0.35, 0.8, 1], relief=lambda c: fold(c, (c.v - 0.86) * 0.019, 0.004, 0.0008), lip=False, out=(1, 0, 0.3))
+add("comb", "head", comb, 18, [0, 0.35, 0.75, 0.95, 1], relief=lambda c: fold(c, (c.v - 0.86) * 0.019, 0.004, 0.0008), lip=False, out=(1, 0, 0.3))
 
 
 def disc(at, r, prof, tilt=0.0):
@@ -264,7 +264,7 @@ def disc(at, r, prof, tilt=0.0):
     return P
 
 
-add("pivot", "head", disc((X(38.6), Y(1102), Z(77)), 11.3 * PX, [(0, 0.0125), (0.2, 0.0115), (0.27, 0.0055), (0.5, 0.005), (0.62, 0.0052), (0.74, 0.0075), (0.9, 0.0065), (1, 0.0)]), 12, [0, 0.12, 0.35, 0.72, 0.8, 1], lip=False, out=(1, 0, 0), dense=1.2, relief=lambda c: ridge(c, (c.v - 0.52) * 11.3 * PX, 0.0012, 0.0005))
+add("pivot", "head", disc((X(38.6), Y(1102), Z(77)), 11.3 * PX, [(0, 0.0115), (0.17, 0.0105), (0.27, 0.006), (0.4, 0.005), (0.7, 0.0052), (0.8, 0.0075), (0.92, 0.0068), (1, 0.0)]), 16, [0, 0.1, 0.2, 0.34, 0.72, 0.82, 1], lip=False, out=(1, 0, 0), dense=1.2)
 
 # ================================================================ shoulders
 
@@ -378,9 +378,11 @@ def couter(c):
 
 add("couter", "lowerArm/upperArm", ARMS.band(28, 275, CT, CB, elbow), [0, 0.1, 0.22, 0.35, 0.49, 0.62, 0.75, 0.88, 1], [0, 0.125, 0.3, 0.5, 0.7, 0.875, 1], rim=("v0", "v1", "u1"), relief=couter, dense=1.0, bead=(0.007, 0.003), rivets=[(0.16, 0.34, 0.0036, 0.0018), (0.16, 0.66, 0.0036, 0.0018)])
 
+band_of(ARMS, "elbow-strap", "lowerArm/upperArm", 268, 392, lambda a: 287 + 9 * np.sin(np.radians((a - 268) * 1.45)), 10.5, 0.0045, 7)
+
 INNER_EDGE = curve([0, 0.3, 0.7, 1], [-22, -4, 6, 2])
-add("vambrace-inner", "lowerArm", ARMS.band(-182, 20, lambda a: 314 + 5 * np.cos(np.radians(a)), 388, 0.002), 7, [0, 0.4, 0.75, 1], rim=("v0",), paint=lambda c, seed: fo.steel(c, (104, 100, 105), seed))
-add("vambrace", "lowerArm", ARMS.band(INNER_EDGE, lambda v: 190 - 6 * v, lambda a: 306 + 12 * np.sin(np.radians(np.clip(a, 0, 180))) * 0 + 8 * np.abs(np.sin(np.radians(a * 0.5))), 386, 0.006), [0, 0.1, 0.24, 0.4, 0.57, 0.74, 0.9, 1], [0, 0.3, 0.6, 1], rim=("u0", "u1", "v0"), relief=lambda c: ridge(c, (c.u - 0.72) * 0.16, 0.003, 0.0013), rivets=[(0.93, 0.12)])
+add("vambrace-inner", "lowerArm", ARMS.band(-182, 12, lambda a: 316 + 4 * np.cos(np.radians(a)), 388, 0.0005), 9, [0, 0.4, 0.75, 1], rim=("v0",), bead=(0.005, 0.0016), paint=lambda c, seed: fo.steel(c, (118, 114, 118), seed))
+add("vambrace", "lowerArm", ARMS.band(INNER_EDGE, lambda v: 190 - 6 * v, lambda a: 304 + 10 * np.abs(np.sin(np.radians((a - 20) * 0.5))), 386, 0.006), [0, 0.1, 0.24, 0.4, 0.57, 0.74, 0.9, 1], [0, 0.3, 0.6, 1], rim=("u0", "u1", "v0"), relief=lambda c: ridge(c, (c.u - 0.72) * 0.16, 0.003, 0.0013), rivets=[(0.93, 0.12)])
 add("cuff", "lowerArm", ARMS.band(-8, 196, lambda a: 379 - 3 * np.cos(np.radians((a - 90) * 2)), lambda a: 405 + 3 * np.sin(np.radians(a)), lambda u, v, a: 0.0085 + 0.0115 * v**1.8 * np.clip(np.sin(np.radians(a)) + 0.25, 0.15, 1)), [0, 0.1, 0.26, 0.42, 0.58, 0.75, 0.9, 1], [0, 0.5, 1], rim=("u0", "u1", "v0", "v1"), rivets=[(0.07, 0.4), (0.93, 0.4)], bead=(0.0065, 0.0028))
 band_of(ARMS, "vambrace-strap", "lowerArm", -190, 8, lambda a: 341 + 0 * a, 9.5, 0.0055, 6)
 buckle("vambrace-buckle", ARMS, "lowerArm", -28, 346, 0.026, 0.027, 0.0085)
@@ -390,7 +392,7 @@ buckle("wrist-buckle", ARMS, "lowerArm", -35, 391, 0.02, 0.021, 0.0075)
 
 # ---------------------------------------------------------------- hands
 
-GREY_D = lambda c, seed: fo.steel(c, (92, 88, 92), seed, 0.42)
+GREY_D = lambda c, seed: fo.steel(c, (104, 100, 104), seed, 0.42)
 PALM = Tube([(398, 146, 12, 1068, 1095), (410, 147.5, 11.5, 1063, 1094), (425, 149.5, 12, 1056, 1093), (438, 151.5, 11.5, 1052, 1092), (446, 152.5, 9.5, 1051, 1091), (451, 153, 4, 1054, 1088)])
 add("palm", "hand", PALM.band(0, 360, 398, 451), 10, [0, 0.35, 0.7, 0.9, 1], lip=False, paint=GREY_D, dense=0.9, relief=lambda c: [crease(c, drawn(c, q, side), 0.002, 0.0012) for q in ([(1064, 415), (1070, 432), (1066, 448)], [(1076, 412), (1080, 448)])])
 add("wrist-lame", "hand", PALM.band(-5, 186, 399, 413, 0.0105), 6, 1, rim=("v1", "u0", "u1"), bead=(0.005, 0.0024))
@@ -426,7 +428,7 @@ def phalanx(name, bone, a, b, r0, r1, share, tip=False):
         sq = 1 + 0.1 * np.abs(np.sin(2 * q))
         return a + (b - a) * v[..., None] + (o * s[..., None] + f * k[..., None]) * (r * sq)[..., None]
 
-    add(name, bone, P, 8, [0, 0.12, 0.24, 1] if not tip else [0, 0.12, 0.24, 0.72, 0.93, 1], lip=False, dense=1.15, share=share, open_=0.55, relief=lambda c: ridge(c, (c.v - 0.1) * 0.04, 0.0022, 0.001))
+    add(name, bone, P, 8, [0, 0.12, 0.24, 1] if not tip else [0, 0.12, 0.24, 0.72, 0.93, 1], lip=False, dense=1.15, share=share, open_=0.8, relief=lambda c: ridge(c, (c.v - 0.1) * 0.04, 0.0022, 0.001))
 
 
 FINGERS = [("index", (1057, 1054.5, 1053, 1054), 0.95), ("middle", (1067.5, 1066.5, 1066, 1067), 1.06), ("ring", (1078, 1078.5, 1079, 1080), 1.0), ("little", (1088, 1090, 1091, 1091.5), 0.82)]
@@ -442,14 +444,14 @@ phalanx("thumb-3", "thumbDistal", (131, 447, 1051), (131.5, 462, 1052), 4.8, 3.6
 # ================================================================ hips
 
 HIPS = Tube(
-    [(300, 0, 56, 1034, 1124, 0.03), (314, 0, 60, 1033, 1127, 0.03), (328, 0, 63, 1032, 1129, 0.03), (340, 0, 68, 1030, 1134, 0.03), (355, 0, 75, 1028, 1142, 0.03), (372, 0, 82.5, 1027, 1147, 0.03), (390, 0, 88.5, 1024, 1148, 0.03), (410, 0, 92.5, 1021, 1147, 0.03), (435, 0, 94, 1021, 1144, 0.03), (461, 0, 94, 1023, 1140, 0.03), (485, 0, 92.5, 1028, 1136, 0.03), (512, 0, 90, 1034, 1130, 0.03)],
+    [(300, 0, 56, 1034, 1124, 0.03), (314, 0, 60, 1033, 1127, 0.03), (328, 0, 63, 1032, 1129, 0.03), (340, 0, 68, 1030, 1134, 0.03), (355, 0, 75, 1028, 1142, 0.03), (372, 0, 82.5, 1027, 1147, 0.03), (390, 0, 88.5, 1024, 1148, 0.03), (410, 0, 92.5, 1021, 1147, 0.03), (435, 0, 94, 1021, 1144, 0.03), (461, 0, 94, 1023, 1143, 0.03), (485, 0, 92.5, 1027, 1140, 0.03), (512, 0, 90, 1033, 1135, 0.03)],
     mid=1088,
     back_wedge=0.02,
     box=0.8,
 )
 BELT = around([(0, 327), (25, 322.5), (60, 315), (90, 311.5), (135, 311), (180, 311), (225, 311), (270, 311.5), (300, 315), (335, 322.5)])
-band_of(HIPS, "belt", "hips/spine", 0, 360, BELT, 18, 0.0135, 24, mirror=False, dense=1.1)
-add("keeper", "hips/spine", HIPS.band(-38, -33.5, lambda a: BELT(a) - 1.2, lambda a: BELT(a) + 19.2, 0.0175), 1, 1, mat="leather", relief=strap, mirror=False, lip=0.004)
+band_of(HIPS, "belt", "hips/spine", 0, 360, BELT, 18, 0.0165, 32, mirror=False, dense=1.1)
+add("keeper", "hips/spine", HIPS.band(-38, -33.5, lambda a: BELT(a) - 1.2, lambda a: BELT(a) + 19.2, 0.0205), 1, 1, mat="leather", relief=strap, mirror=False, lip=0.004)
 
 
 def diamond(u, v):
@@ -458,7 +460,7 @@ def diamond(u, v):
     r = 1 / (np.abs(np.cos(a)) + np.abs(np.sin(a)))
     k = 1 - v
     h = curve([0, 0.56, 0.6, 0.66, 0.8, 0.94, 1], [0.0075, 0.0025, 0.002, 0.006, 0.0085, 0.005, -0.002])(k)
-    return np.stack([np.sin(a) * r * k * X(13), Y(1030) - 0.0145 - h, Z(337) + np.cos(a) * r * k * 14.5 * PX], -1)
+    return np.stack([np.sin(a) * r * k * X(13), Y(1030) - 0.017 - h, Z(337) + np.cos(a) * r * k * 14.5 * PX], -1)
 
 
 def paint_diamond(c, seed):
@@ -525,19 +527,19 @@ add("rump-2", "hips", lambda u, v: HIPS.at(180 + (2 * u - 1) * 34, 322 + (9 + 6 
 # ---------------------------------------------------------------- cloth under it
 
 SEAT = Tube([(322, 0, 56, 1038, 1122), (350, 0, 66, 1037, 1131), (385, 0, 76, 1036, 1136), (408, 0, 74, 1040, 1136), (422, 0, 60, 1048, 1130), (432, 0, 38, 1060, 1120), (437, 0, 12, 1076, 1104)], mid=1088)
-add("seat", "hips", SEAT.band(0, 180, 322, 437), [0, 0.15, 0.3, 0.5, 0.7, 0.85, 1], [0, 0.4, 0.7, 0.85, 0.95, 1], mat="cloth", relief=quilt, lip=False, twin=True, dense=0.75)
+add("seat", "hips", SEAT.band(0, 180, 322, 437), [0, 0.15, 0.3, 0.5, 0.7, 0.85, 1], [0, 0.4, 0.7, 0.85, 0.95, 1], mat="cloth", relief=quilt, lip=False, open_=0.5, twin=True, dense=0.75)
 LEGS = Tube(
     [
         (405, 41, 40, 1038, 1137),
         (430, 43, 41.5, 1037, 1137),
         (444, 46, 40, 1037, 1137),
-        (465, 48.5, 37.5, 1038, 1133),
-        (490, 50, 33, 1042, 1126),
+        (465, 48.5, 37.5, 1038, 1130),
+        (490, 50, 33, 1042, 1123),
         (520, 51.5, 28.5, 1048, 1122),
         (545, 55, 24.5, 1053, 1122),
         (562, 59, 22.5, 1056, 1123),
-        (580, 61.5, 22, 1058, 1125),
-        (598, 63, 22.5, 1064, 1131),
+        (580, 61.5, 22, 1058, 1126),
+        (598, 63, 23, 1064, 1133),
         (612, 64, 25, 1071, 1139),
         (630, 65.5, 27.5, 1077, 1144),
         (648, 67, 27.5, 1081, 1145),
@@ -549,9 +551,10 @@ LEGS = Tube(
         (765, 75, 17, 1078, 1132),
         (785, 76, 18, 1074, 1136),
         (802, 77, 17, 1070, 1134),
-    ]
+    ],
+    mid=curve([405, 545, 600, 650, 735, 802], [1087, 1087.5, 1096, 1111, 1106, 1103]),
 )
-add("breeches", "upperLeg", LEGS.band(0, 360, 408, 548, -0.001), 10, [0, 0.25, 0.5, 0.75, 1], mat="cloth", relief=quilt, lip=False, dense=0.75)
+add("breeches", "upperLeg", LEGS.band(0, 360, 408, 548, -0.001), 10, [0, 0.25, 0.5, 0.75, 1], mat="cloth", relief=quilt, lip=False, open_=0.5, dense=0.75)
 
 
 def knee_mail(c):
@@ -560,7 +563,7 @@ def knee_mail(c):
 
 
 add("knee-mail", "upperLeg>lowerLeg", LEGS.band(0, 360, 532, 612), 10, [0, 0.35, 0.65, 1], mat="mail", relief=knee_mail, lip=False, dense=0.8)
-add("ankle-mail", "lowerLeg>foot", LEGS.band(0, 360, 738, 800, -0.002), 8, [0, 0.5, 1], mat="mail", relief=rings, lip=False, dense=0.5)
+add("ankle-mail", "lowerLeg>foot", LEGS.band(0, 360, 738, 781, -0.003), 8, [0, 0.5, 1], mat="mail", relief=rings, lip=False, dense=0.5)
 
 # ================================================================ legs
 
@@ -593,7 +596,6 @@ def thigh_back(c):
 add("cuisse-back", "upperLeg", LEGS.band(136, 262, SLANT, lambda a: 536 + 15 * (np.abs(a - 190) / 66) ** 1.6, 0.0055), [0, 0.18, 0.4, 0.6, 0.82, 1], [0, 0.4, 1], rim=("u0", "u1", "v0", "v1"), relief=with_mid(LEGS, thigh_back))
 GARTER = around([(-90, 484), (-60, 470), (-25, 449), (10, 446), (60, 462), (95, 474), (140, 478), (165, 462), (200, 449), (240, 470)])
 band_of(LEGS, "garter", "upperLeg", 0, 360, GARTER, 11.5, 0.0095, 16)
-buckle("garter-buckle", LEGS, "upperLeg", 100, 480.5, 0.036, 0.036, 0.0135)
 
 # The knee.
 KT = curve([0, 30, 60, 95], [528.5, 534.5, 541, 549])
@@ -610,7 +612,7 @@ def knee(u, v):
     y = np.where(v < m, top + (mid - top) * v / m, mid + (low - mid) * (v - m) / (1 - m))
     ct, cb = 541.5 + 23 * (b / KH) ** 1.7, 606 - 27 * (b / KH) ** 1.35
     s = np.where(y < mid, (mid - y) / np.maximum(mid - ct, 0.5), (y - mid) / np.maximum(cb - mid, 0.5))
-    k = np.clip(1 - s, 0, 1) ** 0.82 * np.clip(1 - (b / KH) ** 1.5, 0, 1)
+    k = np.clip(1 - s, 0, 1) ** 0.95 * np.clip(1 - (b / KH) ** 1.5, 0, 1)
     fan = step(70, 95, a) * np.exp(-(((y - 570) / 26) ** 2))
     return LEGS.at(a, y, 0.0085 + 0.0265 * k + 0.014 * fan)
 
@@ -624,7 +626,7 @@ def cop(c):
     c.H += 0.0005 * np.exp(-((a * 0.0009 / 0.0018) ** 2)) * (d > 0)
 
 
-add("poleyn", "lowerLeg/upperLeg", knee, [0, 0.07, 0.18, 0.3, 0.4, 0.5, 0.6, 0.7, 0.82, 0.93, 1], [0, 0.14, 0.28, 0.44, 0.58, 0.72, 0.86, 1], rim=("u0", "u1", "v0", "v1"), relief=cop, dense=1.15, bead=(0.0072, 0.003), rivets=[(0.1, 0.8), (0.9, 0.8)])
+add("poleyn", "lowerLeg/upperLeg", knee, [0, 0.07, 0.18, 0.3, 0.4, 0.5, 0.6, 0.7, 0.82, 0.93, 1], [0, 0.09, 0.17, 0.3, 0.44, 0.58, 0.72, 0.82, 0.91, 1], rim=("u0", "u1", "v0", "v1"), relief=cop, dense=1.15, bead=(0.0072, 0.003), rivets=[(0.1, 0.8), (0.9, 0.8)])
 band_of(LEGS, "knee-strap", "upperLeg", 78, 168, lambda a: 538 + 0 * a, 11, 0.0085, 4)
 buckle("knee-buckle", LEGS, "upperLeg", 104, 543.5, 0.034, 0.034, 0.0125)
 band_of(LEGS, "knee-strap-in", "upperLeg", 205, 285, lambda a: 538 + 0 * a, 11, 0.0085, 4)
@@ -640,7 +642,7 @@ def shin(c):
     a = (c.u * 2 - 1) * 92
     y = 830 - c.P[..., 2] / PX
     fold(c, (ARCH(np.abs(a)) - y) * PX * np.clip(0.35 + np.abs(a) / 40, 0.35, 1), 0.0045, 0.0015)
-    ridge(c, a * 0.0011 * step(640, 656, y) + (1 - step(640, 656, y)), 0.0026, 0.0013)
+    ridge(c, np.abs(a) * 0.0011 + 0.02 * (1 - step(638, 660, y)), 0.0026, 0.0013)
     fold(c, (y - (741 + 9 * (np.abs(a) / 92) ** 1.5)) * PX, 0.0045, 0.0013)
     c.H += 0.0006 * (fo.fbm(c.su * 14, c.sv * 14, 41, 2) - 0.5)
 
@@ -681,17 +683,18 @@ def foot(a, t, out=0.0):
     drop = np.maximum(-k, 0) * 5
     p = np.stack([X(d), Y(q[..., 2]), Z(BASE - h + drop)], -1)
     n = fo.unit(np.stack([s, -0.25 * np.ones_like(s) * step(0.3, 1, t), np.maximum(k, 0)], -1))
-    return p + n * np.broadcast_to(out, s.shape)[..., None]
+    # Toward the sole every lame lies close.
+    return p + n * (np.broadcast_to(out, s.shape) * (0.25 + 0.75 * step(-0.1, 0.5, k)))[..., None]
 
 
-def lame(name, bone, t0, t1, lean0, lean1, out, n=8, **k):
+def lame(name, bone, t0, t1, lean0, lean1, out, n=12, **k):
     """Hoops over the instep; each lies upon the next toward the toe."""
 
     def P(u, v):
         a = (2 * u - 1) * 96
         b = (np.abs(a) / 96) ** 1.15
         lo, hi = t0 + lean0 * b, t1 + lean1 * b
-        return foot(a, lo + (hi - lo) * v, out + 0.0015 * v)
+        return foot(a, lo + (hi - lo) * v, out + 0.0006 * v)
 
     add(name, bone, P, n, k.pop("nv", [0, 1]), rim=k.pop("rim", ("v1",)), bead=(0.0062, 0.0028), out=(0, -0.4, 1), **k)
 
@@ -700,11 +703,11 @@ def toe(c):
     ridge(c, (c.u - 0.5) * 0.12 * np.clip(1.1 - c.v, 0.15, 1), 0.0022, 0.0013)
 
 
-lame("sabaton-1", "foot", 0.26, 0.47, -0.2, -0.24, 0.0085, rivets=[(0.05, 0.6), (0.95, 0.6)])
-lame("sabaton-2", "foot", 0.38, 0.585, -0.24, -0.2, 0.0068)
-lame("sabaton-3", "foot", 0.5, 0.685, -0.2, -0.17, 0.0052)
-lame("sabaton-4", "foot>toes", 0.6, 0.785, -0.17, -0.09, 0.0038)
-lame("sabaton-toe", "toes", 0.72, 1.0, -0.1, 0.0, 0.0022, nv=[0, 0.3, 0.55, 0.75, 0.9, 1], rim=(), relief=toe, n=10)
+lame("sabaton-1", "foot", 0.26, 0.47, -0.2, -0.24, 0.0062, rivets=[(0.05, 0.6), (0.95, 0.6)])
+lame("sabaton-2", "foot", 0.38, 0.585, -0.24, -0.2, 0.0048)
+lame("sabaton-3", "foot", 0.5, 0.685, -0.2, -0.17, 0.0034)
+lame("sabaton-4", "foot>toes", 0.6, 0.785, -0.17, -0.09, 0.0022)
+lame("sabaton-toe", "toes", 0.72, 1.0, -0.1, 0.0, 0.0012, nv=[0, 0.3, 0.55, 0.75, 0.9, 1], rim=(), relief=toe, n=10)
 HEEL = Tube([(778, 75, 16.5, 1088, 1130), (788, 75, 18.5, 1086, 1134), (800, 75, 19.5, 1084, 1139), (812, 75, 19.5, 1084, 1141), (822, 75, 19, 1084, 1140.5)], mid=1108)
 add("heel", "foot", HEEL.band(lambda v: 62 - 16 * v, lambda v: 298 + 16 * v, lambda a: 786 - 3 * np.cos(np.radians(a - 180)), 821, 0.003), 10, [0, 0.35, 0.7, 1], rim=("u0", "u1", "v0"), relief=lambda c: ridge(c, c.P[..., 0] - X(75), 0.0024, 0.001))
 BLOCK = Tube([(816, 75, 19.5, 1107, 1141.5), (829.5, 75, 19, 1107, 1141)], mid=1124)

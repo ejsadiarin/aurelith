@@ -39,7 +39,8 @@ let triangles = 0;
 gltf.scene.traverse((o) => {
   const mesh = o as THREE.Mesh;
   if (!mesh.isMesh) return;
-  mesh.material = material;
+  // `?facing`: red where one looks at the inside of a plate.
+  mesh.material = params.has('facing') ? new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'varying vec3 n; void main() { n = normalMatrix * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec3 n; void main() { gl_FragColor = vec4(gl_FrontFacing ? vec3(0.35 + 0.6 * abs(normalize(n).z)) : vec3(1.0, 0.0, 0.0), 1.0); }' }) : material;
   triangles += (mesh.geometry.index?.count ?? 0) / 3;
 });
 suit.add(gltf.scene);

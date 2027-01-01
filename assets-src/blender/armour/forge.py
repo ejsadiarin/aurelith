@@ -111,7 +111,7 @@ class Tube:
     def __init__(self, rows, mid=None, back_wedge=0.0, box=1.0):
         r = [(*q, 0.0) if len(q) == 5 else q for q in rows]
         self.t = [q[0] for q in r]
-        cy = [(q[3] + q[4]) / 2 if mid is None else mid for q in r]
+        cy = [(q[3] + q[4]) / 2 if mid is None else float(fn(mid)(q[0])) for q in r]
         self.c = curve(self.t, np.stack([X([q[1] for q in r]), Y(cy), Z(self.t)], 1))
         self.r = curve(self.t, np.array([[X(q[2]), X(c - q[3]), X(q[4] - c), q[5]] for q, c in zip(r, cy)]))
         self.bw = back_wedge
@@ -345,7 +345,7 @@ class Piece:
                 along = np.concatenate([[0], np.cumsum(far)]) / max(far.sum(), 0.3)
                 for o, side in ((0.0, 0.0), (thick, 1.0)):
                     v.append(q - qn * o)
-                    nn.append(unit(off + qn * (0.5 - side)))
+                    nn.append(unit(off + qn * (1.1 - side)))
                     t.append(np.stack([(ex + 2 + along * (ew - 4)) / N, np.full(m, (ey + 2 + side * (eh - 4)) / N)], -1))
                 i = np.arange(m - 1)
                 g = np.concatenate([np.stack([i, i + m, i + 1], 1), np.stack([i + 1, i + m, i + m + 1], 1)]) + total
@@ -434,27 +434,31 @@ def steel(c, tone=(150, 148, 153), seed=1, rough=0.33, dark=0.0):
     sway = (fbm(su * 5, sv * 4, seed + 5, 2) - 0.5) * 0.012
     # Brushed in patches, each at its own slant, as a hand does it.
     patch = fbm(su * 15 + 3, sv * 11, seed + 31, 2)
-    lean = (patch - 0.5) * 0.55
-    brush = fbm((su + sway + sv * lean) * 330, (sv + sway) * 13, seed + 9, 3)
-    broad = fbm((su + sway * 2 + sv * lean) * 85, (sv + sway) * 7, seed + 21, 3)
+    share = [step(0.5, 0.36, patch), 0, step(0.5, 0.64, patch)]
+    share[1] = 1 - share[0] - share[2]
+    brush = broad = 0
+    for i, (k, t) in enumerate(zip(share, (-0.3, 0.05, 0.38))):
+        x, y = (su + sway) * math.cos(t) + sv * math.sin(t), sv * math.cos(t) - su * math.sin(t)
+        brush = brush + k * fbm(x * 340, y * 12, seed + 9 + i, 3)
+        broad = broad + k * fbm(x * 90, y * 7, seed + 21 + i, 3)
     wear = np.clip(blur(np.clip(c.bend / 420, -0.6, 1.0).astype(np.float32), 1), 0, 1)
     wear = np.clip(wear * (0.75 + 0.6 * fbm(su * 60, sv * 60, seed + 3, 2)), 0, 1)
     line = c.mark.get("line", 0) * 0.5 + c.mark["rim"] * 0.28 + c.mark.get("rivet", 0) * 0.3
     sunk = step(0.0, 1.0, np.clip(-c.bend / 500, 0, 1))
     dirt = np.clip((1 - c.ao) ** 1.1 * 1.15 + 0.5 * sunk - 0.25 * wear, 0, 1) * (0.7 + 0.6 * fbm(su * 38, sv * 30, seed + 4, 3))
     scratch = strokes(c, seed)
-    col = np.array(tone, float) * (0.86 + 0.22 * cloud + 0.1 * (broad - 0.5) * (0.3 + patch) + 0.16 * (brush - 0.5))[..., None]
+    col = np.array(tone, float) * (0.86 + 0.22 * cloud + 0.12 * (broad - 0.5) + 0.13 * (brush - 0.5))[..., None]
     col = col * mix((1, 1, 1), (1.02, 0.99, 0.96), cloud)
     col = mix(col, (216, 214, 216), np.clip(0.75 * wear + line, 0, 0.9))
     col = mix(col, (190, 188, 192), 0.3 * scratch)
     col = mix(col, (46, 42, 46), np.clip(dirt, 0, 0.85))
     col = col * (1 - dark)
-    c.rough = np.clip(rough + 0.22 * (cloud - 0.5) + 0.14 * (brush - 0.5) + 0.1 * (broad - 0.5) - 0.1 * wear + 0.3 * dirt, 0.16, 0.85)
+    c.rough = np.clip(rough + 0.22 * (cloud - 0.5) + 0.1 * (brush - 0.5) + 0.12 * (broad - 0.5) - 0.1 * wear + 0.3 * dirt, 0.16, 0.85)
     c.metal = np.clip(1 - 0.55 * dirt, 0, 1)
     c.col = col
 
 
-def leather(c, seed=1, tone=(54, 42, 39)):
+def leather(c, seed=1, tone=(48, 37, 34)):
     su, sv = c.su + seed, c.sv + seed * 0.7
     grain = fbm(su * 420, sv * 420, seed, 2)
     cloud = fbm(su * 22, sv * 22, seed + 2, 3)
@@ -472,8 +476,8 @@ def leather(c, seed=1, tone=(54, 42, 39)):
 def brass(c, seed=1):
     cloud = fbm(c.su * 60 + seed, c.sv * 60, seed, 3)
     wear = np.clip(c.bend / 700, 0, 1)
-    col = np.array((122, 96, 68), float) * (0.74 + 0.5 * cloud)[..., None]
-    col = mix(col, (206, 178, 138), np.clip(0.8 * wear, 0, 0.9))
+    col = np.array((128, 108, 86), float) * (0.74 + 0.5 * cloud)[..., None]
+    col = mix(col, (208, 188, 156), np.clip(0.8 * wear, 0, 0.9))
     col = mix(col, (38, 26, 20), np.clip((1 - c.ao) * 1.0 + 0.4 * np.clip(-c.bend / 500, 0, 1), 0, 0.85))
     c.col, c.rough, c.metal = col, np.clip(0.34 + 0.2 * (cloud - 0.5), 0.15, 0.8), np.ones(col.shape[:2])
 
@@ -487,7 +491,7 @@ def mail(c, seed=1):
     c.col, c.rough, c.metal = col, np.full(k.shape, 0.42), np.clip(k * 1.2, 0.25, 1)
 
 
-def cloth(c, seed=1, tone=(40, 41, 60)):
+def cloth(c, seed=1, tone=(48, 48, 64)):
     weave = fbm(c.su * 900, c.sv * 900, seed, 2)
     cloud = fbm(c.su * 25, c.sv * 25, seed + 1, 3)
     col = np.array(tone, float) * (0.8 + 0.3 * cloud + 0.2 * (weave - 0.5))[..., None]
@@ -634,11 +638,11 @@ class Suit:
             p.c = None
         x, y, w, h = self.edge
         r = fbm(np.linspace(0, 60, w)[None].repeat(h, 0), np.linspace(0, 2, h)[:, None].repeat(w, 1), 3, 3)
-        fall = np.linspace(1, 0.35, h)[:, None]
+        fall = np.linspace(1, 0.55, h)[:, None]
         s = np.s_[y : y + h, x : x + w]
-        col[s] = (np.array((188, 186, 189)) * (0.7 + 0.5 * r)[..., None]) * fall[..., None]
+        col[s] = (np.array((212, 210, 213)) * (0.8 + 0.3 * r)[..., None]) * fall[..., None]
         nor[s] = (0, 0, 1)
-        orm[s] = np.stack([0.9 * fall.repeat(w, 1), 0.36 + 0.2 * r, np.ones_like(r)], -1)
+        orm[s] = np.stack([fall.repeat(w, 1) ** 0.6, 0.36 + 0.2 * r, np.ones_like(r)], -1)
         full[s] = True
         return [dilate(i, full.copy(), 5) for i in (np.clip(col / 255, 0, 1), nor * 0.5 + 0.5, orm)]
 

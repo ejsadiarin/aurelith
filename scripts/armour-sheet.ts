@@ -16,7 +16,7 @@ const OUT = '.shots/armour';
 mkdirSync(OUT, { recursive: true });
 const [W, H] = [1774, 887];
 /** Where the sheet's four figures stand, and the columns between them. */
-const AXES: ReadonlyArray<[turn: number, axis: number]> = [[0, 265], [-0.7, 688], [-Math.PI / 2, 1096], [Math.PI, 1512]];
+const AXES: ReadonlyArray<[turn: number, axis: number]> = [[0, 265], [-0.64, 683], [-Math.PI / 2, 1096], [Math.PI, 1512]];
 const CUTS = [0, 480, 900, 1290, W];
 const sheet: Pane[] = AXES.map(([turn, axis], i) => ({ turn, axis, from: [CUTS[i], 0, CUTS[i + 1] - CUTS[i], H], box: [CUTS[i], 0, CUTS[i + 1] - CUTS[i], H] }));
 /** Windows of the sheet to look at near, three times as large. */
