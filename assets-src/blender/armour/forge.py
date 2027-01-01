@@ -118,7 +118,7 @@ class Tube:
         self.box = box  # under 1 squarer than an ellipse
 
     def frame(self, t):
-        e = 1.5
+        e = 11.0  # a wide chord: where the line bends fast, its sections must not cross
         ax = unit(self.c(np.minimum(t + e, self.t[-1])) - self.c(np.maximum(t - e, self.t[0])))
         o = np.array([1.0, 0, 0]) - ax * ax[..., :1]
         o = unit(o)
@@ -447,25 +447,25 @@ def steel(c, tone=(150, 148, 153), seed=1, rough=0.33, dark=0.0):
     sunk = step(0.0, 1.0, np.clip(-c.bend / 500, 0, 1))
     dirt = np.clip((1 - c.ao) ** 1.1 * 1.15 + 0.5 * sunk - 0.25 * wear, 0, 1) * (0.7 + 0.6 * fbm(su * 38, sv * 30, seed + 4, 3))
     scratch = strokes(c, seed)
-    col = np.array(tone, float) * (0.86 + 0.22 * cloud + 0.12 * (broad - 0.5) + 0.13 * (brush - 0.5))[..., None]
+    col = np.array(tone, float) * (0.86 + 0.22 * cloud + 0.07 * (broad - 0.5) + 0.11 * (brush - 0.5))[..., None]
     col = col * mix((1, 1, 1), (1.02, 0.99, 0.96), cloud)
     col = mix(col, (216, 214, 216), np.clip(0.75 * wear + line, 0, 0.9))
     col = mix(col, (190, 188, 192), 0.3 * scratch)
     col = mix(col, (46, 42, 46), np.clip(dirt, 0, 0.85))
     col = col * (1 - dark)
-    c.rough = np.clip(rough + 0.22 * (cloud - 0.5) + 0.1 * (brush - 0.5) + 0.12 * (broad - 0.5) - 0.1 * wear + 0.3 * dirt, 0.16, 0.85)
+    c.rough = np.clip(rough + 0.22 * (cloud - 0.5) + 0.08 * (brush - 0.5) + 0.09 * (broad - 0.5) - 0.1 * wear + 0.3 * dirt, 0.16, 0.85)
     c.metal = np.clip(1 - 0.55 * dirt, 0, 1)
     c.col = col
 
 
-def leather(c, seed=1, tone=(48, 37, 34)):
+def leather(c, seed=1, tone=(42, 31, 28)):
     su, sv = c.su + seed, c.sv + seed * 0.7
     grain = fbm(su * 420, sv * 420, seed, 2)
     cloud = fbm(su * 22, sv * 22, seed + 2, 3)
     worn = np.clip(blur(np.clip(c.bend / 300, -0.4, 1).astype(np.float32), 1), 0, 1) * (0.6 + 0.8 * cloud)
     dirt = (1 - c.ao) ** 1.1
     col = np.array(tone, float) * (0.72 + 0.42 * cloud + 0.3 * (grain - 0.5))[..., None]
-    col = mix(col, (112, 88, 74), np.clip(0.55 * worn + 0.3 * c.mark["rim"], 0, 0.8))
+    col = mix(col, (92, 70, 58), np.clip(0.55 * worn + 0.3 * c.mark["rim"], 0, 0.8))
     col = mix(col, (20, 14, 13), np.clip(dirt + 0.6 * c.mark.get("dark", 0), 0, 0.85))
     col = mix(col, (150, 126, 100), 0.3 * c.mark.get("stitch", 0))
     c.col, c.rough, c.metal = col, np.clip(0.56 + 0.2 * (cloud - 0.5) + 0.12 * grain, 0.3, 0.9), np.zeros(col.shape[:2])
@@ -513,9 +513,10 @@ def rings(c, pitch=0.0072, deep=0.0016):
     c.H += deep * loop
 
 
-def quilt(c, a=0.052, b=0.07, deep=0.0055):
-    """Diamonds sewn through and puffed up between the seams."""
-    p, q = c.su / a + c.sv / b, c.su / a - c.sv / b
+def quilt(c, a=0.052, b=0.07, deep=0.0055, flat=False):
+    """Diamonds sewn through and puffed up between the seams; `flat`: laid out as one sees them from before, where the piece closes."""
+    x, y = (np.abs(c.P[..., 0]), c.P[..., 2]) if flat else (c.su, c.sv)
+    p, q = x / a + y / b, x / a - y / b
     fp, fq = np.abs(p - np.round(p)), np.abs(q - np.round(q))
     k = np.minimum(fp, fq)
     c.H += deep * (1 - np.exp(-k / 0.11)) + 0.0011 * (fbm(c.su * 55, c.sv * 40, 7, 3) - 0.5) * step(0.05, 0.2, k)
