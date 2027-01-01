@@ -321,7 +321,7 @@ def band_of(tube, name, bone, a0, a1, top, tall, out, n, **k):
     add(name, bone, tube.band(a0, a1, top, lambda a: top(a) + tall, out), n, 1, mat="leather", relief=strap, lip=0.003, **k)
 
 
-def buckle(name, tube, bone, a, t, wide, tall, out, roll=0.0):
+def buckle(name, tube, bone, a, t, wide, tall, out, roll=0.0, r=0.0026):
     """A frame of brass with its tongue, set on a strap at an angle of the limb. All of them are one chart."""
     p = tube.at(a, np.array(float(t)), out)
     du = fo.unit(tube.at(a + 2, np.array(float(t)), out) - tube.at(a - 2, np.array(float(t)), out))
@@ -331,7 +331,6 @@ def buckle(name, tube, bone, a, t, wide, tall, out, roll=0.0):
         n = -n
     cr, sr = math.cos(math.radians(roll)), math.sin(math.radians(roll))
     du, dv = du * cr + dv * sr, dv * cr - du * sr
-    r = 0.0026
 
     def frame(u, v):
         s = u * 8
@@ -725,7 +724,7 @@ def block(u, v):
     r = np.radians(a)
     k = 1 / np.maximum(np.abs(np.cos(r)) ** 4 + np.abs(np.sin(r)) ** 4, 1e-9) ** 0.25
     q = 816 + 13.5 * v
-    return np.stack([X(75 + 19.5 * np.sin(r) * k * 0.97), Y(1124.5 - 17 * np.cos(r) * k), Z(q)], -1)
+    return np.stack([X(75 + 21 * np.sin(r) * k * 0.97), Y(1124.5 - 18.5 * np.cos(r) * k), Z(q)], -1)
 
 
 add("heel-block", "foot", block, 12, 1, lip=False, relief=lambda c: (fold(c, (0.2 - c.v) * 0.03, 0.003, 0.0012), fold(c, (c.v - 0.82) * 0.03, 0.003, 0.0012)), dense=0.9)
@@ -734,12 +733,12 @@ add("heel-block", "foot", block, 12, 1, lip=False, relief=lambda c: (fold(c, (0.
 def welt(u, v):
     """The sole's edge, round the front of the shoe."""
     k = 2 * u - 1
-    t = 0.38 + 0.62 * (1 - np.abs(k) ** 1.5)
+    t = 0.13 + 0.87 * (1 - np.abs(k) ** 1.5)
     q = FOOT(t)
     w = np.where(t > 0.999, 0, q[..., 1])
     f = np.sign(k) * step(0, 0.06, np.abs(k))
     g = np.sin(v * np.pi) * 0.9
-    return np.stack([X(q[..., 0] + f * (w + 1.6 + g)), Y(q[..., 2] - (1 - np.abs(f)) * (2.0 + g)), Z(820.5 + 8.5 * v)], -1)
+    return np.stack([X(q[..., 0] + f * (w + 2.9 + g)), Y(q[..., 2] - (1 - np.abs(f)) * (2.0 + g)), Z(818.5 + 10.5 * v - 4.5 * v * step(0.5, 0.2, t))], -1)
 
 
 add("welt", "foot>toes", welt, [0, 0.12, 0.24, 0.34, 0.42, 0.47, 0.5, 0.53, 0.58, 0.66, 0.76, 0.88, 1], [0, 0.5, 1], lip=False, out=None)
@@ -827,7 +826,7 @@ def occlude(s, own, N):
     return a
 
 
-def main():
+def main(suit=suit):
     from PIL import Image
 
     args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]

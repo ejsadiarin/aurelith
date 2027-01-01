@@ -465,8 +465,8 @@ def harness(s, x, y, z, deg=0.0, kind=0):
     mail = lit(0x2C3038)
     raw_spin(q, [(0.34, 0), (0.34, 0.05), (0.31, 0.07), (0.3, 0.1), (0.001, 0.1)], 18, WOODS[0])
     raw_spin(q, [(0.312, 0.064), (0.32, 0.074), (0.306, 0.084)], 18, lit(trim))
-    if kind == 0:
-        # #295: the grey suit itself is a model of its own, set on this plinth by src/world/kingdom/armourStand.ts.
+    if kind in (0, 1):
+        # #295: these suits are models of their own, set on their plinths by src/world/kingdom/armourStand.ts.
         s.merge(q, at(x, y, z, deg))
         return
     b = Soup()

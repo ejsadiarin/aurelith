@@ -202,6 +202,7 @@ class Piece:
         self.lip, self.dense, self.mirror, self.share, self.to, self.rivets, self.paint, self.bead = lip, dense, mirror, share, to, rivets, paint, bead
         self.twin = twin  # Half of one plate: its seam in the middle has no edge.
         self.out = out
+        self.gilt = False  # its rims, rivets and edge are gold
         self.open = open_  # as dark as occlusion may make it: limbs that hang here don't always
         self.size()
 
@@ -471,6 +472,19 @@ def steel(c, tone=(146, 144, 150), seed=1, rough=0.29, dark=0.0):
     c.col = col
 
 
+GOLD = (178, 142, 100)
+
+
+def gilt(c, k, seed=1):
+    """Pale gold laid where `k` says: rubbed bright on its height, brown in its grooves."""
+    cloud = fbm(c.su * 70 + seed, c.sv * 70, seed + 40, 3)
+    wear = np.clip(c.bend / 620, 0, 1)
+    col = np.array(GOLD, float) * (0.78 + 0.4 * cloud)[..., None]
+    col = mix(col, (236, 208, 166), np.clip(0.75 * wear, 0, 0.85))
+    col = mix(col, (64, 42, 28), np.clip((1 - c.ao) * 0.9 + 0.5 * np.clip(-c.bend / 500, 0, 1), 0, 0.85))
+    c.col, c.rough, c.metal = mix(c.col, col, k), c.rough * (1 - k) + np.clip(0.3 + 0.2 * (cloud - 0.5), 0.15, 0.8) * k, c.metal * (1 - k) + k
+
+
 def leather(c, seed=1, tone=(42, 31, 28)):
     su, sv = c.su + seed, c.sv + seed * 0.7
     grain = fbm(su * 420, sv * 420, seed, 2)
@@ -590,6 +604,7 @@ class Suit:
 
     def lay(self, N):
         own = [p for p in self.pieces if p.share is None]
+        self.gold = any(p.gilt for p in own)
         strip = (0.3, 0.006)
 
         def sizes(k):
@@ -598,7 +613,7 @@ class Suit:
                 w, h = max(6, round(p.w * k * p.dense)), max(6, round(p.h * k * p.dense))
                 p.flip = h > w
                 out.append((h, w) if p.flip else (w, h))
-            return [*out, (round(strip[0] * k), max(8, round(strip[1] * k)))]
+            return [*out, (round(strip[0] * k), max(8, round(strip[1] * k)) * (2 if self.gold else 1))]
 
         lo, hi = 100, 4000
         for _ in range(24):
@@ -610,7 +625,8 @@ class Suit:
         s = sizes(lo)
         for p, (w, h), (x, y) in zip([*own, None], s, pack(s, N)):
             if p is None:
-                self.edge = (x, y, w, h)
+                h = h // 2 if self.gold else h
+                self.edge, self.edge_gold = (x, y, w, h), (x, y + h, w, h)
             else:
                 p.rect = (x, y, w, h)
         by = {p.name: p for p in own}
@@ -641,6 +657,8 @@ class Suit:
             c.ao = np.clip(a.T if p.flip else a, p.open, 1)
             paint = p.paint or PAINT[p.mat]
             paint(c, seed=seed)
+            if p.gilt:
+                gilt(c, np.clip(np.maximum.reduce([c.mark['rim'], c.mark.get('rivet', c.mark['rim']), c.mark.get('gilt', c.mark['rim'])]), 0, 1), seed)
             # Flipped charts lie on their side: rows are columns (and the map's two axes change places).
             m = c.map[..., [1, 0, 2]].transpose(1, 0, 2) if p.flip else c.map
             o = np.stack([c.ao, c.rough, c.metal], -1)
@@ -650,27 +668,28 @@ class Suit:
             orm[s] = o.transpose(1, 0, 2) if p.flip else o
             full[s] = True
             p.c = None
-        x, y, w, h = self.edge
-        r = fbm(np.linspace(0, 60, w)[None].repeat(h, 0), np.linspace(0, 2, h)[:, None].repeat(w, 1), 3, 3)
-        fall = np.linspace(1, 0.55, h)[:, None]
-        s = np.s_[y : y + h, x : x + w]
-        col[s] = (np.array((172, 170, 174)) * (0.8 + 0.3 * r)[..., None]) * fall[..., None]
-        nor[s] = (0, 0, 1)
-        orm[s] = np.stack([fall.repeat(w, 1) ** 0.6, 0.36 + 0.2 * r, np.ones_like(r)], -1)
-        full[s] = True
+        for (x, y, w, h), tone in ((self.edge, (172, 170, 174)), (self.edge_gold, GOLD))[: 2 if self.gold else 1]:
+            r = fbm(np.linspace(0, 60, w)[None].repeat(h, 0), np.linspace(0, 2, h)[:, None].repeat(w, 1), 3, 3)
+            fall = np.linspace(1, 0.55, h)[:, None]
+            s = np.s_[y : y + h, x : x + w]
+            col[s] = (np.array(tone) * (0.8 + 0.3 * r)[..., None]) * fall[..., None]
+            nor[s] = (0, 0, 1)
+            orm[s] = np.stack([fall.repeat(w, 1) ** 0.6, 0.36 + 0.2 * r, np.ones_like(r)], -1)
+            full[s] = True
         return [dilate(i, full.copy(), 5) for i in (np.clip(col / 255, 0, 1), nor * 0.5 + 0.5, orm)]
 
     def parts(self, N):
         """(piece, mirrored?, vertices, normals, uvs, triangles)."""
         for p in self.pieces:
+            edge = self.edge_gold if p.gilt else self.edge
             if p.flip:
                 x, y, w, h = p.rect
-                v, n, t, f = p.mesh((0, 0, 1, 1), self.edge, N)
+                v, n, t, f = p.mesh((0, 0, 1, 1), edge, N)
                 k = len(p.u) * len(p.v)
                 q = t[:k] * N
                 t[:k] = np.stack([x + q[:, 1] * w, y + q[:, 0] * h], 1) / N
             else:
-                v, n, t, f = p.mesh(p.rect, self.edge, N)
+                v, n, t, f = p.mesh(p.rect, edge, N)
             yield p, False, v, n, t, f
             if p.mirror:
                 m = np.array([-1.0, 1, 1])

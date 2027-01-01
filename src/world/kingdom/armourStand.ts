@@ -14,8 +14,11 @@ interface Stand {
   scale: number;
 }
 
-/** On the plinths caldrath_rooms.py sets down for them (`smith`): plain grey plate by the wall (#295). */
-const STANDS: readonly Stand[] = [{ room: 'smith', suit: 'grey', at: [6.74, 0.44, -2.35], turn: (-72 * Math.PI) / 180, scale: 0.94 }];
+/** On the plinths caldrath_rooms.py sets down for them (`smith`), by the wall (#295): plain grey plate, and the blue plume beside it. */
+const STANDS: readonly Stand[] = [
+  { room: 'smith', suit: 'grey', at: [6.74, 0.44, -2.35], turn: (-72 * Math.PI) / 180, scale: 0.94 },
+  { room: 'smith', suit: 'plume', at: [6.74, 0.44, -3.75], turn: (-72 * Math.PI) / 180, scale: 0.94 },
+];
 
 /** What reaches a suit from a room's own lamps, fires and windows (rooms.json), as its walls have it: numbers, no lights of three's. */
 export function lampsOf(kind: RoomKind): ArmourLight {
