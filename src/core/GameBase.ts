@@ -1752,12 +1752,13 @@ export class GameBase {
     };
   }
 
-  debugArmour(): { state: () => (Harness & { drawn: 'suit' | 'no helmet' | null; size: [tall: number, broad: number] | null }) | null; pence: (n: number) => void; own: (gender: Gender | null) => Promise<boolean> } {
+  debugArmour(): { state: () => (Harness & { drawn: 'suit' | 'no helmet' | null; size: [tall: number, broad: number] | null }) | null; pence: (n: number) => void; own: (gender: Gender | null) => Promise<boolean>; finish: (n: number) => Promise<void> } {
     return {
       state: () => this.pilgrim && { ...structuredClone(this.pilgrim.harness), drawn: this.mage.suitDrawn, size: this.mage.suitSize() },
       pence: (n) => {
         if (this.pilgrim) this.pilgrim.purse.pence = n;
       },
+      finish: async (n) => void ((await import('../visuals/armour/armourLook')).armourFinish.value = n),
       own: (gender) => this.becomeOwn(gender && { look: { ...PRESETS[gender] }, name: '', bust: null, full: null }),
     };
   }

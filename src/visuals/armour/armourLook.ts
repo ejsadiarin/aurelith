@@ -23,10 +23,12 @@ export const STUDIO_LIGHT: ArmourLight = { key: 'studio', glsl: 'vec3 armourLigh
 
 /** On somebody who walks about: the sun, its shadow and the sky of the scene itself, as every other body has them. */
 export const SCENE_LIGHT: ArmourLight = { key: 'scene', glsl: 'vec3 armourLight(vec3 p, vec3 n) { return vec3(1.0); }', uniforms: {} };
+/** 0: as the sheets show it, 1: as the heroes are drawn. A study (#295): both finishes in one program, to be compared on the same spot. */
+export const armourFinish = { value: 0 };
 /** three's own loop over the lights, asked only how much arrives: a soft wrap, for the plates mirror the rest. */
 const ARRIVES = /* glsl */ `
 void RE_Direct_Armour(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
-  reflectedLight.directDiffuse += directLight.color * smoothstep(-0.3, 0.9, dot(geometryNormal, directLight.direction));
+  reflectedLight.directDiffuse += directLight.color * mix(smoothstep(-0.3, 0.9, dot(geometryNormal, directLight.direction)), smoothstep(-0.02, 0.14, dot(geometryNormal, directLight.direction)), armourDrawn);
 }
 void RE_IndirectDiffuse_Armour(const in vec3 irradiance, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
   reflectedLight.indirectDiffuse += irradiance;
@@ -77,6 +79,8 @@ const SHADE = /* glsl */ `
   rough = mix(rough, 0.8, inside);
   // Light as it comes from where the plate looks and from where it mirrors, in the suit's own space.
   #ifdef ARMOUR_SCENE
+    vec3 armourSun = reflectedLight.directDiffuse * RECIPROCAL_PI;
+    vec3 armourSky = reflectedLight.indirectDiffuse * RECIPROCAL_PI;
     // The sky counts for more than it does on cloth: a plate in the shade still mirrors it.
     vec3 lit = (reflectedLight.directDiffuse * 1.15 + reflectedLight.indirectDiffuse * 4.2) * RECIPROCAL_PI;
     // Steel in the open is steel, not the sky's blue or the evening's orange through and through.
@@ -90,6 +94,29 @@ const SHADE = /* glsl */ `
   float hidden = clamp(pow(facing + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
   vec3 col = armourStudio(r, rough) * spec * hidden;
   col += armourStudio(n, 1.0) * diffuseColor.rgb * (1.0 - metalnessFactor) * ao;
+  #ifdef ARMOUR_SCENE
+  if (armourDrawn > 0.5) {
+    const vec3 L = vec3(0.3, 0.55, 0.15);
+    // Two tones with one clean edge, as on the clothes; the shade is blue violet and never black.
+    float sunny = clamp(dot(armourSun, L) / (dot(armourSun, L) + dot(armourSky, L) * 1.4 + 1e-4) * 1.7, 0.0, 1.0);
+    float day = dot(armourSun + armourSky * 4.0, L);
+    vec3 glow = mix(vec3(1.0), (armourSun + armourSky * 4.0) / max(day, 1e-4), 0.3) * max(day, dot(armourSky, L) * 7.0);
+    // What a plate mirrors, in three flat tones and one sharp light.
+    float seen = dot(armourStudio(r, max(rough, 0.3)), vec3(0.3333));
+    float tone = mix(0.4, 0.7, smoothstep(0.5, 0.62, seen)) + 0.3 * smoothstep(0.98, 1.1, seen) + 1.25 * smoothstep(1.85, 2.1, seen);
+    float flat_ = mix(0.7, 0.95, smoothstep(0.0, 0.2, n.y + 0.3));
+    vec3 own = diffuseColor.rgb;
+    // Gold is gold and blue is blue: a painter's colours, a step fuller than the metal's own.
+    own = max(mix(vec3(dot(own, L)), own, 1.35), 0.0);
+    vec3 body = own * mix(flat_, tone, metalnessFactor) * (1.0 - 0.5 * inside);
+    body *= mix(vec3(0.5, 0.45, 0.68), vec3(1.0), smoothstep(0.1, 0.7, ao));
+    body *= mix(vec3(0.66, 0.68, 0.98), vec3(1.06, 1.03, 0.98), sunny);
+    float edge = smoothstep(0.62, 0.72, 1.0 - facing) * smoothstep(-0.2, 0.5, n.y + 0.4 * abs(n.x));
+    body += (own * 0.5 + 0.1) * edge * (0.35 + 0.65 * sunny) * (1.0 - inside);
+    col = body;
+    lit = glow;
+  }
+  #endif
   reflectedLight.directDiffuse = col * lit * ARMOUR_GAIN;
 }
 `;
@@ -104,7 +131,7 @@ export function armourMaterial(maps: ArmourMaps, light: ArmourLight = STUDIO_LIG
   const scene = light === SCENE_LIGHT;
   material.defines = { ...material.defines, ARMOUR_GAIN: gain.toFixed(3), ...(scene ? { ARMOUR_SCENE: '', PLAIN_LIGHT: '' } : {}) };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, light.uniforms, { armourPlace: { value: place.clone() } });
+    Object.assign(shader.uniforms, light.uniforms, { armourPlace: { value: place.clone() }, armourDrawn: armourFinish });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform mat4 armourPlace;\nvarying vec3 vArmourAt;\nvarying vec3 vArmourN;\nvarying vec3 vArmourEye;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -116,6 +143,10 @@ export function armourMaterial(maps: ArmourMaps, light: ArmourLight = STUDIO_LIG
       .replace('#include <aomap_fragment>', '');
     shader.fragmentShader = scene
       ? shader.fragmentShader
+          // The fine brushing goes, rims and ornament stay.
+          .replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', 'texture2D( map, vMapUv, 0.7 * armourDrawn )'))
+          .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll('texture2D( normalMap, vNormalMapUv )', 'texture2D( normalMap, vNormalMapUv, 0.8 * armourDrawn )'))
+          .replace('#include <common>', '#include <common>\nuniform float armourDrawn;')
           .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>\n${ARRIVES}`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${SHADE}`)
       : shader.fragmentShader.replace('#include <lights_fragment_begin>', SHADE).replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '');
