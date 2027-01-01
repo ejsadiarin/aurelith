@@ -455,7 +455,7 @@ HIPS = Tube(
     box=0.8,
 )
 BELT = around([(0, 327), (25, 322.5), (60, 315), (90, 311.5), (135, 311), (180, 311), (225, 311), (270, 311.5), (300, 315), (335, 322.5)])
-band_of(HIPS, "belt", "hips/spine", 0, 360, BELT, 18, lambda u, v, a: 0.0075 + 0.0095 * v, 32, mirror=False, dense=1.1)
+band_of(HIPS, "belt", "hips/spine", 0, 360, BELT, 18, lambda u, v, a: 0.0075 + 0.0115 * v, 32, mirror=False, dense=1.1)
 add("keeper", "hips/spine", HIPS.band(-38, -33.5, lambda a: BELT(a) - 1.2, lambda a: BELT(a) + 19.2, 0.0205), 1, 1, mat="leather", relief=strap, mirror=False, lip=0.004)
 
 
