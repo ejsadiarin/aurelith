@@ -2004,6 +2004,7 @@ export class World {
   update(dt: number, elapsed: number, focus: THREE.Vector3): void {
     if (this.capital) {
       this.capital.royal.passed += dt;
+      this.capital.tend(elapsed);
       this.capital.royal.hero.copy(focus);
     }
     // #139: no weather in the Training Grounds, in the Hollow Court or while a boss is up.

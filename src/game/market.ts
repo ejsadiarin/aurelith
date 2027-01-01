@@ -7,6 +7,7 @@ import { withSeed } from '../core/rng';
 import { createItem, isArmouryItem, itemScore } from './content';
 import { addGear, addStack, BAG_CAPACITY, CONSUMABLES, countOf, findEntry, removeEntry, stackRoom, takeMany, type BagEntry, type ConsumableId, type FindId } from './inventory';
 import { STORES, type StoreId } from './stores';
+import { type Harness, isSuit, putOn, type SuitId, SUITS } from './suits';
 import type { Item, ItemSlot, Rarity, SavedPurse } from './types';
 
 /** What everybody has in their pocket on the first day, and an older save finds there. */
@@ -125,6 +126,16 @@ export function buyStack(p: Pocket, id: ConsumableId): true | Refusal {
   addStack(p.bag, id, 1);
   p.purse.pence -= buy;
   return true;
+}
+
+/** A suit of armour (#295): made to measure, so it takes no room in the backpack. Whoever wears none yet walks out in it. */
+export function buySuit(p: Pick<Pocket, 'purse'> & { harness: Harness }, id: string): SuitId | Refusal {
+  if (!isSuit(id) || p.harness.owned.includes(id)) return 'gone';
+  if (p.purse.pence < SUITS[id].price) return 'money';
+  p.purse.pence -= SUITS[id].price;
+  p.harness.owned.push(id);
+  if (!p.harness.worn) putOn(p.harness, id);
+  return id;
 }
 
 /** Eaten at the table (#284): paid, and gone at once; what it is worth is the hero's to take. */

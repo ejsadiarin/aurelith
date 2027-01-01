@@ -1,3 +1,4 @@
+import { Fires, fireTime, type Flame, liftFlames } from '../anime/fires';
 import * as THREE from 'three';
 import type { MeshShape, Physics } from '../../physics/Physics';
 import { masonry } from '../anime/masonry';
@@ -89,6 +90,7 @@ export class CapitalScene {
   constructor(pieces: ReadonlyMap<string, Piece>, private readonly physics: Physics, ground: (x: number, z: number) => number, city: readonly Stand[]) {
     this.group.name = 'capital';
     this.pieces = new Map(pieces);
+    const burning = this.liftAll();
     const material = (part: string): THREE.Material => (part === 'cd-oath-glass' ? this.ember : /^cd-lighthouse.*-glass$/.test(part) ? this.beacon : part.endsWith('-water') ? this.water : part.endsWith('-bloom') ? this.bloom : part.endsWith('-warm') ? (/^cd-(stall|fishstall)/.test(part) ? this.stallWares : part.startsWith('cd-common') ? this.shopWares : this.warmStone) : part.startsWith('cd-shop') && part.endsWith('-glass') ? this.shopGlass : part.endsWith('-glass') ? this.glass : /turret|crag|wall|gate|bridge|knight|giant|academy|campus|stadium|armoury|feast|regalia|oath|column|standard|fountain|ascent|lighthouse|pier|quay/.test(part) ? this.castleStone : this.stone);
     this.field = new CityField(this.pieces, material);
     // Over the paving, which is itself drawn a little toward the eye.
@@ -151,6 +153,35 @@ export class CapitalScene {
     })), ground, { physics, field: this.field, pieces: this.pieces, material, things, collide: (g, m) => this.collide(g, m) });
     for (const [name, at] of this.stands) if (!ALONE.test(name)) this.solid(name, at);
     this.group.add(this.field.group, this.boats.group);
+    const where = new THREE.Vector3();
+    const fires = (names: RegExp, name: string): Fires => new Fires([...burning].filter(([piece]) => names.test(piece)).flatMap(([piece, flames]) => (this.stands.get(piece) ?? []).flatMap((m) => flames.map((f) => {
+      const { x, y, z } = where.set(f.x, f.y, f.z).applyMatrix4(m);
+      const k = m.getMaxScaleOnAxis();
+      return { x, y, z, w: f.w * k, h: f.h * k };
+    }))), name);
+    this.forge = fires(/shop-smith/, 'forge-fire');
+    this.group.add(this.forge.mesh, fires(/oath/, 'oath-fire').mesh, fires(/lighthouse/, 'beacon-fire').mesh);
+  }
+
+  private forge!: Fires;
+
+  /** #282: the flames of what stands in the open are taken out of the models before anything is built from them, by piece. */
+  private liftAll(): Map<string, Flame[]> {
+    const out = new Map<string, Flame[]>();
+    for (const [name, piece] of this.pieces) {
+      if (!/^cd-(oath|shop-smith|lighthouse).*-glass$/.test(name)) continue;
+      const { left, flames } = liftFlames(piece.geometry);
+      if (!flames.length) continue;
+      this.pieces.set(name, { ...piece, geometry: left });
+      if (!/-lite/.test(name)) out.set(name.replace('-glass', ''), flames);
+    }
+    return out;
+  }
+
+  /** Before every frame: where the smith's own room is drawn, its fire burns in there. */
+  tend(elapsed: number): void {
+    fireTime.value = elapsed % 1000;
+    this.forge.mesh.visible = !this.rooms.shows('smith');
   }
 
   /** Whichever pane is drawn first tells all of them the time of day. */

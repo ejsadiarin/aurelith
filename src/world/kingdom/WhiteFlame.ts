@@ -64,7 +64,7 @@ const VERTEX = /* glsl */ `
       vec3 at = vec3( uMiddle.x, uFoot.y, uMiddle.z ) + vec3( cos( turn ), 0.0, sin( turn ) ) * far;
       at.y += 0.1 + ( 0.4 + 2.2 * age ) * ( 0.5 + 0.7 * aSeed.w );
       float size = ( 0.006 + 0.012 * aSeed.y * aSeed.y ) * ( 1.0 - age * 0.7 );
-      p = at + ( uRight * position.x + vec3( 0.0, 1.0, 0.0 ) * position.y * 1.9 ) * size;
+      p = at + ( uRight * position.x + vec3( 0.0, 1.0, 0.0 ) * position.y * 3.4 ) * size * 0.75;
       // Right before the eye a spark would be a tile.
       vFade = smoothstep( 0.7, 1.8, distance( at, uEye ) ) * uFlame * smoothstep( 0.0, 0.12, age ) * ( 1.0 - smoothstep( 0.6, 1.0, age ) );
     } else {
@@ -117,18 +117,22 @@ const FRAGMENT = /* glsl */ `
       float sway = noise( vec2( p.x * 1.6 + 7.0, p.y * 1.1 - t * 1.3 ) ) - 0.5;
       float curl = noise( vec2( p.x * 4.2 + 2.0, p.y * 2.6 - t * 2.9 ) ) - 0.5;
       vec2 q = p + vec2( sway * 0.42 + curl * 0.17, 0.0 ) * smoothstep( 0.0, 1.3, p.y );
-      float tongue = noise( vec2( q.x * 7.5, q.y * 1.15 - t * 2.5 ) );
-      float torn = noise( vec2( q.x * 14.0 + curl, q.y * 3.2 - t * 4.6 ) );
+      float tongue = noise( vec2( q.x * 8.0, q.y * 1.5 - t * 2.8 ) );
+      float torn = noise( vec2( q.x * 15.0 + curl, q.y * 3.6 - t * 4.8 ) );
       float vein = noise( vec2( q.x * 21.0 - 4.0, q.y * 2.1 - t * 3.7 ) );
       float d = body( q, 0.21 - 0.07 * uBurst );
+      /* As every fire of the realm burns (fires.ts): a row of pointed tongues, some leaping, some sinking, each in its own time. */
+      float n1 = noise( vec2( q.x * 4.4 + 9.0, t * 0.9 ) ), n2 = noise( vec2( q.x * 10.0 - 2.0, t * 1.6 ) );
+      float peak = pow( 1.0 - abs( n1 * 2.0 - 1.0 ), 1.3 ) * 0.75 + ( 1.0 - abs( n2 * 2.0 - 1.0 ) ) * 0.3;
       /* Barbs along his sides: each swells outward as it climbs and ends in a point that leans away from him. */
       float side = p.x > uHead.x ? 0.37 : 0.0;
       float saw = fract( p.y * 1.25 - d * 2.1 + sway * 1.5 + tongue * 0.45 - t * 1.25 + side );
       float barb = smoothstep( 0.05, 0.86, saw ) * ( 1.0 - smoothstep( 0.9, 0.99, saw ) );
       /* It beats like a heart. */
       float beat = pow( 0.5 + 0.5 * sin( t * 3.1 ), 6.0 );
-      float reach = ( 0.12 + 0.3 * barb + 0.05 * beat + 0.26 * uBurst ) * uFlame;
-      float heat = 1.12 - d / max( reach, 0.01 ) - 0.92 * tongue - 0.34 * torn;
+      float reach = ( 0.12 + 0.36 * peak + 0.13 * barb + 0.05 * beat + 0.26 * uBurst ) * uFlame;
+      float rise = max( d, 0.0 ) / max( reach, 0.01 );
+      float heat = 1.16 - 0.92 * rise - tongue * ( 0.34 + 0.6 * min( rise, 1.3 ) ) - torn * ( 0.14 + 0.26 * min( rise, 1.0 ) );
       heat -= ( 1.0 - smoothstep( -0.02, 0.2, p.y ) ) * 0.45;
       if ( vOff > 0.0 ) {
         /* Before him only thin licks cross the armour, none the face. */
@@ -138,23 +142,23 @@ const FRAGMENT = /* glsl */ `
         heat = ( lick - 0.3 ) * over * face * uFlame;
         c = vec4( mix( PALE, WHITE, smoothstep( 0.22, 0.34, heat ) ), smoothstep( 0.0, 0.08, heat ) * 0.55 );
       } else {
-        float outer = smoothstep( 0.0, 0.035, heat ), mid = smoothstep( 0.15, 0.2, heat ), pale = smoothstep( 0.34, 0.4, heat ), core = smoothstep( 0.56, 0.66, heat );
+        float outer = smoothstep( 0.0, 0.035, heat ), mid = smoothstep( 0.2, 0.25, heat ), pale = smoothstep( 0.46, 0.52, heat ), core = smoothstep( 0.74, 0.82, heat );
         c.rgb = mix( mix( mix( DEEP, BLUE, mid ), PALE, pale ), WHITE, core );
         /* Veins run up through the white: it moves within as well. */
         c.rgb = mix( c.rgb, PALE, smoothstep( 0.6, 0.78, vein ) * 0.7 * ( 1.0 - smoothstep( 1.0, 1.5, heat ) ) * core );
         c.a = outer * mix( mix( mix( 0.75, 0.85, mid ), 0.95, pale ), 1.0, core );
         /* Round it black fire, half as far again, torn in long blades; a cold line where the two meet. */
-        float blade = noise( vec2( q.x * 5.2 + 9.0, q.y * 0.8 - t * 1.9 ) );
+        float blade = noise( vec2( q.x * 6.4 + 9.0, q.y * 0.9 - t * 1.9 ) );
         float smoke = 1.12 - d / max( reach * 1.75 + 0.16 * uFlame, 0.01 ) - 0.85 * blade - 0.3 * torn;
         float black = smoothstep( 0.0, 0.07, smoke ) * 0.9;
-        c.rgb += vec3( 0.2, 0.42, 0.95 ) * outer * ( 1.0 - smoothstep( 0.03, 0.09, heat ) );
+        c.rgb += vec3( 0.2, 0.42, 0.95 ) * outer * ( 1.0 - smoothstep( 0.03, 0.08, heat ) ) * ( 1.0 - smoothstep( 1.0, 1.5, rise ) );
         c.rgb = mix( BLACK, c.rgb, c.a );
         c.a = max( c.a, black );
       }
       /* No straight edge where a sheet meets the floor. */
       c.a *= smoothstep( 0.02, 0.3, vWorld.y - uFoot.y + 0.16 * tongue );
       /* It stands up from the feet. */
-      c.a *= smoothstep( 0.0, 0.1, uFlame * 3.6 - p.y );
+      c.a *= smoothstep( 0.0, 0.1, uFlame * 4.6 - p.y - ( 0.9 * tongue + 0.5 * torn ) * ( 0.4 + p.y * 0.5 ) * step( uFlame, 0.995 ) );
       c.a *= 1.0 - smoothstep( 0.8, 1.0, abs( vAt.x ) );
       c.a *= 1.0 - smoothstep( 0.85, 1.0, vAt.y );
     } else if ( vPart < 1.5 ) {

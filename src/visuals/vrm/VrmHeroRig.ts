@@ -15,7 +15,7 @@ import { BodyLook } from './bodyLook';
 import { DizzyPose } from '../anim/Dizzy';
 import { PetHand } from '../hero/PetHand';
 import * as THREE from 'three';
-import { MToonMaterial, VRMUtils, type VRM } from '@pixiv/three-vrm';
+import { MToonMaterial, VRMUtils, type VRM, type VRMHumanBoneName } from '@pixiv/three-vrm';
 import type { Attire, ClassId, HeroId } from '../../game/types';
 import { AnimGraph } from '../hero/AnimGraph';
 import { FootIk, type GroundSampler } from '../hero/FootIk';
@@ -48,6 +48,7 @@ import type { FaceChoice, Look } from '../../game/looks';
 import { setHair } from './hair';
 import { setSkin } from './skin';
 import { FaceFeatures, markFace } from './features';
+import { ARMOUR_BONES, WornSuit, type SuitModel } from '../armour/wear';
 import { classify, smoothFaceNormals, tuneMaterials } from './materials';
 import { ClothShade, takeClothShade } from './ClothShade';
 import { MANNERS } from './manner';
@@ -338,6 +339,35 @@ export class VrmHeroRig implements HeroBody {
     this.posed = true;
   }
 
+  /** #295: a suit of armour in place of the clothes; without its helmet face and hair stay. */
+  private suit: WornSuit | null = null;
+  wearSuit(model: SuitModel | null, helmet = true): void {
+    if (this.suit?.model !== model) {
+      this.suit?.dispose();
+      this.suit = null;
+    }
+    let skin: THREE.SkinnedMesh | null = null;
+    this.vrm.scene.traverse((object) => {
+      const mesh = object as THREE.SkinnedMesh;
+      if (!mesh.isSkinnedMesh || mesh === this.suit?.mesh) return;
+      const { name } = [mesh.material].flat()[0];
+      const face = /Face_SKIN|_FACE|HAIR/.test(name);
+      if (!face) skin ??= mesh;
+      mesh.visible = !model || (face && !helmet);
+    });
+    const worn = skin as THREE.SkinnedMesh | null;
+    if (model && worn && !this.suit) {
+      const bones = new Map(ARMOUR_BONES.flatMap((name) => {
+        const bone = this.vrm.humanoid.getRawBoneNode(name as VRMHumanBoneName);
+        return bone ? [[name, bone] as const] : [];
+      }));
+      this.suit = new WornSuit(model, bones, worn);
+      worn.parent?.add(this.suit.mesh);
+    }
+    this.suit?.helmet(helmet);
+    this.posed = true;
+  }
+
   private petHand: PetHand | null = null;
   private saddlePose: SaddlePose | null = null;
   private restPose: RestPose | null = null;
@@ -422,6 +452,7 @@ export class VrmHeroRig implements HeroBody {
 
   dispose(): void {
     this.graph.dispose();
+    this.suit?.dispose();
     this.clothShade?.dispose();
     this.arms.bow.dispose();
     this.cape?.dispose();

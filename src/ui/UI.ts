@@ -4,6 +4,8 @@ import { HeadRow } from './HeadRow';
 import { LOCOMOTION } from '../game/Locomotion';
 import type { Attire } from '../game/types';
 import { DYES } from '../game/attire';
+import { isSuit, putOn, SUITS } from '../game/suits';
+import { suitPicture } from './Shop';
 import { keepOwn, loadOwn, lookName, OUTFIT_NAMES, OUTFITS, type OutfitId, type OwnHero, sanitizeOwn } from '../game/looks';
 import type { AssetLoader } from '../assets/AssetLoader';
 import { Creator } from './Creator';
@@ -123,6 +125,8 @@ export interface UICallbacks {
   onAttire: (attire: Attire, dye?: string) => void;
   /** #285: the smith's sword with their name on it, on or put away. */
   onNamedBlade: (on: boolean) => void;
+  /** #295: the pilgrim's harness was changed in the backpack. */
+  onHarness: () => void;
   /** #155: what the creator's stage is built from, and the hero that comes out of it in the middle of a journey. */
   heroAssets: () => AssetLoader;
   onOwnHero: (own: OwnHero | null) => void;
@@ -609,6 +613,19 @@ export class UI {
     }).join('') + `<span class="dye-name">${DYES[attire].find((d) => d.id === pilgrim.dyes[attire])?.name ?? ''}</span>`;
   }
 
+  /** #295: the suits they own, the helmet, and whether the clothes are worn over it. */
+  showHarness(): void {
+    const harness = this.pilgrim?.harness;
+    if (!harness) return;
+    const button = (what: string, on: boolean, label: string): string => `<button type="button" class="bag-btn${on ? ' is-primary' : ''}" data-harness="${what}" aria-pressed="${on}" data-ui>${label}</button>`;
+    const list = byId('harness-list');
+    const focused = (document.activeElement as HTMLElement | null)?.dataset.harness;
+    list.hidden = harness.owned.length === 0;
+    list.innerHTML = `<p class="column-label">Armour</p>${harness.owned.map((id) => `<button type="button" class="harness-suit${harness.worn === id ? ' is-on' : ''}" data-harness="${id}" aria-pressed="${harness.worn === id}" title="${SUITS[id].line}" data-ui>${suitPicture(id)}<span>${SUITS[id].name}</span></button>`).join('')}
+      ${harness.worn ? `<div class="harness-how">${button('helmet', harness.helmet, 'Helmet')}${button('over', !harness.shown, 'Clothes over it')}</div>` : ''}`;
+    if (focused) list.querySelector<HTMLElement>(`[data-harness="${focused}"]`)?.focus({ preventScroll: true });
+  }
+
   setPilgrim(pilgrim: Pilgrim): void {
     this.pilgrim = pilgrim;
     this.selectedHero = pilgrim.heroId;
@@ -617,6 +634,7 @@ export class UI {
     this.sandboxChoice = pilgrim.sandbox;
     this.autoEquipToggle.checked = pilgrim.autoEquip;
     this.showAttire(pilgrim.attire);
+    this.showHarness();
     this.applyClassIdentity();
   }
 
@@ -1357,6 +1375,16 @@ export class UI {
       if (!attire) return;
       this.callbacks.onAttire(attire, dye);
       this.showAttire(attire);
+    });
+    byId('harness-list').addEventListener('click', (event) => {
+      const what = (event.target as HTMLElement).closest<HTMLElement>('[data-harness]')?.dataset.harness;
+      const harness = this.pilgrim?.harness;
+      if (!what || !harness) return;
+      if (what === 'helmet') harness.helmet = !harness.helmet;
+      else if (what === 'over') harness.shown = !harness.shown;
+      else if (isSuit(what)) putOn(harness, harness.worn === what ? null : what);
+      this.showHarness();
+      this.callbacks.onHarness();
     });
     const companions = byId('companion-list');
     const which = (target: EventTarget | null): number => Number((target as HTMLElement | null)?.closest<HTMLElement>('[data-companion]')?.dataset.companion ?? -1);
