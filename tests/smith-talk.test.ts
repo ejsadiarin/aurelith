@@ -215,7 +215,7 @@ describe('the save (v24)', () => {
     const now = new Pilgrim().toSave();
     const { friends: _none, ...rest } = { ...now, version: 23, king: { ...now.king!, talks: 7, bond: 12 } };
     const next = migrateSave(rest as SaveData)!;
-    expect(next.version).toBe(24);
+    expect(next.version).toBe(25);
     expect(next.friends).toEqual({});
     expect(next.king!.talks).toBe(7);
   });

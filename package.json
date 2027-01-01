@@ -67,6 +67,7 @@
     "seats:check": "tsx scripts/seats-check.ts",
     "homes:check": "tsx scripts/homes-check.ts",
     "talk:check": "tsx scripts/talk-check.ts",
+    "armour:check": "tsx scripts/armour-check.ts",
     "smith:check": "tsx scripts/smith-check.ts",
     "dragon:check": "tsx scripts/dragon-watch.ts",
     "camera:check": "tsx scripts/camera-check.ts",

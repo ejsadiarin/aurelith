@@ -6,6 +6,7 @@
  *
  * Origin at the feet, facing +Z.
  */
+import type { SuitModel } from '../armour/wear';
 import type { Mood } from '../vrm/VrmFace';
 import { DizzyPose } from '../anim/Dizzy';
 import { FAMILY, type WeaponFamily } from '../../game/builds';
@@ -126,6 +127,8 @@ export interface HeroBody {
   dye?: string;
   /** Own colours for the parts of the clothes (`PARTS`); none: as dyed. */
   paint?(colours: ReadonlyArray<string | null>): void;
+  /** #295: armour in place of the clothes (null: none), with or without its helmet, on the rigs whose bones it fits. */
+  wearSuit?(model: SuitModel | null, helmet?: boolean): void;
   /** #223: a flash over the whole body, and the colour of a state, on the rigs that can show them. */
   readonly look?: { flash(color: number, strength: number): void; wear(color: number, amount: number): void };
   /** Expressions, on the rigs that have a face to move (debug API). */

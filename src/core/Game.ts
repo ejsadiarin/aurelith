@@ -1,3 +1,4 @@
+import { SUIT_IDS } from '../game/suits';
 import { insideCapital } from '../game/travel';
 import { STRINGS } from '../ui/strings';
 import type { OwnHero } from '../game/looks';
@@ -288,11 +289,14 @@ export class Game extends SettingsLayer {
     document.body.classList.toggle('is-training', this.trainingRun);
     this.pilgrim = new Pilgrim(save, start, heroId, sandbox);
     if (own) this.pilgrim.setOwn(own);
+    // #295: on the Training Grounds every suit can be tried on.
+    if (this.pilgrim.sandbox) this.pilgrim.harness.owned = [...SUIT_IDS];
     this.pilgrim.muted = this.preferredMuted;
     mood.hour = mood.held ?? this.pilgrim.hour;
     void this.wearOwn(this.pilgrim.own);
     this.mage.setHero(this.pilgrim.heroId);
     void this.wearAttire(this.pilgrim.attire);
+    void this.wearHarness();
     this.companions.restore();
     this.mage.setWeapon(this.pilgrim.family, this.pilgrim.shieldWorn, this.pilgrim.second);
     this.ui.setPilgrim(this.pilgrim);

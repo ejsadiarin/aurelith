@@ -47,3 +47,14 @@
 #panel-shop .shop-body.is-store { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
 #panel-shop .shop-body.is-store > section:only-child { grid-column: 1 / -1; width: min(620px, 100%); margin: 0 auto; }
 .shop-says { margin: 0 0 18px; font: italic 500 18px/1.45 var(--serif); color: #f0ddb0; }
+
+/* #295: suits of armour, at the smith's and in the backpack. */
+.suit-picture { display: block; width: 54px; height: 54px; background: var(--suit) 50% 50% / contain no-repeat; }
+.harness-list { display: grid; gap: 8px; margin-top: 18px; }
+.harness-list[hidden] { display: none; }
+.harness-list .column-label { margin: 0; }
+.harness-suit { display: grid; grid-template-columns: 54px 1fr; gap: 12px; align-items: center; padding: 4px 12px 4px 4px; border: 0; text-align: left; color: #efe6d0; font: 600 15px/1.25 var(--serif); background: rgba(10, 12, 13, 0.42); box-shadow: inset 0 0 0 1px rgba(226, 203, 148, 0.2); cursor: pointer; }
+.harness-suit:hover { box-shadow: inset 0 0 0 1px rgba(240, 221, 176, 0.62); }
+.harness-suit.is-on { background: rgba(226, 203, 148, 0.16); box-shadow: inset 0 0 0 1px #f0ddb0; color: #fff; }
+.harness-suit:focus-visible { outline: 2px solid #ffe19a; outline-offset: 2px; }
+.harness-how { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
