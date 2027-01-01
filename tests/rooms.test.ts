@@ -4,7 +4,7 @@ import { STORES } from '../src/game/stores';
 import { Terrain, VALLEY_LAYOUT } from '../src/world/Terrain';
 import { boxBody, carve, leafOf, prism } from '../src/world/kingdom/cutting';
 import { FULL, lodgers } from '../src/world/kingdom/lodgers';
-import { momentOf, outNow, type Moment } from '../src/world/kingdom/people';
+import { clearOf, momentOf, outNow, pastSill, type Moment } from '../src/world/kingdom/people';
 import { kingdomFloor, kingdomPlan } from '../src/world/kingdom/plan';
 import { doorOpens, HOUSES, landIn, outline, placesOf, roomData, roomFor, toRoom, toWorld, within, type RoomKind } from '../src/world/kingdom/rooms';
 import { FORGE, SPOTS } from '../src/world/kingdom/smithWork';
@@ -57,7 +57,7 @@ const terrain = new Terrain(VALLEY_LAYOUT);
 const ground = (x: number, z: number): number => terrain.baseHeightAt(x, z);
 const plan = kingdomPlan(ground, 'built');
 const places = placesOf(plan.city, ground);
-const guests = lodgers(places);
+const guests = lodgers(places, plan.city);
 const kinds = [...new Set(Object.values(HOUSES).map((h) => h.kind))] as RoomKind[];
 
 describe("the rooms behind Caldrath's doors (#286)", () => {
@@ -106,7 +106,7 @@ describe("the rooms behind Caldrath's doors (#286)", () => {
     const m: Moment = { x: 0, z: 0, yaw: 0, gone: 0, moving: false };
     for (const g of guests) {
       const p = places[g.room!];
-      if (!g.walk) continue;
+      if (!g.walk || g.calls) continue;
       for (let t = 0; t < 60; t += 0.5) {
         momentOf(g, t, m);
         const [x, z] = toRoom(p, m.x, m.z);
@@ -120,6 +120,39 @@ describe("the rooms behind Caldrath's doors (#286)", () => {
         expect(there.has(key), `${key} at ${hour}`).toBe(false);
         there.add(key);
       }
+    }
+  });
+
+  it('customers come in by the door, take turns at the counter, and go again (#291)', () => {
+    const callers = guests.filter((g) => g.calls);
+    const clear = clearOf(plan.city);
+    const [m, n]: Moment[] = [0, 1].map(() => ({ x: 0, z: 0, yaw: 0, gone: 0, moving: false }));
+    for (const p of places.filter((q) => !['tavern', 'cafe'].includes(q.house.kind))) {
+      const mine = callers.filter((g) => g.calls!.room === p.id);
+      expect(mine.length, p.piece).toBe(4);
+      let [met, inside] = [0, 0];
+      for (let t = 0; t < 240; t += 0.5) {
+        for (const g of mine) {
+          momentOf(g, t, m);
+          const [x, z] = toRoom(p, m.x, m.z);
+          const past = pastSill(g.calls!, m.x, m.z);
+          const at = `${p.piece} ${p.id} ${x.toFixed(1)},${z.toFixed(1)}`;
+          if (past > 0.1) {
+            inside++;
+            expect(roomFor(p.house.kind, x, g.calls!.floor - p.y, z, 0.2), at).toBe(true);
+          } else if (past < -1.5) expect(clear(m.x, m.z), at).toBe(true);
+          // Through the doorway itself, not its frame.
+          if (Math.abs(past) < 0.5) expect(Math.abs(x - p.house.door!.x), at).toBeLessThan(0.25);
+          for (const o of mine) if (o !== g) {
+            momentOf(o, t, n);
+            if (!m.moving && !n.moving) expect(Math.hypot(m.x - n.x, m.z - n.z), at).toBeGreaterThan(0.6);
+            else if (Math.hypot(m.x - n.x, m.z - n.z) < 0.3) met++;
+          }
+        }
+      }
+      expect(inside).toBeGreaterThan(200);
+      // Seldom do two brush past each other.
+      expect(met, p.piece).toBeLessThan(30);
     }
   });
 
@@ -151,7 +184,7 @@ describe("the rooms behind Caldrath's doors (#286)", () => {
   });
 
   it('the shops have a keeper by day, who shows what they sell', () => {
-    for (const p of places.filter((q) => !['tavern', 'smith'].includes(q.house.kind))) {
+    for (const p of places.filter((q) => q.house.kind !== 'tavern')) {
       const keeper = guests.find((g) => g.room === p.id && g.pose === 'serve')!;
       expect(outNow(keeper, 12)).toBe(true);
       expect(outNow(keeper, 3)).toBe(false);

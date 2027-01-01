@@ -20,6 +20,9 @@ export interface Walk {
   pause: number;
   /** Seconds this one is ahead of the others. */
   from: number;
+  /** Seconds at the start before they set out again, if not as long as `pause` at the far end; and where they look there. */
+  rest?: number;
+  face?: number;
 }
 
 export interface Person {
@@ -46,6 +49,8 @@ export interface Person {
   company?: number;
   /** #286: in the room of this number (`rooms.ts`): seen only while that is; `y` is the floor they are on. */
   room?: number;
+  /** #291: a customer: their way leads off the street, through this door and back. */
+  calls?: Call;
   /** What they do there, sitting or at a counter, and what is in their right hand (`cd-hold-…`). */
   pose?: RoomPose;
   holds?: string;
@@ -55,7 +60,20 @@ export interface Person {
 }
 
 /** Who one meets behind a door. */
-export type Role = 'innkeeper' | 'maid' | 'cafekeeper' | 'baker' | 'florist' | 'tailor' | 'jeweller' | 'drinker' | 'guest' | 'buyer';
+export type Role = 'innkeeper' | 'apprentice' | 'maid' | 'cafekeeper' | 'baker' | 'florist' | 'tailor' | 'jeweller' | 'drinker' | 'guest' | 'buyer';
+
+/** The door a customer goes through: its room, the middle of its sill, the way in, and the floor behind it. */
+export interface Call {
+  room: number;
+  x: number;
+  z: number;
+  inX: number;
+  inZ: number;
+  floor: number;
+}
+
+/** Metres past the sill; below 0 on the street. */
+export const pastSill = (c: Call, x: number, z: number): number => (x - c.x) * c.inX + (z - c.z) * c.inZ;
 
 export interface Moment {
   x: number;
@@ -111,7 +129,8 @@ export function momentOf(p: Person, t: number, out: Moment): Moment {
   const w = p.walk;
   const long = w.sums[w.sums.length - 1];
   const leg = long / w.speed;
-  const round = 2 * (leg + w.pause);
+  const rest = w.rest ?? w.pause;
+  const round = 2 * leg + w.pause + rest;
   const time = (((t + w.from) % round) + round) % round;
   const back = time >= leg + w.pause;
   const at = back ? time - leg - w.pause : time;
@@ -120,8 +139,15 @@ export function momentOf(p: Person, t: number, out: Moment): Moment {
   if (back) out.yaw += Math.PI;
   out.gone = gone;
   out.moving = at < leg;
-  // They turn round just before they set out again.
-  if (!out.moving) out.yaw += Math.PI * Math.min(1, Math.max(0, (at - leg - w.pause + TURN) / TURN));
+  if (out.moving) return out;
+  // They turn round just before they set out again; at a counter they turn to it first.
+  const turned = Math.min(1, Math.max(0, (at - leg - (back ? rest : w.pause) + TURN) / TURN));
+  if (back || w.face === undefined) out.yaw += Math.PI * turned;
+  else {
+    const came = out.yaw;
+    const to = came + wrap(w.face - came) * Math.min(1, (at - leg) / TURN);
+    out.yaw = to + wrap(came + Math.PI - to) * turned;
+  }
   return out;
 }
 
@@ -129,6 +155,21 @@ export const outNow = (p: Person, hour: number): boolean => !p.hours || (hour >=
 
 /** What one walks round: lamps, trees, stalls, statues. Metres from its middle. */
 const roomOf = (name: string): number => (/lamp/.test(name) ? 0.7 : /tree|standard/.test(name) ? 0.9 : /stall/.test(name) ? 2.3 : /yard/.test(name) ? 2.2 : /fountain-great/.test(name) ? 8.7 : /fountain/.test(name) ? 7.2 : /column|knight/.test(name) ? 2.4 : 0);
+
+/** Whether one can stand there without standing in a lamp, a tree, a stall or a fountain. */
+export function clearOf(city: readonly Stand[]): (x: number, z: number) => boolean {
+  const things = city.map((s) => ({ x: s.x, z: s.z, r: roomOf(s.name) * (/fountain/.test(s.name) ? s.size : 1) })).filter((s) => s.r > 0);
+  const cells = new Map<string, typeof things>();
+  for (const s of things) {
+    const key = `${Math.floor(s.x / 12)},${Math.floor(s.z / 12)}`;
+    (cells.get(key) ?? cells.set(key, []).get(key)!).push(s);
+  }
+  return (x, z) => {
+    const [i, k] = [Math.floor(x / 12), Math.floor(z / 12)];
+    for (let a = i - 1; a <= i + 1; a++) for (let b = k - 1; b <= k + 1; b++) for (const s of cells.get(`${a},${b}`) ?? []) if (Math.hypot(s.x - x, s.z - z) < s.r) return false;
+    return true;
+  };
+}
 
 const TOWN: readonly Who[] = ['man', 'woman', 'man2', 'woman2'];
 const RICH: readonly Who[] = ['noble', 'noblef'];
@@ -177,19 +218,12 @@ export function townsfolk(city: readonly Stand[], paving: readonly Paving[], squ
   const rnd = mulberry32(266);
   const people: Person[] = [];
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
-  const things = city.map((s) => ({ x: s.x, z: s.z, r: roomOf(s.name) * (/fountain/.test(s.name) ? s.size : 1) })).filter((s) => s.r > 0);
-  const cells = new Map<string, typeof things>();
-  for (const s of things) {
-    const key = `${Math.floor(s.x / 12)},${Math.floor(s.z / 12)}`;
-    (cells.get(key) ?? cells.set(key, []).get(key)!).push(s);
-  }
+  const clear = clearOf(city);
   const free = (x: number, z: number): boolean => {
     // Nobody walks on the moat.
     const r = Math.hypot(x - middle.x, z - middle.z);
     if (r > middle.moat.from - 0.5 && r < middle.moat.to + 0.5) return false;
-    const [i, k] = [Math.floor(x / 12), Math.floor(z / 12)];
-    for (let a = i - 1; a <= i + 1; a++) for (let b = k - 1; b <= k + 1; b++) for (const s of cells.get(`${a},${b}`) ?? []) if (Math.hypot(s.x - x, s.z - z) < s.r) return false;
-    return true;
+    return clear(x, z);
   };
   const seed = (): number => people.length + 1;
   /** Early birds, day people, and a few who love the evening. */

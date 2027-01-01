@@ -103,7 +103,8 @@ export class Rooms {
         const piece = host.pieces.get(name + tag);
         if (!piece) continue;
         let g = piece.geometry;
-        if (tag !== '-bloom') {
+        if (tag === '-bloom') g = outside(g, house);
+        else {
           for (const body of hollowBodies(house)) g = carve(g, body).left;
           if (bodies) {
             const { left, taken } = carve(g, bodies.leaf);
@@ -127,6 +128,7 @@ export class Rooms {
       }
       if (house.door) kind.leaf.position.set(house.door.x - house.door.half, 0, house.door.back);
       kind.group.add(kind.inner, kind.leaf);
+      kind.group.visible = false;
       this.kinds.set(house.kind, kind);
       this.group.add(kind.group);
     }
@@ -160,12 +162,11 @@ export class Rooms {
   /** Where the hero is, asked once a step. */
   inside: Place | null = null;
 
-  /** Whether the room of this number is in the picture: only then its people are. */
-  shown = (id: number): boolean => {
-    const p = this.places[id];
-    const kind = p && this.kinds.get(p.house.kind);
-    return !!kind && kind.place === p && kind.inner.visible;
-  };
+  /** #291: where a customer stands at the door (`Crowd.knocks`). */
+  knocks: ReadonlySet<number> = new Set();
+
+  /** The rooms in the picture, by their number: only their people are. */
+  readonly seen = new Set<number>();
 
   update(dt: number, time: number, hero: THREE.Vector3): void {
     this.time = time;
@@ -192,7 +193,7 @@ export class Rooms {
       const { place } = kind;
       if (!place) continue;
       const blocker = this.blockers.get(place.id);
-      const open = !kind.house.door || (Math.abs(hero.y - place.y) < 2.4 && doorOpens(doorway(place, hero), kind.open));
+      const open = !kind.house.door || (Math.abs(hero.y - place.y) < 2.4 && doorOpens(doorway(place, hero), kind.open)) || this.knocks.has(place.id);
       if (open !== kind.open) {
         kind.open = open;
         blocker?.setEnabled(!open);
@@ -226,13 +227,13 @@ export class Rooms {
   /** Before a frame is drawn: only a room one can look into is in it. */
   look(eye: THREE.Vector3): void {
     if (!this.furnished) return;
-    let any = false;
+    this.seen.clear();
     for (const kind of this.kinds.values()) {
       const { place, inner, house } = kind;
       inner.visible = place !== null && (seenThrough(house) || kind.swing > 0.015 || place === this.inside || within(place, eye.x, eye.y, eye.z, 0.4));
-      any ||= inner.visible;
+      if (inner.visible) this.seen.add(place!.id);
     }
-    if (any) lightPanes(this.pane, this.time);
+    if (this.seen.size > 0) lightPanes(this.pane, this.time);
   }
 
   private block(p: Place): Rapier.Collider | null {
@@ -255,6 +256,19 @@ const at3 = (p: Place, x: number, y: number, z: number): [number, number, number
   return [wx, p.y + y, wz];
 };
 export const matrixOf = (p: Pick<Place, 'x' | 'y' | 'z' | 'yaw'>): THREE.Matrix4 => new THREE.Matrix4().makeRotationY(p.yaw).setPosition(p.x, p.y, p.z);
+
+/** What climbs up a house, without the sprays that hang through its wall into the room. */
+function outside(g: THREE.BufferGeometry, house: House): THREE.BufferGeometry {
+  const at = g.getAttribute('position');
+  const index = g.index;
+  const kept: number[] = [];
+  for (let i = 0; i < (index ? index.count : at.count); i += 3) {
+    const v = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
+    const inside = (n: number): boolean => house.hollow.some(([x0, y0, z0, x1, y1, z1]) => at.getX(n) > x0 && at.getX(n) < x1 && at.getY(n) > y0 && at.getY(n) < y1 && at.getZ(n) > z0 && at.getZ(n) < z1);
+    if (!v.some(inside)) kept.push(...v);
+  }
+  return g.clone().setIndex(kept);
+}
 
 /** Metres from somebody to a house's door. */
 function doorway(p: Place, at: THREE.Vector3): number {

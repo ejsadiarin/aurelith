@@ -1,6 +1,7 @@
 import { SEAT, type RoomPose } from '../../visuals/hollow/roomClips';
 import { mulberry32 } from '../noise';
-import { walkOf, type Person, type Role, type Who } from './people';
+import { clearOf, walkOf, type Person, type Role, type Who } from './people';
+import type { Stand } from './plan';
 import { roomData, toWorld, type Place, type RoomKind } from './rooms';
 
 /**
@@ -11,9 +12,9 @@ import { roomData, toWorld, type Place, type RoomKind } from './rooms';
 const FOLK: readonly Who[] = ['man', 'woman', 'man2', 'woman2', 'rover', 'roverf', 'man', 'woman2'];
 const DAY: readonly Who[] = ['woman', 'woman2', 'noblef', 'man', 'pupilf', 'noble'];
 
-/** Who keeps each of them; the smith's own man is the city's great smith, and he stands at his fire (#285). */
-const KEEPERS: Readonly<Record<RoomKind, readonly [Role, Who] | null>> = {
-  tavern: ['innkeeper', 'man2'], cafe: ['cafekeeper', 'woman2'], baker: ['baker', 'man'], flowers: ['florist', 'woman'], tailor: ['tailor', 'woman2'], jeweller: ['jeweller', 'noble'], smith: null,
+/** Who keeps each of them; at the smith's an apprentice, for the great smith himself stands at his fire (#285). */
+const KEEPERS: Readonly<Record<RoomKind, readonly [Role, Who]>> = {
+  tavern: ['innkeeper', 'man2'], cafe: ['cafekeeper', 'woman2'], baker: ['baker', 'man'], flowers: ['florist', 'woman'], tailor: ['tailor', 'woman2'], jeweller: ['jeweller', 'noble'], smith: ['apprentice', 'man'],
 };
 export const SHOP_HOURS = [7, 20.5] as const;
 export const TAVERN_HOURS = [6, 26] as const;
@@ -21,8 +22,19 @@ export const CAFE_HOURS = [7, 22] as const;
 /** At most so many of a tavern's guests at once. */
 export const FULL = 15;
 
-export function lodgers(places: readonly Place[]): Person[] {
+/** #291: customers of a shop, in seconds: how long one looks at the wares, and how long until the next round; two share a place by turns. */
+const CALL = { looks: 26, away: 46, pace: 1.05 } as const;
+
+/** How a customer walks in a house's own frame: along the front, before the door, over the sill, in, and to their place. */
+export function wayIn(p: Place, spot: readonly number[], side: number, far: number, row = 0): Array<[number, number]> {
+  const { door } = p.house;
+  const x = door!.x;
+  return [[x + side * far, 3.1 + row], [x + side * 1.2, 2.5], [x, 1.2], [x, door!.front], [x, door!.through - 0.35], [spot[0], spot[2]]];
+}
+
+export function lodgers(places: readonly Place[], city: readonly Stand[] = []): Person[] {
   const people: Person[] = [];
+  const clear = clearOf(city);
   for (const p of places) {
     const rnd = mulberry32(2860 + p.id * 17);
     const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
@@ -47,7 +59,7 @@ export function lodgers(places: readonly Place[]): Person[] {
     }
     const keeper = KEEPERS[kind];
     const hours = kind === 'tavern' ? TAVERN_HOURS : kind === 'cafe' ? CAFE_HOURS : SHOP_HOURS;
-    if (keeper && spots.keeper) add(keeper[1], keeper[0], spots.keeper[0], hours, { pose: 'serve', holds: kind === 'tavern' || kind === 'cafe' ? 'cloth' : undefined });
+    if (spots.keeper) add(keeper[1], keeper[0], spots.keeper[0], hours, { pose: 'serve', holds: kind === 'tavern' || kind === 'cafe' ? 'cloth' : undefined });
     if (kind === 'tavern') {
       const [a, b] = spots.serve;
       const [from, to] = [toWorld(p, a[0], a[2]), toWorld(p, b[0], b[2])];
@@ -62,7 +74,19 @@ export function lodgers(places: readonly Place[]): Person[] {
     } else if (kind === 'cafe') {
       order.slice(0, 5).forEach((seat, i) => sit(pick(DAY), 'guest', seat, i < 2 ? [8 + rnd(), 12 + rnd()] : i < 4 ? [13 + rnd(), 18 + rnd()] : [17.5, 21.5], 'cup'));
     } else for (const [i, spot] of (spots.guest ?? []).entries()) {
-      add(pick([...FOLK, 'noble', 'noblef']), 'buyer', spot, i ? [13.5 + rnd(), 18.5 + rnd()] : [8.5 + rnd(), 12 + rnd()]);
+      // Two customers for each place, half a round apart: one leaves, and a little later the other comes.
+      const start = rnd() * 90;
+      for (const turn of [0, 1]) {
+        const side = (i + turn) % 2 ? 1 : -1;
+        const options = [7.5, 6.3, 5.2, 4.1, 3].map((far) => wayIn(p, spot, side, far, i * 0.9).map(([x, z]): [number, number] => toWorld(p, x, z)));
+        const way = options.find(([from, by]) => [0, 0.25, 0.5, 0.75, 1].every((k) => clear(from[0] + (by[0] - from[0]) * k, from[1] + (by[1] - from[1]) * k))) ?? options[options.length - 1];
+        const walk = walkOf(way, CALL.pace, CALL.looks, 0);
+        const round = (2 * walk.sums[walk.sums.length - 1]) / walk.speed + CALL.looks + CALL.away;
+        Object.assign(walk, { rest: CALL.away, face: p.yaw + spot[3], from: start + (turn * round) / 2 });
+        const { door } = p.house;
+        const [x, z] = toWorld(p, door!.x, door!.back);
+        add(pick([...FOLK, 'noble', 'noblef']), 'buyer', spot, [SHOP_HOURS[0] + 1 + rnd(), SHOP_HOURS[1] - 1 - rnd()], { walk, room: undefined, calls: { room: p.id, x, z, inX: -Math.sin(p.yaw), inZ: -Math.cos(p.yaw), floor: p.y + spot[1] } });
+      }
     }
   }
   return people;

@@ -1356,9 +1356,9 @@ def smith():
     ware.put(s, ware.dagger, flat(3.3, 4.91, top + 0.028), 1)
     # The wall behind it: a board of dark oak, and on it what he is proud of; the waved blade in the middle on crimson.
     wy = y1 - 0.02
-    raw_box(s, 2.3, 5.12, wy - 0.05, wy, z + 1.12, z + 2.86, wood(DARK), 0.02)
+    raw_box(s, 2.3, 5.12, wy - 0.05, wy, z + 1.12, z + 2.86, wood(PALE, GX, 0.95), 0.02)
     for zz in (z + 1.1, z + 2.84):
-        raw_box(s, 2.26, 5.16, wy - 0.09, wy, zz, zz + 0.06, wood(HONEY), 0.015)
+        raw_box(s, 2.26, 5.16, wy - 0.09, wy, zz, zz + 0.06, wood(OAK), 0.015)
     extrude(s, [(-0.2, 1.2), (-0.2, -0.2), (0, -0.34), (0.2, -0.2), (0.2, 1.2)], at(3.7, wy - 0.056, z + 1.56), 0.006, c(0x7A2430), back=False)
     for x, build, k in ((2.58, ware.axe, 1.0), (3.06, ware.sabre, 1.0), (3.7, ware.flame, 1.0), (4.3, ware.eastern, 1.0), (4.78, ware.mace, 1.0)):
         low = {ware.axe: 2.3, ware.mace: 2.1}.get(build, 1.62)
@@ -1378,14 +1378,14 @@ def smith():
     for i, (build, low) in enumerate(((ware.greatsword, 1.55), (ware.oath, 1.2), (ware.greatsword, 1.55), (ware.sabre, 1.12), (ware.oath, 1.2), (ware.eastern, 1.0))):
         ware.put(s, build, turn(90, r.box[0] + 0.3, 1.85 + 0.36 * i, 0) @ ware.down(0, 0, z + low))
     r.solid(2.12, 2.62, 1.5, 4.0, z, z + 1.5)
-    # Halberd and spear of the guard lean by the door.
-    for x, build, e in ((6.55, ware.halberd, 3), (6.92, ware.wingspear, -2)):
-        ware.put(s, build, ware.up(x, 1.05, z + 1.64, -20, 1.0, e))
-    raw_box(s, 6.3, 7.1, 0.85, 1.25, z, z + 0.1, wood(DARK), 0.02)
-    raw_box(s, 6.3, 7.1, 1.1, 1.17, z + 1.0, z + 1.07, wood(HONEY), 0.015)
-    for x in (6.34, 7.06):
-        raw_box(s, x - 0.04, x + 0.04, 1.1, 1.18, z, z + 1.05, wood(OAK, GZ), 0.012)
-    r.solid(6.28, 7.14, 0.82, 1.28, z, z + 1.3)
+    # The guard's long arms in the corner to the left of the door.
+    for x, build, e in ((3.0, ware.halberd, 2), (3.42, ware.wingspear, -1), (3.84, ware.halberd, -2)):
+        ware.put(s, build, ware.up(x, 0.98, z + 1.64, 180, 1.0, e))
+    raw_box(s, 2.75, 4.1, 0.8, 1.16, z, z + 0.1, wood(DARK), 0.02)
+    raw_box(s, 2.75, 4.1, 0.86, 0.93, z + 1.0, z + 1.07, wood(HONEY), 0.015)
+    for x in (2.79, 4.06):
+        raw_box(s, x - 0.04, x + 0.04, 0.86, 0.94, z, z + 1.05, wood(OAK, GZ), 0.012)
+    r.solid(2.72, 4.13, 0.78, 1.2, z, z + 1.3)
     # Three harnesses: grey and blue by the wall, and facing whoever comes in the white dragon, his masterpiece, on a step of its own.
     for y, kind in ((2.35, 0), (3.75, 1)):
         ware.harness(s, 6.74, y, z, -72, kind)
@@ -1395,6 +1395,9 @@ def smith():
     ware.harness(s, 5.85, 5.74, z + 0.15, 0, 2)
     r.solid(5.28, 6.42, 5.1, 6.4, z, z + 2.1)
     cask(r, 6.82, 5.9, 0.85, z)
+    # Where customers stand: before the counter, and before the white dragon.
+    r.spot("guest", 3.5, 3.7, 0, 1)
+    r.spot("guest", 5.3, 4.15, 0.45, 1)
     lantern(r, 3.6, 3.4, z + 2.45, r.box[5] - 0.12, power=1.0)
     lantern(r, 5.6, 4.6, z + 2.45, r.box[5] - 0.12, power=0.9)
     # Both are one room to the game.

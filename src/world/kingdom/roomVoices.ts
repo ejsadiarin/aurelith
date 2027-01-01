@@ -14,6 +14,10 @@ export const ROOM_WORDS: Readonly<Record<Role, readonly Words[]>> = {
     ['Innkeeper', 'Welcome to the Long Table. We have eleven rules here, and I have forgotten nine of them.', 'The other two: pay, and be kind to the girl with the mugs.'],
     ['Innkeeper', 'You look as if you had come a long way. The stools at the bar are for that.', 'Tell me about it or do not. Both are fine with me.'],
   ],
+  apprentice: [
+    ['Borin\'s apprentice', 'Welcome! The master is at the fire. I sell, he shouts. It works.', 'Everything here has his mark on it. If it ever breaks, he comes to your house and apologises to the sword.'],
+    ['Borin\'s apprentice', 'Hands off the waved blade, please. Nineteen tries, that one took. I counted the swear words as well.', 'The white harness is not for sale. People have offered him a ship for it.'],
+  ],
   maid: [
     ['Tavern maid', 'Mind your elbows! Four mugs, coming through!', 'I walk to the harbour and back every evening. Without leaving this room.'],
     ['Tavern maid', 'Find yourself a seat, I will be with you before the candle is a finger shorter.', 'By the hearth it is warmest. Up on the gallery one hears everything.'],
@@ -68,6 +72,13 @@ export const ROOM_CHOICES: Readonly<Record<Role, readonly Choice[]>> = {
     ask('old', 'curious', 'How old is this house?', 'Older than the paving outside. The hearth was here first, and somebody built a room round it so that the fire would not be alone.'),
     ask('quiet', 'kind', 'Is it always this lively?', 'Come in the morning. Then it is me, two early birds and the broom.'),
     ask('knights', 'curious', 'Do the knights drink here?', 'They do, at the back, without their helmets. You would not know them. They like that.'),
+  ],
+  apprentice: [
+    wares('What can I buy?', 'smith', 'Whatever fits your hand. Try before you pay, and mind the lamp when you swing.'),
+    ask('white', 'curious', 'Who is the white armour for?', 'Nobody knows. He works on it at night, one scale for every knight who came home. He does not like to be asked.'),
+    ask('grey', 'curious', 'And the grey one by the wall?', 'That is what a knight gets with the first scale. Plain, they say. Look at the edges! He spends a month on each. "The first one has to be worth the oath," he says.'),
+    ask('master', 'joking', 'Is he a strict master?', 'He threw a hammer, once. At a bad hammer.'),
+    ask('learn', 'kind', 'What are you learning now?', 'Nails. Four years of nails. Next spring I may look at a dagger.'),
   ],
   maid: [
     ask('busy', 'kind', 'Busy evening?', 'This? This is a gentle one. On the night of the Festival we carried people out by the windows.'),
