@@ -111,7 +111,7 @@ FLUTES = ([(36, 309), (40, 290), (44, 272), (51, 254), (62, 236), (70, 226)], [(
 
 def breast(c):
     for i, pts in enumerate(FLUTES):
-        ridge(c, drawn(c, pts), 0.0026, 0.0011 if i < 2 else 0.0004)
+        ridge(c, drawn(c, pts), 0.0026, 0.0011 if i < 2 else 0.0003)
     d, y = front(c)
     ridge(c, d * PX, 0.0022, 0.0009)
     crest(c)
@@ -174,6 +174,7 @@ add("throat", "neck", THROAT.band(0, 180, 100, 150), 6, 1, mat="mail", relief=ri
 SKULL = Tube(
     [(33.6, 0, 1, 1093, 1097), (35, 0, 7.5, 1084, 1107), (38.5, 0, 14.5, 1075, 1117), (44, 0, 21.5, 1067, 1127), (52, 0, 28, 1060, 1136.5), (62, 0, 32, 1056, 1143), (74, 0, 35, 1055, 1146.5), (86, 0, 36, 1056, 1146.5), (97, 0, 36, 1058, 1145), (105, 0, 35.5, 1060, 1143.5), (110, 0, 35.5, 1060, 1143.5), (116, 0, 36.6, 1060, 1145.5)],
     mid=1098,
+    calm=0,
 )
 NAPE = around([(0, 100), (80, 110), (110, 113), (180, 114), (250, 113), (280, 110)])
 
@@ -300,7 +301,7 @@ add("pauldron-3", "upperArm", LAME3, U9, [0, 0.5, 1], rim=("v1", "u0", "u1"), de
 ARMS = Tube(
     [(165, 74, 24, 1096, 1144), (200, 85, 27, 1094, 1149), (230, 94, 26, 1095, 1150), (262, 105, 22, 1097, 1148), (288, 114, 19, 1101, 1147), (304, 119, 21, 1092, 1139), (322, 125.5, 23, 1082, 1129), (345, 131, 21.5, 1078, 1121), (370, 138, 15.5, 1074, 1108), (388, 143, 13, 1071, 1100), (402, 146, 12, 1069, 1096), (412, 147, 12, 1066, 1095)]
 )
-add("sleeve", "upperArm>lowerArm", ARMS.band(0, 360, 168, 321), 10, [0, 0.25, 0.5, 0.65, 0.78, 0.9, 1], mat="mail", relief=rings, lip=False, dense=0.8)
+add("sleeve", "upperArm>lowerArm", ARMS.band(0, 360, 168, 321), 10, [0, 0.25, 0.5, 0.65, 0.78, 0.9, 1], mat="mail", relief=rings, lip=False, dense=0.8, open_=0.5)
 add("rerebrace", "upperArm", ARMS.band(-12, 190, 222, lambda a: 266 + 4 * np.sin(np.radians(a)), 0.0065), 8, [0, 1], rim=("u0", "u1", "v1"), rivets=[(0.07, 0.85), (0.93, 0.85)])
 
 
@@ -368,7 +369,7 @@ def elbow(u, v, a):
     w = CW(a)
     shape = np.minimum(v, 1 - v) * 2
     body = np.clip((shape - 0.24) / 0.76, 0, 1)
-    return 0.007 + 0.005 * w * step(0, 0.25, shape) + 0.024 * w * body**0.85 * (0.55 + 0.45 * np.exp(-(((a - 150) / 60) ** 2)))
+    return 0.0095 + 0.004 * w * step(0, 0.25, shape) + 0.024 * w * body**0.85 * (0.55 + 0.45 * np.exp(-(((a - 150) / 60) ** 2)))
 
 
 def couter(c):
@@ -383,9 +384,9 @@ add("couter", "lowerArm/upperArm", ARMS.band(28, 275, CT, CB, elbow), [0, 0.1, 0
 band_of(ARMS, "elbow-strap", "lowerArm/upperArm", 268, 392, lambda a: 287 + 9 * np.sin(np.radians((a - 268) * 1.45)), 10.5, 0.0045, 7)
 
 INNER_EDGE = curve([0, 0.3, 0.7, 1], [-22, -4, 6, 2])
-add("vambrace-inner", "lowerArm", ARMS.band(-182, 12, lambda a: 316 + 4 * np.cos(np.radians(a)), 388, 0.0022), 9, [0, 0.4, 0.75, 1], rim=("v0",), bead=(0.005, 0.0016), paint=lambda c, seed: fo.steel(c, (118, 114, 118), seed))
+add("vambrace-inner", "lowerArm", ARMS.band(-182, 12, lambda a: 316 + 4 * np.cos(np.radians(a)), 388, 0.0022), 9, [0, 0.4, 0.75, 1], rim=("v0",), bead=(0.005, 0.0016), paint=lambda c, seed: fo.steel(c, (122, 118, 122), seed), open_=0.6)
 add("vambrace", "lowerArm", ARMS.band(INNER_EDGE, lambda v: 190 - 6 * v, lambda a: 304 + 10 * np.abs(np.sin(np.radians((a - 20) * 0.5))), 386, 0.0072), [0, 0.1, 0.24, 0.4, 0.57, 0.74, 0.9, 1], [0, 0.3, 0.6, 1], rim=("u0", "u1", "v0"), relief=lambda c: ridge(c, (c.u - 0.72) * 0.16, 0.003, 0.0013), rivets=[(0.93, 0.12)])
-add("cuff", "lowerArm", ARMS.band(-8, 196, lambda a: 379 - 3 * np.cos(np.radians((a - 90) * 2)), lambda a: 405 + 3 * np.sin(np.radians(a)), lambda u, v, a: 0.0085 + 0.0115 * v**1.8 * np.clip(np.sin(np.radians(a)) + 0.35, 0.3, 1)), [0, 0.1, 0.26, 0.42, 0.58, 0.75, 0.9, 1], [0, 0.5, 1], rim=("u0", "u1", "v0", "v1"), rivets=[(0.07, 0.4), (0.93, 0.4)], bead=(0.0065, 0.0028))
+add("cuff", "lowerArm", ARMS.band(-8, 196, lambda a: 379 - 3 * np.cos(np.radians((a - 90) * 2)), lambda a: 405 + 3 * np.sin(np.radians(a)), lambda u, v, a: 0.0105 + 0.0095 * v**1.8 * np.clip(np.sin(np.radians(a)) + 0.35, 0.3, 1)), [0, 0.1, 0.26, 0.42, 0.58, 0.75, 0.9, 1], [0, 0.5, 1], rim=("u0", "u1", "v0", "v1"), rivets=[(0.07, 0.4), (0.93, 0.4)], bead=(0.0065, 0.0028))
 band_of(ARMS, "vambrace-strap", "lowerArm", -190, 8, lambda a: 341 + 0 * a, 9.5, 0.0055, 6)
 buckle("vambrace-buckle", ARMS, "lowerArm", -28, 346, 0.026, 0.027, 0.0085)
 buckle("vambrace-buckle-2", ARMS, "lowerArm", 207, 346, 0.026, 0.027, 0.0085)
@@ -506,7 +507,7 @@ skirt(3, "tasset-4", 454, 509, 394, 33, 44, 30, 0.0022)
 
 
 def tongue(u, v):
-    y = 328 + 110 * v
+    y = 337 + 101 * v
     w = 20.5 * (1 - np.clip((y - 372) / 66, 0, 1) ** 2.1) ** 0.95 + 0.05
     d = (2 * u - 1) * w
     s = 1029 - 4.5 * step(330, 400, y) + 3.5 * (np.abs(d) / 20) ** 1.3 + 0.006 * (y - 400).clip(0) ** 1.6
@@ -699,18 +700,18 @@ def lame(name, bone, t0, t1, lean0, lean1, out, n=12, **k):
         lo, hi = t0 + lean0 * b, t1 + lean1 * b
         return foot(a, lo + (hi - lo) * v, out + 0.0006 * v)
 
-    add(name, bone, P, n, k.pop("nv", [0, 1]), rim=k.pop("rim", ("v1",)), bead=(0.0062, 0.0028), out=(0, -0.4, 1), **k)
+    add(name, bone, P, n, k.pop("nv", [0, 0.5, 1]), rim=k.pop("rim", ("v1",)), bead=(0.0062, 0.0028), out=(0, -0.4, 1), **k)
 
 
 def toe(c):
     ridge(c, (c.u - 0.5) * 0.12 * np.clip(1.1 - c.v, 0.15, 1), 0.0022, 0.0013)
 
 
-lame("sabaton-1", "foot", 0.26, 0.47, -0.2, -0.24, 0.0062, rivets=[(0.05, 0.6), (0.95, 0.6)])
-lame("sabaton-2", "foot", 0.38, 0.585, -0.24, -0.2, 0.0048)
-lame("sabaton-3", "foot", 0.5, 0.685, -0.2, -0.17, 0.0034)
-lame("sabaton-4", "foot>toes", 0.6, 0.785, -0.17, -0.09, 0.0022)
-lame("sabaton-toe", "toes", 0.72, 1.0, -0.1, 0.0, 0.0012, nv=[0, 0.3, 0.55, 0.75, 0.9, 1], rim=(), relief=toe, n=10)
+lame("sabaton-1", "foot", 0.26, 0.47, -0.2, -0.24, 0.0082, rivets=[(0.05, 0.6), (0.95, 0.6)])
+lame("sabaton-2", "foot", 0.43, 0.585, -0.24, -0.2, 0.0062)
+lame("sabaton-3", "foot", 0.545, 0.685, -0.2, -0.17, 0.0043)
+lame("sabaton-4", "foot>toes", 0.65, 0.785, -0.17, -0.09, 0.0026)
+lame("sabaton-toe", "toes", 0.745, 1.0, -0.1, 0.0, 0.001, nv=[0, 0.3, 0.55, 0.75, 0.9, 1], rim=(), relief=toe, n=10)
 HEEL = Tube([(778, 75, 16.5, 1088, 1130), (788, 75, 18.5, 1086, 1134), (800, 75, 19.5, 1084, 1139), (812, 75, 19.5, 1084, 1141), (822, 75, 19, 1084, 1140.5)], mid=1108)
 add("heel", "foot", HEEL.band(lambda v: 88 - 8 * v, lambda v: 272 + 8 * v, lambda a: 786 - 3 * np.cos(np.radians(a - 180)), 821, 0.0052), 10, [0, 0.35, 0.7, 1], rim=("u0", "u1", "v0"), relief=lambda c: ridge(c, c.P[..., 0] - X(75), 0.0024, 0.001))
 BLOCK = Tube([(816, 75, 19.5, 1107, 1141.5), (829.5, 75, 19, 1107, 1141)], mid=1124)

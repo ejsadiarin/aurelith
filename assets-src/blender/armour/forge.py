@@ -56,6 +56,16 @@ def curve(x, y):
     return f
 
 
+def calmed(f, t, r):
+    q = np.linspace(t[0], t[-1], max(8, int(t[-1] - t[0]) + 1))
+    w = np.linspace(-1, 1, 13)
+    k = np.exp(-3 * w * w)
+    # Less toward the ends, so that they stay where they were.
+    near = np.minimum(r * 2, np.minimum(q - q[0], q[-1] - q))[:, None]
+    p = f(q[:, None] + near * w)
+    return curve(q, (p * k[None, :, None]).sum(1) / k.sum())
+
+
 def fn(k):
     return k if callable(k) else (lambda *_: k)
 
@@ -108,12 +118,15 @@ class Tube:
     the picture, distance from the middle, and where front and back stand in the side view. `wedge` pulls the cheeks in, so that the front
     runs to a keel. Angle a: 0 front, 90 out to the left, 180 behind."""
 
-    def __init__(self, rows, mid=None, back_wedge=0.0, box=1.0):
+    def __init__(self, rows, mid=None, back_wedge=0.0, box=1.0, calm=5.0):
         r = [(*q, 0.0) if len(q) == 5 else q for q in rows]
         self.t = [q[0] for q in r]
         cy = [(q[3] + q[4]) / 2 if mid is None else float(fn(mid)(q[0])) for q in r]
         self.c = curve(self.t, np.stack([X([q[1] for q in r]), Y(cy), Z(self.t)], 1))
         self.r = curve(self.t, np.array([[X(q[2]), X(c - q[3]), X(q[4] - c), q[5]] for q, c in zip(r, cy)]))
+        if calm:
+            # Polished plate shows every change of bend: the tables' lines are run smooth over some pixels.
+            self.c, self.r = calmed(self.c, self.t, calm), calmed(self.r, self.t, calm)
         self.bw = back_wedge
         self.box = box  # under 1 squarer than an ellipse
 
@@ -387,7 +400,7 @@ def smooth_line(pts, n=24):
 def ridge(c, d, w=0.0034, h=0.0016):
     """A raised line: d metres from it."""
     c.H += h * np.exp(-((d / w) ** 2)) - 0.0004 * np.exp(-(((d - w * 2.1) / (w * 0.7)) ** 2))
-    c.mark["line"] = np.maximum(c.mark.get("line", 0), np.exp(-((d / (w * 0.75)) ** 2)))
+    c.mark["line"] = np.maximum(c.mark.get("line", 0), np.exp(-((d / (w * 0.75)) ** 2)) * min(1, h / 0.0013))
 
 
 def fold(c, d, w=0.006, h=0.0022):
