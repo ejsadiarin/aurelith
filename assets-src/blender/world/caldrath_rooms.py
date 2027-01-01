@@ -24,8 +24,10 @@ import caldrath as cd
 import caldrath_bloom as bloom
 import caldrath_castle as castle
 import caldrath_shops as sh
+import caldrath_wares as ware
 from build import shade
 from caldrath_shops import GILT, IRON, IVORY, STEEL, STEEL_D, at, bouquet, c, extrude, raw_box, raw_spin, raw_stick, tube
+from caldrath_wares import loft
 from kit import Soup, srgb
 
 ARGS = cd.ARGS
@@ -1346,20 +1348,53 @@ def smith():
     y1 = r.box[3]
     top = counter(r, 2.5, 4.3, 4.55, 0x4A2E22)
     r.spot("keeper", 3.4, 5.45, 0, -1)
-    sh.sword(s, np.array([[0, 0, 1, 2.75], [-1, 0, 0, 4.78], [0, -1, 0, top + 0.03], [0, 0, 0, 1.0]]), 1.0)
-    raw_box(s, 2.6, 4.1, 4.62, 4.98, top, top + 0.012, c(0x7A2430), 0)
-    for i in range(5):
-        sh.sword(s, at(2.75 + i * 0.5, y1 - 0.12, z + 1.5 - 0.08 * abs(i - 2)), 1.15 + 0.1 * (2 - abs(i - 2)))
-    raw_box(s, 2.4, 5.1, y1 - 0.08, y1 - 0.02, z + 1.42, z + 1.52, wood(HONEY), 0.02)
-    raw_box(s, 2.4, 5.1, y1 - 0.08, y1 - 0.02, z + 2.25, z + 2.33, wood(HONEY), 0.02)
-    for i, col in enumerate((0x9C2F3C, 0x2F4A86, 0x3C6B4A)):
-        sh.shield(s, turn(90, r.box[0] + 0.07, 2.3 + i * 0.85, z + 2.1), 0.85, c(col))
-    sh.rack(s, 2.45, 2.9, z, 1.9, 90, 6)
-    r.solid(2.2, 2.75, 1.9, 3.9, z, z + 1.35)
-    for y, d, col in ((2.4, -90, 0x9C2F3C), (3.6, -90, 0x2F4A86), (4.8, -90, 0x35333C)):
-        sh.armour(s, 6.75, y, z, d, STEEL, c(col))
-        r.solid(6.4, 7.1, y - 0.36, y + 0.36, z, z + 1.9)
-    cask(r, 6.7, 5.9, 1.0, z)
+    # On the counter, on red cloth: the knight's sword and two daggers.
+    raw_box(s, 2.56, 4.2, 4.6, 5.02, top, top + 0.012, c(0x7A2430), 0)
+    flat = lambda x, y, zz: np.array([[0, 0, 1, x], [-1, 0, 0, y], [0, -1, 0, zz], [0, 0, 0, 1.0]])
+    ware.put(s, ware.oath, flat(2.82, 4.72, top + 0.03))
+    ware.put(s, ware.dagger, flat(2.75, 4.9, top + 0.028))
+    ware.put(s, ware.dagger, flat(3.3, 4.91, top + 0.028), 1)
+    # The wall behind it: a board of dark oak, and on it what he is proud of; the waved blade in the middle on crimson.
+    wy = y1 - 0.02
+    raw_box(s, 2.3, 5.12, wy - 0.05, wy, z + 1.12, z + 2.86, wood(DARK), 0.02)
+    for zz in (z + 1.1, z + 2.84):
+        raw_box(s, 2.26, 5.16, wy - 0.09, wy, zz, zz + 0.06, wood(HONEY), 0.015)
+    extrude(s, [(-0.2, 1.2), (-0.2, -0.2), (0, -0.34), (0.2, -0.2), (0.2, 1.2)], at(3.7, wy - 0.056, z + 1.56), 0.006, c(0x7A2430), back=False)
+    for x, build, k in ((2.58, ware.axe, 1.0), (3.06, ware.sabre, 1.0), (3.7, ware.flame, 1.0), (4.3, ware.eastern, 1.0), (4.78, ware.mace, 1.0)):
+        low = {ware.axe: 2.3, ware.mace: 2.1}.get(build, 1.62)
+        ware.put(s, build, at(x, wy - 0.1, z + low, 0, k))
+        for hz in (-0.1, 0.3) if low < 2 else (-0.2, -0.45):
+            raw_stick(s, (x - 0.045, wy - 0.05, z + low + hz), (x - 0.045, wy - 0.14, z + low + hz + 0.02), 0.014, 0.014, IRON)
+            raw_stick(s, (x + 0.045, wy - 0.05, z + low + hz), (x + 0.045, wy - 0.14, z + low + hz + 0.02), 0.014, 0.014, IRON)
+    # Shields on the left wall, each of another make; under them the long arms in their stand.
+    for y, build in ((1.75, ware.kite), (2.75, ware.tower), (3.75, lambda q: ware.kite(q, 0x2F4A86, 0xD6DDE5, 0x6E7480))):
+        ware.put(s, build, turn(90, r.box[0] + 0.03, y, z + 2.6))
+    for zz, e in ((0.06, 0.0), (1.0, 0.0)):
+        raw_box(s, r.box[0] + 0.12, r.box[0] + 0.42, 1.55, 3.95, z + zz, z + zz + 0.07, wood(HONEY, GY), 0.015)
+    for y in (1.6, 3.9):
+        raw_box(s, r.box[0] + 0.17, r.box[0] + 0.37, y - 0.05, y + 0.05, z, z + 1.12, wood(OAK, GZ), 0.015)
+        ware.spike(s, (r.box[0] + 0.27, y, z + 1.1), (0, 1 if y > 2 else -1), 0.2, 0.035, IVORY, 0.5, 5)
+    # Under two metres all of them, or they would stand before the shields: points down where they are longer.
+    for i, (build, low) in enumerate(((ware.greatsword, 1.55), (ware.oath, 1.2), (ware.greatsword, 1.55), (ware.sabre, 1.12), (ware.oath, 1.2), (ware.eastern, 1.0))):
+        ware.put(s, build, turn(90, r.box[0] + 0.3, 1.85 + 0.36 * i, 0) @ ware.down(0, 0, z + low))
+    r.solid(2.12, 2.62, 1.5, 4.0, z, z + 1.5)
+    # Halberd and spear of the guard lean by the door.
+    for x, build, e in ((6.55, ware.halberd, 3), (6.92, ware.wingspear, -2)):
+        ware.put(s, build, ware.up(x, 1.05, z + 1.64, -20, 1.0, e))
+    raw_box(s, 6.3, 7.1, 0.85, 1.25, z, z + 0.1, wood(DARK), 0.02)
+    raw_box(s, 6.3, 7.1, 1.1, 1.17, z + 1.0, z + 1.07, wood(HONEY), 0.015)
+    for x in (6.34, 7.06):
+        raw_box(s, x - 0.04, x + 0.04, 1.1, 1.18, z, z + 1.05, wood(OAK, GZ), 0.012)
+    r.solid(6.28, 7.14, 0.82, 1.28, z, z + 1.3)
+    # Three harnesses: grey and blue by the wall, and facing whoever comes in the white dragon, his masterpiece, on a step of its own.
+    for y, kind in ((2.35, 0), (3.75, 1)):
+        ware.harness(s, 6.74, y, z, -72, kind)
+        r.solid(6.38, 7.12, y - 0.36, y + 0.36, z, z + 2.0)
+    raw_box(s, 5.28, 6.42, 5.1, 6.34, z, z + 0.14, (*srgb(0xA39E96), 0.3), 0.03)
+    raw_box(s, 5.4, 6.3, 5.2, 6.3, z + 0.14, z + 0.15, c(0x7A2430), 0)
+    ware.harness(s, 5.85, 5.74, z + 0.15, 0, 2)
+    r.solid(5.28, 6.42, 5.1, 6.4, z, z + 2.1)
+    cask(r, 6.82, 5.9, 0.85, z)
     lantern(r, 3.6, 3.4, z + 2.45, r.box[5] - 0.12, power=1.0)
     lantern(r, 5.6, 4.6, z + 2.45, r.box[5] - 0.12, power=0.9)
     # Both are one room to the game.
@@ -1371,27 +1406,6 @@ def smith():
 FLAG = 8 / 255
 SOOT, IRONS, FACE = c(0x241C1A), c(0x474A53), c(0xC3CAD2)
 BRICKS = (0x7E5444, 0x8A5E4A, 0x6E4A3E, 0x946A54, 0x78503F, 0x5E4139)
-
-
-def loft(s, rows, col, ends=True):
-    """A skin over rings of as many points each; its colour may change from ring to ring."""
-    v = np.array([p for ring in rows for p in ring], float)
-    n, m = len(rows[0]), len(rows)
-    mid = np.repeat(np.array([np.mean(ring, 0) for ring in rows]), n, 0)
-    f = [[i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j] for i in range(m - 1) for j in range(n)]
-    nn = np.zeros_like(v)
-    for a, b, d, e in f:
-        k = np.cross(v[d] - v[a], v[e] - v[b])
-        k = k if k @ ((v[a] + v[d]) / 2 - (mid[a] + mid[d]) / 2) >= 0 else -k
-        for i in (a, b, d, e):
-            nn[i] += k
-    nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9)
-    cols = np.array([col] * len(v) if np.ndim(col) == 1 else [x for x in col for _ in range(n)], float)
-    s.add(v, f, cols, n=nn)
-    if ends:
-        for ring, k, cc in ((rows[0], 1, cols[0]), (rows[-1], -2, cols[-1])):
-            away = np.mean(ring, 0) - np.mean(rows[1 if k == 1 else k], 0)
-            s.add(np.array(ring, float), [[0, i, i + 1] for i in range(1, n - 1)], tuple(cc), n=np.tile(away / max(1e-9, np.linalg.norm(away)), (n, 1)))
 
 
 def slab(x0, x1, y, z, bevel=0.05):
@@ -1800,7 +1814,7 @@ def forge(r):
     raw_stick(vice, (-0.11, -0.28, 0.13), (0.11, -0.28, 0.13), 0.018, 0.018, c(0x8A909A))
     s.merge(vice, at(wx0 + 0.28, wy + 0.13, wt))
     raw_box(s, 0.7, 1.68, wy + 0.1, wy + 0.42, wt, wt + 0.008, c(0x7A2430), 0)
-    sh.sword(s, np.array([[0, 0, 1, 0.86], [-1, 0, 0, wy + 0.25], [0, -1, 0, wt + 0.03], [0, 0, 0, 1.0]]), 0.78, c(0xC9D2DC))
+    ware.put(s, ware.sabre, np.array([[0, 0, 1, 0.9], [-1, 0, 0, wy + 0.25], [0, -1, 0, wt + 0.03], [0, 0, 0, 1.0]]))
     for i in range(5):
         raw_stick(s, (0.5 + i * 0.07, wy + 0.5, wt + 0.012), (0.53 + i * 0.07, wy + 0.72, wt + 0.012), 0.018, 0.014, c(0x8A909A))
         raw_stick(s, (0.487 + i * 0.07, wy + 0.4, wt + 0.014), (0.5 + i * 0.07, wy + 0.5, wt + 0.014), 0.03, 0.03, wood((HONEY, OAK)[i % 2], GY))
@@ -1832,16 +1846,12 @@ def forge(r):
         castle.horn(s, (x1 - 0.15, py, z + 1.48), (0, math.copysign(1, py - 2.4)), 0.26, 0.045, IVORY, 0.5, 5)
     for zz, dx in ((0.18, 0.36), (1.18, 0.24)):
         raw_box(s, x1 - dx - 0.05, x1 - 0.1, ry0, ry1, z + zz, z + zz + 0.07, wood(HONEY, GY), 0.014)
-    for i in range(7):
-        py = ry0 + 0.2 + i * 0.235
-        long = (1.0, 1.15, 0.9, 1.25, 0.95, 1.1, 0.88)[i]
-        m = turn(-90, x1 - 0.33, py, z + 0.26 + long)
-        m[:3, 2] *= -1
-        m[0, 2] = -0.07
-        sh.sword(s, m, long, c((0xC3CAD2, 0xD3DAE2, 0xAEB8C6)[i % 3]), (c(0x5B2A2A), c(0x2C3A63), c(0x3C4A2C), c(0x2A2320))[i % 4])
+    for i, (build, low) in enumerate(((ware.sabre, 1.14), (ware.oath, 1.2), (ware.eastern, 1.0), (ware.greatsword, 1.62), (ware.oath, 1.2), (ware.flame, 1.28), (ware.sabre, 1.14))):
+        m = turn(-90, x1 - 0.3, ry0 + 0.2 + i * 0.235, 0) @ ware.down(0, 0, z + low)
+        ware.put(s, build, m)
     hall.solid(x1 - 0.5, x1, ry0 - 0.1, ry1 + 0.1, z, z + 1.5)
-    for py, col in ((1.95, 0x2F4A86), (2.9, 0x9C2F3C)):
-        sh.shield(s, turn(-90, x1 - 0.06, py, 2.62), 0.88, c(col))
+    for py, build in ((1.9, ware.round_shield), (2.9, ware.kite)):
+        ware.put(s, build, turn(-90, x1 - 0.03, py, 2.66))
     # A shelf with mugs, a small cask under it, by the way to his seat.
     sy0, sy1 = 3.85, 5.0
     raw_box(s, x1 - 0.26, x1 - 0.01, sy0, sy1, 1.78, 1.82, wood(HONEY, GY), 0.012)
