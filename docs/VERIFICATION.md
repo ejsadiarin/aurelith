@@ -42,6 +42,7 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
 - The house one can walk into (#236): `npm run home:check` (preview, real keys, 30 s): shut it keeps the hero out, G opens it, the walls hold, the camera stays in the room, couch and bed take the hero and a step gets them up,
 - Looks of Caldrath's rooms (#296), pictures only: `ONLY=baker,tailor VIEW=street,door,in,left,near HOUR=12 SMOKE_URL=<dev server> npx tsx scripts/rooms-look.ts <tag>` → `.shots/rooms/<tag>-sheet.jpg`.
   A suit of armour beside its sheet (#295): `LOOK_URL=<dev server> REF=<sheet> npx tsx scripts/armour-sheet.ts <tag>`.
+- Flames of Caldrath (#282), pictures: `SMOKE_URL=<dev server> HOUR=22 ONLY=royal,oath npx tsx scripts/fires-look.ts <tag>` → `.shots/fires/<tag>.jpg`.
 - Armour bought and worn (#295): `npm run armour:check` (preview, real keys, two players at once, under a minute): too little money, paid once, helmet off, clothes over it, a reload, created heroes, a change of mind while it loads.
   Pictures of it on a hero: `LOOK_URL=<dev server> HERO=elian SUIT=plume npx tsx scripts/armour-worn.ts <tag>`; `MORE=1`: every weapon, a created hero, the horse. `__a.armour.{state,pence,own}`, `__a.mood.armour(id, helmet)`.
 - Speed of a build against the live game: `B=<preview> VIEWS=market,smith,tailor-in npx tsx scripts/speed-ab.ts` (`A` is the live game unless named): one page draws at a time, by turns; within 5 %.

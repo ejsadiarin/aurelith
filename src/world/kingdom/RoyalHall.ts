@@ -1,3 +1,4 @@
+import { Fires, liftFlames } from '../anime/fires';
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { Physics } from '../../physics/Physics';
@@ -39,6 +40,7 @@ export class RoyalHall {
   private readonly veil = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false });
   /** Its own fires: they burn cold while the king is grave (#281). */
   private readonly fires: THREE.MeshBasicMaterial;
+  private readonly flames: Fires | null = null;
   private readonly inverse = new THREE.Matrix4();
   private readonly eye = new THREE.Vector3();
   private readonly heroIn = new THREE.Vector3();
@@ -66,7 +68,15 @@ export class RoyalHall {
       return mesh;
     };
     add('cd-royal', stone, castle, true);
-    add('cd-royal-ember', this.fires, castle);
+    const bed = add('cd-royal-ember', this.fires, castle);
+    if (bed) {
+      const { left, flames } = liftFlames(bed.geometry);
+      bed.geometry = left;
+      this.flames = new Fires(flames, 'royal-fires');
+      this.flames.mesh.matrixAutoUpdate = false;
+      this.flames.mesh.matrix.copy(castle);
+      this.group.add(this.flames.mesh);
+    }
     add('cd-royal-pane', this.pane, castle);
     const shaft = add('cd-royal-shaft', this.shaft, castle);
     if (shaft) shaft.renderOrder = 3;
@@ -115,6 +125,7 @@ export class RoyalHall {
     const { dark } = gloom;
     const day = (1 - Math.min(1, mood.shares[2] * 0.45 + mood.shares[3])) * (1 - 0.9 * dark);
     this.fires.color.setRGB(1 - 0.8 * dark, 1 - 0.1 * dark, 1 + 4 * dark);
+    if (this.flames) this.flames.cold.value = dark;
     daylight.value = day;
     // By night the coloured glass is dark and only the fires are left.
     this.pane.color.setRGB(0.1 + 1.1 * day, 0.11 + 1.05 * day, 0.2 + 0.95 * day);
