@@ -440,7 +440,7 @@ def strokes(c, seed, per=26, lo=0.01, hi=0.05):
     return out
 
 
-def steel(c, tone=(150, 148, 153), seed=1, rough=0.33, dark=0.0):
+def steel(c, tone=(146, 144, 150), seed=1, rough=0.29, dark=0.0):
     """Brushed and worn: streaks along the form, edges rubbed bright, dirt where no cloth gets to."""
     su, sv = c.su + seed * 1.7, c.sv + seed * 0.9
     cloud = fbm(su * 11, sv * 8, seed, 3)

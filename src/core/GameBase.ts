@@ -653,6 +653,12 @@ export class GameBase {
     if (!rooms || !('world-caldrath-rooms' in ASSET_INDEX)) return;
     rooms.onDoor = (at, open) => this.audio.cue('strike:wood:force', { at, gain: open ? 0.16 : 0.24 });
     await this.world.furnishCapital(await this.assets.load<GLTF>('world-caldrath-rooms').catch(() => null), (group) => this.buildAhead(group));
+    // #295: the suits on their stands come last; nobody waits for them.
+    const { armourStands } = await import('../world/kingdom/armourStand');
+    for (const { room, group } of await armourStands(this.assets)) {
+      await this.buildAhead(group);
+      rooms.place(room, group);
+    }
   }
 
   /** #266: Caldrath's people come when somebody comes to the kingdom, one kind after another. */

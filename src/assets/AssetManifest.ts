@@ -154,6 +154,11 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'world-caldrath-way', url: 'assets/world/caldrath-way.glb', kind: 'gltf', group: 'lazy', bytes: 803688 },
   // Its rooms (#286): assets-src/blender/world/caldrath_rooms.py.
   { id: 'world-caldrath-rooms', url: 'assets/world/caldrath-rooms.glb', kind: 'gltf', group: 'lazy', bytes: 1712092 },
+  // Suits of armour (#295): assets-src/blender/armour, scripts/assets/build-armour.ts.
+  { id: 'armour-grey', url: 'assets/models/armour/grey.glb', kind: 'gltf', group: 'lazy', bytes: 200_000 },
+  { id: 'armour-grey-color', url: 'assets/models/armour/grey-color.webp', kind: 'texture', group: 'lazy', bytes: 500_000 },
+  { id: 'armour-grey-normal', url: 'assets/models/armour/grey-normal.webp', kind: 'texture', group: 'lazy', bytes: 500_000 },
+  { id: 'armour-grey-orm', url: 'assets/models/armour/grey-orm.webp', kind: 'texture', group: 'lazy', bytes: 300_000 },
   // The harbour town (#279): assets-src/blender/world/caldrath_harbour.py.
   { id: 'world-caldrath-harbour', url: 'assets/world/caldrath-harbour.glb', kind: 'gltf', group: 'lazy', bytes: 1756176 },
   // Emberwick's houses: assets-src/blender/world/houses.py.

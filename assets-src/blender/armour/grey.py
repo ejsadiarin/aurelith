@@ -453,7 +453,7 @@ HIPS = Tube(
     box=0.8,
 )
 BELT = around([(0, 327), (25, 322.5), (60, 315), (90, 311.5), (135, 311), (180, 311), (225, 311), (270, 311.5), (300, 315), (335, 322.5)])
-band_of(HIPS, "belt", "hips/spine", 0, 360, BELT, 18, lambda u, v, a: 0.0115 + 0.0055 * v, 32, mirror=False, dense=1.1)
+band_of(HIPS, "belt", "hips/spine", 0, 360, BELT, 18, lambda u, v, a: 0.0075 + 0.0095 * v, 32, mirror=False, dense=1.1)
 add("keeper", "hips/spine", HIPS.band(-38, -33.5, lambda a: BELT(a) - 1.2, lambda a: BELT(a) + 19.2, 0.0205), 1, 1, mat="leather", relief=strap, mirror=False, lip=0.004)
 
 
@@ -489,7 +489,8 @@ def skirt(i, name, inner, outer, top, d0, d1, back, out):
 
     lo = lambda v: np.degrees(np.arcsin(np.clip((d0 + (d1 - d0) * v) / 88, 0, 1) ** 1.25))
     hi = lambda v: 180 - np.degrees(np.arcsin(np.clip((back + (d1 - d0) * v) / 88, 0, 1) ** 1.25))
-    P = HIPS.band(lo, hi, lambda a: top + (edge(a) - yi) * (0.72 if i else 0), edge, lambda u, v, a: out + 0.004 * v)
+    # The first lies under the belt, which dips in front.
+    P = HIPS.band(lo, hi, (lambda a: top + (edge(a) - yi) * 0.72) if i else (lambda a: BELT(a) + 8), edge, lambda u, v, a: out + 0.004 * v)
 
     def relief(c):
         x = np.degrees(np.arctan2(c.P[..., 0] / 94, -(c.P[..., 1] / PX + 8) / 62))
@@ -501,7 +502,7 @@ def skirt(i, name, inner, outer, top, d0, d1, back, out):
 
 
 skirt(0, "tasset-1", 350, 381, 322, 27, 28, 24, 0.0088)
-skirt(1, "tasset-2", 361, 418, 326, 28, 31, 24, 0.0066)
+skirt(1, "tasset-2", 361, 418, 332, 28, 31, 24, 0.0066)
 skirt(2, "tasset-3", 406, 463, 350, 30.5, 34, 26, 0.0044)
 skirt(3, "tasset-4", 454, 509, 394, 33, 44, 30, 0.0022)
 

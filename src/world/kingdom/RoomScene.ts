@@ -135,6 +135,11 @@ export class Rooms {
     return this.group;
   }
 
+  /** #295: something that came later takes its place in a room; it is drawn whenever the room is. */
+  place(room: RoomKind, thing: THREE.Object3D): void {
+    this.kinds.get(room)?.inner.add(thing);
+  }
+
   private mesh(name: string, g: THREE.BufferGeometry, material: THREE.Material, shadow: boolean): THREE.Mesh {
     const mesh = new THREE.Mesh(g, material);
     mesh.name = name;
