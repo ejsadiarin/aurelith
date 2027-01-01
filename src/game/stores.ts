@@ -3,6 +3,7 @@
  * A store is found by the piece of the city that stands there (`STORE_AT`).
  */
 import type { ConsumableId, MealId } from './inventory';
+import { SUIT_IDS, type SuitId } from './suits';
 import type { ItemSlot, Rarity } from './types';
 
 export type StoreId = 'cafe' | 'tavern' | 'baker' | 'smith' | 'tailor' | 'jeweller' | 'florist' | 'fruit' | 'bread' | 'cloth' | 'greens' | 'meat' | 'posies' | 'fish' | 'armoury' | 'feast' | 'regalia';
@@ -16,6 +17,8 @@ export interface Store {
   goods: readonly ConsumableId[];
   /** Relics on its shelves: of which kind, how many, the least rarity of the last one. */
   relics?: { slots: readonly ItemSlot[]; many: number; best: Rarity };
+  /** #295: suits of armour, made to measure. */
+  suits?: readonly SuitId[];
   /** Eaten at the table and never carried away. */
   served?: true;
   /** #285: what such a house sells to take along: for somebody at home, or a friend. */
@@ -26,7 +29,7 @@ export const STORES: Readonly<Record<StoreId, Store>> = {
   cafe: { name: 'The Dragon’s Cup', label: 'Order something', says: ['Sit as long as you like. The wisteria does.', 'The steam draws a dragon if you wait for it.', 'The berry tart is still warm. I would not wait.'], goods: ['tea', 'cake', 'tart', 'honeybread'], served: true },
   tavern: { name: 'The Long Table', label: 'Order something', says: ['Stew today. Stew yesterday, too. Nobody complained.', 'Mind the knights at the back, they sing.', 'You look like somebody who has walked far. Sit.'], goods: ['stew', 'skewer', 'cider', 'cheese'], served: true, carry: ['wine', 'ale', 'roast'] },
   baker: { name: 'The baker', label: 'Look at the bread', says: ['The king’s loaves go first. The second batch is better.', 'Hear it crackle? That is how bread says good morning.', 'Honey bread, still warm. One for the road, one for the first corner.'], goods: ['honeybread', 'tart', 'cake'] },
-  smith: { name: 'The master smith', label: 'Look at the weapons', says: ['Take it in your hand first. A blade tells you soon enough.', 'Folded, quenched, sworn at. In that order.', 'I do not sell to people who only want to look dangerous.'], goods: [], relics: { slots: ['weapon'], many: 5, best: 'rare' } },
+  smith: { name: 'The master smith', label: 'Look at weapons and armour', says: ['Take it in your hand first. A blade tells you soon enough.', 'Folded, quenched, sworn at. In that order.', 'I do not sell to people who only want to look dangerous.'], goods: [], relics: { slots: ['weapon'], many: 5, best: 'rare' }, suits: SUIT_IDS },
   tailor: { name: 'The tailor', label: 'Look at the clothes', says: ['Turn round once. Yes. I know your size.', 'A good coat forgives a bad day.', 'Crimson is taken, that is the crown’s. Anything else is yours.'], goods: [], relics: { slots: ['robe'], many: 4, best: 'rare' } },
   jeweller: { name: 'The jeweller', label: 'Look at the jewels', says: ['Breathe on it. A true one clears at once.', 'This one came over the sea. It misses it, I think.', 'Set in our own gold. The dragon on the clasp costs nothing.'], goods: ['starore'], relics: { slots: ['circlet', 'charm'], many: 5, best: 'epic' } },
   florist: { name: 'The flower shop', label: 'Look at the flowers', says: ['The violet ones open at dusk. Stay and see.', 'For somebody, or for yourself? Both are good reasons.', 'Cut this morning, before the bees were up.'], goods: ['posy'] },

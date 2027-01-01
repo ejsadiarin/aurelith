@@ -280,6 +280,14 @@ export const GATES: readonly Gate[] = [
     parallel: true,
   },
   {
+    // #295: armour bought at the smith's, worn, without helmet, under clothes, after a reload, on Elian and created heroes.
+    id: 'armour',
+    script: 'armour:check',
+    triggers: ['src/visuals/armour/', 'src/game/suits.ts', 'src/game/market.ts', 'src/game/stores.ts', 'src/ui/Shop.ts', 'src/visuals/Mage.ts', 'src/visuals/vrm/VrmHeroRig.ts', 'public/assets/models/armour/', 'assets-src/blender/armour/', 'scripts/armour-check.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
     // #285: the smith at his anvil: the hammer lands on the steel, talk and wares side by side, a gift leaves the bag and is saved.
     id: 'smith',
     script: 'smith:check',

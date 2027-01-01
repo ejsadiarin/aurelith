@@ -408,7 +408,6 @@ export class Mage {
     return this.created && this.rigs[this.hero] === this.created.rig ? this.created.files : null;
   }
 
-  /** Own colours for what the hero wears now; null: every outfit as dyed. */
   /** #295: armour over whoever is played, whatever body they have; null takes it off. */
   wearSuit(model: SuitModel | null, helmet = true): void {
     this.suit = { model, helmet };
@@ -416,6 +415,17 @@ export class Mage {
   }
   private suit: { model: SuitModel | null; helmet: boolean } = { model: null, helmet: true };
 
+  /** What the picture really shows, for the checks. */
+  get suitDrawn(): 'suit' | 'no helmet' | null {
+    const suit = this.rig?.root.getObjectByName('worn-suit') as THREE.Mesh | undefined;
+    return suit?.visible ? (suit.geometry.drawRange.count === Infinity ? 'suit' : 'no helmet') : null;
+  }
+
+  get wearsSuit(): boolean {
+    return this.suit.model !== null;
+  }
+
+  /** Own colours for what the hero wears now; null: every outfit as dyed. */
   paint(colours: ReadonlyArray<string | null> | null): void {
     if (colours) this.rig?.paint?.(colours);
     else for (const rig of this.wardrobe.values()) rig.paint?.([]);

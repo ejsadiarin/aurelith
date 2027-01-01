@@ -1,3 +1,4 @@
+import type { Harness } from './suits';
 import type { KingMemory } from '../world/kingdom/kingMemory';
 import type { Friends } from './friends';
 import type { OwnHero } from './looks';
@@ -287,6 +288,8 @@ export interface SaveData {
   friends?: Friends;
   /** #285 (save v24): the sword the smith made for them, a look only; absent: not given, true: worn, false: put away. */
   namedBlade?: boolean;
+  /** #295 (save v25): suits of armour: owned, worn, with or without helmet, seen or under the clothes. */
+  harness?: Harness;
   muted: boolean;
   savedAt: number;
   /** Terrain v2 (#18): replayable ground edits since the journey began. */

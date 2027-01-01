@@ -157,3 +157,15 @@ export class WornSuit {
     this.material.dispose();
   }
 }
+
+/** A suit on nobody, only to build what draws it before somebody puts it on: a bone or two, the same material. */
+export function suitAhead(model: SuitModel): { group: THREE.Group; dispose: () => void } {
+  const bone = new THREE.Bone();
+  const material = armourMaterial(model.maps, SCENE_LIGHT, 1.6);
+  const mesh = new THREE.SkinnedMesh(model.geometry, material);
+  const group = new THREE.Group();
+  group.add(bone, mesh);
+  mesh.bind(new THREE.Skeleton([bone], [new THREE.Matrix4()]), new THREE.Matrix4());
+  mesh.castShadow = mesh.receiveShadow = true;
+  return { group, dispose: () => (mesh.skeleton.dispose(), material.dispose()) };
+}

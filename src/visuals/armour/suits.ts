@@ -4,6 +4,8 @@ import type { AssetLoader } from '../../assets/AssetLoader';
 import { armourTexture } from './armourLook';
 import { readSuit, type SuitModel } from './wear';
 
+export { suitAhead } from './wear';
+
 const ready = new Map<string, Promise<SuitModel | null>>();
 
 /** A suit of armour to be worn (#295), fetched once; null where its files are missing. */
