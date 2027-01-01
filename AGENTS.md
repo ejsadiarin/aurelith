@@ -67,8 +67,10 @@ the machine you are on. Don't assume the machine from an earlier session or from
 
 ## Rules for every agent (owner, 2026-12-30)
 
-- **Check memory before starting helpers**, a Blender or model build, or a game window: `free -m`, and wait under 4000 MB available. At most three helpers, one Blender, one group of
+- **Check memory before starting helpers**, a Blender or model build, or a game window: `free -m`, and wait under 4000 MB available. One Blender, one group of
   game windows at a time. It holds for the session that takes over as well.
+- **Few helpers** (owner, 2027-01-02): never more than three at once, and only when the owner asks for that many. "As needed" means one, at most two. Each reads its whole context again with
+  every step: three of them and the main session took 28 % of a 5-hour limit in ten minutes. Give a helper a narrow task and a short brief; start none above 80 % of the 5-hour limit.
 - **Not every agent sees another one's private memory.** Rules, decisions and state go into `aurelith-notes` (`WORKFLOW.md`, `NEXT.md`, `STATE.md`; `HELPERS.md` for helpers), and into this
   file or `docs/` when they are about the code.
 
