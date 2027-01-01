@@ -39,41 +39,53 @@ SEED = [0]
 
 
 def loaf(s, x, y, z, k=1.0, col=(0xC98A44, 0xE2AE62), long=1.7, a=0.0, deg=0.0):
-    """Baked on the stone: flat below, risen uneven, torn open where the knife went, the crust darkest at its edges."""
+    """Baked on the stone: flat below, risen uneven, the crust darkest at its edges; where the knife went it tore open, pale crumb between raised lips."""
     SEED[0] += 1
     rnd = np.random.default_rng(SEED[0])
     p = rnd.uniform(0, TAU, 6)
-    dark, pale, crumb = rgb(col[0]) * 0.72, rgb(col[1]), rgb(0xF0D9A8)
-    cuts = 3 if long > 1.4 else 2 if long > 1.15 else 0
-    lean = rnd.uniform(0.35, 0.6)
+    dark, pale, crumb = rgb(col[0]) * 0.72, rgb(col[1]), rgb(0xF4DFB2)
+    m = at(x, y, z, deg)
 
-    def cut(px, py):
-        """How near the middle of a cut: 1 in it, 0 beside it."""
-        if cuts == 0:
-            d = min(abs(px), abs(py)) / 0.13
-        else:
-            t = (px * 0.5 + 0.5) * (cuts + 1) + py * lean
-            d = abs(t - round(t)) / 0.2 if 0.6 < t < cuts + 0.4 else 9
-        return max(0.0, 1 - d)
+    def crust(px, py, h):
+        b = math.atan2(py, px)
+        r = 1 + 0.045 * math.sin(2 * b + p[0]) + 0.03 * math.sin(3 * b + p[1])
+        return np.array([px * r * 0.125 * long, py * r * 0.125, 0.15 * h * (1 + 0.05 * math.sin(3 * px + p[2]))]) * k
 
     def place(u, v):
         b, e = u * TAU, math.pi * (0.08 + 0.92 * v)
-        px, py = math.cos(b) * math.sin(e) ** 0.8 if v < 1 else 0.0, math.sin(b) * math.sin(e) ** 0.8 if v < 1 else 0.0
-        h = max(0.0, 0.5 - 0.5 * math.cos(e) * 1.06) ** 0.8
-        r = 1 + 0.045 * math.sin(2 * b + p[0]) + 0.03 * math.sin(3 * b + p[1])
-        open_ = cut(px, py) * min(1, max(0, v - 0.45) * 4)
-        ridge = math.exp(-((open_ - 0.25) / 0.16) ** 2) * (open_ > 0)
-        return np.array([px * r * 0.125 * long, py * r * 0.125, 0.15 * h * (1 + 0.05 * math.sin(3 * px + p[2])) - 0.022 * open_ + 0.014 * ridge]) * k
+        q = max(0.0, math.sin(e)) ** 0.8 if v < 1 else 0.0
+        return crust(math.cos(b) * q, math.sin(b) * q, max(0.0, 0.5 - 0.53 * math.cos(e)) ** 0.8)
 
     def paint(u, v):
-        b, e = u * TAU, math.pi * (0.08 + 0.92 * v)
-        px, py = math.cos(b) * math.sin(e) ** 0.8, math.sin(b) * math.sin(e) ** 0.8
-        o = cut(px, py) * min(1, max(0, v - 0.45) * 4)
-        t = min(1, v * 1.25) * (0.86 + 0.2 * math.sin(4 * b + 5 * v + p[3]))
-        c = dark + (pale - dark) * max(0, min(1, t))
-        return c + (crumb - c) * min(1, o * 2.2)
+        t = min(1, v * 1.25) * (0.86 + 0.2 * math.sin(4 * u * TAU + 5 * v + p[3]))
+        return dark + (pale - dark) * max(0, min(1, t))
 
-    skin(s, *((9, 20) if cuts == 0 else (13, 34)), place, paint, CRUST, at(x, y, z, deg))
+    skin(s, 9, 20, place, paint, CRUST, m)
+
+    # The cuts lie on the crust as leaves of their own: a grid this coarse cannot hold them.
+    n = 3 if long > 1.4 else 2
+    lean = rnd.uniform(0.3, 0.5)
+    for i in range(n):
+        if long > 1.15:
+            mid, way, size = np.array([(i - (n - 1) / 2) * 1.05 / n, 0.0]), np.array([lean, 1.0]), 0.62
+        else:
+            mid, way, size = np.zeros(2), np.array([(1.0, 0.25), (-0.25, 1.0)][i]), 0.6
+        way = way / np.linalg.norm(way)
+        side = np.array([way[1], -way[0]])
+        ACROSS = (-1, -0.72, -0.4, 0.4, 0.72, 1)
+
+        def leaf(u, v, mid=mid, way=way, side=side, size=size):
+            w, l = ACROSS[round(u * 5)], 2 * v - 1
+            q = mid + way * l * size + side * w * 0.15 * max(0.0, 1 - l * l) ** 0.6 / (long if long > 1.15 else 1)
+            h = (0.5 + 0.53 * math.sqrt(max(0.0, 1 - min(1.0, float(q @ q)) ** 1.25))) ** 0.8
+            up = -0.003 if abs(w) > 0.9 else 0.0105 if abs(w) > 0.5 else 0.0035
+            return crust(q[0], q[1], h) + np.array([0, 0, up * (1 - l * l) ** 0.5 if abs(l) < 1 else -0.003]) * k
+
+        def torn(u, v):
+            w = abs(ACROSS[round(u * 5)])
+            return dark if w > 0.9 else pale * 1.08 if w > 0.5 else crumb * (0.9 + 0.1 * math.sin(v * 21 + p[4]))
+
+        skin(s, 7, 5, leaf, torn, CRUST, m, closed=False)
 
 
 def cake(s, x, y, z, k, cols, a=0.0):

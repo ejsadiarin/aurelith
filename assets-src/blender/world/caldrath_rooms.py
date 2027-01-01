@@ -64,6 +64,30 @@ LAMP = (1.0, 0.72, 0.36, 1.0)
 ROOMS = {}
 
 
+def shared(ask, items, hands=6):
+    """`ask` of every item, in order, by a few processes at once (forked: they see what is here, nothing is copied to them)."""
+    pipes = []
+    for h in range(hands):
+        r, w = os.pipe()
+        pid = os.fork()
+        if pid == 0:
+            try:
+                os.close(r)
+                with os.fdopen(w, "wb") as out:
+                    out.write(np.array([ask(i) for i in items[h::hands]], dtype=float).tobytes())
+            finally:
+                os._exit(0)
+        os.close(w)
+        pipes.append((pid, r))
+    got = np.zeros(len(items))
+    for h, (pid, r) in enumerate(pipes):
+        with os.fdopen(r, "rb") as back:
+            part = np.frombuffer(back.read(), dtype=float)
+        os.waitpid(pid, 0)
+        got[h::hands] = part  # Fewer than asked for raises: a hand that died is never taken for light.
+    return got
+
+
 def nooks(s, rays=28, reach=0.55):
     """The shade where things meet: how much of the near room each corner sees, laid into its colour. Faces longer than a step keep theirs."""
     v = s.verts()
@@ -86,20 +110,25 @@ def nooks(s, rays=28, reach=0.55):
     side = np.sqrt(1 - up * up)
     ball = np.stack([np.cos(a) * side, np.sin(a) * side, up], 1)
     col = np.concatenate(s.c)
-    known = {}
-    for i in np.nonzero((long < 0.75) & (np.linalg.norm(n, axis=1) > 0.5))[0]:
-        key = (*np.round(v[i], 3), *np.round(n[i], 1))
-        if key not in known:
-            m = n[i]
-            t = np.cross(m, (0, 0, 1) if abs(m[2]) < 0.9 else (1, 0, 0))
-            t /= np.linalg.norm(t)
-            d = ball @ np.stack([t, np.cross(m, t), m])
-            at_, shut = Vector(v[i] + m * 0.006), 0.0
-            for w in d:
-                hit = tree.ray_cast(at_, Vector(w), reach)[3]
-                if hit is not None:
-                    shut += 1 - hit / reach
-            known[key] = 1 - 0.78 * min(1.0, 1.35 * shut / rays) ** 0.85
+    spots = np.nonzero((long < 0.75) & (np.linalg.norm(n, axis=1) > 0.5))[0]
+    keys = [(*np.round(v[i], 3), *np.round(n[i], 1)) for i in spots]
+    first = {}
+    for i, key in zip(spots, keys):
+        first.setdefault(key, i)
+
+    def seen(i):
+        m = n[i]
+        t = np.cross(m, (0, 0, 1) if abs(m[2]) < 0.9 else (1, 0, 0))
+        t /= np.linalg.norm(t)
+        at_, shut = Vector(v[i] + m * 0.006), 0.0
+        for w in ball @ np.stack([t, np.cross(m, t), m]):
+            hit = tree.ray_cast(at_, Vector(w), reach)[3]
+            if hit is not None:
+                shut += 1 - hit / reach
+        return 1 - 0.78 * min(1.0, 1.35 * shut / rays) ** 0.85
+
+    known = dict(zip(first, shared(seen, list(first.values()))))
+    for i, key in zip(spots, keys):
         col[i, :3] *= known[key]
     s.c, s.n, s.v, s.uv = [col], [given], [v], [np.concatenate(s.uv)]
 
