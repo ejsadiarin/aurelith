@@ -776,15 +776,22 @@ def smith():
     fascia(s, x0, x1, 0.0, h - 0.06, h + 0.72, trade, GILT)
     scales(s, x0 + 0.15, mid - 0.1, -0.13, h + 0.44, 2, 0.26, c(0x57494D))
     great_forge(s, w, -2.8, 6.1, F)
-    # Inside: the anvil at the fire, water, tools on the wall, coal, a bench.
+    # His block, his tub and his seat (`FORGE`, smithWork.ts), plain: near by stand those of caldrath_rooms.py.
+    if not LITE:
+        q = Soup()
+        raw_stick(q, (0, 0.08, 0), (0, 0.08, 0.54), 0.9, 0.78, OAK_L)
+        raw_stick(q, (0, 0.64, 0), (0, 0.64, 0.27), 0.8, 0.32, OAK)
+        s.merge(q, at(-4.578, 2.712, F, 24))
+        raw_spin(s, [(0.29, 0), (0.33, 0.42), (0.29, 0.84), (0.001, 0.82)], 9, OAK_L, (-5.62, 2.95, F))
+        raw_spin(s, [(0.24, 0), (0.28, 0.23), (0.24, 0.46), (0.001, 0.46)], 9, OAK_L, (-1.75, 1.75, F))
+    # Inside, as seen from afar: the anvil at the fire (the smith brings his own iron, smithTools.ts), water, tools, coal, a bench.
+    # Who comes near sees the workshop of caldrath_rooms.py in its place; its walls, its front and the anvil's place are these.
     if not LITE:
         q = Soup()
         more.anvil(q, 0, 0)
         s.merge(q, at(-4.35, 2.2, F - 0.08, 24, 1.28))
-        raw_stick(w, (-4.6, 2.15, F + 1.24), (-4.1, 2.05, F + 1.24), 0.1, 0.04, FIRE[1])
-        hammer(s, at(-3.95, 2.35, F + 1.0, 60) @ np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0.3], [0, 0, 0, 1.0]]), 0.5)
         cd.barrel(s, -0.65, 5.2, 1.0)
-        raw_spin(s, [(0.3, F + 0.98), (0.001, F + 0.98)], 12, c(0x3E6F8C), (-0.65, 5.2, 0))
+        raw_spin(s, [(0.25, 0.775), (0.001, 0.775)], 12, c(0x3E6F8C), (-0.65, 5.2, 0))
         rnd = np.random.default_rng(3)
         for i in range(16):
             r = rnd.uniform(0.1, 0.2)

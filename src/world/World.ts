@@ -102,7 +102,6 @@ import type { Person } from './kingdom/people';
 import type { Advisor } from './kingdom/Advisor';
 import type { KingBody } from './kingdom/KingBody';
 import type { SmithBody } from './kingdom/SmithBody';
-import { clearAnvil } from './kingdom/smithTools';
 import type { Voice } from './kingdom/voices';
 import type { WhiteDragon } from './kingdom/WhiteDragon';
 import { EMBERWICK, emberwickPlacements, Villagers, type DrySpot, type Threat } from './village/Emberwick';
@@ -891,7 +890,6 @@ export class World {
   }
 
   employ(smith: SmithBody): void {
-    if (this.capital) clearAnvil(this.capital.group);
     this.smith = smith;
     this.group.add(smith.group);
     this.valleyGroups.push(smith.group);

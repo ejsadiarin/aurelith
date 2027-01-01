@@ -12,6 +12,7 @@ import { doorBodies, doorOpens, hollowBodies, HOUSES, outline, placesOf, roomDat
 
 /** So near its door swings out of the house it stood in (the café is open to the street: one looks in from across the square). */
 const NEAR = { door: 15, open: 46 } as const;
+const seenThrough = (h: House): boolean => !h.door || h.open === true;
 /** Swung as far as it goes, radians, into the room. */
 const WIDE = 1.75;
 const THICK = 0.07;
@@ -172,7 +173,7 @@ export class Rooms {
     this.inside = this.holding(hero);
     const near = new Set<Place>();
     for (const p of this.places) {
-      const reach = p.house.door ? NEAR.door : NEAR.open;
+      const reach = seenThrough(p.house) ? NEAR.open : NEAR.door;
       if (Math.abs(p.x - hero.x) > reach + 9 || Math.abs(p.z - hero.z) > reach + 9) continue;
       near.add(p);
       // A door is a wall until it opens; so is the café while there is nothing in it.
@@ -180,7 +181,7 @@ export class Rooms {
     }
     for (const kind of this.kinds.values()) {
       let best: Place | null = null;
-      let far: number = kind.house.door ? NEAR.door : NEAR.open;
+      let far: number = seenThrough(kind.house) ? NEAR.open : NEAR.door;
       for (const p of near) {
         if (p.house !== kind.house) continue;
         // Whoever is inside keeps their room, whatever stands next door.
@@ -228,7 +229,7 @@ export class Rooms {
     let any = false;
     for (const kind of this.kinds.values()) {
       const { place, inner, house } = kind;
-      inner.visible = place !== null && (!house.door || kind.swing > 0.015 || place === this.inside || within(place, eye.x, eye.y, eye.z, 0.4));
+      inner.visible = place !== null && (seenThrough(house) || kind.swing > 0.015 || place === this.inside || within(place, eye.x, eye.y, eye.z, 0.4));
       any ||= inner.visible;
     }
     if (any) lightPanes(this.pane, this.time);

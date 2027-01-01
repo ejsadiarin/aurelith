@@ -212,7 +212,8 @@ export function shopGlass(): THREE.MeshStandardMaterial {
 
 /** Warm islands on the street before each shop: beside its middle, up, before its front, reach, power. */
 export const SHOP_LIGHTS: Readonly<Record<string, ReadonlyArray<readonly [number, number, number, number, number]>>> = {
-  smith: [[-2.8, 1.3, -4.4, 5.6, 2.3], [-2.8, 0.6, -0.4, 6, 1.5], [4.6, 1.3, 0.9, 5, 1.3], [0, 1.1, 5.2, 8, 1]],
+  // The forge's own light is in its room (`roomLook.ts`); here is what falls on him, and out into the street.
+  smith: [[-2.8, 1.3, -4.2, 4.8, 0.85], [-2.8, 0.6, 0.6, 6, 1.2], [4.6, 1.3, 0.9, 5, 1.3], [0, 1.1, 5.2, 8, 1]],
   cafe: [[-3.5, 1.6, 0.4, 5.5, 1.3], [3.5, 1.6, 0.4, 5.5, 1.3], [0, 1.6, -3, 5.5, 1.3], [0, 1.1, 5.2, 8, 1]],
   baker: [[-2.6, 1.3, 0.9, 5, 1.3], [2.6, 1.3, 0.9, 5, 1.3], [0, 1.1, 5.2, 8, 1]],
   tailor: [[-2.6, 1.3, 0.9, 5, 1.3], [2.6, 1.3, 0.9, 5, 1.3], [0, 1.1, 5.2, 8, 1]],

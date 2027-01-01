@@ -12,7 +12,7 @@ import type { VrmHeroRig } from '../../visuals/vrm/VrmHeroRig';
 import { mood } from '../anime/moods';
 import type { Stand } from './plan';
 import { bladeNews, smithHears, smithParts, smithTakes, smithTalk, type Offered } from './smithTalk';
-import { bar, ForgeAir, furniture, hammer, HAMMER, mug, TONGS, tongs } from './smithTools';
+import { bar, ForgeAir, hammer, HAMMER, mug, TONGS, tongs } from './smithTools';
 import type { SmithKnows } from './smithTopics';
 import { BLOW, FORGE, SmithRound, standsAt, swingOf, type Act } from './smithWork';
 import type { Voice } from './voices';
@@ -106,7 +106,6 @@ export class SmithBody {
   private readonly tongs: THREE.Group;
   private readonly bar: THREE.Mesh;
   private readonly mug: THREE.Group;
-  private readonly stands: THREE.Group;
   private readonly air = new ForgeAir();
   private readonly bodies: Rapier.Collider[] = [];
   private readonly seat = copy(POSES.proud);
@@ -154,15 +153,12 @@ export class SmithBody {
     this.steel.set(anvil.x, top + 0.012, anvil.z).applyMatrix4(this.shop);
     this.water.set(tub.x, floor + tub.high + 0.02, tub.z).applyMatrix4(this.shop);
     this.air.floor = shop.y + floor + 0.01;
-    this.stands = this.made(furniture());
-    this.stands.matrixAutoUpdate = false;
-    this.stands.matrix.copy(this.shop);
     this.hammer = this.made(hammer());
     this.tongs = this.made(tongs());
     this.bar = new THREE.Mesh(bar(), this.iron);
     this.tongs.add(this.bar);
     this.mug = this.made(mug());
-    this.group.add(root, this.stands, this.hammer, this.tongs, this.mug, this.air.group);
+    this.group.add(root, this.hammer, this.tongs, this.mug, this.air.group);
     for (const [q, r, h] of [[tub, 0.32, tub.high], [keg, 0.27, keg.high]] as const) {
       _v.set(q.x, floor, q.z).applyMatrix4(this.shop);
       this.bodies.push(physics.addCylinder(_v.x, _v.y, _v.z, r, h));
@@ -441,7 +437,7 @@ export class SmithBody {
   dispose(): void {
     for (const b of [...this.bodies, this.body]) this.physics.removeCollider(b);
     this.body = null;
-    for (const thing of [this.hammer, this.tongs, this.mug, this.stands]) thing.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    for (const thing of [this.hammer, this.tongs, this.mug]) thing.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
     this.iron.dispose();
     this.air.dispose();
     this.cel.dispose();

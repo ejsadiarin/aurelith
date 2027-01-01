@@ -7,6 +7,7 @@ import { FULL, lodgers } from '../src/world/kingdom/lodgers';
 import { momentOf, outNow, type Moment } from '../src/world/kingdom/people';
 import { kingdomFloor, kingdomPlan } from '../src/world/kingdom/plan';
 import { doorOpens, HOUSES, landIn, outline, placesOf, roomData, roomFor, toRoom, toWorld, within, type RoomKind } from '../src/world/kingdom/rooms';
+import { FORGE, SPOTS } from '../src/world/kingdom/smithWork';
 import { voiceOf } from '../src/world/kingdom/voices';
 
 const surface = (g: THREE.BufferGeometry): number => {
@@ -120,6 +121,19 @@ describe("the rooms behind Caldrath's doors (#286)", () => {
         there.add(key);
       }
     }
+  });
+
+  it('the smith has room for his work, and whoever talks to him too (#285)', () => {
+    const { floor, top, anvil } = FORGE;
+    const via = { x: -3.55, z: -3.25 };
+    for (const [a, b] of [[SPOTS.anvil, via], [via, SPOTS.fire], [via, SPOTS.keg]]) for (let k = 0; k <= 1; k += 0.05) {
+      const [x, z] = [a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k];
+      // Behind his anvil he stands as near as his arms are short.
+      expect(roomFor('smith', x, floor, z, Math.hypot(x - anvil.x, z - anvil.z) < 0.9 ? 0.05 : 0.3), `${x.toFixed(2)},${z.toFixed(2)}`).toBe(true);
+    }
+    for (const x of [-5.2, -4.35, -3.5]) expect(roomFor('smith', x, floor, -0.9, 0.35)).toBe(true);
+    // Nothing stands over the steel where the hammer comes down.
+    expect(roomData('smith').solids.some(([x0, , z0, x1, y1, z1]) => x0 < anvil.x && x1 > anvil.x && z0 < anvil.z && z1 > anvil.z && y1 > top && y1 < top + 1)).toBe(false);
   });
 
   it('taverns are full in the evening and quiet in the morning, and there is always a free seat', () => {

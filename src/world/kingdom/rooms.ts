@@ -46,11 +46,13 @@ export interface House {
   way: { x: number; z: number };
   /** What the shut house has where the room is, or before its door: taken out. */
   hollow: ReadonlyArray<readonly [number, number, number, number, number, number]>;
+  /** One looks into it from across the square, whatever its door does (the smith's hall). */
+  open?: true;
   /** How far the camera may stand off within. */
   boom: number;
 }
 
-const shop = (kind: RoomKind, x: number, half = 0.71): House => ({ kind, door: { x, half, foot: 0.345, spring: 2.06, rise: 0.55, front: -0.6, back: -0.945, through: -1.46 }, way: { x, z: -1 }, hollow: [kind === 'smith' ? [2.05, 0.3, -6.45, 7.22, 3.95, -1.41] : [-5.25, 0.3, -7.83, 5.25, 3.95, -1.41]], boom: 3.3 });
+const shop = (kind: RoomKind, x: number, half = 0.71): House => ({ kind, door: { x, half, foot: 0.345, spring: 2.06, rise: 0.55, front: -0.6, back: -0.945, through: -1.46 }, way: { x, z: -1 }, hollow: [[-5.25, 0.3, -7.83, 5.25, 3.95, -1.41]], boom: 3.3 });
 
 export const HOUSES: Readonly<Record<string, House>> = {
   'cd-tavern': {
@@ -63,7 +65,8 @@ export const HOUSES: Readonly<Record<string, House>> = {
   'cd-shop-flowers': shop('flowers', -4.4),
   'cd-shop-tailor': shop('tailor', 0.5),
   'cd-shop-jeweller': shop('jeweller', -2),
-  'cd-shop-smith': shop('smith', 5.2, 0.42),
+  // The hall with the forge, and the shop beside it.
+  'cd-shop-smith': { ...shop('smith', 5.2, 0.42), open: true, hollow: [[-6.849, 0.3, -6.099, 1.849, 4.049, -0.56], [2.05, 0.3, -6.45, 7.22, 3.95, -1.41]], boom: 4.2 },
 };
 
 /** The outline of a doorway, against the clock from its left foot. */

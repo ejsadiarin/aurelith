@@ -7,7 +7,7 @@ know beside the picture: what is solid, where one sits and stands, where a lamp 
 
 Pieces: `cd-room-<name>`; `-glow` flames (vertex alpha 0.5, they flicker) and lamp glass; `-pane` windows, lit by the time of
 day; `-bloom` plants. What a face is, by vertex alpha, as in masonry.ts; and three of this script's own: wood with its grain
-along x (1/255), along y (2/255), upright (3/255).
+along x (1/255), along y (2/255), upright (3/255); and hewn stone underfoot (8/255).
 """
 import json
 import math
@@ -1340,7 +1340,7 @@ def jeweller():
 
 
 def smith():
-    """Behind the smith's own shop door: where the finished work hangs. The forge beside it is part of the house."""
+    """The workshop of the best smith on the continent (#285): the open forge to the left, his shop behind its door to the right of it."""
     r = small("smith", 5.2, 0xD8C7A6, 0x4A2E22, 0x7E5636, 2.12, 7.18, 6.4, 0.42)
     s, z = r.s, r.box[4]
     y1 = r.box[3]
@@ -1362,7 +1362,527 @@ def smith():
     cask(r, 6.7, 5.9, 1.0, z)
     lantern(r, 3.6, 3.4, z + 2.45, r.box[5] - 0.12, power=1.0)
     lantern(r, 5.6, 4.6, z + 2.45, r.box[5] - 0.12, power=0.9)
+    # Both are one room to the game.
+    r.box = (-6.83, 7.18, 0.55, 6.4, z, 4.02)
+    forge(r)
     r.done()
+
+
+FLAG = 8 / 255
+SOOT, IRONS, FACE = c(0x241C1A), c(0x474A53), c(0xC3CAD2)
+BRICKS = (0x7E5444, 0x8A5E4A, 0x6E4A3E, 0x946A54, 0x78503F, 0x5E4139)
+
+
+def loft(s, rows, col, ends=True):
+    """A skin over rings of as many points each; its colour may change from ring to ring."""
+    v = np.array([p for ring in rows for p in ring], float)
+    n, m = len(rows[0]), len(rows)
+    mid = np.repeat(np.array([np.mean(ring, 0) for ring in rows]), n, 0)
+    f = [[i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j] for i in range(m - 1) for j in range(n)]
+    nn = np.zeros_like(v)
+    for a, b, d, e in f:
+        k = np.cross(v[d] - v[a], v[e] - v[b])
+        k = k if k @ ((v[a] + v[d]) / 2 - (mid[a] + mid[d]) / 2) >= 0 else -k
+        for i in (a, b, d, e):
+            nn[i] += k
+    nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9)
+    cols = np.array([col] * len(v) if np.ndim(col) == 1 else [x for x in col for _ in range(n)], float)
+    s.add(v, f, cols, n=nn)
+    if ends:
+        for ring, k, cc in ((rows[0], 1, cols[0]), (rows[-1], -2, cols[-1])):
+            away = np.mean(ring, 0) - np.mean(rows[1 if k == 1 else k], 0)
+            s.add(np.array(ring, float), [[0, i, i + 1] for i in range(1, n - 1)], tuple(cc), n=np.tile(away / max(1e-9, np.linalg.norm(away)), (n, 1)))
+
+
+def slab(x0, x1, y, z, bevel=0.05):
+    """A ring with its corners taken off: between two x, as deep as `y` to both sides, at a height."""
+    e = bevel
+    return [(x0 + e, -y, z), (x1 - e, -y, z), (x1, -y + e, z), (x1, y - e, z), (x1 - e, y, z), (x0 + e, y, z), (x0, y - e, z), (x0, -y + e, z)]
+
+
+def anvil(s, x, y, z0, top, deg):
+    """A great anvil that has been struck for a hundred years: its face and the back of its horn are bright, its flanks black; on a stump bound in iron."""
+    q = Soup()
+    h = 1.0 - z0
+    rnd = np.random.default_rng(2)
+    n = 18
+    wob = rnd.uniform(0.94, 1.05, n)
+    ring = lambda rr, zz: [(math.cos(i * math.tau / n) * rr * wob[i], math.sin(i * math.tau / n) * rr * wob[i], zz) for i in range(n)]
+    loft(q, [ring(0.47, 0), ring(0.44, 0.08), ring(0.42, h * 0.5), ring(0.425, h - 0.02), ring(0.405, h)], [wood(0x4A3020, GZ), wood(0x5E3F29, GZ), wood(OAK, GZ), wood(0x7A5435, GZ), wood(0x8C6540, GZ)], False)
+    q.add(np.array([(0, 0, h), *ring(0.405, h)]), [[0, 1 + i, 1 + (i + 1) % n] for i in range(n)], wood(0x9A7048), n=np.tile([0, 0, 1.0], (n + 1, 1)))
+    for k, rr in enumerate((0.13, 0.22, 0.31)):
+        raw_spin(q, [(rr, h + 0.002), (rr + 0.012, h + 0.003)], 18, wood(0x5E3F29), (0.01 * k, 0, 0))
+    for zz, rr in ((0.13, 0.452), (h - 0.13, 0.437)):
+        raw_spin(q, [(rr, zz), (rr + 0.014, zz + 0.008), (rr + 0.014, zz + 0.062), (rr, zz + 0.07)], 18, IRONS)
+        for i in range(6):
+            a = i * math.tau / 6 + 0.3
+            raw_spin(q, [(0.001, -0.02), (0.022, 0), (0.001, 0.02)], 6, c(0x6C7079), (math.cos(a) * (rr + 0.012), math.sin(a) * (rr + 0.012), zz + 0.035))
+    t = top - z0
+    black, dark, worn = c(0x33363E), c(0x484C56), c(0x7C828C)
+    loft(q, [slab(-0.33, 0.37, 0.24, h), slab(-0.33, 0.37, 0.24, h + 0.05), slab(-0.24, 0.29, 0.16, h + 0.11), slab(-0.165, 0.215, 0.115, h + 0.2), slab(-0.19, 0.27, 0.125, h + 0.29), slab(-0.3, 0.45, 0.17, h + 0.39), slab(-0.36, 0.54, 0.205, t - 0.1), slab(-0.36, 0.54, 0.212, t - 0.045)], [worn, dark, black, black, black, dark, dark, dark])
+    # The steel face, set on; its rim is chipped here and there. The step before the horn lies lower.
+    loft(q, [slab(-0.27, 0.54, 0.213, t - 0.045, 0.02), slab(-0.27, 0.54, 0.213, t - 0.01, 0.02), slab(-0.262, 0.532, 0.205, t, 0.02)], [worn, c(0x9BA2AC), FACE])
+    raw_box(q, -0.37, -0.27, -0.19, 0.19, t - 0.05, t - 0.028, worn, 0.01)
+    for px, e in ((0.45, 0.026), (0.37, 0.014)):
+        quad(q, (px - e, -e, t + 0.001), (px + e, -e, t + 0.001), (px + e, e, t + 0.001), (px - e, e, t + 0.001), c(0x14151A), (0, 0, 1))
+    for i in range(9):
+        a, px, py = rnd.uniform(0, 3.1), rnd.uniform(-0.2, 0.34), rnd.uniform(-0.15, 0.15)
+        d = np.array([math.cos(a), math.sin(a)]) * rnd.uniform(0.02, 0.06)
+        k = np.array([-d[1], d[0]]) * 0.05
+        quad(q, (px - d[0] - k[0], py - d[1] - k[1], t + 0.0012), (px + d[0] - k[0], py + d[1] - k[1], t + 0.0012), (px + d[0] + k[0], py + d[1] + k[1], t + 0.0012), (px - d[0] + k[0], py - d[1] + k[1], t + 0.0012), c(0x8E959F), (0, 0, 1))
+    # The horn: round below, flatter on its back, a little lifted at its point.
+    rows, cols = [], []
+    for i in range(9):
+        u = i / 8
+        rr = 0.165 * (1 - u) ** 0.72 + 0.014
+        zc = t - 0.05 - rr * 0.82 + 0.035 * u * u
+        rows.append([(-0.35 - 0.62 * u, math.cos(a) * rr * 1.05, zc + math.sin(a) * rr * (0.82 if math.sin(a) > 0 else 1.0)) for a in np.arange(12) * math.tau / 12])
+        cols.append(c(0x5A5F69))
+    loft(q, rows, cols)
+    back = [[(p[0], p[1] * 0.72, p[2] + 0.003) for p in ring[1:6]] for ring in rows]
+    v = np.array([p for ring in back for p in ring])
+    q.add(v, [[i * 5 + j, i * 5 + j + 1, (i + 1) * 5 + j + 1, (i + 1) * 5 + j] for i in range(8) for j in range(4)], c(0xA9B0BA), n=np.array([(0.1, p[1] * 3, 1.0) for p in v]))
+    makers_mark(q, at(0.1, -0.128, h + 0.25), 0.075)
+    s.merge(q, at(x, y, z0, deg))
+
+
+def makers_mark(s, m, r):
+    """Borin's mark, as on the guard of the swords he gives away (`makers_mark`, weapons/build.py): an anvil under a spark on a dark round, rimmed in gold. It looks to -y."""
+    q = Soup()
+    extrude(q, sh.disc(r, 26), np.eye(4), 0.012, GILT)
+    extrude(q, sh.disc(r * 0.86, 26), at(0, -0.009), 0.004, c(0x2A211F), back=False)
+    a = [(-0.62, 0.02), (-0.30, 0.16), (0.52, 0.16), (0.52, 0.0), (0.24, -0.08), (0.17, -0.24), (0.36, -0.40), (0.36, -0.52), (-0.36, -0.52), (-0.36, -0.40), (-0.17, -0.24), (-0.22, -0.06)]
+    extrude(q, [(x * r * 0.98, (z - 0.08) * r * 0.98) for x, z in a], at(0, -0.014), 0.004, GILT, back=False)
+    star = [(math.cos(i * math.pi / 4) * (0.28 if i % 2 == 0 else 0.1) * r, math.sin(i * math.pi / 4) * (0.28 if i % 2 == 0 else 0.1) * r) for i in range(8)]
+    extrude(q, star, at(0, -0.014, 0.44 * r), 0.004, c(0xF08A3C), back=False)
+    s.merge(q, m)
+
+
+def bricks(s, x0, x1, z0, z1, m, seed=1, long=0.25, tall=0.085, deep=0.05, sooty=None):
+    """A wall of bricks that looks to -y over dark mortar, no two alike, a few pushed out."""
+    rnd = np.random.default_rng(abs(seed))
+    q = Soup()
+    quad(q, (x0, 0, z0), (x1, 0, z0), (x1, 0, z1), (x0, 0, z1), c(0x3A2C27), (0, -1, 0))
+    rows = max(1, round((z1 - z0) / tall))
+    h = (z1 - z0) / rows
+    for j in range(rows):
+        x = x0 - (long / 2 if j % 2 else 0)
+        while x < x1 - 0.01:
+            a, b = max(x, x0) + 0.006, min(x + long, x1) - 0.006
+            x += long
+            if b - a < 0.03:
+                continue
+            out = deep * rnd.uniform(0.25, 0.6)
+            col = c(BRICKS[rnd.integers(6)])
+            za, zb = z0 + j * h + 0.006, z0 + (j + 1) * h - 0.006
+            if sooty:
+                col = (*shade(col[:3], max(0.07, 1 - (za - sooty[0]) / (sooty[1] - sooty[0])) if za > sooty[0] else 1.0), 0.0)
+            quad(q, (a, -out, za), (b, -out, za), (b, -out, zb), (a, -out, zb), (*shade(col[:3], rnd.uniform(0.82, 1.14)), 0.0), (0, -1, 0))
+            for p, e, n in (((a, zb), (b, zb), (0, 0, 1)), ((a, za), (b, za), (0, 0, -1)), ((a, za), (a, zb), (-1, 0, 0)), ((b, za), (b, zb), (1, 0, 0))):
+                quad(q, (p[0], -out, p[1]), (e[0], -out, e[1]), (e[0], 0, e[1]), (p[0], 0, p[1]), (*shade(col[:3], 0.9 if n[2] > 0 else 0.6), 0.0), n)
+    s.merge(q, m)
+
+
+def pincers(s, m, long=0.62, jaw=0.1, kind=0):
+    """Tongs on their nail, jaws down: two reins, a rivet, jaws round, flat or bent."""
+    q = Soup()
+    for sg in (-1, 1):
+        tube(q, [(sg * 0.035, 0, 0), (sg * 0.042, 0, -long * 0.35), (sg * 0.012, 0, -long * 0.72), (-sg * 0.018, 0, -long * 0.78), (-sg * (0.045 if kind == 0 else 0.03), 0, -long * 0.78 - jaw * 0.55), (-sg * (0.008 if kind != 2 else 0.03), 0, -long * 0.78 - jaw * (1.2 if kind != 2 else 1.0))], [0.009, 0.01, 0.013, 0.016, 0.014, 0.01], 6, c((0x4A4E57, 0x5A5F69, 0x3E4148)[kind]))
+    raw_stick(q, (0, -0.02, -long * 0.75), (0, 0.02, -long * 0.75), 0.03, 0.03, c(0x8A909A))
+    s.merge(q, m)
+
+
+def maul(s, m, kind=0, k=1.0):
+    """A hammer on the wall, its head up: cross-peen, ball-peen, sledge, a wooden mallet."""
+    q = Soup()
+    tube(q, [(0, 0, -0.42), (0, 0, -0.2), (0, 0, 0)], [0.017, 0.02, 0.014], 8, wood((0x9A6B42, 0xB98A58, 0x7A5435, 0x94633A)[kind], GZ))
+    raw_spin(q, [(0.0205, -0.4), (0.022, -0.31), (0.02, -0.3)], 8, c(0x3E2A20))
+    oct_ = lambda x, a, b: [(x, math.cos(i * math.tau / 8 + 0.39) * a, math.sin(i * math.tau / 8 + 0.39) * b) for i in range(8)]
+    dark, lit_ = c(0x454952), c(0xB6BDC6)
+    if kind == 0:
+        loft(q, [oct_(-0.105, 0.034, 0.034), oct_(-0.09, 0.04, 0.04), oct_(-0.04, 0.032, 0.034), oct_(0.03, 0.034, 0.036), oct_(0.1, 0.036, 0.009)], [lit_, dark, dark, dark, lit_])
+    elif kind == 1:
+        loft(q, [oct_(-0.1, 0.03, 0.03), oct_(-0.085, 0.036, 0.036), oct_(-0.05, 0.022, 0.022), oct_(0.0, 0.03, 0.03), oct_(0.045, 0.018, 0.018), oct_(0.065, 0.033, 0.033), oct_(0.09, 0.035, 0.035), oct_(0.115, 0.014, 0.014)], [lit_, dark, dark, dark, dark, lit_, lit_, lit_])
+    elif kind == 2:
+        loft(q, [oct_(-0.15, 0.05, 0.05), oct_(-0.13, 0.062, 0.062), oct_(0.0, 0.056, 0.056), oct_(0.13, 0.062, 0.062), oct_(0.15, 0.05, 0.05)], [lit_, dark, dark, dark, lit_])
+    else:
+        loft(q, [oct_(-0.12, 0.062, 0.062), oct_(-0.1, 0.07, 0.07), oct_(0.1, 0.07, 0.07), oct_(0.12, 0.062, 0.062)], [wood(PALE), wood(HONEY), wood(HONEY), wood(PALE)])
+    s.merge(q, np.array(m) @ at(k=k))
+
+
+def helmet(s, x, y, z, deg=0.0, kind=0, k=1.0):
+    """A finished helmet: a skull of steel with a comb, a visor slit, a brass rim; horns, a plume or a plain ridge."""
+    q = Soup()
+    e = np.eye(4)
+    e[1, 1] = 1.18
+    b = Soup()
+    raw_spin(b, [(0.13, 0, srgb(0x6C7686)), (0.125, 0.04, srgb(0x8B94A1)), (0.142, 0.12, srgb(0xAEB8C6)), (0.135, 0.2, srgb(0xC3CBD5)), (0.095, 0.275, srgb(0xD3DAE2)), (0.001, 0.305, srgb(0xE0E6EC))], 16, STEEL)
+    raw_spin(b, [(0.134, -0.004), (0.14, 0.008), (0.133, 0.022)], 16, GILT)
+    q.merge(b, e)
+    raw_box(q, -0.105, 0.105, -0.172, -0.13, 0.128, 0.15, c(0x17181C), 0.004)
+    raw_box(q, -0.012, 0.012, -0.178, -0.14, 0.02, 0.2, GILT, 0.004)
+    for i in range(6):
+        sg = -1 if i < 3 else 1
+        raw_stick(q, (sg * (0.03 + 0.022 * (i % 3)), -0.168, 0.05), (sg * (0.03 + 0.022 * (i % 3)), -0.168, 0.09), 0.008, 0.01, c(0x17181C))
+    if kind == 0:
+        for sg in (-1, 1):
+            castle.horn(q, (sg * 0.11, 0, 0.19), (sg, 0), 0.24, 0.035, IVORY, 0.55, 6)
+    elif kind == 1:
+        rows = [[(dx, 0.16 * math.cos(t) * 1.18, 0.14 + 0.2 * math.sin(t) + up) for dx, up in ((-0.02, 0), (0.02, 0), (0.014, 0.09), (-0.014, 0.09))] for t in np.linspace(0.5, 2.9, 9)]
+        loft(q, rows, CRIMSON)
+    else:
+        tube(q, [(0, 0.165 * math.cos(t), 0.14 + 0.168 * math.sin(t)) for t in np.linspace(0.3, 2.8, 9)], 0.012, 6, GILT)
+    s.merge(q, at(x, y, z, deg, k))
+
+
+def coals(r, x0, x1, y0, y1, z, many, seed=3, hot=True):
+    """A heap of coal; where it is `hot` it glows from white gold in the middle to a dull red at the rim, black lumps among it."""
+    rnd = np.random.default_rng(seed)
+    cx, cy, w, d = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
+    for i in range(many):
+        a, k = rnd.uniform(0, math.tau), math.sqrt(rnd.random())
+        px, py = cx + math.cos(a) * k * w, cy + math.sin(a) * k * d
+        e = rnd.uniform(0.035, 0.075)
+        zz = z + 0.16 * (1 - k * k) * rnd.uniform(0.6, 1.0)
+        glows = hot and k < 0.97 and rnd.random() > 0.2 + 0.45 * k
+        heat = max(0.0, 1 - k * 0.95) * rnd.uniform(0.7, 1.1)
+        col = (1.0, 0.1 + 0.6 * heat, 0.015 + 0.26 * heat * heat, 0.5) if glows else c((0x241F22, 0x312B2E, 0x1B181B, 0x3B3336)[rnd.integers(4)])
+        n = 6
+        tw = rnd.uniform(0, 1, 3)
+        raw_spin(r.g if glows else r.s, [(0.001, -e * 0.8), (e, -e * 0.25), (e * 0.86, e * 0.4), (0.001, e * 0.75)], n, col, (px, py, zz), smooth_=False, turn=tw[0] * 6)
+
+
+def forge(r):
+    """The open hall: x from the street's left wall to the shop's, his anvil, tub and seat where `FORGE` and `SPOTS` (smithWork.ts) have them."""
+    s, g = r.s, r.g
+    x0, x1, y0, y1, z, zt = -6.83, 1.84, 0.55, 6.08, r.box[4], r.box[5]
+    fx, hearth_y, lip = -2.8, 4.62, z + 0.8
+    hall = Room("hall", x0, x1, y0, y1, z, zt)
+    hall.s, hall.g, hall.p, hall.solids = r.s, r.g, r.p, r.solids
+    # Flags, darker where the fire spits; walls of cut stone with oak posts.
+    rnd = np.random.default_rng(11)
+    quad(s, (x0, y0 - 0.02, z - 0.012), (x1, y0 - 0.02, z - 0.012), (x1, y1, z - 0.012), (x0, y1, z - 0.012), c(0x2C2724), (0, 0, 1))
+    y = y0 - 0.02
+    while y < y1 - 0.05:
+        d = min(rnd.uniform(0.5, 0.78), y1 - y)
+        d = y1 - y if y1 - y - d < 0.3 else d
+        x = x0
+        while x < x1 - 0.05:
+            w = min(rnd.uniform(0.55, 1.05), x1 - x)
+            w = x1 - x if x1 - x - w < 0.3 else w
+            near = math.exp(-(((x + w / 2 - fx) / 2.2) ** 2 + ((y + d / 2 - hearth_y) / 1.3) ** 2))
+            col = np.array(srgb((0x7C7A78, 0x8A8580, 0x6E6E70, 0x918A7E)[rnd.integers(4)])) * rnd.uniform(0.82, 1.08) * (1 - 0.5 * near)
+            h = rnd.uniform(-0.005, 0.004)
+            quad(s, (x + 0.009, y + 0.009, z + h), (x + w - 0.009, y + 0.009, z + h), (x + w - 0.009, y + d - 0.009, z + h), (x + 0.009, y + d - 0.009, z + h), (*col, FLAG), (0, 0, 1))
+            x += w
+        y += d
+    wall = (*srgb(0xA39E96), 1.0)
+    quad(s, (x0, y1, z), (x1, y1, z), (x1, y1, zt), (x0, y1, zt), wall, (0, -1, 0))
+    quad(s, (x0, y0, z), (x0, y1, z), (x0, y1, zt), (x0, y0, zt), wall, (1, 0, 0))
+    quad(s, (x1, y0, z), (x1, y1, z), (x1, y1, zt), (x1, y0, zt), wall, (-1, 0, 0))
+    quad(s, (x0, y0, zt), (x1, y0, zt), (x1, y1, zt), (x0, y1, zt), wood(OAK, GY, 0.55), (0, 0, -1))
+    for i in range(8):
+        px = x0 + 0.5 + i * (x1 - x0 - 1.0) / 7
+        if abs(px - fx) < 0.75:
+            raw_box(s, px - 0.11, px + 0.11, y0, 5.2, zt - 0.24, zt, wood(DARK, GY), 0.02)
+        else:
+            raw_box(s, px - 0.11, px + 0.11, y0, y1, zt - 0.24, zt, wood(DARK, GY), 0.02)
+    for px, py in ((x0 + 0.1, y1 - 0.1), (x1 - 0.1, y1 - 0.1), (x0 + 0.1, 3.5), (x1 - 0.1, 3.55)):
+        raw_box(s, px - 0.12, px + 0.12, py - 0.12, py + 0.12, z, zt, wood(DARK, GZ), 0.025)
+    t = 0.25
+    hall.solid(x0 - t, x0, y0, y1 + t, z - 0.4, zt)
+    hall.solid(x0, x1, y1, y1 + t, z - 0.4, zt)
+    hall.solid(x0, x1, y0, y1, zt, zt + 0.2)
+    hall.solid(x0, x1, y0 - 0.1, y1, z - 0.4, z)
+    hall.solid(x1, x1 + t, y0, 1.5, z - 0.4, zt)
+
+    # The forge: a hearth of brick on a foot of stone, its bed open to the front, brick cheeks, a hood of beaten iron that narrows to the flue.
+    a, b = fx - 1.5, fx + 1.5
+    raw_box(s, a - 0.07, b + 0.07, hearth_y - 0.07, y1, z, z + 0.16, (*srgb(0x8A7F70), 1.0), 0.03)
+    bricks(s, a, b, z + 0.16, lip - 0.09, at(0, hearth_y), 1)
+    for sg, px in ((-90, a), (90, b)):
+        bricks(s, -(y1 - hearth_y) / 2, (y1 - hearth_y) / 2, z + 0.16, lip - 0.09, turn(sg, px, (y1 + hearth_y) / 2), 2 + sg)
+    # An arched pit for the ash, a red breath in it.
+    arch_ = [(-0.42, z + 0.16), (0.42, z + 0.16), *[(math.cos(k) * 0.42, z + 0.3 + math.sin(k) * 0.3) for k in np.linspace(0, math.pi, 9)]]
+    extrude(s, arch_, at(fx, hearth_y - 0.045), 0.004, c(0x120D0C), back=False)
+    for i in range(9):
+        k0, k1 = math.pi * i / 9 + 0.02, math.pi * (i + 1) / 9 - 0.02
+        extrude(s, [(math.cos(k) * w * 1.4, z + 0.3 + math.sin(k) * w) for k, w in ((k0, 0.3), (k1, 0.3), (k1, 0.4), (k0, 0.4))], at(fx, hearth_y - 0.05), 0.07, (*shade(srgb(0xB39B7E), 0.85 + 0.1 * (i % 3)), 0.1))
+    for i in range(12):
+        e = rnd.uniform(0.02, 0.045)
+        raw_spin(g if i % 3 == 0 else s, [(0.001, 0), (e, e * 0.4), (0.001, e)], 5, (0.85, 0.16, 0.03, 0.5) if i % 3 == 0 else c(0x2A2322), (fx + rnd.uniform(-0.3, 0.3), hearth_y - 0.09 + rnd.uniform(-0.04, 0.02), z + 0.17), smooth_=False)
+    # The kerb: worn stones, lower where the iron goes in.
+    n = 8
+    for i in range(n):
+        u0, u1 = a - 0.06 + (b - a + 0.12) * i / n, a - 0.06 + (b - a + 0.12) * (i + 1) / n
+        mid = 2 <= i <= 5
+        raw_box(s, u0 + 0.006, u1 - 0.006, hearth_y - 0.09, hearth_y + 0.2, lip - 0.09, lip + (0.0 if mid else 0.07), (*shade(srgb(0xA8967E), rnd.uniform(0.8, 1.05)), 0.1), 0.03)
+    for sg in (-1, 1):
+        raw_box(s, fx + sg * 1.56, fx + sg * 1.25, hearth_y + 0.2, y1, lip - 0.09, lip + 0.07, (*srgb(0x97866F), 0.1), 0.03)
+    quad(s, (a, hearth_y, lip - 0.06), (b, hearth_y, lip - 0.06), (b, y1, lip - 0.06), (a, y1, lip - 0.06), c(0x1D1614), (0, 0, 1))
+    coals(r, fx - 1.12, fx + 1.12, hearth_y + 0.22, y1 - 0.2, lip - 0.03, 330)
+    quad(g, (fx - 0.75, hearth_y + 0.42, lip - 0.02), (fx + 0.75, hearth_y + 0.42, lip - 0.02), (fx + 0.75, y1 - 0.4, lip - 0.02), (fx - 0.75, y1 - 0.4, lip - 0.02), (0.95, 0.24, 0.04, 0.5), (0, 0, 1))
+    for i, (dx, dy, k) in enumerate(((-0.52, 0.72, 0.3), (-0.3, 0.9, 0.46), (-0.08, 0.72, 0.62), (0.14, 0.94, 0.55), (0.34, 0.7, 0.42), (0.56, 0.86, 0.3), (0.02, 1.05, 0.5), (-0.68, 0.96, 0.24), (0.72, 1.02, 0.25), (-0.18, 0.55, 0.26), (0.24, 0.52, 0.24))):
+        flame(g, fx + dx, hearth_y + dy, lip + 0.08, k, i)
+    # Irons that lie in the heat, their ends already red.
+    for dx, turned in ((0.62, 0.12), (0.8, 0.2)):
+        raw_stick(s, (fx + dx + turned, hearth_y - 0.45, lip + 0.1), (fx + dx, hearth_y + 0.45, lip + 0.09), 0.03, 0.022, c(0x3E4148))
+        raw_stick(g, (fx + dx, hearth_y + 0.45, lip + 0.09), (fx + dx - 0.06, hearth_y + 0.75, lip + 0.1), 0.03, 0.022, (1.0, 0.36, 0.07, 0.5))
+    # Firebrick behind, black with soot toward the flue; the two cheeks.
+    bricks(s, fx - 1.06, fx + 1.06, lip - 0.05, 2.5, at(0, y1 - 0.02), 5, sooty=(1.25, 2.3))
+    for sg in (-1, 1):
+        ca, cb = sorted((fx + sg * 1.06, fx + sg * 1.5))
+        bricks(s, ca, cb, lip + 0.07, 2.36, at(0, y1 - 0.72), 7 + sg)
+        bricks(s, -0.36, 0.36, lip + 0.07, 2.36, turn(-90 * sg, fx + sg * 1.06, y1 - 0.36), 9 + sg)
+        bricks(s, -0.36, 0.36, lip + 0.07, 2.36, turn(90 * sg, fx + sg * 1.5, y1 - 0.36), 12 + sg)
+    # The hood.
+    iron, edge = c(0x4B464A), c(0x6E6A6E)
+    ring = lambda w, front, zz: [(fx - w, front, zz), (fx + w, front, zz), (fx + w, y1, zz), (fx - w, y1, zz)]
+    levels = [(1.66, hearth_y - 0.02, 2.32), (1.66, hearth_y - 0.02, 2.5), (1.2, hearth_y + 0.42, 3.0), (0.86, hearth_y + 0.7, 3.5), (0.74, hearth_y + 0.78, zt)]
+    for (w0, f0, za), (w1, f1, zb) in zip(levels, levels[1:]):
+        p, q = ring(w0, f0, za), ring(w1, f1, zb)
+        for i, nn in ((0, (0, -1, 0.5)), (1, (1, 0, 0.5)), (3, (-1, 0, 0.5))):
+            j = (i + 1) % 4
+            # In plates, each beaten a little differently.
+            for e in range(4):
+                lerp_ = lambda A, B, u: tuple(np.array(A) + (np.array(B) - np.array(A)) * u)
+                quad(s, lerp_(p[i], p[j], e / 4), lerp_(p[i], p[j], (e + 1) / 4), lerp_(q[i], q[j], (e + 1) / 4), lerp_(q[i], q[j], e / 4), (*shade(iron[:3], rnd.uniform(0.86, 1.16)), 0.0), nn)
+    quad(s, *ring(1.64, hearth_y, 2.33), SOOT, (0, 0, -1))
+    for zz in (2.32, 2.48):
+        raw_box(s, fx - 1.69, fx + 1.69, hearth_y - 0.06, hearth_y + 0.0, zz, zz + 0.05, edge, 0.012)
+        for sg in (-1, 1):
+            raw_box(s, fx + sg * 1.64, fx + sg * 1.7, hearth_y - 0.06, y1, zz, zz + 0.05, edge, 0.012)
+    for i in range(15):
+        raw_spin(s, [(0.02, -0.008), (0.014, 0.012), (0.001, 0.018)], 6, c(0x8A8488), (fx - 1.55 + i * 3.1 / 14, hearth_y - 0.03, 2.425))
+    for px, py in ((fx - 1.66, hearth_y + 0.05), (fx + 1.66, hearth_y + 0.05)):
+        raw_stick(s, (px, py, lip + 0.05), (px, py, 2.34), 0.07, 0.07, iron)
+        raw_box(s, px - 0.07, px + 0.07, py - 0.07, py + 0.07, lip - 0.03, lip + 0.1, edge, 0.01)
+        castle.horn(s, (px, py - 0.02, 2.52), (math.copysign(1, px - fx), -0.35), 0.62, 0.085, IVORY, 0.55, 6)
+    makers_mark(s, at(fx, hearth_y + 0.17, 2.84) @ np.array([[1, 0, 0, 0], [0, math.cos(-0.72), -math.sin(-0.72), 0], [0, math.sin(-0.72), math.cos(-0.72), 0], [0, 0, 0, 1.0]]), 0.3)
+    hall.solid(a, b, hearth_y - 0.05, y1, z, lip + 0.5)
+    hall.solid(fx - 1.66, fx + 1.66, hearth_y - 0.02, y1, 2.34, zt)
+
+    # The bellows: two pear-shaped boards, leather in folds between them, the nose into the side of the hearth; a pole to work it by.
+    def pear(k, zz, lift=0.0):
+        out = []
+        for i in range(20):
+            e = i * math.tau / 20
+            u = math.cos(e)
+            w = 0.46 * math.sin(e) * (1 - 0.34 * u) * k
+            # The wide end opens, the nose is the hinge.
+            out.append((0.72 * u * (k if u < 0 else 1), w, zz + lift * (1 - u) / 2))
+        return out
+
+    q = Soup()
+    lift = 0.42
+    folds = 5
+    rows, cols = [], []
+    for i in range(folds * 2 + 1):
+        u = i / (folds * 2)
+        rows.append(pear(1.0 if i % 2 == 0 else 0.86, 0.06 + 0.02 * u, lift * u))
+        cols.append(c(0x8A5636 if i % 2 == 0 else 0x4E2C1C))
+    loft(q, rows, cols, False)
+    for base, up in ((0.0, 0.0), (0.085, lift)):
+        rows = [pear(1.06, base, up), pear(1.06, base + 0.05, up)]
+        loft(q, rows, wood(HONEY if base else OAK))
+    for i in range(20):
+        p = pear(1.065, 0.11, lift)[i]
+        raw_spin(q, [(0.014, -0.008), (0.001, 0.012)], 6, GILT, p)
+    raw_box(q, -0.3, 0.3, -0.05, 0.05, 0.36, 0.42, wood(DARK), 0.01)
+    tube(q, [(0.66, 0, 0.07), (0.86, 0, 0.07), (1.12, 0, 0.09)], [0.1, 0.07, 0.045], 10, c(0x6C7079))
+    bx, by, bz = -5.42, 5.35, z + 0.72
+    s.merge(q, at(bx, by, bz))
+    for px in (bx - 0.5, bx + 0.5):
+        for sg in (-1, 1):
+            raw_box(s, px - 0.05, px + 0.05, by + sg * 0.34 - 0.05, by + sg * 0.34 + 0.05, z, bz, wood(OAK, GZ), 0.012)
+        raw_box(s, px - 0.05, px + 0.05, by - 0.42, by + 0.42, bz - 0.09, bz, wood(DARK, GY), 0.012)
+    raw_stick(s, (bx - 1.0, by - 0.1, 2.28), (bx + 0.95, by - 0.55, 2.0), 0.06, 0.07, wood(HONEY))
+    raw_stick(s, (bx - 0.45, by - 0.22, 2.2), (bx - 0.45, by - 0.1, zt - 0.2), 0.02, 0.02, IRON)
+    raw_stick(s, (bx - 0.92, by - 0.1, 2.26), (bx - 0.66, by, bz + 0.5), 0.014, 0.014, IRON)
+    raw_spin(s, [(0.001, -0.04), (0.04, 0), (0.001, 0.04)], 8, wood(OAK), (bx + 0.95, by - 0.55, 1.98))
+    hall.solid(bx - 0.82, bx + 1.1, by - 0.48, by + 0.48, z, z + 1.35)
+
+    # Coal in a bin of planks, a shovel in it.
+    kx, ky = -6.36, 4.2
+    for sg in (-1, 1):
+        for i in range(3):
+            raw_box(s, kx - 0.42, kx + 0.42, ky + sg * 0.44 - 0.025, ky + sg * 0.44 + 0.025, z + 0.02 + i * 0.17, z + 0.18 + i * 0.17, wood(OAK, GX, rnd.uniform(0.7, 1.0)), 0.01)
+            raw_box(s, kx + sg * 0.42 - 0.025, kx + sg * 0.42 + 0.025, ky - 0.44, ky + 0.44, z + 0.02 + i * 0.17, z + 0.18 + i * 0.17, wood(OAK, GY, rnd.uniform(0.7, 1.0)), 0.01)
+    quad(s, (kx - 0.4, ky - 0.42, z + 0.36), (kx + 0.4, ky - 0.42, z + 0.36), (kx + 0.4, ky + 0.42, z + 0.36), (kx - 0.4, ky + 0.42, z + 0.36), c(0x171416), (0, 0, 1))
+    coals(r, kx - 0.4, kx + 0.4, ky - 0.42, ky + 0.42, z + 0.38, 70, 8, False)
+    for i in range(7):
+        raw_spin(s, [(0.001, -0.03), (0.05, 0), (0.001, 0.045)], 5, c(0x241F22), (kx + 0.55 + rnd.uniform(-0.05, 0.25), ky - 0.2 + rnd.uniform(-0.3, 0.3), z + 0.03), smooth_=False)
+    raw_stick(s, (kx + 0.12, ky - 0.1, z + 0.5), (kx - 0.3, ky + 0.2, z + 1.5), 0.032, 0.032, wood(HONEY, GZ))
+    hall.solid(kx - 0.45, kx + 0.45, ky - 0.47, ky + 0.47, z, z + 0.6)
+
+    # His anvil.
+    anvil(s, -4.35, 2.2, z, 1.566, 24)
+    hall.solid(-4.78, -3.9, 1.85, 2.5, z, 1.54)
+
+    # What he stands on to reach it, a step at its back; the quenching tub; the keg he sits on. Their places: `FORGE`.
+    deg = math.radians(24)
+    ox, oy = -4.35 - 0.56 * math.sin(deg), 2.2 + 0.56 * math.cos(deg)
+    q = Soup()
+    for i, px in enumerate((-0.31, 0, 0.31)):
+        raw_box(q, px - 0.149, px + 0.149, -0.31, 0.47, 0.45, 0.54, wood(HONEY, GY, (0.86, 0.95, 0.8)[i]), 0.014)
+    for py in (0.36, -0.2):
+        raw_box(q, -0.45, 0.45, py - 0.08, py + 0.08, 0, 0.45, wood(OAK), 0.02)
+    for px in (-0.46, 0.46):
+        raw_box(q, px - 0.012, px + 0.012, -0.32, 0.48, 0.455, 0.525, IRONS, 0.004)
+    raw_box(q, -0.4, 0.4, 0.48, 0.8, 0.2, 0.27, wood(HONEY, GX, 0.85), 0.014)
+    for px in (-0.34, 0.34):
+        raw_box(q, px - 0.04, px + 0.04, 0.5, 0.78, 0, 0.2, wood(OAK, GZ), 0.012)
+    s.merge(q, at(ox, oy, z, 24))
+
+    def staves(px, py, high, rr, belly, top_):
+        prof = [(rr * (0.96 + belly * math.sin(math.pi * u)), high * u) for u in np.linspace(0, 1, 7)]
+        raw_spin(s, [*prof, (rr * 0.88, high), (rr * 0.88, high - 0.04)], 18, wood(HONEY, GZ, 0.9), (px, py, z))
+        for u in (0.12, 0.3, 0.72, 0.88):
+            e = rr * (0.96 + belly * math.sin(math.pi * u))
+            raw_spin(s, [(e + 0.003, high * u - 0.018), (e + 0.01, high * u), (e + 0.003, high * u + 0.018)], 18, IRONS, (px, py, z))
+        raw_spin(s, [(rr * 0.89, high - 0.02), (0.001, high - 0.018)], 18, top_, (px, py, z))
+
+    staves(-5.62, 2.95, 0.84, 0.3, 0.13, c(0x3C6274))
+    staves(-1.75, 1.75, 0.46, 0.25, 0.17, wood(OAK))
+
+    # Tools on the left wall: tongs of every kind, hammers by weight, files and chisels below.
+    ty0, ty1 = 1.0, 3.3
+    raw_box(s, x0, x0 + 0.05, ty0, ty1, 1.35, 2.72, wood(OAK, GY), 0.015)
+    for zz in (1.35, 2.0, 2.66):
+        raw_box(s, x0 + 0.03, x0 + 0.09, ty0 - 0.05, ty1 + 0.05, zz, zz + 0.07, wood(DARK, GY), 0.012)
+    wallm = lambda py, zz: turn(90, x0 + 0.1, py, zz)
+    for i in range(9):
+        py = ty0 + 0.16 + i * 0.245
+        raw_stick(s, (x0 + 0.05, py, 2.6), (x0 + 0.14, py, 2.62), 0.016, 0.016, IRON)
+        pincers(s, wallm(py, 2.6), 0.44 + 0.05 * (i % 3), 0.11, i % 3)
+    for i in range(8):
+        py = ty0 + 0.2 + i * 0.27
+        maul(s, wallm(py, 1.9), (0, 1, 2, 0, 3, 1, 0, 2)[i], 0.95 + 0.1 * (i % 2))
+        raw_stick(s, (x0 + 0.05, py - 0.035, 1.845), (x0 + 0.15, py - 0.035, 1.845), 0.014, 0.014, IRON)
+        raw_stick(s, (x0 + 0.05, py + 0.035, 1.845), (x0 + 0.15, py + 0.035, 1.845), 0.014, 0.014, IRON)
+
+    # The grindstone under them: a wheel of sandstone in its trough, a treadle.
+    q = Soup()
+    raw_box(q, -0.52, 0.52, -0.17, 0.17, 0.3, 0.44, wood(OAK), 0.02)
+    quad(q, (-0.46, -0.13, 0.442), (0.46, -0.13, 0.442), (0.46, 0.13, 0.442), (-0.46, 0.13, 0.442), c(0x4A7488), (0, 0, 1))
+    for px in (-0.44, 0.44):
+        for sg in (-1, 1):
+            raw_stick(q, (px * 1.15, sg * 0.26, 0), (px * 0.8, sg * 0.15, 0.42), 0.07, 0.07, wood(DARK, GZ))
+    for sg in (-1, 1):
+        raw_stick(q, (0, sg * 0.15, 0.4), (0, sg * 0.15, 0.82), 0.08, 0.06, wood(OAK, GZ))
+    wh = Soup()
+    raw_spin(wh, [(0.05, -0.065), (0.35, -0.065), (0.37, -0.05), (0.372, 0.0), (0.37, 0.05), (0.35, 0.065), (0.05, 0.065)], 26, (*srgb(0xB9A88C), 0.1))
+    raw_spin(wh, [(0.03, -0.24), (0.03, 0.24)], 8, IRON)
+    raw_spin(wh, [(0.09, -0.075), (0.09, 0.075)], 10, c(0x5A5F69))
+    q.merge(wh, np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0.76], [0, 0, 0, 1.0]]))
+    tube(q, [(0, 0.24, 0.76), (0.12, 0.25, 0.76), (0.12, 0.36, 0.76)], 0.016, 6, IRON)
+    raw_stick(q, (-0.35, 0.27, 0.06), (0.4, 0.27, 0.14), 0.12, 0.03, wood(HONEY))
+    s.merge(q, at(-6.2, 1.35, z, 90))
+    hall.solid(-6.55, -5.85, 0.8, 1.9, z, z + 1.14)
+
+    # The bench along the back wall to the right of the fire: a vice, files, a blade half done; over it helmets.
+    wx0, wx1, wy = 0.02, 1.78, 5.24
+    for i in range(3):
+        raw_box(s, wx0, wx1, wy + 0.27 * i + 0.004, wy + 0.27 * (i + 1) - 0.004, z + 0.82, z + 0.91, wood(HONEY, GX, rnd.uniform(0.75, 0.98)), 0.014)
+    for px in (wx0 + 0.12, wx1 - 0.12):
+        for py in (wy + 0.1, y1 - 0.14):
+            raw_box(s, px - 0.06, px + 0.06, py - 0.06, py + 0.06, z, z + 0.82, wood(OAK, GZ), 0.015)
+    raw_box(s, wx0 + 0.1, wx1 - 0.1, wy + 0.08, y1 - 0.1, z + 0.24, z + 0.29, wood(OAK), 0.012)
+    raw_box(s, wx0 + 0.06, wx1 - 0.06, wy + 0.02, wy + 0.06, z + 0.66, z + 0.82, wood(OAK), 0.012)
+    wt = z + 0.91
+    for i in range(7):
+        raw_stick(s, (wx0 + 0.25, wy + 0.2 + 0.07 * i, z + 0.32), (wx1 - 0.35, wy + 0.22 + 0.07 * i, z + 0.32), 0.045, 0.045, c((0x6A5F5C, 0x5A5F69, 0x77604F)[i % 3]))
+    vice = Soup()
+    raw_box(vice, -0.06, 0.06, -0.1, 0.16, 0, 0.06, IRONS, 0.01)
+    loft(vice, [slab(-0.05, 0.05, 0.05, 0.06, 0.015), slab(-0.04, 0.04, 0.04, 0.15, 0.015), slab(-0.085, 0.085, 0.045, 0.2, 0.015), slab(-0.085, 0.085, 0.03, 0.25, 0.01)], [IRONS, IRONS, c(0x6C7079), c(0xA9B0BA)])
+    raw_box(vice, -0.085, 0.085, -0.13, -0.075, 0.12, 0.25, c(0x6C7079), 0.012)
+    raw_stick(vice, (0, -0.3, 0.13), (0, 0.05, 0.13), 0.035, 0.035, c(0x8A909A))
+    raw_stick(vice, (-0.11, -0.28, 0.13), (0.11, -0.28, 0.13), 0.018, 0.018, c(0x8A909A))
+    s.merge(vice, at(wx0 + 0.28, wy + 0.13, wt))
+    raw_box(s, 0.7, 1.68, wy + 0.1, wy + 0.42, wt, wt + 0.008, c(0x7A2430), 0)
+    sh.sword(s, np.array([[0, 0, 1, 0.86], [-1, 0, 0, wy + 0.25], [0, -1, 0, wt + 0.03], [0, 0, 0, 1.0]]), 0.78, c(0xC9D2DC))
+    for i in range(5):
+        raw_stick(s, (0.5 + i * 0.07, wy + 0.5, wt + 0.012), (0.53 + i * 0.07, wy + 0.72, wt + 0.012), 0.018, 0.014, c(0x8A909A))
+        raw_stick(s, (0.487 + i * 0.07, wy + 0.4, wt + 0.014), (0.5 + i * 0.07, wy + 0.5, wt + 0.014), 0.03, 0.03, wood((HONEY, OAK)[i % 2], GY))
+    candle(r, 1.62, y1 - 0.2, wt, 1.3)
+    for i in range(3):
+        tube(s, [(1.15 + i * 0.1 + math.cos(k) * 0.055, wy + 0.62 + math.sin(k) * 0.07, wt + 0.012 + 0.012 * i) for k in np.linspace(math.pi * 0.8, math.pi * 2.2, 9)], 0.012, 5, c(0x6C7079))
+    hall.solid(wx0 - 0.04, wx1 + 0.04, wy - 0.04, y1, z, z + 0.95)
+    for zz, kinds in ((2.02, (0, 1, 2)), (2.66, (2, 0, 1))):
+        raw_box(s, 0.0, 1.7, y1 - 0.36, y1 - 0.02, zz - 0.05, zz, wood(HONEY), 0.014)
+        for px in (0.14, 1.56):
+            tube(s, [(px, y1 - 0.03, zz - 0.3), (px, y1 - 0.12, zz - 0.12), (px, y1 - 0.32, zz - 0.06)], 0.016, 5, IRON)
+        for i, kind in enumerate(kinds):
+            helmet(s, 0.3 + i * 0.54, y1 - 0.2, zz, (-8, 4, 10)[i], kind, 1.02)
+    # Water beside the fire, tongs on its rim; the bar stock that waits.
+    raw_spin(s, [(0.27, 0), (0.33, 0.2), (0.355, 0.42), (0.33, 0.64), (0.27, 0.84), (0.245, 0.84), (0.25, 0.74)], 16, wood(HONEY, GZ, 0.85), (-0.65, 5.3, z))
+    for zz in (0.08, 0.26, 0.56, 0.74):
+        e = 0.27 + 0.09 * math.sin(math.pi * zz / 0.84)
+        raw_spin(s, [(e + 0.006, zz), (e + 0.012, zz + 0.02), (e + 0.008, zz + 0.05)], 16, IRONS, (-0.65, 5.3, z))
+    raw_spin(s, [(0.25, 0.74), (0.001, 0.745)], 16, c(0x3E6678), (-0.65, 5.3, z))
+    hall.solid(-1.0, -0.3, 4.95, 5.65, z, z + 0.84)
+    for i in range(6):
+        raw_stick(s, (-0.95 + 0.11 * i, y1 - 0.32 + 0.03 * (i % 2), z), (-1.02 + 0.12 * i, y1 - 0.04, z + 1.75 + 0.12 * (i % 3)), 0.03, 0.03, c((0x6A5F5C, 0x5A5F69)[i % 2]))
+
+    # Finished blades along the right wall: a rack of carved oak, every sword in its notch; two shields over it.
+    ry0, ry1 = 1.5, 3.3
+    for py in (ry0, ry1):
+        raw_box(s, x1 - 0.42, x1 - 0.05, py - 0.05, py + 0.05, z, z + 0.1, wood(DARK), 0.015)
+        raw_box(s, x1 - 0.2, x1 - 0.1, py - 0.05, py + 0.05, z, z + 1.5, wood(OAK, GZ), 0.015)
+        castle.horn(s, (x1 - 0.15, py, z + 1.48), (0, math.copysign(1, py - 2.4)), 0.26, 0.045, IVORY, 0.5, 5)
+    for zz, dx in ((0.18, 0.36), (1.18, 0.24)):
+        raw_box(s, x1 - dx - 0.05, x1 - 0.1, ry0, ry1, z + zz, z + zz + 0.07, wood(HONEY, GY), 0.014)
+    for i in range(7):
+        py = ry0 + 0.2 + i * 0.235
+        long = (1.0, 1.15, 0.9, 1.25, 0.95, 1.1, 0.88)[i]
+        m = turn(-90, x1 - 0.33, py, z + 0.26 + long)
+        m[:3, 2] *= -1
+        m[0, 2] = -0.07
+        sh.sword(s, m, long, c((0xC3CAD2, 0xD3DAE2, 0xAEB8C6)[i % 3]), (c(0x5B2A2A), c(0x2C3A63), c(0x3C4A2C), c(0x2A2320))[i % 4])
+    hall.solid(x1 - 0.5, x1, ry0 - 0.1, ry1 + 0.1, z, z + 1.5)
+    for py, col in ((1.95, 0x2F4A86), (2.9, 0x9C2F3C)):
+        sh.shield(s, turn(-90, x1 - 0.06, py, 2.62), 0.88, c(col))
+    # A shelf with mugs, a small cask under it, by the way to his seat.
+    sy0, sy1 = 3.85, 5.0
+    raw_box(s, x1 - 0.26, x1 - 0.01, sy0, sy1, 1.78, 1.82, wood(HONEY, GY), 0.012)
+    for py in (sy0 + 0.1, sy1 - 0.1):
+        tube(s, [(x1 - 0.02, py, 1.56), (x1 - 0.1, py, 1.7), (x1 - 0.23, py, 1.78)], 0.014, 5, IRON)
+    for i in range(6):
+        mug(s, x1 - 0.14, sy0 + 0.13 + i * 0.18, 1.82, 200 + 25 * i, 1.1, False)
+    for i in range(4):
+        raw_stick(s, (x1 - 0.1, sy0 + 0.2 + i * 0.24, 1.78), (x1 - 0.1, sy0 + 0.2 + i * 0.24, 1.72), 0.012, 0.012, IRON)
+        mug(s, x1 - 0.1, sy0 + 0.2 + i * 0.24, 1.56, 90 + 15 * i, 1.0, False)
+    lying(s, x1 - 0.62, 4.4, z + 0.52, 0.24, 0.55, 90)
+    for px in (-0.48, -0.16):
+        raw_box(s, x1 + px - 0.05, x1 + px + 0.05, 4.18, 4.62, z, z + 0.3, wood(DARK, GY), 0.012)
+    hall.solid(x1 - 0.72, x1, 4.12, 4.68, z, z + 0.78)
+
+    # His colours over the bellows, his mark on them.
+    px, py = -5.5, y1 - 0.08
+    raw_stick(s, (px - 0.72, py - 0.04, 3.72), (px + 0.72, py - 0.04, 3.72), 0.05, 0.05, GILT)
+    for sg in (-1, 1):
+        raw_spin(s, [(0.001, -0.05), (0.045, 0), (0.001, 0.05)], 8, GILT, (px + sg * 0.74, py - 0.04, 3.72))
+    for k, col, o in ((1.0, GILT, 0.0), (0.9, c(0x5A2018), 0.01), (0.78, c(0x7E2C1E), 0.016)):
+        w = 0.62 * k
+        low = 1.98 + (1 - k) * 0.6
+        extrude(s, [(-w, 3.7), (-w, low), (-w * 0.5, low + 0.16), (0, low - 0.04), (w * 0.5, low + 0.16), (w, low), (w, 3.7)], at(px, py - 0.05 - o), 0.006, col, back=False)
+    makers_mark(s, at(px, py - 0.08, 2.95), 0.4)
+
+    # From the beams: chains with hooks, a string of horseshoes, lanterns.
+    for px, py, long in ((-4.9, 3.6, 1.0), (-0.9, 3.4, 0.8), (-3.9, 1.0, 0.7)):
+        for i in range(int(long / 0.07)):
+            zz = zt - 0.24 - i * 0.07
+            tube(s, [(px + (math.cos(k) * 0.018 if i % 2 else 0), py + (0 if i % 2 else math.cos(k) * 0.018), zz + math.sin(k) * 0.042) for k in np.linspace(0, math.tau, 7)], 0.006, 4, c(0x5A5F69))
+        zz = zt - 0.24 - long
+        tube(s, [(px, py, zz), (px, py, zz - 0.06), (px + 0.05, py, zz - 0.12), (px + 0.02, py, zz - 0.17), (px - 0.04, py, zz - 0.13)], [0.012, 0.012, 0.014, 0.012, 0.004], 6, c(0x6C7079))
+    lantern(r, -0.55, 2.6, 2.95, zt - 0.2, k=1.2, power=0.65)
+    lantern(r, -5.6, 2.1, 2.95, zt - 0.2, k=1.2, power=0.6)
+    # The fire's light: on the floor before it, up the walls, under the beams; by day the street's comes in at the front.
+    r.lamp(fx, hearth_y + 0.25, 1.5, 6.4, 2.1, (1.0, 0.5, 0.21), 1)
+    r.lamp(fx, hearth_y - 1.0, 1.0, 4.2, 0.9, (1.0, 0.46, 0.18), 1)
+    r.lamp(-4.9, 3.0, 2.3, 3.8, 0.3, (1.0, 0.56, 0.27), 1)
+    r.lamp(0.6, 4.3, 2.3, 3.6, 0.55)
+    r.lamps.append([-2.6, 2.7, -0.3, 7.0, 1.35, 1.5, 1.68, 2])
 
 
 def holds():

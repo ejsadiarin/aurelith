@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FORGE } from './smithWork';
 
-/** What Borin works with (#285): hammer, tongs, mug, his block, tub and keg, and what flies when the hammer lands. */
+/** What Borin works with (#285): hammer, tongs and mug, and what flies when the hammer lands. What stands about him is the shop's (caldrath_rooms.py). */
 type Part = [geometry: THREE.BufferGeometry, colour: number, at?: readonly [number, number, number], turn?: readonly [number, number, number], shine?: number];
 
-const WOOD = 0x8a5e3a, OAK = 0x5b3d29, IRON = 0x565c69, STEEL = 0xaab2bf, BRASS = 0xcf9a3f, HIDE = 0x4c2c20;
+const WOOD = 0x8a5e3a, IRON = 0x565c69, STEEL = 0xaab2bf, BRASS = 0xcf9a3f, HIDE = 0x4c2c20;
 
 /** One mesh with the attributes of the weapons' cel surface (`CelKit.look`): a colour, and how much it shines. */
 function welded(parts: readonly Part[]): THREE.BufferGeometry {
@@ -65,63 +64,6 @@ export const mug = (): THREE.BufferGeometry => welded([
   [rod(0.043, 0.043, 0.012, 12), 0xf6ead0, [0, 0.095, 0]],
   [new THREE.TorusGeometry(0.036, 0.009, 6, 12), WOOD, [0, 0.03, 0.075], [0, Math.PI / 2, 0]],
 ]);
-
-/** What stands about for him: in the shop's own space. */
-export function furniture(): THREE.BufferGeometry {
-  const { anvil, back, block, floor, tub, keg } = FORGE;
-  const [bx, bz] = [anvil.x - back * Math.sin(anvil.turn), anvil.z - back * Math.cos(anvil.turn)];
-  const parts: Part[] = [];
-  const turned = (x: number, z: number): [number, number] => [bx + x * Math.cos(anvil.turn) + z * Math.sin(anvil.turn), bz - x * Math.sin(anvil.turn) + z * Math.cos(anvil.turn)];
-  // The block: three thick planks on two sleepers, bound in iron, a step at its back.
-  for (const x of [-0.31, 0, 0.31]) {
-    const [px, pz] = turned(x, -0.08);
-    parts.push([box(0.298, 0.09, 0.78), x ? WOOD : 0x7c5434, [px, floor + block - 0.045, pz], [0, anvil.turn, 0]]);
-  }
-  for (const z of [-0.36, 0.2]) {
-    const [px, pz] = turned(0, z);
-    parts.push([box(0.9, block - 0.09, 0.16), OAK, [px, floor + (block - 0.09) / 2, pz], [0, anvil.turn, 0]]);
-  }
-  for (const x of [-0.45, 0.45]) {
-    const [px, pz] = turned(x, -0.08);
-    parts.push([box(0.02, 0.07, 0.8), IRON, [px, floor + block - 0.05, pz], [0, anvil.turn, 0], 0.4]);
-  }
-  const [sx, sz] = turned(0, -0.64);
-  parts.push([box(0.8, block / 2, 0.32), OAK, [sx, floor + block / 4, sz], [0, anvil.turn, 0]]);
-  const staves = (x: number, z: number, high: number, r: number, belly: number, top: number): void => {
-    const g = new THREE.CylinderGeometry(r, r * 0.94, high, 14, 4);
-    const p = g.getAttribute('position');
-    for (let i = 0; i < p.count; i++) {
-      const k = 1 + belly * (1 - (p.getY(i) / (high / 2)) ** 2);
-      p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
-    }
-    g.computeVertexNormals();
-    parts.push([g, WOOD, [x, floor + high / 2, z]]);
-    for (const y of [0.16, 0.84]) parts.push([rod(r * (1 + belly * 0.62), r * (1 + belly * 0.62), 0.035, 14), IRON, [x, floor + high * y, z], [0, 0, 0], 0.4]);
-    parts.push([rod(r * 0.88, r * 0.88, 0.02, 14), top, [x, floor + high + 0.002, z]]);
-  };
-  staves(tub.x, tub.z, tub.high, 0.3, 0.07, 0x31586f);
-  staves(keg.x, keg.z, keg.high, 0.25, 0.1, OAK);
-  return welded(parts);
-}
-
-/** The shop is modelled with a hot bar and a hammer lying on its anvil (`smith()` in caldrath_shops.py): both are in his hands now. `shop`: whatever holds its meshes. */
-export function clearAnvil(shop: THREE.Object3D): void {
-  const { anvil, top } = FORGE;
-  shop.traverse((o) => {
-    const low = o.name === 'cd-shop-smith-glass' ? top - 0.02 : o.name === 'cd-shop-smith' ? top + 0.012 : null;
-    const { geometry } = o as THREE.Mesh;
-    const index = geometry?.getIndex();
-    if (low === null || !index) return;
-    const p = geometry.getAttribute('position');
-    const lies = (i: number): boolean => {
-      const v = index.getX(i);
-      return p.getY(v) > low && p.getY(v) < top + 0.3 && Math.abs(p.getX(v) - anvil.x) < 1.1 && Math.abs(p.getZ(v) - anvil.z) < 0.65;
-    };
-    const kept: number[] = [];
-    for (let i = 0; i < index.count; i += 3) if (!(lies(i) && lies(i + 1) && lies(i + 2))) kept.push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
-    if (kept.length < index.count) geometry.setIndex(kept);
-  });
-}
 
 const SPARKS = 56;
 const PUFFS = 12;

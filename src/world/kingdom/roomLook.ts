@@ -53,6 +53,13 @@ const WOOD = /* glsl */ `
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.42, 0.38), near * smoothstep(0.8, 0.9, maNoise(q * vec2(1.7, 5.2) + 9.0)));
     diffuseColor.rgb *= 0.9 + 0.2 * maNoise(q * 1.3 + 4.0);
   }
+  // Hewn flags (8/255): clouded, pitted, rubbed smooth where one walks.
+  if (vMaA > 0.03 && vMaA < 0.033) {
+    vec2 q = vMaP.xz;
+    float near = exp(-length(vViewPosition) * 0.09);
+    float pits = smoothstep(0.64, 0.8, maNoise(q * 17.0)) * smoothstep(0.35, 0.6, maNoise(q * 2.3 + 9.0));
+    diffuseColor.rgb *= (0.74 + 0.5 * maFbm(q * 1.7)) * (1.0 - 0.3 * pits * near) * (1.0 + (maNoise(q * 46.0) - 0.5) * 0.22 * near);
+  }
 `;
 
 /**
@@ -79,7 +86,7 @@ export function roomStone(kind: RoomKind): THREE.MeshStandardMaterial {
       .replace('void main() {', `${PARS}\nvoid main() {`)
       .replace('#include <lights_physical_fragment>', `${WOOD}\n  totalEmissiveRadiance = diffuseColor.rgb * roomLight(vMaP, normalize(vMaN));\n#include <lights_physical_fragment>`);
   };
-  material.customProgramCacheKey = () => 'aurelith-room-1';
+  material.customProgramCacheKey = () => 'aurelith-room-2';
   return material;
 }
 
@@ -89,6 +96,8 @@ export function roomGlow(): THREE.MeshBasicMaterial {
   material.name = 'room-glow';
   material.onBeforeCompile = (shader) => {
     shader.uniforms.rmNow = roomNow;
+    // By night the eye is wide open: a fire as bright as by day would burn out to white.
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 rmNow;').replace('#include <color_fragment>', '#include <color_fragment>\n  if (vColor.a < 0.6) diffuseColor.rgb *= mix(vec3(0.88, 0.76, 0.6), vec3(1.0), rmNow.x);');
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 rmNow;').replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
       if (color.a < 0.6 && abs(color.a - 0.5) > 0.02) {
         float big = step(0.5, color.a);
@@ -99,7 +108,7 @@ export function roomGlow(): THREE.MeshBasicMaterial {
         transformed.y += up * 1.6 * sin(own * 1.7);
       }`);
   };
-  material.customProgramCacheKey = () => 'aurelith-room-glow-1';
+  material.customProgramCacheKey = () => 'aurelith-room-glow-2';
   return material;
 }
 
