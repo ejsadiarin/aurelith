@@ -14,7 +14,7 @@ export const fireTime = { value: 0 };
 interface Part { min: number[]; max: number[]; tris: number[] }
 
 /** Warm, and taller than broad: embers, lamp glass and coals lie flat or are paler, and stay. */
-const burns = (r: number, g: number, b: number): boolean => r > 0.85 && g > 0.1 && g < 0.9 && b < 0.45 && b < g;
+const burns = (r: number, g: number, b: number): boolean => r > 0.75 && g > 0.05 && g < 0.95 && b < 0.65 * g;
 
 /** Flames out of a model: the mesh without them, and where they stood. Skins within one another are one flame, and so are tongues that touch. */
 export function liftFlames(geometry: THREE.BufferGeometry, least = 0.02): { left: THREE.BufferGeometry; flames: Flame[] } {
@@ -76,6 +76,12 @@ export function liftFlames(geometry: THREE.BufferGeometry, least = 0.02): { left
     }
   }
   if (!groups.length) return { left: geometry, flames: [] };
+  // Tongues that lean too far to count as tall, but stand in a fire: they belong to it. Coals are far smaller than their fire.
+  const middles = groups.map((g) => ({ ...g, h: g.max[1] - g.min[1] }));
+  for (const { min, max, tris } of parts.values()) {
+    if (taken.has(tris[0])) continue;
+    if (middles.some((g) => max[1] - min[1] > 0.25 * g.h && [0, 1, 2].every((j) => min[j] < g.max[j] && max[j] > g.min[j]))) for (const t of tris) taken.add(t);
+  }
   const rest: number[] = [];
   for (let t = 0; t < count; t += 3) if (!taken.has(t)) rest.push(at(t), at(t + 1), at(t + 2));
   const left = geometry.clone();
@@ -131,13 +137,27 @@ const FRAGMENT = /* glsl */ `
     float tongue = noise( vec2( u * 5.6, y * 1.7 - t * 2.1 ) );
     float torn = noise( vec2( u * 11.0 + 3.0, y * 3.9 - t * 3.6 ) );
     float in_ = 1.0 - abs( x ) / max( half_, 0.02 );
-    float heat = in_ * 0.95 + 0.42 - 0.78 * high - tongue * ( 0.25 + 0.75 * high ) * mix( 0.5, 1.0, big ) - torn * 0.3 * big * smoothstep( 0.1, 0.8, high );
+    float heat = in_ * 0.95 + 0.42 - 0.86 * high - tongue * ( 0.25 + 0.62 * high ) * mix( 0.5, 1.0, big ) - torn * 0.3 * big * smoothstep( 0.1, 0.8, high );
     heat = min( heat, in_ * 2.4 );
-    heat *= smoothstep( -0.08, 0.05, y );
+    /* A broad fire is a row of tongues: each climbs, leans, tears off and goes out above the rest. */
+    float row = smoothstep( 0.42, 0.8, vFire.y );
+    float place = clamp( 1.0 - x * x, 0.0, 1.0 );
+    float n1 = noise( vec2( u * 3.1 + 9.0, t * 0.9 ) ), n2 = noise( vec2( u * 7.3 - 2.0, t * 1.5 ) );
+    float peak = pow( 1.0 - abs( n1 * 2.0 - 1.0 ), 1.3 ) * 0.75 + ( 1.0 - abs( n2 * 2.0 - 1.0 ) ) * 0.3;
+    float top = pow( place, 0.6 ) * ( 0.3 + 0.95 * peak );
+    float rise = high / max( top, 0.03 );
+    float many = 1.06 - rise * 0.8 - tongue * ( 0.1 + 0.75 * min( rise, 1.3 ) ) - torn * 0.32 * min( rise, 1.0 );
+    /* What has torn off flies on a little. */
+    float lick = noise( vec2( u * 4.3, y * 2.3 - t * 2.6 ) ) * place - 0.55 - 0.42 * high;
+    many = max( many, lick * 2.2 * smoothstep( 0.25, 0.5, high ) );
+    many = min( many, place * 2.6 );
+    heat = mix( heat, many, row );
     float outer = smoothstep( 0.02, 0.07, heat ), mid = smoothstep( 0.2, 0.26, heat ), gold = smoothstep( 0.42, 0.5, heat ), core = smoothstep( 0.7, 0.84, heat );
     vec3 c = mix( mix( mix( vec3( 0.95, 0.13, 0.015 ), vec3( 1.25, 0.37, 0.03 ), mid ), vec3( 1.5, 0.82, 0.14 ), gold ), vec3( 1.75, 1.4, 0.62 ), core );
     vec3 cold = mix( mix( mix( vec3( 0.07, 0.16, 0.62 ), vec3( 0.2, 0.46, 1.1 ), mid ), vec3( 0.55, 0.82, 1.25 ), gold ), vec3( 1.3, 1.45, 1.65 ), core );
-    float a = outer * mix( 0.82, 1.0, mid );
+    /* No edge below: it thins out between the coals. */
+    float foot = smoothstep( -0.06, 0.16, y - row * ( 0.14 * x * x + 0.16 * torn - 0.16 ) );
+    float a = outer * mix( 0.82, 1.0, mid ) * foot;
     /* Sparks that leave a large fire. */
     vec2 cell = vec2( u * 7.0, y * 4.0 - t * 2.6 );
     vec2 in2 = fract( cell ) - 0.5;
@@ -173,7 +193,7 @@ export class Fires {
       const seed = Math.abs(Math.sin(x * 12.9898 + z * 78.233 + y * 3.7) * 43758.5453) % 1;
       foot.set([x, y, z, seed], i * 4);
       // Never a needle, never a wall; out of the logs a little, toward whoever looks.
-      size.set([THREE.MathUtils.clamp(w * 1.25, h * 0.42, h * 2.4), h * 1.08, w * 0.2], i * 3);
+      size.set([THREE.MathUtils.clamp(w * 1.12, h * 0.46, h * 2.4), h * 1.12, w * 0.2], i * 3);
       box.expandByPoint(new THREE.Vector3(x, y, z)).expandByPoint(new THREE.Vector3(x, y + h, z));
     });
     g.setAttribute('aFoot', new THREE.InstancedBufferAttribute(foot, 4));

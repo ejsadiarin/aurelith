@@ -28,7 +28,7 @@ await page.waitForFunction(() => (window as unknown as { __aurelith: { fires(): 
 const list = (await groups()).filter((g) => g.flames.length);
 console.log(list.map((g) => `${g.name} ${g.flames.length}, tallest ${g.flames[0].h.toFixed(2)} m, lowest ${g.flames[g.flames.length - 1].h.toFixed(2)} m`).join('\n'));
 const tiles: Buffer[] = [];
-for (const { name } of list.filter((g) => !/cafe|jewel|baker/.test(g.name) && (!ONLY || ONLY.split(',').some((o) => g.name.includes(o))))) {
+for (const { name } of list.filter((g) => (ONLY || !/cafe|jewel|baker/.test(g.name)) && (!ONLY || ONLY.split(',').some((o) => g.name.includes(o))))) {
   const piece = /^room-fires-(\w+)/.exec(name)?.[1];
   if (piece) {
     const s = city.find((c) => c.name === (piece === 'tavern' ? 'cd-tavern' : `cd-shop-${piece}`))!;
