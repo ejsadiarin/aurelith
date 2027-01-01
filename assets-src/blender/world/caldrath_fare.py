@@ -53,7 +53,7 @@ def loaf(s, x, y, z, k=1.0, col=(0xC98A44, 0xE2AE62), long=1.7, a=0.0, deg=0.0):
             d = min(abs(px), abs(py)) / 0.13
         else:
             t = (px * 0.5 + 0.5) * (cuts + 1) + py * lean
-            d = abs(t - round(t)) / 0.16 if 0.6 < t < cuts + 0.4 else 9
+            d = abs(t - round(t)) / 0.2 if 0.6 < t < cuts + 0.4 else 9
         return max(0.0, 1 - d)
 
     def place(u, v):
@@ -63,7 +63,7 @@ def loaf(s, x, y, z, k=1.0, col=(0xC98A44, 0xE2AE62), long=1.7, a=0.0, deg=0.0):
         r = 1 + 0.045 * math.sin(2 * b + p[0]) + 0.03 * math.sin(3 * b + p[1])
         open_ = cut(px, py) * min(1, max(0, v - 0.45) * 4)
         ridge = math.exp(-((open_ - 0.25) / 0.16) ** 2) * (open_ > 0)
-        return np.array([px * r * 0.125 * long, py * r * 0.125, 0.15 * h * (1 + 0.05 * math.sin(3 * px + p[2])) - 0.014 * open_ + 0.009 * ridge]) * k
+        return np.array([px * r * 0.125 * long, py * r * 0.125, 0.15 * h * (1 + 0.05 * math.sin(3 * px + p[2])) - 0.022 * open_ + 0.014 * ridge]) * k
 
     def paint(u, v):
         b, e = u * TAU, math.pi * (0.08 + 0.92 * v)
@@ -71,9 +71,9 @@ def loaf(s, x, y, z, k=1.0, col=(0xC98A44, 0xE2AE62), long=1.7, a=0.0, deg=0.0):
         o = cut(px, py) * min(1, max(0, v - 0.45) * 4)
         t = min(1, v * 1.25) * (0.86 + 0.2 * math.sin(4 * b + 5 * v + p[3]))
         c = dark + (pale - dark) * max(0, min(1, t))
-        return c + (crumb - c) * min(1, o * 1.5)
+        return c + (crumb - c) * min(1, o * 2.2)
 
-    skin(s, 9, 20, place, paint, CRUST, at(x, y, z, deg))
+    skin(s, *((9, 20) if cuts == 0 else (13, 34)), place, paint, CRUST, at(x, y, z, deg))
 
 
 def cake(s, x, y, z, k, cols, a=0.0):
@@ -151,7 +151,7 @@ def gown(s, x, y, z, k, col, col2, a=0.0, wide=0.36):
     lerp = lambda v: [np.interp(v * (len(rows) - 1), range(len(rows)), [q[i] for q in rows]) for i in range(3)]
 
     def chest(u, v):
-        h, rx, ry = lerp(v)
+        h, ry, rx = lerp(v)  # the shoulders lie along y: she faces +x
         return np.array([math.cos(u * TAU) * rx, math.sin(u * TAU) * ry, h])
 
     skin(s, 9, 26, chest, lambda u, v: A * (0.95 + 0.1 * math.sin(u * TAU * 9)), CLOTH, o)
@@ -167,7 +167,7 @@ def gown(s, x, y, z, k, col, col2, a=0.0, wide=0.36):
     raw_spin(s, [(0.045, 1.38), (0.04, 1.45), (0.052, 1.47), (0.04, 1.5), (0.02, 1.52), (0.026, 1.545), (0.001, 1.56)], 12, (*rgb(0x6B4429), 3 / 255), (x, y, z))
     raw_spin(s, [(0.16, 0), (0.15, 0.03), (0.03, 0.05), (0.026, 0.4)], 12, (*rgb(0x4B2E1E), 3 / 255), (x, y, z))
     for sg in (-1, 1):
-        puff = lambda u, v, sg=sg: np.array([0.0, sg * 0.165, 1.285]) + np.array([math.cos(u * TAU), 0.35 * sg * 0, math.sin(u * TAU)]) * math.sin(math.pi * (0.1 + 0.84 * v)) * (0.082 + 0.008 * math.cos(u * TAU * 9)) + np.array([0, sg * 0.14 * v, -0.1 * v])
+        puff = lambda u, v, sg=sg: np.array([0.0, sg * 0.14, 1.285]) + np.array([math.cos(u * TAU), 0.35 * sg * 0, math.sin(u * TAU)]) * math.sin(math.pi * (0.1 + 0.84 * v)) * (0.082 + 0.008 * math.cos(u * TAU * 9)) + np.array([0, sg * 0.14 * v, -0.1 * v])
         skin(s, 7, 36, puff if sg > 0 else (lambda u, v, f=puff: f(-u, v)), lambda u, v: (B if v > 0.9 else A) * (0.84 + 0.2 * math.cos(u * TAU * 9)), CLOTH, o)
 
 

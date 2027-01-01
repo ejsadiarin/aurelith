@@ -275,7 +275,7 @@ export const GATES: readonly Gate[] = [
     // #286: in and out of the tavern, the café and a shop: sits, orders, talks to the keeper, the camera under the roof.
     id: 'homes',
     script: 'homes:check',
-    triggers: ['src/world/kingdom/rooms.ts', 'src/world/kingdom/rooms.json', 'src/world/kingdom/RoomScene.ts', 'src/world/kingdom/roomLook.ts', 'src/world/kingdom/cutting.ts', 'src/world/kingdom/lodgers.ts', 'src/world/kingdom/roomVoices.ts', 'src/world/kingdom/Crowd.ts', 'src/visuals/hollow/roomClips.ts', 'src/world/anime/shelter.ts', 'src/core/CameraDirector.ts', 'src/core/EncounterDirector.ts', 'public/assets/world/caldrath-rooms.glb', 'scripts/homes-check.ts'],
+    triggers: ['src/world/kingdom/rooms.ts', 'src/world/kingdom/rooms.json', 'src/world/kingdom/RoomScene.ts', 'src/world/kingdom/roomLook.ts', 'src/world/kingdom/armourStand.ts', 'src/visuals/armour/armourLook.ts', 'src/world/kingdom/cutting.ts', 'src/world/kingdom/lodgers.ts', 'src/world/kingdom/roomVoices.ts', 'src/world/kingdom/Crowd.ts', 'src/visuals/hollow/roomClips.ts', 'src/world/anime/shelter.ts', 'src/core/CameraDirector.ts', 'src/core/EncounterDirector.ts', 'public/assets/world/caldrath-rooms.glb', 'scripts/homes-check.ts'],
     browser: true,
     parallel: true,
   },
