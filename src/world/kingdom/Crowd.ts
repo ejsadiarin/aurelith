@@ -79,6 +79,8 @@ interface Tempo {
 }
 
 interface Soul {
+  /** Their number among all. */
+  id: number;
   person: Person;
   now: Moment;
   y: number;
@@ -100,6 +102,7 @@ interface Soul {
   inHand: THREE.Object3D | null;
 }
 
+const ROOMFUL = 40;
 const WATCHES = ['hand', 'sword', 'ease'] as const;
 
 /** How far somebody turns round to whoever speaks to them: on a bench not all the way, the head does the rest (#286). */
@@ -128,6 +131,10 @@ const _eye = new THREE.Vector3();
 export class Crowd {
   readonly group = new THREE.Group();
   private readonly souls: Soul[];
+  /** #286: those one may meet outside, and those behind each door: nobody asks after them while it is shut. */
+  private readonly street: Soul[] = [];
+  private readonly lodgers = new Map<number, Soul[]>();
+  private readonly opened = new Set<number>();
   private readonly cast = new Map<Who, Cast>();
   private readonly pool = new Map<Who, AnimeHollow[]>();
   private readonly near: Soul[] = [];
@@ -146,7 +153,8 @@ export class Crowd {
       if (id !== undefined) companies.set(id, own);
       return own;
     };
-    this.souls = people.map((person) => ({
+    this.souls = people.map((person, id) => ({
+      id,
       person,
       now: { x: person.x, z: person.z, yaw: person.yaw, gone: 0, moving: false },
       y: person.y ?? ground(person.x, person.z) + PAVED,
@@ -164,6 +172,11 @@ export class Crowd {
       tone: person.rank ? toneOfRank(person.rank, new THREE.Vector4()) : toneOf(person.seed, PLAIN.has(person.who), new THREE.Vector4()),
     }));
     this.ground = ground;
+    for (const soul of this.souls) {
+      const { room } = soul.person;
+      if (room === undefined) this.street.push(soul);
+      else (this.lodgers.get(room) ?? this.lodgers.set(room, []).get(room)!).push(soul);
+    }
   }
 
   private readonly ground: (x: number, z: number) => number;
@@ -235,7 +248,8 @@ export class Crowd {
     };
     depth.customProgramCacheKey = () => 'aurelith-crowd-depth';
 
-    const many = this.souls.filter(({ person }) => person.who === who || INSTEAD[person.who] === who).length;
+    // Of those behind doors only a roomful is seen at once.
+    const many = this.street.filter(({ person }) => person.who === who || INSTEAD[person.who] === who).length + ROOMFUL;
     const source = body.geometry;
     const whole = Uint32Array.from((source.index as THREE.BufferAttribute).array).slice(0, source.groups[0]?.count ?? undefined);
     const drawings = LIGHT.map((aim, i) => {
@@ -350,7 +364,7 @@ export class Crowd {
       // Not through a wall.
       if ((soul.person.room ?? null) !== this.within) continue;
       const distance = Math.hypot(soul.now.x - x, soul.now.z - z);
-      if (distance < (best?.distance ?? reach)) best = { id: this.souls.indexOf(soul), distance };
+      if (distance < (best?.distance ?? reach)) best = { id: soul.id, distance };
     }
     return best;
   }
@@ -369,12 +383,12 @@ export class Crowd {
   /** Whoever with a body of their own stands within `reach` of a spot, or sits there in the room one is in. */
   standing(x: number, z: number, reach: number): Moment | null {
     for (const { now } of this.near) if (Math.hypot(now.x - x, now.z - z) < reach) return now;
-    if (this.within !== null) for (const { now, person, abroad } of this.souls) if (person.room === this.within && abroad && Math.hypot(now.x - x, now.z - z) < reach) return now;
+    if (this.within !== null) for (const { now, abroad } of this.lodgers.get(this.within) ?? []) if (abroad && Math.hypot(now.x - x, now.z - z) < reach) return now;
     return null;
   }
 
   /** #286: which rooms are in the picture, and the one the hero is in. */
-  roomShown: (room: number) => boolean = () => false;
+  roomsShown: ReadonlySet<number> = new Set();
   within: number | null = null;
   /** What hands hold: by its name, drawn with `stuff`. */
   readonly things = new Map<string, THREE.BufferGeometry>();
@@ -400,7 +414,7 @@ export class Crowd {
 
   /** Those near enough to be spoken to. */
   *talkers(): Generator<number> {
-    for (const soul of this.near) yield this.souls.indexOf(soul);
+    for (const soul of this.near) yield soul.id;
   }
 
   greet(id: number, x: number, z: number): void {
@@ -417,17 +431,37 @@ export class Crowd {
   /** Right before a frame is drawn. */
   cull(eye: THREE.Vector3, seen: THREE.Frustum, shade: THREE.Frustum): void {
     for (const { drawings } of this.cast.values()) for (const d of drawings) d.used = 0;
-    let wish: Soul | null = null;
-    let best = Infinity;
-    for (const soul of this.souls) {
-      const { person, now } = soul;
-      if (person.room !== undefined && !this.roomShown(person.room)) {
-        // Behind a shut door people come and go as they like.
-        soul.abroad = outNow(person, this.hour);
-        soul.far = 0;
-        if (soul.body) this.release(soul);
-        continue;
+    this.wish = null;
+    this.best = Infinity;
+    for (const room of this.opened) if (!this.roomsShown.has(room)) {
+      for (const soul of this.lodgers.get(room) ?? []) if (soul.body) this.release(soul);
+      this.opened.delete(room);
+    }
+    this.see(this.street, eye, seen, shade);
+    for (const room of this.roomsShown) {
+      const souls = this.lodgers.get(room) ?? [];
+      if (!this.opened.has(room)) {
+        // Behind a shut door people have come and gone as they like.
+        for (const soul of souls) {
+          soul.abroad = outNow(soul.person, this.hour);
+          soul.far = 0;
+        }
+        this.opened.add(room);
       }
+      this.see(souls, eye, seen, shade);
+    }
+    if (this.wish) this.embody(this.wish);
+    this.upload();
+  }
+
+  /** Who has waited longest for a body of their own: the nearest without one. */
+  private wish: Soul | null = null;
+  private best = Infinity;
+
+  /** Where these are now, and into the drawings with those one sees. */
+  private see(souls: readonly Soul[], eye: THREE.Vector3, seen: THREE.Frustum, shade: THREE.Frustum): void {
+    for (const soul of souls) {
+      const { person, now } = soul;
       // Far ones are asked where they are only now and then: nobody can see it.
       if (soul.far > REACH.far + 60 && (person.seed + Math.floor(this.clock * 4)) % 16 !== 0) continue;
       momentOf(person, this.clock - soul.time.late, now);
@@ -459,15 +493,16 @@ export class Crowd {
         }
         this.release(soul);
       }
-      if (close < REACH.near && (!wish || close < best)) {
-        wish = soul;
-        best = close;
+      if (close < REACH.near && close < this.best) {
+        this.wish = soul;
+        this.best = close;
       }
       if (!visible && (d > REACH.mid || !shade.intersectsSphere(_ball))) continue;
       const found = this.castOf(person.who);
       if (!found) continue;
       const [, cast] = found;
       const drawing = cast.drawings[d < REACH.mid ? 0 : 1];
+      if (drawing.used >= drawing.frame.count) continue;
       const strikes = person.drills && soul.held <= 0 ? cast.drill : null;
       const phase = strikes ? this.stroke(strikes.seconds) / strikes.seconds : this.phaseOf(soul, cast);
       const reel = strikes ?? this.reelOf(soul, cast);
@@ -477,7 +512,9 @@ export class Crowd {
       soul.tone.toArray(drawing.tone.array, drawing.used * 4);
       drawing.used++;
     }
-    if (wish) this.embody(wish);
+  }
+
+  private upload(): void {
     for (const { drawings } of this.cast.values()) for (const { mesh, frame, tone, used } of drawings) {
       mesh.count = used;
       mesh.visible = used > 0;
@@ -593,7 +630,7 @@ export class Crowd {
       triangles[who] = drawings.map((d) => (d.mesh.geometry.index?.count ?? 0) / 3);
       drawings.forEach((d, i) => (drawn[i] += d.used));
     }
-    return { inside: this.souls.filter((s) => s.person.room !== undefined && s.person.room === this.within && s.abroad).length, people: this.souls.length, bodies: this.near.length, drawn, triangles, near: this.near.map(({ person, now, far }) => ({ who: person.who, x: now.x, z: now.z, far, moving: now.moving, yaw: now.yaw })), walker: walker ? { x: walker.x, z: walker.z, yaw: walker.yaw } : null, dressing: Object.fromEntries(this.took) };
+    return { inside: this.within === null ? 0 : (this.lodgers.get(this.within) ?? []).filter((s) => s.abroad).length, people: this.souls.length, bodies: this.near.length, drawn, triangles, near: this.near.map(({ person, now, far }) => ({ who: person.who, x: now.x, z: now.z, far, moving: now.moving, yaw: now.yaw })), walker: walker ? { x: walker.x, z: walker.z, yaw: walker.yaw } : null, dressing: Object.fromEntries(this.took) };
   }
 
   dispose(): void {

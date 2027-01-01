@@ -950,7 +950,7 @@ export class World {
   peopleCaldrath(make: (people: readonly Person[], ground: (x: number, z: number) => number) => Crowd): Crowd {
     this.citizens = make([...this.people, ...lodgers(this.rooms?.places ?? [])], (x, z) => kingdomFloor(x, z, this.terrainField.heightAt(x, z)));
     const { rooms } = this;
-    if (rooms) this.citizens.roomShown = rooms.shown;
+    if (rooms) this.citizens.roomsShown = rooms.seen;
     this.holdThings();
     this.group.add(this.citizens.group);
     this.valleyGroups.push(this.citizens.group);

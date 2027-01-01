@@ -127,6 +127,7 @@ export class Rooms {
       }
       if (house.door) kind.leaf.position.set(house.door.x - house.door.half, 0, house.door.back);
       kind.group.add(kind.inner, kind.leaf);
+      kind.group.visible = false;
       this.kinds.set(house.kind, kind);
       this.group.add(kind.group);
     }
@@ -160,12 +161,8 @@ export class Rooms {
   /** Where the hero is, asked once a step. */
   inside: Place | null = null;
 
-  /** Whether the room of this number is in the picture: only then its people are. */
-  shown = (id: number): boolean => {
-    const p = this.places[id];
-    const kind = p && this.kinds.get(p.house.kind);
-    return !!kind && kind.place === p && kind.inner.visible;
-  };
+  /** The rooms in the picture, by their number: only their people are. */
+  readonly seen = new Set<number>();
 
   update(dt: number, time: number, hero: THREE.Vector3): void {
     this.time = time;
@@ -226,13 +223,13 @@ export class Rooms {
   /** Before a frame is drawn: only a room one can look into is in it. */
   look(eye: THREE.Vector3): void {
     if (!this.furnished) return;
-    let any = false;
+    this.seen.clear();
     for (const kind of this.kinds.values()) {
       const { place, inner, house } = kind;
       inner.visible = place !== null && (seenThrough(house) || kind.swing > 0.015 || place === this.inside || within(place, eye.x, eye.y, eye.z, 0.4));
-      any ||= inner.visible;
+      if (inner.visible) this.seen.add(place!.id);
     }
-    if (any) lightPanes(this.pane, this.time);
+    if (this.seen.size > 0) lightPanes(this.pane, this.time);
   }
 
   private block(p: Place): Rapier.Collider | null {
