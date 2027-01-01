@@ -22,7 +22,7 @@ import { AudioDirector } from '../audio/Audio';
 import { DetailLod, pruneShadowCasters } from './DetailLod';
 import { Mage } from '../visuals/Mage';
 import { SpellVfx } from '../visuals/Vfx';
-import { World } from '../world/World';
+import { SMITH, World } from '../world/World';
 import type { BreakableTarget } from '../world/Destruction';
 import { EnemyManager, enemyName, type Enemy } from '../game/Enemies';
 import { FlightController } from '../game/Flight';
@@ -303,8 +303,8 @@ export class EncounterDirector extends TidalStance {
       // Before a stool at the bar stands somebody one looks at: them, not the stool (#286).
       if (near && (target?.kind === 'sit' ? this.looksAt(near.id) : near.distance < (target?.distance ?? Infinity))) {
         target = { kind: 'talk', label: `Talk to ${this.world.talk.voice(near.id).name}`, distance: near.distance, folk: near.id };
-        // The animal's wish would read like the person's.
-        second = null;
+        // The animal's wish would read like the person's. The smith has wares as well.
+        second = near.id === SMITH ? STORES.smith.label : null;
       }
     }
     this.setInteractPrompt(target, second);
@@ -343,12 +343,6 @@ export class EncounterDirector extends TidalStance {
 
   /** #286: whose wares come up when this talk ends. */
   private showing: StoreId | null = null;
-
-  private openStore(store: StoreId): void {
-    this.moveTarget = null;
-    this.shopOf = store;
-    this.ui.openShop(store);
-  }
 
   protected override answerTalk(i: number, pick: boolean): void {
     if (pick) this.dialogue.choose(i);
@@ -711,10 +705,21 @@ export class EncounterDirector extends TidalStance {
     const got = spoils(enemy.kind, enemy.elite, Math.abs(Math.sin(enemy.pos.x * 12.9898 + enemy.pos.z * 78.233) * 43758.5453) % 1);
     pilgrim.purse.pence += got.pence;
     if (got.glass) pilgrim.addConsumable('glass', got.glass);
+    if (got.ore) pilgrim.addConsumable('starore', got.ore);
+  }
+
+  private openStore(store: StoreId): void {
+    this.moveTarget = null;
+    this.shopOf = store;
+    this.ui.openShop(store);
   }
 
   protected companionKey(): void {
     if (!this.pilgrim || this.trainingRun || this.mode !== 'playing' || this.ui.hasOpenPanel() || this.world.zone !== 'valley') return;
+    if (this.currentInteractTarget?.folk === SMITH) {
+      this.openStore('smith');
+      return;
+    }
     const friend = this.inCombat || this.flight.active ? null : this.world.wildlife?.willing();
     this.companions.press(friend ?? null);
   }

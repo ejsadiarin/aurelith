@@ -1,6 +1,7 @@
 /**
  * #213: weapons on the run, both heroes, every family, with real keys: nothing goes through the body, nothing swings round in the hand.
  *   npx tsx scripts/run-check.ts [tag]     RUN_ONLY=katana,spear  RUN_HERO=elian  RUN_SHOTS=0  RUN_PART=run|saddle  RUN_URL=<server that is up>  RUN_PORT
+ * NAMED=1: the smith's sword with a name on it in place of longsword and katana (#285).
  * RUN_HERO also takes a created hero: female-mage, male-fighter… (body and outfit).
  * → .shots/run/<tag>-<hero>.jpg (a row per weapon: four moments from its side, one from ahead, one from behind) and a table.
  */
@@ -35,6 +36,8 @@ async function check(hero: string, mine: WeaponFamily[]): Promise<void> {
   await page.addStyleTag({ content: 'body * { visibility: hidden !important; } #game-root canvas { visibility: visible !important; }' });
   await debug(page, '(async () => { __a.training.clear(); __a.pause(); })()');
   const [gender, outfit] = hero.split('-');
+  // NAMED=1: with the smith's gift in place of the two swords (#285).
+  if (process.env.NAMED) await debug(page, '__a.namedBlade(true)');
   if (outfit) await debug(page, `__a.creator.wear({ gender: '${gender}', outfit: '${outfit}' }, 'Test')`);
   const tiles = sheets.get(hero) as sharp.OverlayOptions[];
   const look = async (frames: number, every = 4): Promise<Look[]> => {

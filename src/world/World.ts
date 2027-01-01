@@ -101,6 +101,8 @@ import type { Crowd } from './kingdom/Crowd';
 import type { Person } from './kingdom/people';
 import type { Advisor } from './kingdom/Advisor';
 import type { KingBody } from './kingdom/KingBody';
+import type { SmithBody } from './kingdom/SmithBody';
+import { clearAnvil } from './kingdom/smithTools';
 import type { Voice } from './kingdom/voices';
 import type { WhiteDragon } from './kingdom/WhiteDragon';
 import { EMBERWICK, emberwickPlacements, Villagers, type DrySpot, type Threat } from './village/Emberwick';
@@ -197,6 +199,8 @@ const CITIZEN = 1000;
 /** And this one is their king, this one his advisor. */
 const KING = 999;
 const ADVISOR = 998;
+/** #285: the smith, who may also be asked for his wares. */
+export const SMITH = 997;
 
 /** As bright as it was, a little more, in the colour of lamps; `k` of the way there. */
 function lamplit(c: THREE.Color, k: number): void {
@@ -866,6 +870,33 @@ export class World {
     this.valleyGroups.push(king.group);
   }
 
+  /** #285: Borin Emberhand, once somebody comes near the market. */
+  smith: SmithBody | null = null;
+  private smithAsked = false;
+  private get smithy(): Stand | undefined {
+    return this.city.find((s) => s.name === 'cd-shop-smith');
+  }
+
+  /** True once: his forge is near enough to be seen soon. */
+  wantsSmith(at: THREE.Vector3): boolean {
+    if (this.smithAsked || !this.capital || this.zoneId !== 'valley' || Math.hypot(at.x - KINGDOM.capital.x, at.z - KINGDOM.capital.z) > 560) return false;
+    const shop = this.smithy;
+    if (!shop || Math.hypot(at.x - shop.x, at.z - shop.z) > 150) return false;
+    return (this.smithAsked = true);
+  }
+
+  makeSmith(make: (shop: Stand, physics: Physics) => SmithBody): SmithBody | null {
+    const shop = this.smithy;
+    return this.capital && shop ? make(shop, this.valleyPhysics) : null;
+  }
+
+  employ(smith: SmithBody): void {
+    if (this.capital) clearAnvil(this.capital.group);
+    this.smith = smith;
+    this.group.add(smith.group);
+    this.valleyGroups.push(smith.group);
+  }
+
   /** #281: how often one has talked with somebody this time in the world: they do not say the same again. */
   private readonly visits = new Map<number, number>();
 
@@ -887,20 +918,24 @@ export class World {
       const aide = this.advisor?.near(x, z, reach);
       if (aide && (!king || aide < king)) return { id: ADVISOR, distance: aide };
       if (king) return { id: KING, distance: king };
+      const smith = this.smith?.near(x, z, reach);
+      if (smith) return { id: SMITH, distance: smith };
       const other = this.citizens?.nearest(x, z, reach);
       return other ? { id: other.id + CITIZEN, distance: other.distance } : this.townsfolk.nearest(x, z, reach);
     },
-    face: (id: number, out: THREE.Vector3): boolean => (id === KING ? (this.king?.face(out) ?? false) : id === ADVISOR ? (this.advisor?.face(out) ?? false) : id >= CITIZEN ? (this.citizens?.face(id - CITIZEN, out) ?? false) : this.townsfolk.face(id, out)),
-    greet: (id: number, x: number, z: number): void => (id === KING ? this.king?.greet(x, z) : id === ADVISOR ? this.advisor?.greet(x, z) : id >= CITIZEN ? this.citizens?.greet(id - CITIZEN, x, z) : this.townsfolk.greet(id, x, z)),
-    voice: (id: number): Voice => (id === KING && this.king ? this.king.voice() : id === ADVISOR && this.advisor ? this.advisor.voice(this.king?.place ?? 'throne') : id >= CITIZEN && this.citizens ? this.citizens.voice(id - CITIZEN, this.visits.get(id)) : this.villager(id)),
+    face: (id: number, out: THREE.Vector3): boolean => (id === KING ? (this.king?.face(out) ?? false) : id === ADVISOR ? (this.advisor?.face(out) ?? false) : id === SMITH ? (this.smith?.face(out) ?? false) : id >= CITIZEN ? (this.citizens?.face(id - CITIZEN, out) ?? false) : this.townsfolk.face(id, out)),
+    greet: (id: number, x: number, z: number): void => (id === KING ? this.king?.greet(x, z) : id === ADVISOR ? this.advisor?.greet(x, z) : id === SMITH ? this.smith?.greet(x, z) : id >= CITIZEN ? this.citizens?.greet(id - CITIZEN, x, z) : this.townsfolk.greet(id, x, z)),
+    voice: (id: number): Voice => (id === KING && this.king ? this.king.voice() : id === ADVISOR && this.advisor ? this.advisor.voice(this.king?.place ?? 'throne') : id === SMITH && this.smith ? this.smith.voice() : id >= CITIZEN && this.citizens ? this.citizens.voice(id - CITIZEN, this.visits.get(id)) : this.villager(id)),
     /** Which line of theirs is up; null: they part. */
     said: (id: number, line: Line | null): void => {
       if (id === KING) this.king?.said(line);
       else if (id === ADVISOR) this.advisor?.said(line);
+      else if (id === SMITH) this.smith?.said(line);
       else if (!line) this.visits.set(id, (this.visits.get(id) ?? 0) + 1);
     },
     chose: (id: number, choice: Choice): void => {
       if (id === KING) this.king?.hears(choice);
+      else if (id === SMITH) this.smith?.hears(choice);
     },
     /** Whether they are so far that the line can be heard. */
     ready: (id: number): boolean => id !== KING || (this.king?.ready ?? true),
@@ -910,6 +945,7 @@ export class World {
       if (this.citizens) for (const id of this.citizens.talkers()) visit(id + CITIZEN);
       if (this.king) visit(KING);
       if (this.advisor) visit(ADVISOR);
+      if (this.smith) visit(SMITH);
     },
   };
 
@@ -2037,6 +2073,7 @@ export class World {
       this.citizens?.update(dt, elapsed, mood.hour, focus);
       this.king?.update(dt, elapsed, focus);
       this.advisor?.update(dt, elapsed, focus);
+      this.smith?.update(dt, elapsed, focus);
       this.creatures?.update(dt, focus, this.viewCamera?.position, mood.night);
       if (this.small) {
         const s = this.smallStir;

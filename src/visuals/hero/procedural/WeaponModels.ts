@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AssetLoader } from '../../../assets/AssetLoader';
+import type { NamedFamily, NamedSteel } from './NamedBlade';
 import { WEAPON_FAMILIES, type WeaponFamily } from '../../../game/builds';
 
 /** Shine and glow by the material's name in the GLB. */
@@ -66,7 +67,7 @@ interface Piece {
   /** Where it hangs or hovers, in the weapon's frame; the geometry is about it. */
   pivot: THREE.Vector3;
 }
-interface Model {
+export interface Model {
   body: Piece;
   cloth?: Piece;
   float?: Piece;
@@ -374,6 +375,23 @@ export class WeaponDress {
     return [body, ink];
   }
 
+  /** A cloth on its pivot, swayed with the weapon of `family`. */
+  private hang(cloth: Piece, family: ModelId, name: string): THREE.Group {
+    const node = new THREE.Group();
+    node.name = `${name}-cloth`;
+    node.position.copy(cloth.pivot);
+    node.add(...this.mesh(cloth.geometry, cloth.hull, `${name}-cloth-model`));
+    const box = cloth.geometry.boundingBox as THREE.Box3;
+    const rest = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, 0);
+    const length = rest.length();
+    // Off a pommel it hangs free; along a shaft it only stirs.
+    const limit = cloth.pivot.y < 0 ? 2.3 : 0.32;
+    const list = this.cloths.get(family) ?? [];
+    list.push({ node, rest: rest.divideScalar(length), length, limit, at: new THREE.Vector3(), was: new THREE.Vector3(), live: false });
+    this.cloths.set(family, list);
+    return node;
+  }
+
   /** Put a model in the place of what is drawn in `group`; its empties (focus, tip) stay. False: no model. */
   wear(group: THREE.Object3D, family: ModelId, mirrored = false): boolean {
     const model = this.models.get(family, mirrored);
@@ -391,19 +409,7 @@ export class WeaponDress {
     group.add(...this.mesh(model.body.geometry, model.body.hull, `${family}-model`));
     const { cloth, float } = model;
     if (cloth) {
-      const node = new THREE.Group();
-      node.name = `${family}-cloth`;
-      node.position.copy(cloth.pivot);
-      node.add(...this.mesh(cloth.geometry, cloth.hull, `${family}-cloth-model`));
-      group.add(node);
-      const box = cloth.geometry.boundingBox as THREE.Box3;
-      const rest = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, 0);
-      const length = rest.length();
-      // Off a pommel it hangs free; along a shaft it only stirs.
-      const limit = cloth.pivot.y < 0 ? 2.3 : 0.32;
-      const list = this.cloths.get(family) ?? [];
-      list.push({ node, rest: rest.divideScalar(length), length, limit, at: new THREE.Vector3(), was: new THREE.Vector3(), live: false });
-      this.cloths.set(family, list);
+      group.add(this.hang(cloth, family, family));
     }
     if (float) {
       const node = new THREE.Group();
@@ -417,6 +423,36 @@ export class WeaponDress {
       this.floats.set(family, list);
     }
     return true;
+  }
+
+  private named: { steel: NamedSteel; worn: Array<{ group: THREE.Object3D; mine: THREE.Object3D[]; hidden: THREE.Object3D[] }> } | null = null;
+
+  /** #285: the smith's gift in place of the two swords, or (null) what was there before. Only what is drawn changes: grip, tip and focus stay. */
+  name(steel: NamedSteel | null, groups: Readonly<Record<NamedFamily, THREE.Object3D>>): void {
+    if (steel === (this.named?.steel ?? null)) return;
+    for (const { group, mine, hidden } of this.named?.worn ?? []) {
+      group.remove(...mine);
+      for (const o of hidden) o.visible = true;
+    }
+    this.named = null;
+    if (!steel) return;
+    const worn = [];
+    for (const family of ['longsword', 'katana'] as const) {
+      const model = steel.models[family];
+      if (!model || !this.models.has(family)) continue;
+      const group = groups[family];
+      const hidden = group.children.filter((child) => {
+        let drawn = false;
+        child.traverse((o) => (drawn ||= (o as THREE.Mesh).isMesh));
+        return drawn && child.visible && !child.name.startsWith('scabbard');
+      });
+      for (const o of hidden) o.visible = false;
+      const mine: THREE.Object3D[] = [...this.mesh(model.body.geometry, model.body.hull, `named-${family}`), steel.engraving(family)];
+      if (model.cloth) mine.push(this.hang(model.cloth, family, 'named'));
+      group.add(...mine);
+      worn.push({ group, mine, hidden });
+    }
+    this.named = { steel, worn };
   }
 
   /** A scabbard for the modelled blade, in the sword's frame; null: use the procedural one. */
@@ -452,7 +488,9 @@ export class WeaponDress {
 
   private sway(cloth: Cloth, dt: number): void {
     const { node, at, was } = cloth;
-    const parent = node.parent as THREE.Object3D;
+    const parent = node.parent;
+    // Taken off with the look it belongs to.
+    if (!parent) return;
     _pivot.copy(node.position).applyMatrix4(parent.matrixWorld);
     if (!cloth.live || at.distanceToSquared(_pivot) > 1) {
       at.copy(cloth.rest).multiplyScalar(cloth.length).add(node.position).applyMatrix4(parent.matrixWorld);

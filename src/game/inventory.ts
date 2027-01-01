@@ -19,9 +19,11 @@ export const BAG_CAPACITY = 30;
 export type FoodId = 'fish' | 'meat' | 'apple';
 /** #236: what is found in the world and wanted at a market. */
 export type FindId = 'glass' | 'shell' | 'mooncap';
+/** #285: brought along for somebody. */
+export type PresentId = 'wine' | 'ale' | 'roast' | 'starore' | 'posy';
 /** #284: what Caldrath cooks, bakes and grows. */
 export type MealId = 'honeybread' | 'tart' | 'cake' | 'tea' | 'stew' | 'skewer' | 'cider' | 'cheese' | 'pear' | 'orange' | 'smokedfish';
-export type ConsumableId = 'draught' | FoodId | FindId | MealId | 'posy';
+export type ConsumableId = 'draught' | FoodId | FindId | MealId | PresentId;
 
 export interface ConsumableMeta {
   id: ConsumableId;
@@ -67,6 +69,10 @@ export const CONSUMABLES: Record<ConsumableId, ConsumableMeta> = {
   pear: { id: 'pear', name: 'Golden Pear', rarity: 'common', maxStack: 5, heal: 0.06, focus: 0.04, icon: 'i-pear', flavor: 'It drips. Lean forward.' },
   orange: { id: 'orange', name: 'Sun Orange', rarity: 'common', maxStack: 5, heal: 0.04, focus: 0.06, icon: 'i-orange', flavor: 'It smells of a warmer country, and of the ship that brought it.' },
   smokedfish: { id: 'smokedfish', name: 'Smoked Herring', rarity: 'common', maxStack: 5, heal: 0.16, focus: 0, icon: 'i-fish', flavor: 'Hung over beech for a night. Every cat on the quay knows the hour.' },
+  wine: { id: 'wine', name: 'South Slope Red', rarity: 'common', maxStack: 5, heal: 0, focus: 0.2, icon: 'i-wine', flavor: 'From the old vines under the wall. Too good to drink alone; somebody would be glad of it.' },
+  ale: { id: 'ale', name: 'Black Ale', rarity: 'common', maxStack: 5, heal: 0.06, focus: 0.12, icon: 'i-ale', flavor: 'Out of the back cellar, in a jug with a lid. Nobody carries one home without running.' },
+  roast: { id: 'roast', name: 'Feast Roast', rarity: 'common', maxStack: 5, heal: 0.3, focus: 0, icon: 'i-roast', flavor: 'Crackling on top, wrapped in cloth. It feeds two, or one smith.' },
+  starore: { id: 'starore', name: 'Star Iron', rarity: 'rare', maxStack: 5, heal: 0, focus: 0, icon: 'i-ore', flavor: 'It fell out of the sky long ago and still hums a little. Only one smith would know what to do with it.' },
   posy: { id: 'posy', name: 'Little Posy', rarity: 'common', maxStack: 5, heal: 0, focus: 0.12, icon: 'i-posy', flavor: 'Violets, one sunflower, a ribbon in the crown’s crimson. Breathe in.' },
 };
 

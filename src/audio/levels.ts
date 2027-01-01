@@ -118,6 +118,8 @@ export const CUE_TRIM: Readonly<Record<string, readonly [release: number, impact
   emberbrand: [3.6, 0],
   emberbrand_light: [-0.1, 0],
   emberbrand_out: [-2.7, 0],
+  'smith:strike': [-1.2, 0],
+  'smith:quench': [-4.1, 0],
   sunfall: [-2.2, 0.5],
   sunfall_leap: [1.6, 0],
   sunfall_land: [1.5, 0],

@@ -35,6 +35,10 @@ export interface AurelithDebugApi {
   rooms: () => ReturnType<Game['debugRooms']>;
   /** The white dragon of Caldrath (#265): what it does; begin something else, `into` seconds in it. */
   king: (what?: Parameters<Game['debugKing']>[0]) => ReturnType<Game['debugKing']>;
+  /** Borin Emberhand (#285): what he does, what he remembers; `act` keeps him at it, `null` lets go. */
+  /** #285: the sword with the hero's name on it, worn or put away. */
+  namedBlade: (on: boolean) => Promise<void>;
+  smith: (act?: Parameters<Game['debugSmith']>[0]) => ReturnType<Game['debugSmith']>;
   dragon: (doing?: Parameters<WhiteDragon['begin']>[0], into?: number) => ReturnType<WhiteDragon['state']> | null;
   /** The animals (#140): group, place, clip, state. */
   creatures: () => ReturnType<Game['debugCreatures']>;
@@ -177,6 +181,8 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     citizens: (line) => game.debugCitizens(line),
     rooms: () => game.debugRooms(),
     king: (what) => game.debugKing(what),
+    smith: (act) => game.debugSmith(act),
+    namedBlade: (on) => game.wearNamedBlade(on),
     dragon: (doing, into) => game.debugDragon(doing, into),
     get companions() {
       return game.debugCompanions();

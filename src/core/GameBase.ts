@@ -13,7 +13,9 @@ import { sanitizeDyes } from '../game/attire';
 import { keepOwn, type Look, type OutfitId, type OwnHero, sanitizeOwn } from '../game/looks';
 import { picturesOf } from '../ui/HeroStage';
 import type { ShotPath } from '../game/aimPath';
-import type { WeaponFamily, Beside } from '../game/builds';
+import type { NamedSteel } from '../visuals/hero/procedural/NamedBlade';
+import { FAMILY, type WeaponFamily, type Beside } from '../game/builds';
+import { removeEntry, takeMany } from '../game/inventory';
 import { CAMERA } from './cameraRig';
 import { defaultLoadout, slotActionFor, type UltimateId } from '../game/loadout';
 import type { ChargeSpell } from '../game/aimShapes';
@@ -544,6 +546,7 @@ export class GameBase {
       onAutoEquipChanged: (value) => this.setAutoEquip(value),
       onCompanion: (what, i, name) => this.tellCompanion(what, i, name),
       onAttire: (attire, dye) => void this.wearAttire(attire, dye),
+      onNamedBlade: (on) => void this.wearNamedBlade(on),
       heroAssets: () => this.assets,
       onOwnHero: (own) => void this.becomeOwn(own),
       onOutfit: (outfit) => void this.wearOutfit(outfit),
@@ -682,10 +685,7 @@ export class GameBase {
     if (!king || !this.pilgrim) return;
     king.host = {
       memory: () => this.pilgrim?.king ?? null,
-      knows: () => {
-        const { pilgrim } = this;
-        return { name: pilgrim?.own?.name || HEROES[pilgrim?.heroId ?? 'seraphine'].name, stones: Object.values(pilgrim?.litShrines ?? {}).filter(Boolean).length, warden: pilgrim?.bossDefeated ?? false, family: pilgrim?.family ?? 'katana' };
-      },
+      knows: () => this.known(),
       parted: () => this.save(),
       beat: (beat, at) => this.kingBeat(beat, at),
     };
@@ -698,6 +698,89 @@ export class GameBase {
     if (!advisor) return;
     await this.buildAhead(advisor.group);
     this.world.attend(advisor);
+  }
+
+  /** #285: the smith at his forge, once somebody comes near the market. */
+  protected async raiseSmith(): Promise<void> {
+    if (!('vrm-smith' in ASSET_INDEX) || !vrmRigRequested()) return;
+    const [{ loadKing }, { SmithBody }, { forTheSmith, thingOf }, { dayOf }] = await Promise.all([import('../visuals/vrm'), import('../world/kingdom/SmithBody'), import('../world/kingdom/smithTalk'), import('../game/friends')]);
+    const rig = await loadKing(this.assets, 'smith').catch(() => null);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    const smith = rig && this.world.makeSmith((shop, physics) => new SmithBody(rig, shop, physics));
+    if (!smith) return;
+    const offered = (): ReturnType<typeof forTheSmith> => {
+      const { pilgrim } = this;
+      // Nothing that one of the two builds or the second hand counts on.
+      return pilgrim ? forTheSmith(pilgrim.bag, (id, family) => family === pilgrim.second || pilgrim.builds.some((b) => b && Object.values(b.items).includes(id))) : [];
+    };
+    smith.host = {
+      memory: () => this.pilgrim?.friend('smith') ?? null,
+      knows: () => ({ ...this.known(), king: this.pilgrim?.king.step ?? 0 }),
+      offered,
+      give: (id) => {
+        const { pilgrim } = this;
+        const one = offered().find((o) => o.id === id);
+        if (!pilgrim || !one) return false;
+        const thing = thingOf(one.kind);
+        if (!(thing ? takeMany(pilgrim.bag, thing, 1) : removeEntry(pilgrim.bag, id))) return false;
+        pilgrim.bagChanged();
+        this.audio.pickup(1);
+        this.ui.refreshPanels();
+        return true;
+      },
+      steel: () => this.namedSteel(),
+      bestow: () => {
+        const { pilgrim } = this;
+        if (!pilgrim || pilgrim.namedBlade !== null) return;
+        this.audio.pickup(3);
+        this.ui.toast('legendary', 'A GIFT', `Borin’s blade, “${this.known().name}”`, FAMILY[pilgrim.family].blade ? 'You carry it from now on. It is as strong as you are. In your backpack you can put it away.' : 'It shows whenever you carry a longsword or a katana. In your backpack you can put it away.', 7000);
+        void this.wearNamedBlade(true);
+      },
+      day: () => dayOf(this.pilgrim?.playTime ?? 0),
+      parted: () => this.save(),
+      sound: (what, at) => void this.audio.cue(`smith:${what}`, { at, gain: what === 'strike' ? 0.55 + 0.2 * Math.random() : 0.7 }),
+    };
+    await this.buildAhead(smith.group);
+    this.world.employ(smith);
+  }
+
+  /** #285: the smith's sword with the hero's name on it; made anew when the name has changed. */
+  private steel: NamedSteel | null = null;
+  private async namedSteel(): Promise<NamedSteel | null> {
+    const [{ NamedSteel, NAMED_FILES }, { readModel }] = await Promise.all([import('../visuals/hero/procedural/NamedBlade'), import('../visuals/hero/procedural/WeaponModels')]);
+    const [longsword, katana] = await Promise.all([NAMED_FILES.longsword, NAMED_FILES.katana].map(async (id) => {
+      const file = await this.assets.load<GLTF>(`weapon-${id}`);
+      return file ? readModel(file.scene, id) : null;
+    }));
+    if (!longsword && !katana) return null;
+    const { name } = this.known();
+    if (this.steel?.name !== name) {
+      const last = this.steel;
+      this.steel = new NamedSteel(name, { ...(longsword && { longsword }), ...(katana && { katana }) });
+      if (last) {
+        this.mage.setNamedBlade(null);
+        last.dispose();
+      }
+    }
+    return this.steel;
+  }
+
+  /** Put it on or away, or (without a word) wear it as the save says. How it looks only. */
+  async wearNamedBlade(on?: boolean): Promise<void> {
+    if (on !== undefined && this.pilgrim) {
+      this.pilgrim.namedBlade = on;
+      this.save();
+      this.ui.setPilgrim(this.pilgrim);
+    }
+    const steel = this.pilgrim?.namedBlade ? await this.namedSteel() : null;
+    this.mage.setNamedBlade(this.pilgrim?.namedBlade ? steel : null);
+    this.debugNeedsRender = true;
+  }
+
+  /** What people who know the hero know of them without being told. */
+  private known(): { name: string; stones: number; warden: boolean; family: WeaponFamily } {
+    const { pilgrim } = this;
+    return { name: pilgrim?.own?.name || HEROES[pilgrim?.heroId ?? 'seraphine'].name, stones: Object.values(pilgrim?.litShrines ?? {}).filter(Boolean).length, warden: pilgrim?.bossDefeated ?? false, family: pilgrim?.family ?? 'katana' };
   }
 
   /** The camera trembles (`CameraDirector`). */
@@ -769,6 +852,8 @@ export class GameBase {
   async wearOwn(own: OwnHero | null): Promise<boolean> {
     this.pilgrim?.setOwn(own);
     this.linkClothes();
+    // Another name, another engraving.
+    void this.wearNamedBlade();
     const worn = await this.mage.setLook(own?.look ?? null);
     if (this.pilgrim) this.ui.setPilgrim(this.pilgrim);
     this.debugNeedsRender = true;

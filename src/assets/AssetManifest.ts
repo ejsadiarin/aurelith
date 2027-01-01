@@ -51,7 +51,11 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'vrm-elian', url: 'assets/models/vrm/elian.vrm', kind: 'vrm', group: 'lazy', bytes: 820_000 },
   // #276: Darius Dragonheart (assets-src/characters/king.py) and his sword; fetched near Caldrath.
   { id: 'vrm-sebastian', url: 'assets/models/vrm/sebastian.vrm', kind: 'vrm', group: 'lazy', bytes: 828524 },
+  // #285: Borin Emberhand, the smith (assets-src/characters/smith.py).
+  { id: 'vrm-smith', url: 'assets/models/vrm/smith.vrm', kind: 'vrm', group: 'lazy', bytes: 900_000 },
   { id: 'vrm-king', url: 'assets/models/vrm/king.vrm', kind: 'vrm', group: 'lazy', bytes: 1_240_000 },
+  { id: 'weapon-smithlong', url: 'assets/models/weapons/smithlong.glb', kind: 'gltf', group: 'lazy', bytes: 92_600 },
+  { id: 'weapon-smithkatana', url: 'assets/models/weapons/smithkatana.glb', kind: 'gltf', group: 'lazy', bytes: 79_000 },
   { id: 'weapon-kingsword', url: 'assets/models/weapons/kingsword.glb', kind: 'gltf', group: 'lazy', bytes: 58_000 },
   // #149: the same two dressed for the sea; fetched when they are first worn.
   { id: 'vrm-seraphine-seaside', url: 'assets/models/vrm/seraphine-seaside.vrm', kind: 'vrm', group: 'lazy', bytes: 930_000 },
