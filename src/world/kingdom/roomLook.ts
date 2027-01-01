@@ -16,10 +16,29 @@ uniform int rmCount;
 uniform vec3 rmLow;
 uniform vec3 rmHigh;
 uniform vec2 rmNow;
-/** Lamps, fires and windows of this room; and its corners, where little of it comes. */
-vec3 roomLight(vec3 p, vec3 n) {
+varying vec3 vRmEye;
+/** What a polished thing sees round it: the floor dark, walls and lamps warm, the ceiling dim; broken up as a furnished room is. */
+vec3 roomSeen(vec3 r) {
+  vec3 c = mix(vec3(0.07, 0.045, 0.03), vec3(0.62, 0.46, 0.31), smoothstep(-0.55, 0.2, r.y)) * mix(1.0, 0.3, smoothstep(0.35, 0.95, r.y));
+  vec2 q = vec2(atan(r.x, r.z) * 1.9, r.y * 2.6);
+  return c * (0.35 + 1.5 * smoothstep(0.3, 0.75, maNoise(q + 3.0)));
+}
+/** The direction a face looks in once its relief h (metres) is counted. */
+vec3 roomRelief(vec3 n, float h) {
+  vec3 dx = dFdx(vMaP), dy = dFdy(vMaP);
+  vec3 a = cross(dy, n), b = cross(n, dx);
+  float det = dot(dx, a);
+  return normalize(abs(det) * n - sign(det) * (dFdx(h) * a + dFdy(h) * b));
+}
+/**
+ * Lamps, fires and windows of this room; and its corners, where little of it comes. shine: how polished the thing is and
+ * how narrow its gleam; metal: its gleam has its own colour, and little else is seen of it.
+ */
+vec3 roomLight(vec3 p, vec3 n, vec3 albedo, vec2 shine, float metal) {
   // Light that has gone from wall to wall: no corner is as blue as the night outside.
   vec3 sum = vec3(0.17, 0.125, 0.085);
+  vec3 eye = normalize(vRmEye);
+  vec3 gleam = vec3(0.0);
   for (int i = 0; i < ${MOST}; i++) {
     if (i >= rmCount) break;
     vec3 to = rmAt[i].xyz - p;
@@ -29,36 +48,119 @@ vec3 roomLight(vec3 p, vec3 n) {
     float k = rmTint[i].a;
     float at = rmNow.y + float(i) * 3.7;
     k = k > 1.5 ? rmNow.x : k > 0.5 ? 0.94 + 0.05 * sin(at * 9.3) * sin(at * 4.1) + 0.04 * sin(at * 14.9) : 1.0;
-    sum += rmTint[i].rgb * 1.18 * fall * fall * k * smoothstep(-0.4, 0.65, dot(n, to / d));
+    vec3 lamp = rmTint[i].rgb * 1.18 * fall * fall * k;
+    vec3 way = to / d;
+    sum += lamp * smoothstep(-0.4, 0.65, dot(n, way));
+    gleam += lamp * pow(max(dot(n, normalize(way + eye)), 0.0), shine.y) * step(0.0, dot(n, way));
   }
   sum /= 1.0 + 0.32 * max(sum.r, max(sum.g, sum.b));
+  gleam /= 1.0 + 0.2 * max(gleam.r, max(gleam.g, gleam.b));
   vec3 c = smoothstep(vec3(-0.05), vec3(0.75), min(p - rmLow, rmHigh - p));
   float least = max(min(c.x, min(c.y, c.z)), 0.02);
-  return sum * mix(0.5, 1.0, clamp(c.x * c.y * c.z / least, 0.0, 1.0));
+  float open = mix(0.5, 1.0, clamp(c.x * c.y * c.z / least, 0.0, 1.0));
+  float rim = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 4.0);
+  vec3 own = mix(vec3(0.045 + 0.5 * rim), albedo * 1.25 + 0.3 * rim, metal);
+  vec3 seen = roomSeen(reflect(-eye, n)) * dot(sum, vec3(0.5, 0.4, 0.1)) * mix(1.0, 1.9, metal);
+  return open * (albedo * sum * mix(1.0, 0.3, metal) + shine.x * own * (seen + gleam * mix(4.0, 2.4, metal)));
 }
 `;
 
-/** Wood (1/255, 2/255, 3/255: grain along x, z, upright; caldrath_rooms.py): long streaks, a knot now and then, dull where feet and sleeves go. */
-const WOOD = /* glsl */ `
+/**
+ * What a face in a room is made of, by its vertex alpha (caldrath_rooms.py), its relief and its gleam. Wood (1/255, 2/255, 3/255:
+ * grain along x, z, upright), metal (4/255), leather (6/255), hewn flags (8/255), plaster (0.06), all else plain.
+ */
+const SURFACE = /* glsl */ `
+  float rmH = 0.0, rmMetal = 0.0;
+  vec2 rmShine = vec2(0.25, 14.0);
+  vec3 rmFace = normalize(vMaN);
+  vec3 rmAbs = abs(rmFace);
+  float rmFar = length(vViewPosition), rmNear = exp(-rmFar * 0.1);
+  vec2 rmWall = rmAbs.y > 0.7 ? vMaP.xz : rmAbs.x > rmAbs.z ? vMaP.zy : vMaP.xy;
   if (vMaA > 0.002 && vMaA < 0.0135) {
+    // Wood: years that bend round knots, pores, splits, and a lacquer worn off where hands and feet go.
     float rmAlong = floor(vMaA * 255.0 + 0.5);
-    vec3 rmN = abs(normalize(vMaN));
-    vec2 q = rmAlong < 1.5 ? vec2(vMaP.x, rmN.y > 0.5 ? vMaP.z : vMaP.y) : rmAlong < 2.5 ? vec2(vMaP.z, rmN.y > 0.5 ? vMaP.x : vMaP.y) : vec2(vMaP.y, rmN.x > 0.5 ? vMaP.z : vMaP.x);
-    float near = exp(-length(vViewPosition) * 0.07);
-    float bow = maNoise(q * vec2(0.8, 2.3)) * 0.09;
-    float year = maNoise(vec2(q.x * 0.55, (q.y + bow) * 21.0));
-    float fine = maNoise(vec2(q.x * 3.1, (q.y + bow) * 88.0));
-    diffuseColor.rgb *= 0.78 + 0.42 * year;
-    diffuseColor.rgb *= 1.0 + (fine - 0.5) * 0.34 * near;
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.42, 0.38), near * smoothstep(0.8, 0.9, maNoise(q * vec2(1.7, 5.2) + 9.0)));
-    diffuseColor.rgb *= 0.9 + 0.2 * maNoise(q * 1.3 + 4.0);
-  }
-  // Hewn flags (8/255): clouded, pitted, rubbed smooth where one walks.
-  if (vMaA > 0.03 && vMaA < 0.033) {
+    vec2 q = rmAlong < 1.5 ? vec2(vMaP.x, rmAbs.y > 0.5 ? vMaP.z : vMaP.y) : rmAlong < 2.5 ? vec2(vMaP.z, rmAbs.y > 0.5 ? vMaP.x : vMaP.y) : vec2(vMaP.y, rmAbs.x > 0.5 ? vMaP.z : vMaP.x);
+    vec2 cell = vec2(floor(q.x * 0.9), floor(q.y * 4.2));
+    vec2 eyeAt = (cell + 0.2 + 0.6 * vec2(maHash(cell + 3.1), maHash(cell + 8.7))) / vec2(0.9, 4.2);
+    vec2 off = (q - eyeAt) * vec2(1.0, 2.6);
+    float knot = step(0.72, maHash(cell + 1.7)) * exp(-dot(off, off) * 420.0);
+    float bow = maNoise(q * vec2(0.8, 2.3)) * 0.09 + knot * 0.05 * sign(off.y);
+    float years = (q.y + bow) * 34.0 + maNoise(q * vec2(0.5, 3.0)) * 2.2;
+    float ring = abs(fract(years) - 0.5) * 2.0;
+    float broad = maNoise(vec2(q.x * 0.55, (q.y + bow) * 21.0));
+    float pore = smoothstep(0.58, 0.86, maNoise(vec2(q.x * 7.0, (q.y + bow) * 210.0)));
+    float split = smoothstep(0.83, 0.9, maNoise(vec2(q.x * 0.9 + 3.0, (q.y + bow) * 30.0 + 7.0)));
+    float rub = maFbm(q * vec2(1.1, 1.9) + 4.0);
+    diffuseColor.rgb *= (0.8 + 0.5 * broad) * (0.86 + 0.24 * ring) * (0.84 + 0.34 * rub);
+    diffuseColor.rgb *= 1.0 - 0.42 * pore * rmNear;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.3, 0.25, 0.22), clamp(knot * 1.1 + split * rmNear, 0.0, 1.0));
+    // Grime settles low and in the grain.
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.6, 0.55), 0.6 * smoothstep(0.5, 0.75, maFbm(q * 2.3 + 20.0)));
+    rmH = 0.0011 * ring * rmNear - 0.0009 * pore * rmNear - 0.0035 * split - 0.002 * knot + 0.003 * maNoise(q * vec2(1.3, 9.0));
+    rmShine = vec2(mix(0.95, 0.2, smoothstep(0.35, 0.65, rub)) * (1.0 - 0.7 * split), 34.0);
+  } else if (vMaA > 0.0135 && vMaA < 0.0178) {
+    // Metal: forged and filed, scratched, dark where nobody rubs it.
+    vec3 q = vMaP * 1.0;
+    float dent = maFbm(rmWall * 23.0 + q.y * 5.0);
+    float fine = maNoise(vec2(dot(rmWall, vec2(0.9, 0.44)) * 330.0, dot(rmWall, vec2(-0.44, 0.9)) * 16.0)), cross_ = maNoise(vec2(dot(rmWall, vec2(0.6, -0.8)) * 290.0, dot(rmWall, vec2(0.8, 0.6)) * 13.0) + 5.0);
+    float stain = smoothstep(0.42, 0.72, maFbm(rmWall * 6.5 + q.x * 2.0 + 9.0));
+    diffuseColor.rgb *= (0.84 + 0.3 * dent) * (1.0 + (fine + cross_ - 1.0) * 0.14 * rmNear * rmNear);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.45, 0.41), stain * 0.55);
+    rmH = 0.0011 * dent + 0.00005 * (fine + cross_) * rmNear;
+    rmMetal = 1.0;
+    rmShine = vec2(mix(1.0, 0.5, stain), mix(70.0, 22.0, stain));
+  } else if (vMaA > 0.0215 && vMaA < 0.0255) {
+    // Leather: a skin of small cells, darker in its folds, polished by hands.
+    float cells = maNoise(rmWall * 150.0) * 0.6 + maNoise(rmWall * 71.0 + 4.0) * 0.4, fold = maFbm(rmWall * 9.0);
+    diffuseColor.rgb *= (0.66 + 0.6 * fold) * (0.82 + 0.32 * cells);
+    rmH = 0.0005 * cells * rmNear + 0.0016 * fold;
+    rmShine = vec2(0.75 * (0.5 + 0.8 * fold), 20.0);
+  } else if (vMaA > 0.03 && vMaA < 0.033) {
+    // Hewn flags: clouded, pitted, rubbed smooth where one walks.
     vec2 q = vMaP.xz;
-    float near = exp(-length(vViewPosition) * 0.09);
-    float pits = smoothstep(0.64, 0.8, maNoise(q * 17.0)) * smoothstep(0.35, 0.6, maNoise(q * 2.3 + 9.0));
-    diffuseColor.rgb *= (0.74 + 0.5 * maFbm(q * 1.7)) * (1.0 - 0.3 * pits * near) * (1.0 + (maNoise(q * 46.0) - 0.5) * 0.22 * near);
+    float walked = maFbm(q * 0.9 + 2.0);
+    float pits = smoothstep(0.68, 0.85, maNoise(q * 43.0)) * smoothstep(0.4, 0.65, maFbm(q * 3.1 + 9.0));
+    float chisel = maNoise(vec2(dot(q, vec2(0.8, 0.6)) * 46.0, dot(q, vec2(-0.6, 0.8)) * 7.0));
+    diffuseColor.rgb *= (0.7 + 0.55 * maFbm(q * 1.7)) * (1.0 - 0.45 * pits * rmNear) * (1.0 + (maNoise(q * 46.0) - 0.5) * 0.24 * rmNear);
+    rmH = 0.004 * maFbm(q * 3.4) + 0.0014 * chisel * (1.0 - walked) - 0.003 * pits;
+    rmShine = vec2(smoothstep(0.35, 0.65, walked) * 0.9, 26.0);
+  } else if (vMaA > 0.05 && vMaA < 0.068) {
+    // Plaster: put on with a trowel, this way and that; hair cracks, and smoke under the ceiling and behind the chairs.
+    vec2 one = vec2(dot(rmWall, vec2(0.86, 0.5)) * 2.1, dot(rmWall, vec2(-0.5, 0.86)) * 15.0), two = vec2(dot(rmWall, vec2(0.77, -0.64)) * 1.8, dot(rmWall, vec2(0.64, 0.77)) * 13.0);
+    float trowel = mix(maNoise(one), maNoise(two + 9.0), smoothstep(0.4, 0.6, maNoise(rmWall * 1.9 + 11.0)));
+    float lump = maFbm(rmWall * 2.7), sand = maNoise(rmWall * 130.0);
+    float vein = abs(maFbm(rmWall * 2.6 + 23.0) - 0.5);
+    float crack = (1.0 - smoothstep(0.0015, 0.005, vein)) * smoothstep(0.7, 0.8, maNoise(rmWall * 1.3 + 51.0));
+    float top = smoothstep(1.3, 0.0, rmHigh.y - vMaP.y), smoke = smoothstep(0.3, 0.75, maFbm(rmWall * vec2(1.4, 0.8) + 30.0));
+    diffuseColor.rgb *= (0.8 + 0.3 * lump) * (0.93 + 0.13 * trowel) * (1.0 + (sand - 0.5) * 0.14 * rmNear);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.66, 0.57, 0.46), clamp(smoke * (0.35 + 0.65 * top), 0.0, 1.0) * 0.75);
+    diffuseColor.rgb *= 1.0 - 0.55 * crack * rmNear;
+    rmH = 0.0055 * lump + 0.0022 * trowel + 0.0003 * sand * rmNear - 0.003 * crack;
+    rmShine = vec2(0.12, 8.0);
+  } else if (vMaA > 0.88) {
+    // Cut stone in mortar: blocks that stand out a little, each leaning its own way, their edges knocked about, picked with a point.
+    vec2 q = rmWall + (vec2(maFbm(rmWall * 9.0), maFbm(rmWall * 9.0 + 17.0)) - 0.5) * 0.022;
+    float px = max(length(fwidth(rmWall)), 0.0004);
+    vec2 id, id2;
+    float seam = maCourses(q, vec2(0.66, 0.31), 0.007, px, id), edge_ = maCourses(q, vec2(0.66, 0.31), 0.022, px + 0.016, id2);
+    float a = maHash(id + 1.3), b = maHash(id + 8.1);
+    float lump = maFbm(rmWall * 6.0 + a * 9.0), pick = maNoise(rmWall * 62.0) * 0.6 + maNoise(rmWall * 117.0) * 0.4;
+    float pit = smoothstep(0.7, 0.86, maNoise(rmWall * 44.0 + 3.0)) * smoothstep(0.4, 0.7, maFbm(rmWall * 3.0 + 8.0));
+    vec3 stone = vColor.rgb * mix(vec3(0.72, 0.7, 0.7), vec3(0.98, 0.93, 0.85), a) * (0.68 + 0.5 * lump) * (1.0 + (pick - 0.5) * 0.34 * rmNear) * (1.0 - 0.2 * pit * rmNear);
+    stone = mix(stone, stone * vec3(1.12, 0.92, 0.72), step(0.74, b) * 0.6);
+    stone *= 1.0 - 0.3 * edge_;
+    vec3 mortar = vColor.rgb * vec3(0.5, 0.46, 0.41) * (0.75 + 0.5 * pick);
+    diffuseColor.rgb = mix(stone, mortar, seam);
+    // Soot and damp have run over all of it.
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.52, 0.47, 0.44), 0.75 * smoothstep(0.42, 0.72, maFbm(rmWall * vec2(1.3, 0.7) + 40.0)));
+    rmH = -0.007 * max(seam, 0.55 * edge_) + 0.006 * lump + 0.0011 * pick * rmNear - 0.0025 * pit + dot(rmWall, vec2(a, b) - 0.5) * 0.05;
+    rmShine = vec2(0.16, 9.0);
+  } else if (vMaA < 0.002) {
+    // Cloth, crockery, bread: nothing is of one tone.
+    float cloud = maFbm(rmWall * 8.0 + vMaP.y * 3.0), fine = maNoise(rmWall * 90.0);
+    diffuseColor.rgb *= (0.8 + 0.36 * cloud) * (1.0 + (fine - 0.5) * 0.24 * rmNear);
+    rmH = 0.0011 * cloud + 0.0002 * fine * rmNear;
+    rmShine = vec2(0.3, 16.0);
   }
 `;
 
@@ -82,11 +184,16 @@ export function roomStone(kind: RoomKind): THREE.MeshStandardMaterial {
       rmAt: { value: at }, rmTint: { value: tint }, rmCount: { value: Math.min(MOST, lamps.length) }, rmNow: roomNow,
       rmLow: { value: new THREE.Vector3(box[0], box[1], box[2]) }, rmHigh: { value: new THREE.Vector3(box[3], box[4], box[5]) },
     });
+    // Metal (4/255) and leather (6/255) lie where the city's banners do (masonry.ts): in here only those wave.
+    shader.vertexShader = shader.vertexShader
+      .replace('color.a > 0.012 && color.a < 0.028', 'color.a > 0.018 && color.a < 0.0215')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRmEye;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vRmEye = transpose(mat3(modelViewMatrix)) * -mvPosition.xyz;');
     shader.fragmentShader = shader.fragmentShader
       .replace('void main() {', `${PARS}\nvoid main() {`)
-      .replace('#include <lights_physical_fragment>', `${WOOD}\n  totalEmissiveRadiance = diffuseColor.rgb * roomLight(vMaP, normalize(vMaN));\n#include <lights_physical_fragment>`);
+      .replace('#include <lights_physical_fragment>', `${SURFACE}\n  totalEmissiveRadiance = roomLight(vMaP, roomRelief(rmFace, rmH), diffuseColor.rgb, rmShine, rmMetal);\n  diffuseColor.rgb *= 1.0 - 0.7 * rmMetal;\n#include <lights_physical_fragment>`);
   };
-  material.customProgramCacheKey = () => 'aurelith-room-2';
+  material.customProgramCacheKey = () => 'aurelith-room-5';
   return material;
 }
 

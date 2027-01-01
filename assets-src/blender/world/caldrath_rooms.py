@@ -7,7 +7,8 @@ know beside the picture: what is solid, where one sits and stands, where a lamp 
 
 Pieces: `cd-room-<name>`; `-glow` flames (vertex alpha 0.5, they flicker) and lamp glass; `-pane` windows, lit by the time of
 day; `-bloom` plants. What a face is, by vertex alpha, as in masonry.ts; and three of this script's own: wood with its grain
-along x (1/255), along y (2/255), upright (3/255); and hewn stone underfoot (8/255).
+along x (1/255), along y (2/255), upright (3/255); metal (4/255) and leather (6/255), told by their colours (`stuffs`); and hewn
+stone underfoot (8/255).
 """
 import json
 import math
@@ -18,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 from mathutils.geometry import tessellate_polygon
 
 import caldrath as cd
@@ -59,6 +61,62 @@ LAMP = (1.0, 0.72, 0.36, 1.0)
 ROOMS = {}
 
 
+METALS = (0x3C3A40, 0xD9A441, 0xE2AC47, 0xAEB8C6, 0x6C7686, ware.BRIGHT, ware.PLAIN, ware.DARK, ware.BLACK, ware.GOLD, ware.BRONZE, ware.GREY, 0x474A53, 0xC3CAD2, 0xE6ECF4, 0x8C95A4, 0xC9D0DA, 0x59606C, 0x8F9CB0, 0x343943, 0x3A3F4A, 0xDDE3EA)
+HIDES = ware.LEATHER[:4]
+
+
+def stuffs(s):
+    """Paint that has a metal's or a hide's colour is one, however much lighter or darker: the builders need not say so."""
+    col = np.concatenate([np.atleast_2d(a) for a in s.c]) if isinstance(s.c, list) else s.c
+    plain = col[:, 3] < 1e-6
+    way = col[:, :3] / np.maximum(np.linalg.norm(col[:, :3], axis=1, keepdims=True), 1e-6)
+    for names, tag in ((METALS, 4 / 255), (HIDES, 6 / 255)):
+        for h in names:
+            d = np.array(srgb(h)) / np.linalg.norm(srgb(h))
+            col[plain & (np.abs(way - d).max(1) < 0.0035), 3] = tag
+    s.c = [col] if isinstance(s.c, list) else col
+
+
+def nooks(s, rays=28, reach=0.55):
+    """The shade where things meet: how much of the near room each corner sees, laid into its colour. Faces longer than a step keep theirs."""
+    v = s.verts()
+    f = [tuple(map(int, face)) for part in s.f for face in np.atleast_2d(part)]
+    long, n = np.zeros(len(v)), np.zeros((len(v), 3))
+    for face in f:
+        p = v[list(face)]
+        e = np.linalg.norm(p - np.roll(p, 1, 0), axis=1).max()
+        m = np.cross(p[1] - p[0], p[2] - p[0])
+        for i in face:
+            long[i] = max(long[i], e)
+            n[i] += m
+    given = np.concatenate(s.n)
+    has = ~np.isnan(given[:, 0])
+    n[has] = given[has]
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    tree = BVHTree.FromPolygons(v.tolist(), f)
+    k = np.arange(rays) + 0.5
+    up, a = np.sqrt(1 - k / rays * 0.96), k * 2.399963
+    side = np.sqrt(1 - up * up)
+    ball = np.stack([np.cos(a) * side, np.sin(a) * side, up], 1)
+    col = np.concatenate(s.c)
+    known = {}
+    for i in np.nonzero((long < 0.75) & (np.linalg.norm(n, axis=1) > 0.5))[0]:
+        key = (*np.round(v[i], 3), *np.round(n[i], 1))
+        if key not in known:
+            m = n[i]
+            t = np.cross(m, (0, 0, 1) if abs(m[2]) < 0.9 else (1, 0, 0))
+            t /= np.linalg.norm(t)
+            d = ball @ np.stack([t, np.cross(m, t), m])
+            at_, shut = Vector(v[i] + m * 0.006), 0.0
+            for w in d:
+                hit = tree.ray_cast(at_, Vector(w), reach)[3]
+                if hit is not None:
+                    shut += 1 - hit / reach
+            known[key] = 1 - 0.78 * min(1.0, 1.35 * shut / rays) ** 0.85
+        col[i, :3] *= known[key]
+    s.c, s.n, s.v, s.uv = [col], [given], [v], [np.concatenate(s.uv)]
+
+
 class Room:
     """One room: its three pictures, and what the game must know of it."""
 
@@ -87,6 +145,8 @@ class Room:
 
     def done(self):
         n = f"cd-room-{self.name}"
+        stuffs(self.s)
+        nooks(self.s)
         hb.put(n, self.s)
         for tag, q in (("glow", self.g), ("pane", self.p)):
             if q.v:
@@ -120,8 +180,11 @@ def planks(s, x0, x1, y0, y1, z, col, wide=0.24, seed=1, along="y"):
                 continue
             k, h = rnd.uniform(0.74, 1.12), rnd.uniform(-0.004, 0.003)
             tone = (*(np.array(srgb(col)) * k * (1, rnd.uniform(0.95, 1.02), rnd.uniform(0.86, 1.02))), GY if along == "y" else GX)
-            r = [(u0, p), (u1, p), (u1, q), (u0, q)] if along == "y" else [(p, u0), (q, u0), (q, u1), (p, u1)]
-            quad(s, *[(*w, z + h) for w in r], tone, (0, 0, 1))
+            # In short lengths, so that the shade of what stands on them has somewhere to lie (`nooks`).
+            m = max(1, round((q - p) / 0.32))
+            for a, b in zip(np.linspace(p, q, m + 1), np.linspace(p, q, m + 1)[1:]):
+                r = [(u0, a), (u1, a), (u1, b), (u0, b)] if along == "y" else [(a, u0), (b, u0), (b, u1), (a, u1)]
+                quad(s, *[(*w, z + h) for w in r], tone, (0, 0, 1))
 
 
 def tiles(s, x0, x1, y0, y1, z, a, b, size=0.46):
