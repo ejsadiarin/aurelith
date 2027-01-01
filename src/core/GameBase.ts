@@ -1752,6 +1752,21 @@ export class GameBase {
     };
   }
 
+  debugFires(): { name: string; shown: boolean; flames: { at: number[]; w: number; h: number }[] }[] {
+    const out: ReturnType<GameBase['debugFires']> = [];
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if ((mesh.material as THREE.Material | undefined)?.name !== 'fires') return;
+      const [foot, size] = [mesh.geometry.getAttribute('aFoot'), mesh.geometry.getAttribute('aSize')];
+      mesh.updateWorldMatrix(true, false);
+      const flames = Array.from({ length: foot.count }, (_, i) => ({ at: new THREE.Vector3().fromBufferAttribute(foot, i).applyMatrix4(mesh.matrixWorld).toArray(), w: size.getX(i), h: size.getY(i) }));
+      let shown = true;
+      for (let p: THREE.Object3D | null = mesh; p; p = p.parent) shown &&= p.visible;
+      out.push({ name: mesh.name, shown, flames: flames.sort((a, b) => b.h - a.h) });
+    });
+    return out;
+  }
+
   debugArmour(): { state: () => (Harness & { drawn: 'suit' | 'no helmet' | null; size: [tall: number, broad: number] | null }) | null; pence: (n: number) => void; own: (gender: Gender | null) => Promise<boolean> } {
     return {
       state: () => this.pilgrim && { ...structuredClone(this.pilgrim.harness), drawn: this.mage.suitDrawn, size: this.mage.suitSize() },

@@ -1,3 +1,4 @@
+import { Fires, liftFlames } from '../anime/fires';
 import * as THREE from 'three';
 import type * as Rapier from '@dimforge/rapier3d-compat';
 import { damp } from '../../visuals/characters/ProceduralKit';
@@ -123,7 +124,10 @@ export class Rooms {
       kind.inner.add(this.mesh(`cd-room-${house.kind}`, own.geometry, roomStone(house.kind), false));
       for (const [tag, material] of [['-glow', glow], ['-pane', this.pane], ['-bloom', bloom]] as const) {
         const piece = rooms.get(`cd-room-${house.kind}${tag}`);
-        if (piece) kind.inner.add(this.mesh(`cd-room-${house.kind}${tag}`, tag === '-bloom' ? spraysOf(piece.geometry) : piece.geometry, material, false));
+        if (!piece) continue;
+        const { left, flames } = tag === '-glow' ? liftFlames(piece.geometry) : { left: piece.geometry, flames: [] };
+        kind.inner.add(this.mesh(`cd-room-${house.kind}${tag}`, tag === '-bloom' ? spraysOf(left) : left, material, false));
+        if (flames.length) kind.inner.add(new Fires(flames, `room-fires-${house.kind}`).mesh);
       }
       if (house.door) kind.leaf.position.set(house.door.x - house.door.half, 0, house.door.back);
       kind.group.add(kind.inner, kind.leaf);
@@ -133,6 +137,12 @@ export class Rooms {
     }
     this.furnished = this.kinds.size > 0;
     return this.group;
+  }
+
+  /** Whether this kind of room is being drawn. */
+  shows(room: RoomKind): boolean {
+    const kind = this.kinds.get(room);
+    return kind !== undefined && kind.group.visible && kind.inner.visible;
   }
 
   /** #295: something that came later takes its place in a room; it is drawn whenever the room is. */

@@ -38,6 +38,8 @@ export interface AurelithDebugApi {
   /** Borin Emberhand (#285): what he does, what he remembers; `act` keeps him at it, `null` lets go. */
   /** #285: the sword with the hero's name on it, worn or put away. */
   namedBlade: (on: boolean) => Promise<void>;
+  /** #282: every group of flames: its name, whether it is drawn, and its flames in the world, the largest first. */
+  fires: () => ReturnType<Game['debugFires']>;
   /** #295: `state()`: what they own and wear, and what is drawn of it; `pence(n)`: fill the purse; `own('male' | 'female' | null)`: a created hero. */
   readonly armour: ReturnType<Game['debugArmour']>;
   smith: (act?: Parameters<Game['debugSmith']>[0]) => ReturnType<Game['debugSmith']>;
@@ -185,6 +187,7 @@ export function installDebugApi(game: Game): AurelithDebugApi {
     king: (what) => game.debugKing(what),
     smith: (act) => game.debugSmith(act),
     namedBlade: (on) => game.wearNamedBlade(on),
+    fires: () => game.debugFires(),
     get armour() {
       return game.debugArmour();
     },
