@@ -68,6 +68,8 @@ interface Sheet {
   shadeShift: number;
   outlineWidth: number;
   quality: number;
+  /** #277: pixels drawn for one of `size` (default 1; only for bodies on one sheet): the layout, and with it what the game reads out by place, stays. */
+  fine?: number;
 }
 
 export interface Recipe {
@@ -83,8 +85,6 @@ export interface Recipe {
   tailor?: (t: Tailor, rect: (x: number, y: number, w: number, h: number) => UvRect) => void;
   /** #124: an enemy: no face morphs or cloth simulation; share of the source's triangles kept, by material. */
   enemy?: { keep: (material: string) => number };
-  /** #277: pixels drawn for one of the sheet's (default 1): the layout, and with it what the game reads out by place, stays. */
-  fine?: number;
   /** #149: room the legs ask of cloth that hangs round them. */
   stride?: number;
   /** Triangles to leave out, by source material, the name of the bone that carries them, the place, and which piece of its mesh (a strand of hair is one). */
@@ -1277,7 +1277,7 @@ async function build(id: string, recipe: Recipe): Promise<void> {
     return rebuilt.after[node];
   };
   const suitTile = recipe.sheets.flatMap((sheet, i) => sheet.tiles.filter((t) => t.suit).map((tile) => ({ sheet: i, tile })))[0];
-  const fine = recipe.fine ?? 1;
+  const fine = recipe.sheets[0].fine ?? 1;
   const finer = <T extends number[]>(px: T): T => px.map((v) => v * fine) as T;
   // What is painted here is drawn at twice a finer sheet's size and scaled down: its lines are hard, and would show their steps.
   const soft = fine > 1 ? 2 : 1;

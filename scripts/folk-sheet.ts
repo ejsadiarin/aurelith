@@ -3,6 +3,7 @@
  *   LOOK_URL=<a vite dev server> npx tsx scripts/folk-sheet.ts watch ranked:grey   how they keep watch, salute and march
  *   … folk-sheet.ts round ranked:blue        all round, head, shoulder, boots
  *   … folk-sheet.ts close man,woman      head, chest, back, knees and shoes at 720 px each (#277)
+ *   … folk-sheet.ts crew man,husk,ranked:red   everybody in one picture, head and whole body
  *   … folk-sheet.ts line ranked:grey,ranked:blue,guard   side by side, front and back
  * → .shots/folk/<what>-<who>.jpg
  */
@@ -46,13 +47,18 @@ const line = (all: string[]): { cells: Cell[]; cols: number; w: number; h: numbe
   cols: all.length, w: 400, h: 640,
   cells: [0.3, 2.8].flatMap((turn) => all.map((who, i): Cell => ({ who, turn, ...(who.startsWith('ranked') ? { clip: ['Watch_Hand', 'Watch_Sword', 'Watch_Ease'][i % 3], at: 0 } : {}) }))),
 });
+/** #277: everybody asked for in one picture: head and chest, then the whole body, in rows of `cols / 2`. */
+const crew = (all: string[], cols = 10): { cells: Cell[]; cols: number; w: number; h: number } => ({
+  cols, w: 320, h: 420,
+  cells: all.flatMap((who): Cell[] => [{ who, turn: 0.3, look: [0.86, 0.62], up: 0.05 }, { who, turn: 0.3 }]),
+});
 const browser = await launchChromium();
 const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
 page.on('pageerror', (e) => console.log('error', e.message));
 page.on('console', (m) => { if (/warn|error/.test(m.type()) && !/403/.test(m.text())) console.log(m.text().slice(0, 300)); });
 await page.goto(`${process.env.LOOK_URL ?? 'http://127.0.0.1:5203'}/folk-lab.html`);
 await page.waitForFunction('window.__folk?.ready', null, { timeout: 60000 });
-const jobs = what === 'line' ? [['all', line(list.split(','))] as const] : list.split(',').map((who) => [who, sheets[what](who)] as const);
+const jobs = what === 'crew' ? [['all', crew(list.split(','))] as const] : what === 'line' ? [['all', line(list.split(','))] as const] : list.split(',').map((who) => [who, sheets[what](who)] as const);
 for (const [who, { cells, cols, w, h }] of jobs) {
   const triangles = await page.evaluate(`window.__folk.sheet(${JSON.stringify(cells)}, ${cols}, ${w}, ${h})`);
   const data = await page.evaluate("document.querySelector('canvas').toDataURL('image/png')") as string;

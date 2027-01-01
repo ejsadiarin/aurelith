@@ -596,10 +596,20 @@ export class GameBase {
   }
 
   private animeKit: AnimeKitData | null = null;
+  private folkSheets: ((small: boolean) => void) | null = null;
+  private smallSheets = false;
+
+  /** #277: smaller sheets for the townspeople, now or once their chunk is there. */
+  protected sizeFolk(small: boolean): void {
+    this.smallSheets = small;
+    this.folkSheets?.(small);
+  }
 
   /** three-vrm comes with the first anime body, never in the main chunk. */
   private async loadAnimeHollows(): Promise<AnimeKitData | null> {
-    const [{ prepareAnimeKit }, { AnimeHollow }] = await Promise.all([import('../visuals/hollow/AnimeKit'), import('../visuals/hollow/AnimeHollow')]);
+    const [{ prepareAnimeKit, setSmallSheets }, { AnimeHollow }] = await Promise.all([import('../visuals/hollow/AnimeKit'), import('../visuals/hollow/AnimeHollow')]);
+    this.folkSheets = setSmallSheets;
+    setSmallSheets(this.smallSheets);
     const [kit, warden, { WardenBody }] = await Promise.all([prepareAnimeKit(this.assets), this.assets.load<GLTF>('boss-warden'), import('../visuals/boss/WardenBody')]);
     this.animeKit = kit;
     if (!kit) return null;
