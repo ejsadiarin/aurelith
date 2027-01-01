@@ -186,7 +186,10 @@ async function main(): Promise<void> {
     await page.waitForSelector('#btn-continue', { state: 'visible', timeout: 60_000 });
     await page.click('#btn-continue');
     await waitForPlaying(page, { timeout: 180_000 });
-    const restored = (await bag()).entries.map((e) => `${e.kind === 'gear' ? e.uid : 'stack'}:${e.name}:${e.count}`);
+    // #290: the wind scale, thrown away with the rest, lies in the bag again with the next journey.
+    const all = (await bag()).entries;
+    check(all.filter((e) => e.uid === 'wind-scale').length === 1, 'the wind scale is back, once');
+    const restored = all.filter((e) => e.uid !== 'wind-scale').map((e) => `${e.kind === 'gear' ? e.uid : 'stack'}:${e.name}:${e.count}`);
     const expected = saved.map((line) => (line.startsWith('stack-') ? `stack:${line.split(':').slice(1).join(':')}` : line));
     check(JSON.stringify(restored) === JSON.stringify(expected), `the bag survives save + reload + Continue (${restored.length} entries)`, `${restored.join(',')} vs ${expected.join(',')}`);
 
