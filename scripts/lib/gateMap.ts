@@ -3,8 +3,8 @@
  * changed paths to checks; `scripts/gates.ts` runs them.
  *
  * Tiers:
- *  - docs / markdown / shots only → build + unit tests, no browser.
- *  - anything else → build + unit tests + smoke, plus every check whose
+ *  - docs / markdown / shots only → lint + build + unit tests, no browser.
+ *  - anything else → the same + smoke, plus every check whose
  *    triggers match a changed path (a check's own script always triggers it).
  *  - the game core (the mixin chain's shared layers) → the gameplay set.
  *  - build infrastructure (deps, Vite/TS config, the harness, boot) → all.
@@ -27,6 +27,8 @@ export interface Gate {
 
 /** Cheap first; `perf` last. The order is the run order. */
 export const GATES: readonly Gate[] = [
+  // #297: no `any`, no forgotten `await`. Seconds, so it comes first.
+  { id: 'lint', script: 'lint', triggers: [], browser: false },
   { id: 'build', script: 'build', triggers: [], browser: false },
   { id: 'test', script: 'test', triggers: [], browser: false },
   // The GPU route (`launchChromium`: WSLg on the Windows box, headless ANGLE GL-EGL
@@ -462,6 +464,7 @@ export function selectGates(files: readonly string[], scripts: Readonly<Record<s
   const pick = (id: string, why: string): void => {
     reasons[id] ??= why;
   };
+  pick('lint', 'always');
   pick('build', 'always');
   pick('test', 'always');
   const code = files.filter((f) => !DOC_ONLY.test(f));
