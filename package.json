@@ -12,6 +12,7 @@
     "deploy": "bash scripts/deploy.sh prod",
     "typecheck": "tsc --noEmit",
     "lint": "node scripts/lint.mjs",
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "test": "vitest run",
     "gates": "tsx scripts/gates.ts",
     "env:check": "tsx scripts/env-check.ts",

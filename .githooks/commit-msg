@@ -1,0 +1,20 @@
+#!/bin/sh
+# The first line of a commit message is `type(area): text` (#297): the history is searched by type and area.
+# Also passing: merges, git's own reverts, and unfinished work as `wip: ...`.
+git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1 && exit 0
+comment=$(git config --get core.commentChar)
+case $comment in '' | auto) comment='#' ;; esac
+first=$(tr -d '\r' <"$1" | awk -v c="$comment" 'index($0, c) == 1 || /^[[:space:]]*$/ { next } { print; exit }')
+area='\([a-z0-9][a-z0-9 .,_/-]*\)'
+printf '%s\n' "$first" | grep -Eq \
+  -e '^Merge ' \
+  -e '^(Revert|Reapply) "' \
+  -e "^wip($area)?: [^ ]" \
+  -e "^(feat|fix|docs|test|chore|refactor|perf|build|ci|style|revert|balance)$area!?: [^ ]" && exit 0
+cat >&2 <<END
+commit refused (#297): the first line must be type(area): what it does
+  got:     $first
+  example: fix(combat): the parry no longer eats the next swing
+  types: feat fix docs test chore refactor perf build ci style revert balance; unfinished work: wip: ...
+END
+exit 1

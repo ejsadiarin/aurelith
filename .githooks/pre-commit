@@ -1,0 +1,5 @@
+#!/bin/sh
+# What a commit must not carry (#297); the checks are in pre-commit.mjs.
+command -v node >/dev/null 2>&1 || PATH="$PATH:/usr/bin:/usr/local/bin"
+command -v node >/dev/null 2>&1 || { echo "pre-commit: node is not on PATH, so the commit cannot be checked." >&2; exit 1; }
+exec node "$(dirname "$0")/pre-commit.mjs"
