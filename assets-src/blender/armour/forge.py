@@ -202,6 +202,7 @@ class Piece:
         self.lip, self.dense, self.mirror, self.share, self.to, self.rivets, self.paint, self.bead = lip, dense, mirror, share, to, rivets, paint, bead
         self.twin = twin  # Half of one plate: its seam in the middle has no edge.
         self.out = out
+        self.part = "armour"  # the mesh it goes into
         self.gilt = False  # its rims, rivets and edge are gold
         self.open = open_  # as dark as occlusion may make it: limbs that hang here don't always
         self.size()
@@ -696,36 +697,41 @@ class Suit:
                 yield p, True, v * m, n * m, t, f[:, ::-1]
 
 
-def glb(path, v, n, t, f, bones=None):
-    """One mesh without a material (the game has its own), y up, facing +z. `bones`: (indices, weights), without a skin: wear.ts has the joints."""
-    # Where a piece runs out to nothing a corner may have no direction of its own: as the faces about it. Without one it is drawn as no number at all.
-    lost = np.linalg.norm(n, axis=1) < 0.5
-    if lost.any():
-        face = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
-        about = np.zeros_like(n)
-        for k in range(3):
-            np.add.at(about, f[:, k], face)
-        none = np.linalg.norm(about, axis=1) < 1e-14
-        about[none] = v[none] * (1, 1, 0) + (0, 0, 1e-6)
-        n = np.where(lost[:, None], unit(about * 1e6), n)
+def glb(path, v, n, t, f, bones=None, more=()):
+    """One mesh without a material (the game has its own), y up, facing +z. `bones`: (indices, weights), without a skin: wear.ts has the joints.
+    `more`: further meshes beside it that the game can hide, each (name, v, n, t, f, bones)."""
+    blobs, views, acc, meshes = b"", [], [], []
     up = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1).astype("<f4")
-    v, n, t, f = up(v), up(n), t.astype("<f4"), f.astype("<u4").ravel()
-    blobs, views, acc = b"", [], []
-    for a, kind, target in ((v, "VEC3", 34962), (n, "VEC3", 34962), (t, "VEC2", 34962), (f, "SCALAR", 34963)):
-        views.append(dict(buffer=0, byteOffset=len(blobs), byteLength=a.nbytes, target=target))
-        d = dict(bufferView=len(views) - 1, componentType=5125 if kind == "SCALAR" else 5126, count=len(a), type=kind)
-        if len(acc) == 0:
-            d.update(min=a.min(0).tolist(), max=a.max(0).tolist())
-        acc.append(d)
-        blobs += a.tobytes()
-    attributes = dict(POSITION=0, NORMAL=1, TEXCOORD_0=2)
-    for key, a, kind in (("JOINTS_0", bones[0], 5121), ("WEIGHTS_0", bones[1], 5126)) if bones else ():
-        a = a.astype("u1" if kind == 5121 else "<f4")
-        attributes[key] = len(acc)
-        views.append(dict(buffer=0, byteOffset=len(blobs), byteLength=a.nbytes, target=34962))
-        acc.append(dict(bufferView=len(views) - 1, componentType=kind, count=len(a), type="VEC4"))
-        blobs += a.tobytes()
-    doc = dict(asset=dict(version="2.0", generator="aurelith forge.py"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name="armour", extras={})], meshes=[dict(name="armour", primitives=[dict(attributes=attributes, indices=3)])], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(blobs))])
+    for name, v, n, t, f, bones in (("armour", v, n, t, f, bones), *more):
+        # Where a piece runs out to nothing a corner may have no direction of its own: as the faces about it. Without one it is drawn as no number at all.
+        lost = np.linalg.norm(n, axis=1) < 0.5
+        if lost.any():
+            face = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+            about = np.zeros_like(n)
+            for k in range(3):
+                np.add.at(about, f[:, k], face)
+            none = np.linalg.norm(about, axis=1) < 1e-14
+            about[none] = v[none] * (1, 1, 0) + (0, 0, 1e-6)
+            n = np.where(lost[:, None], unit(about * 1e6), n)
+        v, n, t, f = up(v), up(n), t.astype("<f4"), f.astype("<u4").ravel()
+        first = len(acc)
+        for a, kind, target in ((v, "VEC3", 34962), (n, "VEC3", 34962), (t, "VEC2", 34962), (f, "SCALAR", 34963)):
+            views.append(dict(buffer=0, byteOffset=len(blobs), byteLength=a.nbytes, target=target))
+            d = dict(bufferView=len(views) - 1, componentType=5125 if kind == "SCALAR" else 5126, count=len(a), type=kind)
+            if len(acc) == first:
+                d.update(min=a.min(0).tolist(), max=a.max(0).tolist())
+            acc.append(d)
+            blobs += a.tobytes()
+        attributes = dict(POSITION=first, NORMAL=first + 1, TEXCOORD_0=first + 2)
+        for key, a, kind in (("JOINTS_0", bones[0], 5121), ("WEIGHTS_0", bones[1], 5126)) if bones else ():
+            a = a.astype("u1" if kind == 5121 else "<f4")
+            attributes[key] = len(acc)
+            views.append(dict(buffer=0, byteOffset=len(blobs), byteLength=a.nbytes, target=34962))
+            acc.append(dict(bufferView=len(views) - 1, componentType=kind, count=len(a), type="VEC4"))
+            blobs += a.tobytes()
+        meshes.append(dict(name=name, primitives=[dict(attributes=attributes, indices=first + 3)]))
+    nodes = [dict(mesh=i, name=m["name"], extras={}) for i, m in enumerate(meshes)]
+    doc = dict(asset=dict(version="2.0", generator="aurelith forge.py"), scene=0, scenes=[dict(nodes=list(range(len(nodes))))], nodes=nodes, meshes=meshes, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(blobs))])
     j = json.dumps(doc).encode()
     j += b" " * (-len(j) % 4)
     with open(path, "wb") as o:

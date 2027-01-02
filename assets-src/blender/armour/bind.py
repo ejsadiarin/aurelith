@@ -2,6 +2,8 @@
 side view), in the pose it is modelled in; src/visuals/armour/wear.ts has the same table and lays them upon the wearer's.
 
 A piece's bone: `a` rigid; `a/b` rigid, half way between both; `a>b` runs from one into the next round the joint of b.
+`hips>thighs`: a cloth before both legs, each side of it with its own thigh; `cape`: from the chest down the spine, toward the hem half with
+the thighs.
 """
 import numpy as np
 
@@ -28,9 +30,26 @@ def at(name):
     return np.array([d * PX, (s - 1096) * PX, (830 - y) * PX])
 
 
+def shared(v, parts):
+    """(indices, weights) from {bone: share of each vertex}, the largest four first."""
+    w = np.stack([np.broadcast_to(k, (len(v),)) for k in parts.values()], 1).astype(np.float32)
+    w = np.pad(w, ((0, 0), (0, max(0, 4 - w.shape[1]))))
+    names = np.array([NAMES.index(b) for b in parts] + [0] * (w.shape[1] - len(parts)), np.uint8)
+    o = np.argsort(-w, axis=1, kind="stable")[:, :4]
+    w = np.take_along_axis(w, o, 1)
+    return np.where(w > 0, names[o], 0).astype(np.uint8), w / w.sum(1, keepdims=True)
+
+
 def weights(bone, v):
     """(indices, weights) of up to two bones for the vertices `v` (metres, z up)."""
     n = len(v)
+    d, y = v[:, 0] / PX, 830 - v[:, 2] / PX
+    if bone == "hips>thighs":
+        k, left = 0.85 * step(347, 467, y), np.clip(0.5 + d / 80, 0, 1)
+        return shared(v, {"hips": 1 - k, "leftUpperLeg": k * left, "rightUpperLeg": k * (1 - left)})
+    if bone == "cape":
+        low, hip, leg, left = step(200, 320, y), step(310, 430, y), 0.5 * step(430, 760, y), step(-90, 90, d)
+        return shared(v, {"upperChest": 1 - low, "spine": low * (1 - hip), "hips": low * hip * (1 - leg), "leftUpperLeg": low * hip * leg * left, "rightUpperLeg": low * hip * leg * (1 - left)})
     i, w = np.zeros((n, 4), np.uint8), np.zeros((n, 4), np.float32)
     for q in ("/", ">"):
         if q in bone:

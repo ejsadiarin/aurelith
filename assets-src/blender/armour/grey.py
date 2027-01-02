@@ -836,19 +836,23 @@ def main(suit=suit):
     col, nor, orm = suit.forge(N, (lambda s, own, n: np.ones((n, n), np.float32)) if flat else occlude)
     for tag, im in (("color", col), ("normal", nor), ("orm", orm)):
         Image.fromarray((np.clip(im, 0, 1) * 255 + 0.5).astype(np.uint8)).save(f"{stem}-{tag}.png")
-    V, W, T, F, B, table, k, tris = [], [], [], [], [], [], 0, {}
+    made, table, tris = {}, [], {}
     for p, mirrored, v, n, t, f in suit.parts(N):
         # Tips and poles leave triangles of no size behind.
         q = v[f]
         f = f[np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) > 1e-10]
+        mine = made.setdefault(p.part, [])
+        k = sum(len(q[0]) for q in mine)
         table.append(dict(name=p.name + ("-r" if mirrored else ""), bone=p.bone if not p.mirror else sided(p.bone, "right" if mirrored else "left"), vertices=[k, k + len(v)], triangles=len(f)))
-        B.append(bind.weights(table[-1]["bone"], v))
+        mine.append((v, n, t, f + k, *bind.weights(table[-1]["bone"], v)))
         tris[p.name] = tris.get(p.name, 0) + len(f)
-        V.append(v), W.append(n), T.append(t), F.append(f + k)
-        k += len(v)
-    fo.glb(stem + ".glb", *map(np.concatenate, (V, W, T, F)), bones=[np.concatenate(q) for q in zip(*B)])
+    whole = {part: [np.concatenate(q) for q in zip(*mine)] for part, mine in made.items()}
+    fo.glb(stem + ".glb", *whole["armour"][:4], bones=whole["armour"][4:], more=[(part, *q[:4], q[4:]) for part, q in whole.items() if part != "armour"])
+    k = sum(len(q[0]) for q in whole.values())
     with open(stem + "-bones.json", "w") as o:
         json.dump(table, o, indent=0)
+    for part, q in whole.items() if len(whole) > 1 else ():
+        print(part, len(q[3]), "triangles")
     print(sum(tris.values()), "triangles", k, "vertices;", ", ".join(f"{a} {b}" for a, b in sorted(tris.items(), key=lambda q: -q[1])[:24]))
 
 
