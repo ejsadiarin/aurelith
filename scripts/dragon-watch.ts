@@ -20,7 +20,7 @@ const left = { eye: [10.5, 5.5, 18] as P, look: [0, 4.5, -8] as P };
 const right = { eye: [-10.5, 5.5, 18] as P, look: [0, 4.5, -8] as P };
 const PARTS: Record<string, { from: [number, number]; scenes: Scene[] }> = {
   meet: { from: [0, 20], scenes: [{ to: [0, 8.5] }, { wait: 8.5 }] },
-  round: { from: [0, 8.5], scenes: [{ to: [9, 5], ...left }, { to: [10, -5], ...left }, { wait: 2.5, ...left }, { to: [6.5, 0], ...right }, { to: [6.5, 7], ...right }, { to: [-6.5, 7], ...right }, { to: [-6.5, 0], ...right }, { to: [-10, -5], ...right }, { wait: 2.5, ...right }] },
+  round: { from: [0, 8.5], scenes: [{ to: [12.7, 9], ...left }, { to: [12.7, -6], ...left }, { wait: 2.5, ...left }, { to: [12.7, 9], ...right }, { to: [-12.7, 9], ...right }, { to: [-12.7, -6], ...right }, { wait: 2.5, ...right }] },
 };
 const part = process.env.PART ?? 'meet';
 const { from: start, scenes } = PARTS[part];

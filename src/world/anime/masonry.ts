@@ -78,7 +78,8 @@ const COLOR = /* glsl */ `
     vec3 maN = normalize(vMaN);
     float maFar = length(vViewPosition);
     vec3 maC = diffuseColor.rgb;
-    vec2 maWall = abs(maN.x) > abs(maN.z) ? vec2(vMaP.z, vMaP.y) : vec2(vMaP.x, vMaP.y);
+    // A little to one side of the even: a face at 45 degrees does not change its mind from pixel to pixel.
+    vec2 maWall = abs(maN.x) > abs(maN.z) * 1.04 ? vec2(vMaP.z, vMaP.y) : vec2(vMaP.x, vMaP.y);
 #ifdef MA_HALL
 ${ROYAL_COLOR}
 #endif
@@ -386,6 +387,6 @@ export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStan
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb * mix(1.0, maFires(vMaP, vMaN), maFlood);' + (ways ? '\n  totalEmissiveRadiance += vec3(0.13, 0.08, 0.034) * maGlint;' : '') + (hall ? '\n  totalEmissiveRadiance += maShine;' : ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n  normal = normalize(normal + ${ways ? '(viewMatrix * vec4(maTilt, 0.0)).xyz' : 'maTilt'});`);
   };
-  material.customProgramCacheKey = () => `aurelith-masonry-20${ways ? '-ways' : hall ? '-hall' : ''}`;
+  material.customProgramCacheKey = () => `aurelith-masonry-21${ways ? '-ways' : hall ? '-hall' : ''}`;
   return material;
 }

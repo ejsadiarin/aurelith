@@ -7,7 +7,7 @@
 export const THRONE_UP = 1.8;
 
 /** The gate: its leaves hang at ±`hinge`, `half` metres from the middle; shut they lie in the plane `z`. */
-export const GATE = { z: 23.25, hinge: 10.7, top: 37.5, thick: 0.45, wide: (72 * Math.PI) / 180 } as const;
+export const GATE = { z: 23.25, hinge: 10.7, top: 37.5, thick: 0.45, wide: (86 * Math.PI) / 180 } as const;
 /** So near it opens for somebody outside and for somebody inside (m from its middle), and so much farther it falls shut. */
 const COMES = { outside: 24, inside: 17, more: 3 } as const;
 /** Seconds it takes to open, and to fall shut. */

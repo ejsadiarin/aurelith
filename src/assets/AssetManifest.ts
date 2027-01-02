@@ -149,7 +149,7 @@ export const ASSETS: readonly AssetEntry[] = [
   // Caldrath (#265): assets-src/blender/world/caldrath.py.
   { id: 'world-caldrath', url: 'assets/world/caldrath.glb', kind: 'gltf', group: 'lazy', bytes: 3265564 },
   { id: 'world-caldrath-castle', url: 'assets/world/caldrath-castle.glb', kind: 'gltf', group: 'lazy', bytes: 4211668 },
-  { id: 'world-caldrath-hall', url: 'assets/world/caldrath-hall.glb', kind: 'gltf', group: 'lazy', bytes: 3719604 },
+  { id: 'world-caldrath-hall', url: 'assets/world/caldrath-hall.glb', kind: 'gltf', group: 'lazy', bytes: 3827548 },
   { id: 'world-caldrath-market', url: 'assets/world/caldrath-market.glb', kind: 'gltf', group: 'lazy', bytes: 1135760 },
   { id: 'world-caldrath-dragon', url: 'assets/world/caldrath-dragon.glb', kind: 'gltf', group: 'lazy', bytes: 439564 },
   { id: 'world-caldrath-way', url: 'assets/world/caldrath-way.glb', kind: 'gltf', group: 'lazy', bytes: 803688 },

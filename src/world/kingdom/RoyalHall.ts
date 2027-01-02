@@ -41,7 +41,6 @@ export class RoyalHall {
   private readonly pane = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly shaft = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   /** Its own fires: they burn cold while the king is grave (#281). */
-  private readonly fires: THREE.MeshBasicMaterial;
   private readonly flames: Fires | null = null;
   private readonly inverse = new THREE.Matrix4();
   private readonly eye = new THREE.Vector3();
@@ -65,7 +64,11 @@ export class RoyalHall {
 
   constructor(pieces: ReadonlyMap<string, Piece>, castle: THREE.Matrix4, stone: THREE.Material, private readonly ember: THREE.MeshBasicMaterial, solid: (g: THREE.BufferGeometry, m: THREE.Matrix4) => void, private readonly physics: Physics) {
     this.group.name = 'royal-hall';
-    this.fires = ember.clone();
+    // One stands in a beam without being blinded by it: it thins out before the eye.
+    this.shaft.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying float vAway;').replace('#include <project_vertex>', '#include <project_vertex>\n  vAway = length(mvPosition.xyz);');
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAway;').replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= smoothstep(3.0, 20.0, vAway);');
+    };
     this.inverse.copy(castle).invert();
     this.outside.name = 'royal-dragon';
     castle.decompose(this.outside.position, this.outside.quaternion, this.outside.scale);
@@ -88,6 +91,9 @@ export class RoyalHall {
     };
     add('cd-royal', stone);
     add('cd-royal-crown', stone, this.group);
+    // Walls and roofs of the castle are drawn from outside and let the sun through here and there: these sheets do not.
+    const lid = add('cd-royal-lid', new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }));
+    if (lid) lid.castShadow = true;
     const walls = pieces.get('cd-royal-solid');
     if (walls) solid(walls.geometry, castle);
     const marks = pieces.get('cd-royal-fire');
@@ -153,7 +159,7 @@ export class RoyalHall {
       if (this.swing === 0) this.onGate?.(at(), 'shut');
     }
     // A leaf is solid where it stands still, once nobody stands in it; on its way it pushes nobody about.
-    const clear = this.bodies === 'open' || Math.abs(Math.abs(x) - 9) > 3.4 || z < 11 || z > 25;
+    const clear = this.bodies === 'open' || Math.abs(Math.abs(x) - 10.3) > 1.5 || z < 11 || z > 25;
     const now = this.swing < 0.3 ? 'shut' : this.swing > 0.95 && clear ? 'open' : 'none';
     // Nobody is shut into the gate itself.
     if (now === this.bodies || (now === 'shut' && Math.abs(z - GATE.z) < 1.2)) return;
@@ -209,7 +215,6 @@ export class RoyalHall {
     if (!this.group.visible) return;
     const { dark } = gloom;
     const day = (1 - Math.min(1, mood.shares[2] * 0.45 + mood.shares[3])) * (1 - 0.9 * dark);
-    this.fires.color.setRGB(1 - 0.8 * dark, 1 - 0.1 * dark, 1 + 4 * dark);
     if (this.flames) this.flames.cold.value = dark;
     daylight.value = day;
     // By night the coloured glass is dark and only the fires are left.

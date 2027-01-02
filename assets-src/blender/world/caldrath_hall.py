@@ -4,8 +4,8 @@ Through two great doors one walks up a nave as high as the castle's roof: column
 ivory; aisles run beside it under the castle's buttresses. Many steps up stands the throne; behind it the roof ends, and in a court open to the sky, on a round bed
 of dark stone, lies the white dragon (caldrath_dragon.py): over its walls it climbs out to fly. Off the aisles two rooms: the Hall of the Ten (x > 0) and the council's
 library. No lamp may be added to the game, so the light is kept in the colours: braziers and candles warm, daylight from the windows, cool under the roof.
-`cd-royal` all one sees · `-crown` what rises over the court's walls and is seen from the city · `-solid` what holds a body, never drawn · `-leaf` the left leaf of the gate, its hinge at 0 · `-fire` where it burns: a triangle a flame (foot,
-tip, side) · `-pane` the windows · `-shaft` the sun's beams. Drawn by src/world/kingdom/RoyalHall.ts.
+`cd-royal` all one sees · `-crown` what of it is seen from the city: over the court's walls, before the gate · `-solid` what holds a body, never drawn · `-leaf` the left leaf of the gate, its hinge at 0 · `-fire` where it burns: a triangle a flame (foot,
+tip, side) · `-lid` casts the roofs' shade, never seen · `-pane` the windows · `-shaft` the sun's beams. Drawn by src/world/kingdom/RoyalHall.ts.
 """
 import math
 import os
@@ -32,6 +32,7 @@ DOOR = FRONT + 0.35  # the gate's leaves hang here
 BAYS = [-20.5, -13.0, -5.5, 2.0, 9.5, 17.0, 24.5]
 MIDS = [(a + b) / 2 for a, b in zip(BAYS, BAYS[1:])] + [27.6]
 ROOM = -9.25  # the bay whose aisles open into the two rooms
+KINGS = ((IN + DEEP + AISLE) / 2, BACK - 1.9)  # where the two stone kings stand
 UP = 1.8  # the dais under the throne's own steps (THRONE_UP in src/world/kingdom/hall.ts)
 BED = (0.0, 15.2, 13.6, 0.9)  # x, y, radius, height
 SPRING, CROWN = 21.5, 42.5  # the vault
@@ -41,6 +42,7 @@ PALE = (*srgb(0xEDE3D2), MARBLE)
 IVORY = (*srgb(0xF6EEDF), MARBLE)
 ROSE = (*srgb(0x8F6A62), MARBLE)
 DEEPBLUE = (*srgb(0x5F7098), MARBLE)
+MIDNIGHT = (*srgb(0x26335C), MARBLE)
 GOLD = (*srgb(0xE3AE42), METAL)
 IRON = (*srgb(0x4A4038), IRONS)
 CRIMSON = (*srgb(0x8E1526), VELVET)
@@ -299,7 +301,17 @@ def aisle_vault(s):
         for a, b in zip(ys, ys[1:]):
             for (ax, az), (bx, bz) in zip(p, p[1:]):
                 d = np.array([bz - az, 0, -(bx - ax)])
-                quad(s, (sg * mid + ax, a, az), (sg * mid + bx, a, bz), (sg * mid + bx, b, bz), (sg * mid + ax, b, az), NIGHT, d / np.linalg.norm(d))
+                quad(s, (sg * mid + ax, a, az), (sg * mid + bx, a, bz), (sg * mid + bx, b, bz), (sg * mid + ax, b, az), tint(NIGHT, 0.72), d / np.linalg.norm(d))
+        rnd = np.random.default_rng(31)
+        for _ in range(150):
+            i, t, y, k = rnd.integers(len(p) - 1), rnd.uniform(0.15, 0.85), rnd.uniform(AISLE0 + 0.5, BACK - 0.5), rnd.uniform(0.05, 0.13)
+            (ax, az), (bx, bz) = p[i], p[i + 1]
+            e = np.array([bx - ax, 0, bz - az])
+            e /= np.linalg.norm(e)
+            n_ = np.array([bz - az, 0, -(bx - ax)])
+            n_ /= np.linalg.norm(n_)
+            c = np.array([sg * mid + ax + (bx - ax) * t, y, az + (bz - az) * t]) + n_ * 0.03
+            s.add([c] + [c + (e * math.cos(a) + np.array([0, 1.0, 0]) * math.sin(a)) * k * q for a, q in zip(np.arange(8) * math.tau / 8, (1, 0.34) * 4)], [[0, 1 + j, 1 + (j + 1) % 8] for j in range(8)], GOLD, n=np.tile(n_, (9, 1)))
         for y in BAYS[1:]:
             q = Soup()
             moulding(q, 0, hw - 0.42, 10.0, 10.4, 3.6, 0, 0.46, 0.9, PALE, 9)
@@ -486,9 +498,11 @@ def shell(s, d, panes):
                 limb(d, [(x, y, z), (x, y, rise(x) - 0.5)], 0.035, IRON, 4)
     # The gate from inside.
     screen(s, FRONT - 0.6, FRONT, 10.8, 18.5, 19.3, STONE, gold=True)
+    # Two of the old kings stand at the far ends of the aisles and look down them.
     for sg in (-1, 1):
-        # Two of the old kings watch it.
-        guardian(d, sg * 12.55, FRONT + 1.35)
+        q = Soup()
+        guardian(q, 0, 0)
+        d.merge(q, turned(180, sg * KINGS[0], KINGS[1]))
 
 
 def star(s, x, y, r):
@@ -537,7 +551,7 @@ def guardian(s, x, y):
         box(s, x - w, x + w, y + 0.74 - h, y + 0.74 + h, z0 + a, z0 + b, col, 0.01)
 
 
-def window(q, g, m, i, y, hw, foot, spring, up, nx, nz):
+def window(q, g, m, i, y, hw, foot, spring, up, nx, nz, deep=0.92):
     """Coloured glass in a wall whose face is at `y`: a rising flame of panes, red and gold in blue, a stone post in the middle."""
     p = pointed(m, hw, spring, up, 10)
     top = lambda x: float(np.interp(x, p[:, 0], p[:, 1]))
@@ -553,30 +567,58 @@ def window(q, g, m, i, y, hw, foot, spring, up, nx, nz):
             u, v = abs(a - (nx - 1) / 2) / (nx / 2), b / nz
             tall_ = 0.5 + 0.16 * math.sin(i * 2.1)
             kind = 2 if v < tall_ - u * 0.42 else 3 if v < tall_ + 0.2 - u * 0.34 else 4 if (a * 3 + b * 5 + i) % 5 == 0 else (a + b + i) % 2
-            quad(g, (x0 + 0.03, y + 0.92, min(z0 + 0.03, t0)), (x1 - 0.03, y + 0.92, min(z0 + 0.03, t1)), (x1 - 0.03, y + 0.92, min(z1 - 0.03, t1)), (x0 + 0.03, y + 0.92, min(z1 - 0.03, t0)), (*cols[kind], 0.0), (0, -1, 0))
-    sheet(q, (m - hw, y + 0.97, foot), (2 * hw, 0, 0), (0, 0, spring + up - foot), 1, 1, (*srgb(0x3A3130), 0.0), (0, -1, 0))
-    brick(q, np.eye(4), m - 0.12, m + 0.12, y + 0.62, y + 0.95, foot, spring + up * 0.4, PALE)
+            quad(g, (x0 + 0.03, y + deep, min(z0 + 0.03, t0)), (x1 - 0.03, y + deep, min(z0 + 0.03, t1)), (x1 - 0.03, y + deep, min(z1 - 0.03, t1)), (x0 + 0.03, y + deep, min(z1 - 0.03, t0)), (*cols[kind], 0.0), (0, -1, 0))
+    sheet(q, (m - hw, y + deep + 0.05 if deep > 0 else y + 0.01, foot), (2 * hw, 0, 0), (0, 0, spring + up - foot), 1, 1, (*srgb(0x3A3130), 0.0), (0, -1, 0))
+    brick(q, np.eye(4), m - 0.12, m + 0.12, y + deep - 0.3, y + deep + 0.03, foot, spring + up * 0.4, PALE)
     for sg in (-1, 1):
-        moulding(q, m + sg * hw / 2, hw / 2 - 0.12, foot, spring - 0.8, 1.5, y + 0.9, 0.12, 0.2, PALE, 5)
+        moulding(q, m + sg * hw / 2, hw / 2 - 0.12, foot, spring - 0.8, 1.5, y + deep - 0.02, 0.12, 0.2, PALE, 5)
     moulding(q, m, hw, foot, spring, up, y, 0.32, 0.22, PALE, 8)
-    brick(q, np.eye(4), m - hw - 0.5, m + hw + 0.5, y - 0.4, y + 0.95, foot - 0.4, foot, PALE)
+    brick(q, np.eye(4), m - hw - 0.5, m + hw + 0.5, y - 0.4, y + max(deep, 0) + 0.03, foot - 0.4, foot, PALE)
 
 
-def far_wall(s, ember):
-    """Behind the dragon: the halo of the sun in gold, before it the crest of the country."""
+def far_wall(s, panes):
+    """Behind the dragon, which is white: marble dark as the night between piers of ivory, two tall windows, and the halo of the sun in gold with the country's crest."""
     y = BACK
     for x0 in np.arange(-IN - 1, IN + 1, 2.25):
         x1 = min(x0 + 2.25, IN + 1)
         for j in range(8):
             crown = lambda x: 31.2 + max(0.0, 9.5 - 0.8 * abs(x))
             f = lambda x, t, o=0.0: (x, y + o, crown(x) * t / 8)
-            quad(s, f(x0, j), f(x1, j), f(x1, j + 1), f(x0, j + 1), STONE, (0, -1, 0))
+            quad(s, f(x0, j), f(x1, j), f(x1, j + 1), f(x0, j + 1), MIDNIGHT, (0, -1, 0))
             if j > 5:
                 quad(s, f(x0, j, 1.4), f(x1, j, 1.4), f(x1, j + 1, 1.4), f(x0, j + 1, 1.4), STONE, (0, 1, 0))
         quad(s, f(x0, 8, -0.3), f(x1, 8, -0.3), f(x1, 8, 1.6), f(x0, 8, 1.6), PALE, (0, 0, 1))
         for o, nn in ((-0.3, -1), (1.6, 1)):
             a, b = np.array(f(x0, 8, o)), np.array(f(x1, 8, o))
             quad(s, a - [0, 0, 0.7], b - [0, 0, 0.7], b, a, PALE, (0, nn, 0))
+    I = np.eye(4)
+    gable = lambda x: 31.2 + max(0.0, 9.5 - 0.8 * abs(x))
+    for x in (-15.2, -8.9, 8.9, 15.2):
+        box(s, x - 0.62, x + 0.62, y - 0.75, y + 0.1, 0, 1.9, PALE, 0.06)
+        box(s, x - 0.45, x + 0.45, y - 0.55, y + 0.1, 1.9, gable(x) - 2.0, PALE, 0.06)
+        for z in (1.9, 15.6, gable(x) - 2.6):
+            box(s, x - 0.56, x + 0.56, y - 0.66, y + 0.1, z, z + 0.3, GOLD, 0.04)
+        box(s, x - 0.75, x + 0.75, y - 0.85, y + 0.1, gable(x) - 2.0, gable(x) - 1.5, IVORY, 0.05)
+    for a, b in ((-15.0, -9.0), (-8.8, 8.8), (9.0, 15.0)):
+        brick(s, I, a, b, y - 0.3, y + 0.1, 12.6, 13.1, PALE)
+        brick(s, I, a, b, y - 0.36, y + 0.1, 13.1, 13.28, GOLD)
+    for sg in (-1, 1):
+        window(s, panes, sg * 12.05, 7, y - 0.02, 1.9, 14.6, 24.6, 4.4, 6, 12, -0.03)
+        moulding(s, sg * 12.05, 2.25, 14.6, 24.6, 4.6, y, 0.14, 0.34, GOLD, 9)
+        # Its edge under the gable, in ivory and gold.
+        for o, w, col in ((1.5, 0.45, IVORY), (2.05, 0.16, GOLD)):
+            p = [(0.0, gable(0) - o), (sg * 11.9, gable(11.9) - o), (sg * 15.9, gable(15.9) - o)]
+            for (ax, az), (bx, bz) in zip(p, p[1:]):
+                quad(s, (ax, y - 0.32, az), (bx, y - 0.32, bz), (bx, y - 0.32, bz + w), (ax, y - 0.32, az + w), col, (0, -1, 0))
+                quad(s, (ax, y - 0.32, az), (bx, y - 0.32, bz), (bx, y, bz), (ax, y, az), tint(col, 0.7), (0, 0, -1))
+    # Stars of gold in the night, denser toward the sun.
+    rnd = np.random.default_rng(5)
+    for _ in range(170):
+        x, z, k = rnd.uniform(-8.2, 8.2), rnd.uniform(14, 36), rnd.uniform(0.07, 0.2)
+        if z > gable(x) - 3 or np.hypot(x, z - 24.5) < 8.4:
+            continue
+        v = [(x, y - 0.03, z)] + [(x + math.cos(a) * k * q, y - 0.03, z + math.sin(a) * k * q) for a, q in zip(np.arange(8) * math.tau / 8, (1, 0.3) * 4)]
+        s.add(v, [[0, 1 + j, 1 + (j + 1) % 8] for j in range(8)], GOLD, n=np.tile([0, -1.0, 0], (9, 1)))
     cx, cz = 0.0, 24.5
     front = lambda r, a, o: (cx + r * math.cos(a), y - o, cz + r * math.sin(a))
     n = 48
@@ -1002,7 +1044,7 @@ def suit(s, i):
     moulding(s, 0, 0.85, 0.5, 2.7, 1.1, 0.8, 0.14, 0.12, GOLD, 6)
     z = 0.5
     P = lambda x, y, h: (x, y, z + h)
-    B = (*shade(srgb(0x33343F), rnd.uniform(0.85, 1.15)), IRONS)
+    B = (*shade(srgb(0x565B6C), rnd.uniform(0.85, 1.15)), IRONS)
     T = GOLD if i % 3 == 0 else (*srgb(0x9AA0AE), IRONS) if i % 3 == 1 else (*srgb(0x8E1A22), IRONS)
     for e in (-1, 1):
         limb(s, [P(e * 0.13, -0.24, 0.05), P(e * 0.13, -0.1, 0.07), P(e * 0.13, 0.0, 0.14), P(e * 0.135, 0.0, 0.46), P(e * 0.12, -0.03, 0.52), P(e * 0.12, 0, 0.6), P(e * 0.11, 0, 0.98)], [0.05, 0.07, 0.075, 0.1, 0.09, 0.09, 0.13], B, 9)
@@ -1329,7 +1371,7 @@ def light(s):
     clear, sees = shadows(s)
     kind = np.concatenate(s.c)[:, 3]
     clear = np.where(np.abs(kind - ENAMEL) < 0.01, np.maximum(clear, 0.72), clear)
-    hush = (0.3 + 0.08 * n[:, 2]) * (1 - 0.3 * np.clip((p[:, 2] - 24) / 26, 0, 1))
+    hush = (0.26 + 0.08 * n[:, 2]) * (1 - 0.3 * np.clip((p[:, 2] - 24) / 26, 0, 1))
     got = hush[:, None] * np.array([0.82, 0.88, 1.08])
     for i, (x, y, z, k, far, _) in enumerate(FIRES):
         d = np.array([x, y, z + 0.9]) - p
@@ -1353,7 +1395,8 @@ def light(s):
     spill = np.exp(-np.clip(SKY - p[:, 1], 0, None) / 6.0) * (1 - np.clip((p[:, 1] - SKY + 1) / 5, 0, 1)) * nave * np.clip(0.55 + 0.45 * n[:, 1] + 0.3 * n[:, 2], 0, 1)
     got += (0.3 * spill)[:, None] * np.array([0.85, 0.94, 1.1])
     # Corners and hollows are dark, and the dark is warm.
-    got = got * np.clip(clear, 0, 1)[:, None] ** np.array([1.35, 1.55, 1.7])
+    clear = 0.2 + 0.8 * np.clip(clear, 0, 1)
+    got = got * clear[:, None] ** np.array([1.35, 1.55, 1.7])
     c = np.concatenate(s.c).astype(float)
     # A coat of arms lies close behind its beast: that is no hollow.
     c[:, :3] = np.clip(c[:, :3] * got, 0, 1)
@@ -1397,12 +1440,45 @@ def flames():
     put("cd-royal-fire", s)
 
 
+def lid():
+    """What keeps the sun out where a roof is: plain sheets between the inside and the castle's own stones, never seen, only casting shade."""
+    s = Soup()
+    c = (1, 1, 1, 1)
+    flat = lambda *p: quad(s, *p, c)
+    top, y0, y1 = 17.4, -35.0, SKY - 0.3
+    for sg in (-1, 1):
+        flat((sg * top, y0, 28.6), (sg * top, y1, 28.6), (0, y1, 48.4), (0, y0, 48.4))
+        flat((sg * top, y0, 19.0), (sg * top, y1, 19.0), (sg * top, y1, 28.7), (sg * top, y0, 28.7))
+        flat((sg * top, y0, -1), (sg * top, AISLE0, -1), (sg * top, AISLE0, 19.1), (sg * top, y0, 19.1))
+        # The arcade, its arches open.
+        q = Soup()
+        to = lambda y: y if sg < 0 else -y
+        e0, e1 = sorted((to(AISLE0), to(BACK)))
+        wall(q, e0, e1, 0, 19.1, IN + 1.2, IN + 1.3, [(to(m), 2.45, 0, 9.4, 4.6) for m in MIDS[:-1]], c, back=False, n=5)
+        s.merge(q, turned(90 if sg < 0 else -90, 0, 0))
+        out, a0, a1 = AISLE + 1.5, AISLE0 - 0.9, BACK + 1.1
+        flat((sg * out, a0, 14.9), (sg * out, a1, 14.9), (sg * (top + 0.9), a1, 19.3), (sg * (top + 0.9), a0, 19.3))
+        for a, b in ((a0, ROOM - 2.2), (ROOM + 2.2, a1)):
+            flat((sg * out, a, -1), (sg * out, b, -1), (sg * out, b, 15), (sg * out, a, 15))
+        flat((sg * out, ROOM - 2.3, 5.8), (sg * out, ROOM + 2.3, 5.8), (sg * out, ROOM + 2.3, 15), (sg * out, ROOM - 2.3, 15))
+        for y in (a0, a1):
+            flat((sg * top, y, -1), (sg * out, y, -1), (sg * out, y, 15), (sg * top, y, 19.4))
+        # The room.
+        far, half = 43.15, 6.05
+        for k in (-1, 1):
+            flat((sg * out, ROOM + k * half, -1), (sg * far, ROOM + k * half, -1), (sg * far, ROOM + k * half, 7.1), (sg * out, ROOM + k * half, 7.1))
+            flat((sg * out, ROOM + k * (half + 0.3), 7.0), (sg * far, ROOM + k * (half + 0.3), 7.0), (sg * far, ROOM, 11.8), (sg * out, ROOM, 11.8))
+        flat((sg * far, ROOM - half, -1), (sg * far, ROOM + half, -1), (sg * far, ROOM + half, 7.1), (sg * far, ROOM - half, 7.1))
+        s.add([(sg * far, ROOM - half, 7), (sg * far, ROOM + half, 7), (sg * far, ROOM, 11.8)], [[0, 1, 2]], c, n=np.tile([sg, 0, 0.0], (3, 1)))
+    put("cd-royal-lid", s)
+
+
 def make():
     s, d, panes = Soup(), Soup(), Soup()
     raised = turned(0, 0, 0, UP)
     seat = Soup()
     throne(seat)
-    for name, part in (("shell", lambda: shell(s, d, panes)), ("far wall", lambda: far_wall(s, None)), ("bed", lambda: bed(s)), ("dais", lambda: dais(s, d)), ("throne", lambda: d.merge(seat, raised)), ("fires", lambda: fires(d)), ("rooms", lambda: rooms(s, d, panes)), ("carpet", lambda: carpet(d))):
+    for name, part in (("shell", lambda: shell(s, d, panes)), ("far wall", lambda: far_wall(s, panes)), ("bed", lambda: bed(s)), ("dais", lambda: dais(s, d)), ("throne", lambda: d.merge(seat, raised)), ("fires", lambda: fires(d)), ("rooms", lambda: rooms(s, d, panes)), ("carpet", lambda: carpet(d))):
         was = s.tris() + d.tris() if d.v else s.tris() if s.v else 0
         part()
         print("  royal", name, s.tris() + (d.tris() if d.v else 0) - was)
@@ -1420,16 +1496,18 @@ def make():
     put("cd-royal-crown", top)
     put("cd-royal-pane", panes)
     flames()
+    lid()
     shafts()
     leaf()
 
 
 def parted(s):
-    """The hall, and what of its court stands over the castle's walls: gable, claws, the piers' heads. That is drawn while the gate is shut, too."""
+    """The hall, and what of its court stands over the castle's walls: gable, claws, the piers' heads; and the sill
+    before the gate. That is drawn while the gate is shut, too."""
     v, c, n = s.verts(), np.concatenate(s.c), np.concatenate(s.n)
     low, top = Soup(), Soup()
     for f in s.f:
-        up = (v[f][:, :, 2].max(1) > 26.5) & (v[f][:, :, 1].min(1) > SKY - 0.1)
+        up = ((v[f][:, :, 2].max(1) > 26.5) & (v[f][:, :, 1].min(1) > SKY - 0.1)) | (v[f][:, :, 1].mean(1) < DOOR)
         for part, g in ((low, f[~up]), (top, f[up])):
             if len(g):
                 used, back = np.unique(g, return_inverse=True)
@@ -1452,7 +1530,7 @@ def blocks(s):
     for sg in (-1, 1):
         b(sg * 0.7 - 0.12, sg * 0.7 + 0.12, y - 0.78, y + 0.5, z + 1.4, z + 1.98)
         b(sg * 8.9 - 1, sg * 8.9 + 1, -8.1, -4.7, 0, 3.4)
-        b(sg * 12.55 - 1.25, sg * 12.55 + 1.25, FRONT + 0.2, FRONT + 2.5, 0, 6)
+        b(sg * KINGS[0] - 1.25, sg * KINGS[0] + 1.25, KINGS[1] - 1.25, KINGS[1] + 1.25, 0, 6)
     for x, yy, zz, _, _, big in FIRES:
         if big > 1.4:
             spin(s, [(1.1, zz - 2.1), (1.1, zz + 0.3), (0.001, zz + 0.3)], 8, c, (x, yy, 0))

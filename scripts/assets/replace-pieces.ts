@@ -1,7 +1,7 @@
 /**
  * Puts single pieces of a freshly built world file into the one the game has, and leaves everything else in it alone:
  *   npx tsx scripts/assets/replace-pieces.ts <raw.glb> <game.glb> <name or prefix*> …
- * For files whose scripts are ahead of the game: caldrath-castle.glb holds the royal hall, which caldrath_castle.py no longer makes (#282).
+ * For one small change in a large file, or where its script is ahead of the game.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, statSync } from 'node:fs';
