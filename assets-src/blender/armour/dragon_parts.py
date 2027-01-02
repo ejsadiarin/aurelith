@@ -1,8 +1,8 @@
-"""What armours 3 and 4 share (#295): a white dragon's head as a shoulder with its scaled lames, and a skirt of white scales.
+"""What armours 3 and 4 share (#295): a white dragon's head as a shoulder with a broad cap and two lames, and a skirt of white scales.
 
   import dragon_parts as dp
   dp.shoulder(suit)                                   # armour 4's: large, over the shoulder's edge, looking outward and a little forward
-  dp.shoulder(suit, at=(104, 158, 1104), size=0.72, turn=40, lames=0.9, skip=("hook",))
+  dp.shoulder(suit, at=(104, 158, 1104), size=0.72, turn=40, lame=0.9, skip=("frill",), gape=12)
   dp.skirt(suit)                                      # an apron before and behind, a flank on each side
 
 Numbers are pixels of the sheets in armour 1's scale: d from the middle, y down, s in the side view. Everything is made on the left and
@@ -37,6 +37,11 @@ def ivory(c, seed, tone=WHITE, metal=0.0):
     c.col, c.rough, c.metal = col, np.clip(0.42 + 0.16 * (cloud - 0.5) - 0.08 * wear + 0.3 * k, 0.25, 0.95), np.full(k.shape, metal) * (1 - k)
     g = np.maximum(c.mark.get("gold", 0 * c.u), np.maximum(c.mark["rim"], c.mark.get("rivet", 0)))
     fo.gilt(c, np.clip(g, 0, 1) * (1 - k), seed)
+
+
+def mane(c, seed):
+    """A shade darker than the face, so that from afar the head is one light shape and not a tuft."""
+    ivory(c, seed, (176, 174, 183))
 
 
 def golden(c, seed):
@@ -132,12 +137,12 @@ D0, Y0, S0, TURN = 118.0, 160.0, 1116.0, math.radians(23)
 
 # As the sheet's front view shows them (its near side): (d, y, distance from the head's own middle), from the nape to the lip's front.
 CROWN = [(92, 139, 0), (108, 127, 0), (120, 122, 0), (132, 121.5, 0), (143, 124, 0), (153, 128, 0), (162, 134, 0), (170, 143, 0), (177.5, 153, 0), (185, 158.5, 0), (191, 165.5, 0), (192.5, 176, 0), (190, 187, 0)]
-BROW = [(92, 141, 14), (108, 131, 18), (120, 127, 20), (132, 127, 21.5), (143, 129.5, 22.5), (153, 134.5, 22.5), (162, 141.5, 20.5), (170, 149.5, 16), (177.5, 156.5, 9.5), (185, 160, 8.5), (190.5, 165.5, 8), (192, 176, 5.5), (190, 187, 0)]
-LID = [(92, 148, 20), (108, 141, 23), (120, 139.5, 24), (132, 140.5, 24), (143, 143.5, 22.5), (153, 147.5, 19.5), (162, 152.5, 16), (170, 157, 12.5), (177.5, 161.5, 10), (185, 165, 10), (189.5, 170.5, 9), (191, 178, 6), (190, 187, 0)]
-EYE = [(92, 153, 22), (108, 147.5, 25), (120, 146.5, 26), (132, 147.5, 25.5), (143, 150.5, 21.5), (153, 153.5, 18), (162, 157, 15.5), (170, 161, 13), (177.5, 165, 11.5), (185, 169.5, 11), (189, 175, 9), (190.5, 180.5, 6), (190, 187, 0)]
-CHEEK = [(92, 159, 23), (108, 154.5, 27), (120, 153.5, 29.5), (132, 154, 30), (143, 156.5, 27.5), (153, 159, 24), (162, 162, 20.5), (170, 166.5, 17), (178, 171.5, 14.5), (184.5, 176.5, 13), (188.5, 180.5, 10), (190, 184, 6), (190, 187, 0)]
-LIP = [(92, 167, 20), (108, 164.5, 24), (120, 164.5, 26.5), (132, 164, 26.5), (141, 164, 25), (152, 167, 22.5), (161, 171.5, 20), (170, 177.5, 17.5), (178.5, 184, 15), (184, 188.5, 12), (187.5, 190, 8.5), (189.3, 189.5, 4.5), (190, 187, 0)]
-GUM = [(92, 169, 16), (108, 166, 20), (120, 166, 21.5), (132, 165.5, 21.5), (141, 164.5, 20.5), (152, 166, 18.5), (161, 170, 16.5), (170, 175.5, 14), (178, 181.5, 11.5), (183, 186, 9), (186.5, 188.5, 6), (188.5, 189, 3), (189.8, 187.5, 0)]
+BROW = [(92, 141, 14), (108, 131, 18), (120, 127, 20), (132, 127, 21.5), (143, 129.5, 22.5), (153, 134.5, 22.5), (162, 141.5, 20.5), (170, 149.5, 16), (177.5, 156.5, 9.5), (185, 160, 7.7), (190.5, 165.5, 6.2), (192, 176, 4.0), (190, 187, 0)]
+LID = [(92, 148, 20), (108, 141, 23), (120, 139.5, 24), (132, 140.5, 24), (143, 143.5, 22.5), (153, 147.5, 19.5), (162, 152.5, 16), (170, 157, 12.5), (177.5, 161.5, 10), (185, 165, 9.0), (189.5, 170.5, 7.0), (191, 178, 4.3), (190, 187, 0)]
+EYE = [(92, 153, 22), (108, 147.5, 25), (120, 146.5, 26), (132, 147.5, 25.5), (143, 150.5, 21.5), (153, 153.5, 18), (162, 157, 15.5), (170, 161, 13), (177.5, 165, 11.5), (185, 169.5, 9.9), (189, 175, 7.0), (190.5, 180.5, 4.3), (190, 187, 0)]
+CHEEK = [(92, 159, 23), (108, 154.5, 27), (120, 153.5, 29.5), (132, 154, 30), (143, 156.5, 27.5), (153, 159, 24), (162, 162, 20.5), (170, 166.5, 17), (178, 171.5, 14.5), (184.5, 176.5, 11.7), (188.5, 180.5, 7.8), (190, 184, 4.3), (190, 187, 0)]
+LIP = [(92, 167, 20), (108, 164.5, 24), (120, 164.5, 26.5), (132, 164, 26.5), (141, 164, 25), (152, 167, 22.5), (161, 171.5, 20), (170, 177.5, 17.5), (178.5, 184, 15), (184, 188.5, 10.8), (187.5, 190, 6.6), (189.3, 189.5, 3.2), (190, 187, 0)]
+GUM = [(92, 169, 16), (108, 166, 20), (120, 166, 21.5), (132, 165.5, 21.5), (141, 164.5, 20.5), (152, 166, 18.5), (161, 170, 16.5), (170, 175.5, 14), (178, 181.5, 11.5), (183, 186, 8.1), (186.5, 188.5, 4.7), (188.5, 189, 2.2), (189.8, 187.5, 0)]
 PALATE = [(92, 170, 0), (108, 168, 0), (120, 167, 0), (132, 163, 0), (141, 160, 0), (152, 161, 0), (161, 164.5, 0), (170, 169.5, 0), (177.5, 176, 0), (182.5, 182, 0), (186, 186.5, 0), (188, 188, 0), (189.6, 187.6, 0)]
 SKULL_U = [0, 0.15, 0.3, 0.42, 0.56, 0.72, 0.82, 1]
 
@@ -168,7 +173,7 @@ def own(q):
 SKULL = loft([own(l) for l in (CROWN, BROW, LID, EYE, CHEEK, LIP, GUM, PALATE)], SKULL_U)
 JAW = loft([own(l) for l in (FLOOR, GUM2, LIP2, SIDE2, CHIN, KEEL)], JAW_U, 0.7)
 RUFF = loft([own(l) for l in MANE], [0, 0.25, 0.5, 0.75, 1])
-EYE_AT, NOSTRIL = own((160, 152.2, 17)), own((187, 168.5, 9.6))
+EYE_AT, NOSTRIL = own((160, 152.2, 17)), own((184.5, 167.8, 9.2))
 HINGE = own((124, 166, 0))
 
 
@@ -187,7 +192,7 @@ def skull_relief(c):
     # Nostril.
     dx, dy = x - NOSTRIL[0], y - NOSTRIL[1]
     a, b = dx * 0.6 - dy * 0.8, dx * 0.8 + dy * 0.6
-    r = np.where(c.u < 0.8, np.hypot(a / 3.4, (b + 0.07 * a * a) / 1.35), 9)
+    r = np.where(c.u < 0.8, np.hypot(a / 3.8, (b + 0.07 * a * a) / 1.15), 9)
     c.H += 0.0017 * np.exp(-(((r - 1.5) / 0.45) ** 2)) - 0.004 * step(1.15, 0.5, r)
     c.mark["dark"] = np.maximum(c.mark["dark"], step(1.1, 0.75, r))
     # Folds of the snout and lines running back from the eye.
@@ -195,6 +200,10 @@ def skull_relief(c):
         l = np.asarray(p, float)
         d = fo.far_from(x + D0 - 8, y, fo.smooth_line(np.stack([l[:, 0], Y0 - l[:, 1]], 1), 10)) * PX
         ridge(c, np.where(c.u < 0.7, d, 1), w, h)
+    # A keel over the forehead, and furrows between the brows.
+    along = step(0.25, 0.4, c.v) * step(0.86, 0.7, c.v)
+    c.H += along * (0.0022 * np.exp(-((c.u / 0.03) ** 2)) - 0.0016 * np.exp(-(((c.u - 0.06 - 0.05 * (1 - c.v)) / 0.018) ** 2)) - 0.0012 * np.exp(-(((c.u - 0.13 + 0.06 * c.v) / 0.014) ** 2)))
+    c.mark["shade"] = along * 0.35 * np.exp(-(((c.u - 0.06 - 0.05 * (1 - c.v)) / 0.02) ** 2))
     c.H += 0.0012 * (fo.fbm(c.su * 55, c.sv * 16, 8, 3) - 0.5)
     mouth = step(0.73, 0.78, c.u)
     c.mark["dark"] = np.maximum(c.mark["dark"], mouth * (0.72 + 0.28 * step(0.8, 0.95, c.u)))
@@ -239,14 +248,14 @@ def blade(points, wide, thick, leaf):
 def blade_relief(c):
     low = np.minimum(c.u, 1 - c.u)  # 0 on its lower edge, a half on its back
     c.H += 0.0014 * (fo.fbm(c.u * 22, c.v * 3, 4, 3) - 0.5)
-    c.mark["gold"] = step(0.02, -0.02, low - 0.02 - 0.13 * step(0.3, 0.8, c.v) - 0.5 * step(0.86, 0.98, c.v))
+    c.mark["gold"] = step(0.02, -0.02, low - 0.0 - 0.09 * step(0.3, 0.8, c.v) - 0.5 * step(0.86, 0.98, c.v))
     c.mark["shade"] = 0.5 * step(0.34, 0.0, c.v) + 0.42 * step(0.26, 0.08, low)
     c.mark["line"] = np.exp(-(((low - 0.5) / 0.03) ** 2))
     # Strokes of the chisel, drawn together at both ends.
-    for at, deep in ((0.335, 0.0016), (0.415, 0.0011), (0.17, 0.0011)):
+    for at, deep in ((0.335, 0.001),):
         k = np.exp(-(((low - at - 0.03 * np.sin(c.v * 5 + at * 40)) / 0.014) ** 2)) * step(0.08, 0.3, c.v) * step(0.9, 0.6, c.v)
         c.H -= deep * k
-        c.mark["shade"] = c.mark["shade"] + 0.3 * k
+        c.mark["shade"] = c.mark["shade"] + 140 * deep * k
 
 
 #       name      points (front view: d, y, across)                                      wide thick leaf
@@ -256,10 +265,10 @@ HORNS = [
     ("crest", [(132, 134, 17), (118, 117, 22), (104, 103, 23)], 7.0, 5.0, False),
     ("brow", [(176, 155, 8), (163, 145.5, 19), (147, 136, 26), (124, 126, 30)], 6.5, 5.0, True),
     ("leaf", [(150, 141, 20), (120, 130, 32), (92, 121, 37), (66, 108, 36)], 12.0, 7.0, True),
-    ("leaf", [(146, 149, 22), (116, 144, 36), (86, 136, 43), (52, 119, 42)], 15.5, 7.5, True),
-    ("leaf", [(138, 160, 25), (112, 159, 38), (84, 157, 45), (52, 151, 46)], 16.0, 7.5, True),
+    ("leaf", [(146, 149, 22), (116, 144, 36), (88, 137, 42), (60, 122, 41)], 15.5, 7.5, True),
+    ("leaf", [(138, 160, 25), (112, 159, 38), (86, 157, 43), (59, 152, 43)], 16.0, 7.5, True),
     ("leaf", [(142, 168, 26), (118, 171, 37), (97, 177, 42), (74, 188, 41)], 12.0, 7.0, True),
-    ("cheek", [(168, 164, 15), (148, 159, 27), (128, 156, 36), (102, 158, 42)], 7.0, 5.5, True),
+    ("cheek", [(168, 164, 15), (148, 159, 27), (126, 158, 31.5), (98, 164, 36)], 7.5, 5.5, True),
     ("frill", [(141, 176, 24), (122, 184, 33), (99, 198, 34)], 9.5, 6.0, True),
 ]
 
@@ -367,11 +376,11 @@ def head(suit, at=(D0, Y0, S0), size=1.0, turn=23.0, tilt=0.0, bone="upperArm/sh
     v = [0, 0.09, 0.17, 0.25, 0.33, 0.41, 0.46, 0.5, 0.56, 0.62, 0.68, 0.75, 0.82, 0.88, 0.94, 1]
     both("dragon-skull", SKULL, [0, 0.15, 0.3, 0.42, 0.56, 0.64, 0.72, 0.82, 1], v, relief=skull_relief, paint=ivory, dense=1.7, open_=0.35)
     both("dragon-jaw", dropped(JAW, gape), [0, 0.2, 0.3, 0.43, 0.56, 0.7, 0.84, 1], [0, 0.12, 0.23, 0.34, 0.45, 0.56, 0.67, 0.78, 0.89, 1], relief=jaw_relief, paint=ivory, dense=1.5, open_=0.35)
-    both("dragon-ruff", RUFF, [0, 0.16, 0.33, 0.5, 0.67, 0.84, 1], [0, 0.33, 0.67, 1], relief=ruff_relief, paint=ivory, dense=0.8, open_=0.3)
+    both("dragon-ruff", RUFF, [0, 0.16, 0.33, 0.5, 0.67, 0.84, 1], [0, 0.33, 0.67, 1], relief=ruff_relief, paint=mane, dense=0.8, open_=0.3)
     both("glow-dragon-eye", eye, 8, [0, 0.4, 1], relief=eye_relief, paint=glow, dense=2.5, facing=True)
     for name, pts, wide, thick, leaf in HORNS:
         if name not in skip:
-            both(f"dragon-{name}", blade(pts, wide, thick, leaf), [0, 0.25, 0.5, 0.75, 1] if leaf else [0, 0.14, 0.32, 0.5, 0.68, 0.86, 1], [0, 0.14, 0.36, 0.64, 0.86, 1], relief=blade_relief, paint=ivory, dense=1.4, open_=0.28, middle=pts[0][2] == 0)
+            both(f"dragon-{name}", blade(pts, wide, thick, leaf), [0, 0.25, 0.5, 0.75, 1] if leaf else [0, 0.14, 0.32, 0.5, 0.68, 0.86, 1], [0, 0.14, 0.36, 0.64, 0.86, 1], relief=blade_relief, paint=mane if name in ("leaf", "frill") else ivory, dense=1.4, open_=0.28, middle=pts[0][2] == 0)
     up, low = teeth()
     for i, (a, b, r) in enumerate(up + low):
         both("dragon-tooth", dropped(tooth(a, b, r), gape if i >= len(up) else 0.0), 4, 1, paint=golden, dense=2.0, open_=0.6)
@@ -385,12 +394,12 @@ THIRD = Arches([(0, (118, 226), (94, 230), 1080, 1160, 0.78, 1.3), (0.5, (132, 2
 
 
 # One plate each: (name, hoops, bone, its upper edge, how far it stands off, its hem from before to behind as (u, v), seams of its slates).
-COLLAR = ("scale-collar", CAP, "/shoulder", 0.0, 0.015, ((0, 0.6), (0.1, 0.78), (0.22, 0.66), (0.36, 0.8), (0.5, 0.7), (0.64, 0.8), (0.78, 0.66), (0.9, 0.78), (1, 0.6)), (0.22, 0.78))
+COLLAR = ("scale-collar", CAP, "/shoulder", 0.14, 0.011, ((0, 0.6), (0.1, 0.8), (0.22, 0.66), (0.36, 0.8), (0.5, 0.7), (0.64, 0.8), (0.78, 0.66), (0.9, 0.78), (1, 0.6)), (0.22, 0.78))
 PLATES = (
     COLLAR,
-    ("scale-cap", CAP, "/shoulder", 0.3, 0.006, ((0, 0.9), (0.085, 1.0), (0.17, 0.96), (0.265, 1.05), (0.36, 1.0), (0.5, 1.16), (0.64, 1.0), (0.735, 1.05), (0.83, 0.96), (0.915, 1.0), (1, 0.9)), (0.17, 0.36, 0.64, 0.83)),
-    ("scale-lame-2", SECOND, "", 0.0, 0.004, ((0, 0.86), (0.13, 1.02), (0.25, 0.94), (0.5, 1.1), (0.75, 0.94), (0.87, 1.02), (1, 0.86)), (0.25, 0.42, 0.58, 0.75)),
-    ("scale-lame-3", THIRD, "", 0.0, 0.004, ((0, 0.86), (0.13, 1.02), (0.25, 0.94), (0.5, 1.1), (0.75, 0.94), (0.87, 1.02), (1, 0.86)), (0.25, 0.42, 0.58, 0.75)),
+    ("scale-cap", CAP, "/shoulder", 0.3, 0.006, ((0, 0.9), (0.085, 1.0), (0.17, 0.96), (0.265, 1.05), (0.36, 0.99), (0.5, 1.08), (0.64, 0.99), (0.735, 1.05), (0.83, 0.96), (0.915, 1.0), (1, 0.9)), (0.17, 0.36, 0.64, 0.83)),
+    ("scale-lame-2", SECOND, "", 0.0, 0.004, ((0, 0.86), (0.13, 1.02), (0.28, 0.95), (0.5, 1.06), (0.72, 0.95), (0.87, 1.02), (1, 0.86)), (0.25, 0.42, 0.58, 0.75)),
+    ("scale-lame-3", THIRD, "", 0.0, 0.004, ((0, 0.86), (0.13, 1.02), (0.28, 0.95), (0.5, 1.06), (0.72, 0.95), (0.87, 1.02), (1, 0.86)), (0.25, 0.42, 0.58, 0.75)),
 )
 
 
@@ -402,9 +411,9 @@ def slates(seams):
         for s in seams:
             at = s + (0.5 - s) * 0.3 * (1 - c.v)
             d = (c.u - at) * c.w * c.texel * (1 if s < 0.5 else -1)
-            c.H += k * 0.0026 * step(-0.0022, 0.0022, d)
-            c.H -= k * 0.0012 * np.exp(-(((d + 0.0026) / 0.0018) ** 2))
-            c.mark["shade"] = np.maximum(c.mark.get("shade", 0), 0.55 * k * np.exp(-(((d + 0.004) / 0.005) ** 2)) * (d < 0.001))
+            c.H += k * 0.0036 * step(-0.0022, 0.0022, d)
+            c.H -= k * 0.0018 * np.exp(-(((d + 0.0026) / 0.002) ** 2))
+            c.mark["shade"] = np.maximum(c.mark.get("shade", 0), 0.9 * k * np.exp(-(((d + 0.003) / 0.0065) ** 2)) * (d < 0.001))
         c.H += 0.0016 * (fo.fbm(c.su * 40, c.sv * 7, 5, 3) - 0.5)
         c.mark["shade"] = np.maximum(c.mark.get("shade", 0), 0.45 * step(0.5, 0.1, c.v))
 
@@ -431,15 +440,16 @@ def lames(suit, size=1.0, move=(0, 0, 0), bone="upperArm", middle=(104, 190, 112
 
         return S
 
-    for name, A, b, top, base, hem, seams in plates:
+    for i, (name, A, b, top, base, hem, seams) in enumerate(plates):
         f = over(on(A))
         hu, hv = zip(*hem)
 
         def P(u, v, f=f, hu=hu, hv=hv, top=top, base=base):
             low = np.interp(u, hu, hv)
-            return f(u, top + (low - top) * v, base + 0.009 * np.asarray(v) ** 1.6, -1.0)
+            keel = 0.016 * np.clip(1 - np.abs(np.asarray(u) - 0.5) / 0.3, 0, 1) * v  # so that the point in the middle has two faces, not one seen edge-on
+            return f(u, top + (low - top) * v, base + 0.009 * np.asarray(v) ** 1.6 + keel, -1.0)
 
-        suit.add(name, bone + b, P, list(hu), [0, 0.3, 0.6, 0.82, 1], rim=("v1", "u0", "u1"), relief=slates(seams), paint=ivory, out=(1, 0, 0.5), bead=(0.0085, 0.0036), dense=0.9, open_=0.4).gilt = True
+        suit.add(name, bone + b, P, list(hu), [0, 0.3, 0.6, 0.82, 1], rim=("v1", "u0", "u1") if i else ("v0", "v1", "u0", "u1"), relief=slates(seams), paint=ivory, out=(1, 0, 0.5), bead=(0.0085, 0.0036), dense=0.9, open_=0.4).gilt = True
 
 
 def shoulder(suit, at=(D0, Y0, S0), size=1.0, turn=23.0, tilt=0.0, lame=1.0, move=(0, 0, 0), skip=(), **k):
