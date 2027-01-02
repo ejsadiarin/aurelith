@@ -63,13 +63,13 @@ describe('a suit of armour on a body (#295)', () => {
   });
   it('every suit’s file: no corner without a direction or a bone', async () => {
     await MeshoptDecoder.ready;
-    // The king's is worn by him alone; its cape is a mesh of its own, so that the game can leave it out.
-    for (const id of new Set<string>([...SUIT_IDS, 'king'])) {
+    // The king's white one is worn by him alone, his old black one by anybody; their capes are meshes of their own, so that the game can leave them out.
+    for (const id of new Set<string>([...SUIT_IDS, 'king', 'black'])) {
       const b = readFileSync(`public/assets/models/armour/${id}.glb`);
       const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, '');
       const meshes: THREE.Mesh[] = [];
       gltf.scene.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
-      expect(meshes.map((m) => m.name), id).toEqual(id === 'king' ? ['armour', 'cape'] : ['armour']);
+      expect(meshes.map((m) => m.name), id).toEqual(id === 'king' || id === 'black' ? ['armour', 'cape'] : ['armour']);
       for (const mesh of meshes) {
         const { normal, skinWeight } = mesh.geometry.attributes;
         let bad = 0;
