@@ -1020,7 +1020,7 @@ export class World {
 
   raiseAmberfall(gltf: GLTF, base: string): THREE.Group | null {
     if (this.amberfall || !this.places) return null;
-    this.amberfall = new AmberfallScene(gltf, { ground: (x, z) => this.terrainField.heightAt(x, z), physics: this.valleyPhysics, fall: this.places.fallMaterial(), waterScene, base });
+    this.amberfall = new AmberfallScene(gltf, { ground: (x, z) => this.terrainField.heightAt(x, z), physics: this.valleyPhysics, waterScene, base });
     return this.amberfall.group;
   }
 
@@ -2258,6 +2258,7 @@ export class World {
     this.scatterField.cull(this.seen, this.sun.shadow.getFrustum());
     camera.getWorldPosition(this.seenAt);
     this.amberfall?.update(this.seenAt, MOOD[26]);
+    if (this.highbell) this.highbell.group.visible = this.zoneId === 'valley' && !this.amberfall?.deep;
     this.showKingdom();
     if (!this.capital?.group.parent) return;
     const { royal, field, boats } = this.capital;

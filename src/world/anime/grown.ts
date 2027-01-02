@@ -61,7 +61,8 @@ varying vec3 vGrN;
 varying vec2 vGrUv;
 uniform mediump sampler2DArray uGrown;
 uniform mediump sampler2DArray uRelief;
-float grOpen, grThrough, grGloss;
+float grOpen, grThrough, grGloss, grLit;
+vec3 grWet;
 vec3 grNormal;
 float grHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float grNoise(vec3 x) {
@@ -92,7 +93,7 @@ const SKIN = /* glsl */ `
   if (!gl_FrontFacing) n = -n;
   float away = length(vViewPosition);
   grNormal = n;
-  grOpen = 1.0; grThrough = 0.0; grGloss = 0.05;
+  grOpen = 1.0; grThrough = 0.0; grGloss = 0.05; grLit = 0.0; grWet = vec3(0.0);
   if (what > 0.475) {
     float layer = what > 0.925 ? 0.0 : what > 0.775 ? 1.0 : what > 0.625 ? 2.0 : 3.0;
     float tile = what > 0.925 ? ${TILE[0].toFixed(2)} : what > 0.775 ? ${TILE[1].toFixed(2)} : what > 0.625 ? ${TILE[2].toFixed(2)} : ${TILE[3].toFixed(2)};
@@ -114,7 +115,7 @@ const SKIN = /* glsl */ `
     float rock = step(layer, 3.5) * step(2.5, layer);
     // Broad tones, so that no repeat shows; the model's own light and paleness.
     float broad = grNoise(vGrAt * 0.45) * 0.6 + grNoise(vGrAt * 1.3 + 7.0) * 0.4;
-    c *= (0.62 + 0.5 * vColor.b + 0.34 * (broad - 0.5));
+    c *= (0.84 + 0.5 * vColor.b + 0.34 * (broad - 0.5));
     c = mix(c, c * mix(vec3(1.16, 0.96, 0.8), vec3(0.84, 0.98, 1.1), grNoise(vGrAt * 0.21 + 30.0)), 0.5);
     // Deep in the relief it is dark, close by.
     float cleft = mix(1.0, smoothstep(0.18, 0.56, h) * 0.5 + 0.5, exp(-away * 0.035));
@@ -131,10 +132,17 @@ const SKIN = /* glsl */ `
       cleft = mix(cleft, 1.0, moss * 0.6);
     }
     diffuseColor.rgb = c;
-    grOpen = mix(0.34, 1.0, vColor.r) * cleft;
+    grOpen = mix(0.5, 1.22, vColor.r) * cleft;
     diffuseColor.rgb *= mix(0.62, 1.0, vColor.r);
     grNormal = normalize(mix(n, bent, exp(-away * 0.012)));
     grGloss = rock * (1.0 - moss) * 0.34;
+    if (rock > 0.5) {
+      // Wet: dark in the clefts, the sky on every edge that looks up to it.
+      diffuseColor.rgb *= mix(1.3, 1.0, moss);
+      vec3 look = normalize(vGrAt - cameraPosition);
+      float sky = pow(1.0 - abs(dot(look, grNormal)), 3.0) * smoothstep(-0.1, 0.7, reflect(look, grNormal).y);
+      grWet = M_HORIZON * sky * 0.35 * (1.0 - moss) * vColor.r;
+    }
   } else {
     vec3 c = vColor.rgb;
     float speck = grNoise(vGrAt * 34.0) * 0.5 + grNoise(vGrAt * 9.0) * 0.5;
@@ -144,12 +152,20 @@ const SKIN = /* glsl */ `
     bool glow = what < 0.175;
     // Light runs through the flesh: most where it is thin.
     float thin = smoothstep(0.35, 0.8, vColor.g);
-    grThrough = cap ? 1.1 + 1.6 * thin : 1.0 + 1.1 * thin;
+    grThrough = (cap ? 0.7 : 0.9) + 1.5 * thin * thin;
     grOpen = 1.0;
     // In the shade too the light inside it stays warm: coral, never olive.
-    c *= mix(vec3(1.0), vec3(1.5, 1.02, 0.86), 0.9);
+    c *= vec3(1.16, 0.98, 0.9);
+    // Fine fibres from the foot to the rim.
+    c *= 0.9 + 0.2 * smoothstep(0.3, 0.7, grNoise(vec3(vGrUv.x * 26.0, vGrUv.y * 2.0, 3.0)));
     grGloss = cap ? 0.5 : 0.1;
-    if (glow) { c *= 1.9; grThrough = 0.0; }
+    // The sun on its upper side is seen from below as an apricot glow.
+    grLit = (0.12 + 0.42 * thin) * smoothstep(0.25, -0.6, dot(n, M_SUN_DIR));
+    if (!cap) c = mix(c, c * vec3(1.3, 0.92, 0.72), 0.6);
+    // No paint brighter than white: that would be a lamp. By night they glow softly from within.
+    c = min(c, vec3(0.99));
+    grWet = c * mix(vec3(0.46, 0.34, 0.3) * (0.3 + 0.8 * thin) * min(M_SUN.r, 1.3), vec3(0.1 + 0.34 * thin), 1.0 - smoothstep(0.35, 0.85, M_SUN.g));
+    if (glow) { c *= 1.9; grThrough = 0.0; grLit = 0.0; grWet = vec3(0.0); }
     diffuseColor.rgb = c;
   }
 }
@@ -176,8 +192,9 @@ export function grown(): THREE.MeshStandardMaterial {
       .replace('#include <common>', `#include <common>\n${PARS}`)
       .replace('#include <color_fragment>', SKIN)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = 1.0 - grGloss;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * M_SUN * grLit + grWet;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(grNormal, 0.0)).xyz);');
   };
-  m.customProgramCacheKey = () => 'aurelith-grown-1';
+  m.customProgramCacheKey = () => 'aurelith-grown-5';
   return m;
 }

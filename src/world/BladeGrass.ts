@@ -296,7 +296,7 @@ export class BladeGrass {
         float silk = step(abs(floor(cell4.a * 0.5) - ${REGIONS.indexOf('amberfall').toFixed(1)}), 0.4);
         float lock_ = gNoise(root * 0.55 + 4.0);
         tuft *= 1.0 - silk * step(0.3, tuftR.y);
-        width *= mix(1.0, 0.56, silk);
+        width *= mix(1.0, mix(0.6, 1.0, smoothstep(5.0, 20.0, length(root - cameraPosition.xz))), silk);
         // Nobody treads the rim of a road: tufts there stand tallest.
         float rim = smoothstep(0.98, 0.6, cell.g);
         float bh = aBlade.w * mix(mix(1.0, 1.35, damp), (1.2 + 0.5 * tuftR.x) * (1.0 + 0.3 * rim * (1.0 - coast)), tuft) * (1.0 - 0.62 * brink);

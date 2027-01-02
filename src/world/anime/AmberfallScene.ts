@@ -5,9 +5,8 @@ import { AMBER, amberRim, wallShare } from '../amberfall';
 import { mulberry32, smoothstep } from '../noise';
 import { grown, loadSurfaces } from './grown';
 import { leafage, leafShade, loadLeaves, tellLeaves, type Leafage } from './leafage';
-import { LAMPS, MOOD, mood } from './moods';
-import { MOOD_GLSL } from './light';
-import { overlayUniforms, OVERLAY_GLSL } from './WaterPass';
+import { fallClock, mist, strands } from './amberWater';
+import { mood } from './moods';
 import { unpack, type Piece } from './Places';
 
 /** Where a thing stands, how it is turned (about y; then leaning), how large. */
@@ -78,15 +77,29 @@ export function amberPlants(height: (x: number, z: number) => number): Record<st
     const [dx, dz] = [AMBER.x - x, AMBER.z - z];
     const l = Math.hypot(dx, dz);
     for (let j = 0; j < 2; j++) {
-      if (Math.abs(x - AMBER.pool.x) < 5 && j === 0) continue;
-      const [px, pz] = [x + (-dz / l) * range(-5, 5), z + (dx / l) * range(-5, 5)];
-      shelf(pick(['shelf-a', 'shelf-b', 'shelf-a']), px - (dx / l) * 1.1, AMBER.floor[1] + range(2.5, 13), pz - (dz / l) * 1.1, range(1.2, 1.9), [px + dx, pz + dz]);
-      (out.ivy ??= []).push([px + (dx / l) * 1.3, AMBER.floor[1] + range(3, 15), pz + (dz / l) * 1.3, Math.atan2(dx, dz), range(1.4, 2.6), 0]);
+      const along = range(-5, 5);
+      const [px, pz] = [x + (-dz / l) * along, z + (dx / l) * along];
+      // Nothing grows through the falling water.
+      if (Math.abs(px - AMBER.pool.x - 0.5) < 7.5) continue;
+      shelf(pick(['shelf-a', 'shelf-b', 'shelf-a']), px - (dx / l) * 1.1, AMBER.floor[1] + range(2.5, 13), pz - (dz / l) * 1.1, range(1.1, 1.6), [px + dx, pz + dz]);
+      for (let q = 0; q < 4; q++) (out.ivy ??= []).push([px + (dx / l) * range(0.7, 1.5) + (-dz / l) * range(-3, 3), AMBER.floor[1] + range(1, 16), pz + (dz / l) * range(0.7, 1.5) + (dx / l) * range(-3, 3), Math.atan2(dx, dz) + range(-0.5, 0.5), range(0.5, 1.1), range(-0.5, 0.1)]);
+      // Ferns in its cracks.
+      for (let q = 0; q < 4; q++) (out['fern-b'] ??= []).push([px + (dx / l) * range(0.6, 1.6) + (-dz / l) * range(-5, 5), AMBER.floor[1] + range(2, 15), pz + (dz / l) * range(0.6, 1.6) + (dx / l) * range(-5, 5), rnd() * 6.28, range(0.8, 1.5), 0]);
     }
     for (let j = 0; j < 4; j++) {
       const [px, pz] = [x + (-dz / l) * range(-7, 7) + (dx / l) * range(-0.5, 2), z + (dx / l) * range(-7, 7) + (dz / l) * range(-0.5, 2)];
       (out.vine ??= []).push([px, AMBER.floor[1] + range(13, 20), pz, rnd() * 6.28, range(0.6, 1.3), 0]);
     }
+  }
+
+  // Where the water leaves the edge: stones, thicket and hanging green break its line.
+  for (const [dx, k] of [[-5.2, 1.3], [-2, 0.9], [3, 1.1], [6, 1.5]] as const) {
+    const x = AMBER.pool.x + dx;
+    let z = AMBER.pool.z + 8;
+    while (height(x, z) < AMBER.floor[1] + 14 && z < AMBER.pool.z + 30) z += 0.25;
+    add('rock-b', x, z + 0.6, k, 0.4 * k);
+    add('shrub-b', x + 1, z + 1.4, k);
+    for (let q = 0; q < 2; q++) (out.vine ??= []).push([x + range(-1, 1), height(x, z + 0.5) + 0.4, z - range(0.1, 0.5), rnd() * 6.28, range(0.7, 1.2), 0]);
   }
 
   // Stones at the water and sunk into the banks.
@@ -118,7 +131,7 @@ export function amberPlants(height: (x: number, z: number) => number): Record<st
   for (const [x, z, k] of [[-556.5, 117, 1], [-531, 127, 1.2], [-564, 142, 0.8], [-527, 186, 1]] as const) add('toad-big', x, z, k, 0.08);
 
   // Under them: firs on the banks, small maples at the rim, thickets, ferns, and flowers in broad stands.
-  spots(420, 3, AMBER.wood, (x, z) => {
+  spots(700, 3, AMBER.wood + 9, (x, z) => {
     if (byGate(x, z, 11) || wet(x, z, 7) || open(x, z, 9) || !free(x, z, 1.5)) return;
     taken.push([x, z, 1.1]);
     add(pick(['fir-a', 'fir-b', 'fir-b']), x, z, range(0.75, 1.3), 0.2);
@@ -166,7 +179,7 @@ export function amberPlants(height: (x: number, z: number) => number): Record<st
   for (let i = 0; i < 46; i++) {
     const z = range(73, 111);
     const side = rnd() < 0.5 ? -1 : 1;
-    const x = AMBER.gate.x + side * range(0.75, z > 82 && z < 102 ? 2.1 : 4.6);
+    const x = AMBER.gate.x + side * range(0.85, z > 82 && z < 102 ? 2.1 : 4.6);
     add(pick(['lamp-a', 'lamp-b']), x, z, range(0.75, 1.35), 0.02);
   }
   spots(260, -6, 14, (x, z) => {
@@ -196,14 +209,14 @@ const LOOKS: Record<string, Leafage> = {
   gold: { ...FERN, petal: [0xc98a12, 0xffe27a], through: 1.4 }, 'gold-b': { ...FERN, petal: [0xd8a020, 0xfff0a0], through: 1.4 },
   lupin: { ...FERN, petal: [0x4a2c9a, 0xb79cff], through: 1.2, glow: 0.25 }, rose: { ...FERN, petal: [0x8a2c8a, 0xf0a0f0], through: 1.3, glow: 0.2 },
   seed: { lo: 0x3a4a18, mid: 0x93953c, hi: 0xe6d98a, petal: [0xb08a44, 0xf6e6ae], through: 1.2 }, sedge: { lo: 0x34481a, mid: 0x86943a, hi: 0xdcd884, through: 1.2 },
-  daisy: { ...FERN, petal: [0xd8c8a0, 0xfffbe8] }, vine: { lo: 0x0e240c, mid: 0x2c5020, hi: 0x86a446, through: 1.2 }, ivy: { lo: 0x10280f, mid: 0x325a22, hi: 0x8cb04a, through: 0.7 },
+  daisy: { ...FERN, petal: [0xd8c8a0, 0xfffbe8] }, vine: { lo: 0x0e240c, mid: 0x2c5020, hi: 0x86a446, through: 1.2 }, ivy: { lo: 0x0b1f0c, mid: 0x24441c, hi: 0x5f8236, through: 0.5 },
 };
 /** Plants that share a model with another. */
 const MODEL: Record<string, string> = { coral: 'plume', 'coral-b': 'plume-b', gold: 'plume-b', 'gold-b': 'plume', rose: 'lupin' };
 /** Drawn no farther than this from the eye (m); big things always. */
 const REACH: Record<string, number> = { fern: 46, 'fern-b': 46, seed: 34, sedge: 34, daisy: 30, 'toad-a': 50, 'toad-b': 50, 'lamp-a': 60, 'lamp-b': 60, 'rock-c': 70 };
-/** From here on the light version stands in. */
-const LITE_FROM = 46;
+/** From here on the light version stands in (m). */
+const liteFrom = (name: string): number => (name.startsWith('shelf') ? 26 : name.startsWith('toad') ? 14 : 42);
 const SOLID = new Set(['gate', 'log', 'cliff-a', 'cliff-b', 'cliff-c', 'rock-a', 'rock-b', 'giant-a', 'giant-b', 'toad-big']);
 
 const _m = new THREE.Matrix4();
@@ -220,12 +233,12 @@ interface Kind {
   at: THREE.Matrix4[];
   where: Float32Array;
   reach: number;
+  thinFrom: number;
 }
 
 export interface AmberfallHost {
   ground(x: number, z: number): number;
   physics: Physics;
-  fall: THREE.Material;
   waterScene: THREE.Object3D;
   base: string;
 }
@@ -238,7 +251,6 @@ export class AmberfallScene {
   private readonly kinds: Kind[] = [];
   private readonly solid = grown();
   private readonly eye = new THREE.Vector3(Infinity, 0, 0);
-  private readonly mist: THREE.ShaderMaterial;
 
   constructor(gltf: GLTF, private readonly host: AmberfallHost) {
     this.group.name = 'amberfall';
@@ -246,7 +258,7 @@ export class AmberfallScene {
     loadLeaves(host.base);
     const pieces = unpack(gltf, true);
     for (const [name, at] of Object.entries(amberPlants(host.ground))) this.plant(pieces, name, at);
-    this.mist = this.falls();
+    this.falls();
     host.waterScene.add(this.over);
   }
 
@@ -272,7 +284,7 @@ export class AmberfallScene {
       }
       return made;
     };
-    const kind: Kind = { meshes: make('', at.length), lite: make('-lite', at.length), at: matrices, where: new Float32Array(at.flatMap(([x, , z]) => [x, z])), reach: REACH[name] ?? Infinity };
+    const kind: Kind = { meshes: make('', at.length), lite: make('-lite', at.length), at: matrices, where: new Float32Array(at.flatMap(([x, , z]) => [x, z])), reach: REACH[name] ?? Infinity, thinFrom: liteFrom(name) };
     this.kinds.push(kind);
     // Nothing this low throws a shadow worth its price.
     if (kind.reach < 40) for (const mesh of kind.meshes) mesh.castShadow = false;
@@ -305,9 +317,10 @@ export class AmberfallScene {
   }
 
   /** Three veils over the wall, and the mist they stand in. */
-  private falls(): THREE.ShaderMaterial {
+  private falls(): void {
     const { pool, floor } = AMBER;
-    for (const [dx, dz, top, wide] of [[0.4, 11.2, 19.5, 3.6], [-3.6, 10.9, 17, 1.7], [3.9, 11, 15.5, 1.3], [-1.9, 11.6, 20, 1.1]] as const) {
+    const water = strands();
+    for (const [dx, dz, top, wide] of [[0.5, 11.4, 19.5, 4.6], [-3.3, 10.9, 17.5, 2.4], [4.2, 11, 15, 1.9], [0.2, 10.7, 13, 3.2]] as const) {
       const foot = pool.level - 0.3;
       const tall = floor[1] + top - foot;
       const shape = new THREE.PlaneGeometry(wide, tall, 6, 16);
@@ -319,7 +332,7 @@ export class AmberfallScene {
         pos.setZ(i, Math.sqrt(Math.max(0, down)) * 0.62 + Math.cos((pos.getX(i) / wide) * 3) * 0.3);
         pos.setX(i, pos.getX(i) * (1 + down * 0.022));
       }
-      const mesh = new THREE.Mesh(shape, this.host.fall);
+      const mesh = new THREE.Mesh(shape, water);
       mesh.position.set(pool.x + dx, foot + tall / 2, pool.z + dz);
       mesh.rotation.y = Math.PI;
       mesh.name = 'amber-fall';
@@ -335,71 +348,25 @@ export class AmberfallScene {
     for (let i = 0; i < puffs; i++) at.set([pool.x + (rnd() - 0.5) * 15, pool.level + 0.5 + rnd() ** 2 * 7, pool.z + 9.5 - rnd() * 9, 2.6 + rnd() * 3.4], i * 4);
     quad.setAttribute('aPuff', new THREE.InstancedBufferAttribute(at, 4));
     quad.instanceCount = puffs;
-    const material = new THREE.ShaderMaterial({
-      name: 'amber-mist',
-      uniforms: { ...overlayUniforms, uMood: { value: MOOD }, uLamp: { value: LAMPS }, uClock: { value: 0 } },
-      vertexShader: /* glsl */ `
-        attribute vec4 aPuff;
-        uniform float uClock;
-        varying vec2 vQ;
-        varying vec3 vP;
-        varying float vOwn;
-        void main() {
-          vQ = position.xy;
-          vOwn = fract(aPuff.x * 7.3 + aPuff.z);
-          vec3 c = aPuff.xyz;
-          // It rises and drifts out over the water, and begins again.
-          float t = fract(uClock * (0.035 + 0.03 * vOwn) + vOwn);
-          c.y += t * 2.4;
-          c.z -= t * 3.2;
-          vP = c;
-          vec4 v = viewMatrix * vec4(c, 1.0);
-          v.xy += position.xy * aPuff.w * (0.7 + 0.6 * t);
-          vOwn = sin(t * 3.1416);
-          gl_Position = projectionMatrix * v;
-        }`,
-      fragmentShader: /* glsl */ `
-        ${MOOD_GLSL}
-        ${OVERLAY_GLSL}
-        varying vec2 vQ;
-        varying vec3 vP;
-        varying float vOwn;
-        uniform float uClock;
-        void main() {
-          float gap = overlayGap();
-          if (gap < 0.0) discard;
-          float r = length(vQ);
-          vec2 q = vQ * 2.1 + vP.xz * 0.37;
-          float n = 0.5 + 0.25 * (sin(q.x * 2.3 + 1.7 * sin(q.y * 1.9 + uClock * 0.35)) + sin(q.y * 2.9 - 1.3 * sin(q.x * 1.6 - uClock * 0.27)));
-          float a = smoothstep(1.0, 0.1, r + 0.35 * (n - 0.5));
-          a *= a * vOwn * 0.15 * (0.4 + 1.2 * n) * smoothstep(0.0, 2.6, gap);
-          vec3 ray = vP - cameraPosition;
-          float toward = pow(max(dot(normalize(ray), M_SUN_DIR), 0.0), 2.0);
-          vec3 col = mix(M_SHADE * 1.5 + 0.1, M_SUN * 1.05, 0.4 + 0.45 * toward);
-          vec4 air = moodHaze(ray, cameraPosition.y);
-          gl_FragColor = vec4(mix(col, air.rgb, air.a * 0.7), a);
-        }`,
-      transparent: true,
-      depthWrite: false,
-      depthTest: false,
-      toneMapped: false,
-    });
-    const mesh = new THREE.Mesh(quad, material);
+    const mesh = new THREE.Mesh(quad, mist());
     mesh.frustumCulled = false;
     mesh.renderOrder = 4;
     mesh.name = 'amber-mist';
     this.over.add(mesh);
-    return material;
   }
+
+  /** Down in the glen nothing of the land beyond its banks is to be seen. */
+  deep = false;
 
   /** Before a frame: what stands near is drawn in full, what stands far in few strokes or not at all. */
   update(eye: THREE.Vector3, time: number): void {
     const far = Math.hypot(eye.x - AMBER.x, eye.z - AMBER.z);
     this.group.visible = far < 420;
     this.over.visible = far < 200;
+    this.deep = far < 90 && eye.y < AMBER.floor[0] + 12 && amberRim(eye.x, eye.z) < 2;
     if (!this.group.visible) return;
     tellLeaves(time);
-    this.mist.uniforms.uClock.value = time;
+    fallClock.value = time;
     if (this.eye.distanceToSquared(eye) < 4) return;
     this.eye.copy(eye);
     for (const kind of this.kinds) {
@@ -407,7 +374,7 @@ export class AmberfallScene {
       for (let i = 0; i < kind.at.length; i++) {
         const d = Math.hypot(kind.where[i * 2] - eye.x, kind.where[i * 2 + 1] - eye.z);
         if (d > kind.reach) continue;
-        if (kind.lite.length && d > LITE_FROM) {
+        if (kind.lite.length && d > kind.thinFrom) {
           for (const mesh of kind.lite) mesh.setMatrixAt(light, kind.at[i]);
           light++;
         } else {

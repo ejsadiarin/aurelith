@@ -215,7 +215,7 @@ def ramp(cols, t):
     return cols[i] * (1 - f) + cols[i + 1] * f
 
 
-def shelf(soup, at, yaw, size, seed, span=2.15, rise=0.22, cols=APRICOT, full=False, na=44, ns=10):
+def shelf(soup, at, yaw, size, seed, span=2.15, rise=0.22, cols=APRICOT, full=False, na=40, ns=10, tilt=0.0, droop=0.0):
     """
     A shelf as broad as a room: it leaves the trunk on a narrow foot and opens like a fan, its rim thin and in waves;
     grooves run from the foot over its top, ribs hang under it. `full`: all round, on a stalk.
@@ -231,15 +231,23 @@ def shelf(soup, at, yaw, size, seed, span=2.15, rise=0.22, cols=APRICOT, full=Fa
         edge = 1 + 0.07 * np.sin(A * 3 + ph[0]) + 0.04 * np.sin(A * 7 + ph[1])
     else:
         u = A / (span / 2)
-        edge = (1 - 0.42 * np.abs(u) ** 2.6) * (1 + 0.06 * np.sin(A * 4 + ph[0]) + 0.035 * np.sin(A * 11 + ph[1]))
+        # Two or three lobes grown together, a notch between them.
+        lobes = np.abs(np.cos(u * rnd.uniform(1.3, 2.3) * 1.57 + rnd.uniform(-0.5, 0.5))) ** 0.5
+        edge = (1 - 0.34 * np.abs(u) ** 3) * (0.74 + 0.3 * lobes + 0.05 * np.sin(A * 9 + ph[1]) + 0.03 * np.sin(A * 17 + ph[2]))
     groove = np.abs(np.sin(A * (19 if full else 15) + 1.3 * np.sin(A * 3 + ph[3])))
     foot = 0.1
     rad = size * (foot + (edge - foot) * S)
     up = size * (rise * S ** 0.62 - 0.1 * S ** 3.2 + 0.07 * wave * S ** 2.6) + size * 0.014 * (groove - 0.5) * smooth(S, 0.1, 0.5) * (1 - S ** 6)
     thick = size * (0.15 * (1 - S) ** 1.5 + 0.02 + 0.026 * (1 - S ** 8))
     rib = np.abs(np.sin(A * (46 if full else 34)))
+    # Old ones hang at the rim.
+    up = up - size * droop * S ** 2.4
     down = up - thick - size * 0.02 * rib * smooth(S, 0.05, 0.3) * (1 - S ** 5)
-    M = lambda z: np.stack([np.cos(A + yaw) * rad + at[0], np.sin(A + yaw) * rad + at[1], z + at[2]], -1)
+    lean = np.array([-math.sin(yaw), math.cos(yaw)])
+
+    def M(z):
+        x, y = np.cos(A + yaw) * rad, np.sin(A + yaw) * rad
+        return np.stack([x + at[0], y + at[1], z + (x * lean[0] + y * lean[1]) * tilt + at[2]], -1)
     top = M(up)
     t = np.clip(0.1 + 0.62 * S ** 1.15 + 0.12 * (groove - 0.5) * (1 - S) + 0.09 * noise(top, 2.2 / size, seed) + 0.32 * S ** 9, 0, 1)
     # Rings where it grew.
@@ -247,7 +255,8 @@ def shelf(soup, at, yaw, size, seed, span=2.15, rise=0.22, cols=APRICOT, full=Fa
     c = np.concatenate([ramp(cols, t), np.full(A.shape + (1,), CAP)], -1)
     uv = np.stack([A * 3.0, S], -1)
     sheet(soup, top, c, uv)
-    pale = ramp(np.array([cols[1] * 0.7, cols[2] * 0.95, cols[3]]), 0.15 + 0.55 * S + 0.35 * (rib - 0.5))
+    under = np.array([[0.2, 0.045, 0.02], [0.55, 0.17, 0.07], [0.86, 0.42, 0.2], [0.97, 0.66, 0.4]])
+    pale = ramp(under, 0.08 + 0.82 * S ** 1.1 + 0.26 * (rib - 0.55))
     sheet(soup, M(down), np.concatenate([pale, np.full(A.shape + (1,), FLESH)], -1), uv, flip=True)
     # The thin rim between them.
     lip = np.stack([M(up)[-1], M(down)[-1]])
@@ -257,16 +266,21 @@ def shelf(soup, at, yaw, size, seed, span=2.15, rise=0.22, cols=APRICOT, full=Fa
             sheet(soup, np.stack([M(up)[:, j], M(down)[:, j]]), np.append(cols[2], CAP), None, flip=j == 0)
 
 
-def stack(seed, sizes, reach=0.0, R=1.5):
-    """Shelves over each other on a trunk of radius R that stands at the origin; they look toward +x."""
+def stack(seed, sizes, R=1.5, lite=False):
+    """Shelves over each other on a trunk of radius R that stands at the origin; they look toward +x. Each tier is one to three of them, grown into each other."""
     s = Soup()
     rnd = np.random.default_rng(seed)
     z = 0.0
     for i, k in enumerate(sizes):
-        b = rnd.uniform(-0.55, 0.55) * (1.2 if i % 2 else 0.8)
-        d = R - k * 0.05
-        shelf(s, (math.cos(b) * d, math.sin(b) * d, z), b, k, seed * 10 + i, rnd.uniform(1.9, 2.5), rnd.uniform(0.12, 0.3))
-        z += k * rnd.uniform(0.3, 0.46) + 0.25
+        main = rnd.uniform(-0.5, 0.5)
+        young = 1 - k / max(sizes)
+        for j in range(1 + (rnd.random() < 0.75) + (rnd.random() < 0.35)):
+            b = main + (0, 0.72, -0.8)[j] * rnd.uniform(0.85, 1.15)
+            q = k * (1, rnd.uniform(0.5, 0.78), rnd.uniform(0.34, 0.6))[j]
+            d = R - q * 0.06
+            at = (math.cos(b) * d, math.sin(b) * d, z + (0, rnd.uniform(-0.3, 0.3), rnd.uniform(-0.45, 0.1))[j] * k)
+            shelf(s, at, b + rnd.uniform(-0.2, 0.2), q, seed * 100 + i * 7 + j, rnd.uniform(1.9, 2.7), rnd.uniform(0.1, 0.2) + 0.12 * young, tilt=rnd.uniform(-0.14, 0.14), droop=rnd.uniform(0.0, 0.14) * (1 - young), na=(14 if lite else 40) if j == 0 else (9 if lite else 26), ns=5 if lite else 10)
+        z += k * rnd.uniform(0.2, 0.52) + 0.2
     return s
 
 
@@ -558,20 +572,21 @@ def main():
         p = np.array([rnd.uniform(-1.1, 1.1), -0.05 - 0.05 * i, rnd.uniform(-1.3, 1.3)])
         card(leaf, p - UP * 0.9, UP + np.array([rnd.uniform(-0.3, 0.3), 0, 0]), (rnd.uniform(-0.2, 0.2), -1, 0.15), 1.9, 1.9, "ivy", (0.5, 1), (0.1, 0.3), rnd.random(), 0, 2)
     put("dw-ivy-leaf", leaf)
-    for tag, seed, sizes, R in (("a", 1, (3.1, 2.7, 2.3, 1.7, 1.2), 1.7), ("b", 2, (2.2, 2.6, 1.9, 1.3), 1.5), ("c", 3, (1.5, 1.2, 0.9), 1.3)):
+    for tag, seed, sizes, R in (("a", 1, (2.1, 3.3, 2.6, 1.3), 1.7), ("b", 2, (2.9, 1.5, 2.0), 1.5), ("c", 3, (1.6, 0.9), 1.3)):
         put(f"dw-shelf-{tag}", stack(seed, sizes, R=R))
+        put(f"dw-shelf-{tag}-lite", stack(seed, sizes, R=R, lite=True))
     s = Soup()
     stem = bow((0, 0, -0.3), (0.3, 0.1, 3.6), (-0.15, 0.1, 1.6), 9)
     limb(s, stem, np.linspace(0.16, 0.1, 9), 10, FIR, 5, 0.1, 0.3)
     shelf(s, (0.3, 0.1, 3.45), 0.3, 1.75, 41, full=True, rise=0.3, na=60)
     shelf(s, (0.12, 0.05, 2.5), 1.4, 1.35, 42, full=True, rise=0.26, na=52)
     put("dw-parasol", s)
-    for tag, seed, red, n in (("a", 1, True, 5), ("b", 2, False, 6)):
+    for tag, seed, red, n in (("a", 1, True, 5), ("b", 2, False, 6), ("a-lite", 1, True, 5), ("b-lite", 2, False, 6)):
         s = Soup()
         rnd = np.random.default_rng(seed)
         for i in range(n):
             b, d = i * 2.4, 0.16 + 0.24 * i ** 0.6 if i else 0
-            toadstool(s, (math.cos(b) * d, math.sin(b) * d, 0), (0.3, 0.2, 0.15, 0.1, 0.13, 0.08)[i], seed * 10 + i, red, 22 if i < 2 else 14, flat=0.55 if red else 0.8)
+            toadstool(s, (math.cos(b) * d, math.sin(b) * d, 0), (0.3, 0.2, 0.15, 0.1, 0.13, 0.08)[i], seed * 10 + i, red, 8 if 'lite' in tag else 22 if i < 2 else 14, flat=0.55 if red else 0.8, spots='lite' not in tag)
         put(f"dw-toad-{tag}", s)
     s = Soup()
     toadstool(s, (0, 0, 0), 1.25, 77, False, 40, 0.05, 0.42)
