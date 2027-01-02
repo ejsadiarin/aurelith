@@ -67,7 +67,8 @@ vec3 roomLight(vec3 p, vec3 n, vec3 albedo, vec2 shine, float metal) {
 
 /**
  * What a face in a room is made of, by its vertex alpha (caldrath_rooms.py), its relief and its gleam. Wood (1/255, 2/255, 3/255:
- * grain along x, z, upright), metal (4/255), leather (6/255), hewn flags (8/255), plaster (0.06), all else plain.
+ * grain along x, z, upright), metal (4/255), leather (6/255), hewn flags (8/255), a knotted rug (11/255: red and
+ * green are the place on it), roasted meat (12/255), fired clay (13/255), plaster (0.06), all else plain.
  */
 const SURFACE = /* glsl */ `
   float rmH = 0.0, rmMetal = 0.0;
@@ -155,6 +156,77 @@ const SURFACE = /* glsl */ `
     diffuseColor.rgb *= (0.7 + 0.55 * maFbm(q * 1.7)) * (1.0 - 0.45 * pits * rmNear) * (1.0 + (maNoise(q * 46.0) - 0.5) * 0.24 * rmNear);
     rmH = 0.004 * maFbm(q * 3.4) + 0.0014 * chisel * (1.0 - walked) - 0.003 * pits;
     rmShine = vec2(smoothstep(0.35, 0.65, walked) * 0.9, 26.0);
+  } else if (vMaA > 0.0415 && vMaA < 0.045) {
+    // A rug, knot by knot: selvage, border between gold lines, a field of small flowers, a medallion, its corners answering it.
+    vec2 uv = vColor.rg, q = (uv - 0.5) * vec2(1.5, 1.0);
+    float kind = floor(vColor.b * 4.0), shade_ = fract(vColor.b * 4.0) * 1.06;
+    vec2 wide = fwidth(q);
+    float px = max(wide.x, wide.y), fine = 1.0 - smoothstep(0.003, 0.009, px), e = max(0.0035, px);
+    vec2 knot = floor(q * 145.0), k = mix(q, (knot + 0.5) / 145.0, fine);
+    vec2 a = abs(k);
+    vec3 red = kind < 0.5 ? vec3(0.3, 0.035, 0.035) : kind < 1.5 ? vec3(0.07, 0.15, 0.06) : kind < 2.5 ? vec3(0.13, 0.045, 0.2) : vec3(0.035, 0.15, 0.16);
+    vec3 blue = kind < 0.5 ? vec3(0.028, 0.045, 0.13) : kind < 1.5 ? vec3(0.26, 0.085, 0.06) : kind < 2.5 ? vec3(0.03, 0.035, 0.13) : vec3(0.28, 0.06, 0.07);
+    vec3 gold = vec3(0.56, 0.35, 0.1), cream = vec3(0.68, 0.56, 0.36);
+    float rim = min(0.75 - a.x, 0.5 - a.y);
+    // The field: flowers in a net, set off row by row.
+    vec2 g = k / 0.075;
+    g.x += 0.5 * mod(floor(g.y), 2.0);
+    vec2 f = fract(g) - 0.5;
+    float fl = length(f), petal = 0.24 + 0.1 * cos(atan(f.y, f.x) * 4.0), soft = e / 0.075;
+    vec3 c = mix(red, mix(gold, cream, step(0.5, fract(dot(floor(g), vec2(0.5, 0.25))))), (1.0 - smoothstep(petal - soft, petal + soft, fl)) * 0.8);
+    c = mix(c, blue, 1.0 - smoothstep(0.09 - soft, 0.09 + soft, fl));
+    // The medallion, stepped as knots must step it; and a quarter of it in each corner.
+    for (int i = 0; i < 2; i++) {
+      vec2 o = i == 0 ? a : abs(a - vec2(0.61, 0.36));
+      vec2 w = i == 0 ? vec2(0.4, 0.27) : vec2(0.2, 0.14);
+      float d = o.x / w.x + o.y / w.y + 0.05 * abs(fract(o.y * 22.0) - 0.5), s = e / w.y;
+      if (d > 1.3) continue;
+      c = mix(c, cream, 1.0 - smoothstep(1.0 - s, 1.0 + s, d));
+      c = mix(c, blue, 1.0 - smoothstep(0.93 - s, 0.93 + s, d));
+      float ray = 0.66 + 0.09 * cos(atan(o.y * 1.5, o.x) * 12.0);
+      c = mix(c, gold, (1.0 - smoothstep(ray - s, ray + s, d)) * smoothstep(0.52 - s, 0.52 + s, d));
+      c = mix(c, red * 1.25, 1.0 - smoothstep(0.5 - s, 0.5 + s, d));
+      c = mix(c, cream, (1.0 - smoothstep(0.27 - s, 0.27 + s, d)) * smoothstep(0.13 - s, 0.13 + s, d));
+    }
+    // The border: rosettes and a stem that winds between them.
+    float run = 0.75 - a.x < 0.5 - a.y ? k.y : k.x, over = rim - 0.088;
+    float turn = (run + 0.04) / 0.08, lo = fract(turn) - 0.5;
+    float ros = length(vec2(lo * 0.08, over)), stem = abs(over - 0.02 * sin(turn * 3.14159));
+    vec3 b = mix(blue, mix(red, blue, 0.25) * 2.0, 1.0 - smoothstep(0.002, 0.002 + e, stem));
+    b = mix(b, mod(floor(turn), 2.0) < 0.5 ? gold : cream, 1.0 - smoothstep(0.021 - e, 0.021 + e, ros));
+    b = mix(b, red, 1.0 - smoothstep(0.009 - e, 0.009 + e, ros));
+    c = mix(c, b, 1.0 - smoothstep(0.136 - e, 0.136 + e, rim));
+    float line = min(abs(rim - 0.136), abs(rim - 0.042));
+    c = mix(c, gold, 1.0 - smoothstep(0.005, 0.005 + e, line));
+    c = mix(c, mix(red, cream, step(abs(fract(run / 0.03) - 0.5) * 0.06, rim - 0.008)) * 0.9, 1.0 - smoothstep(0.036, 0.036 + e, rim));
+    c = mix(c, blue * 0.55, 1.0 - smoothstep(0.008, 0.008 + e, rim));
+    // Wool of several dyeings; trodden thin along its middle, where the warp comes through; dust.
+    float tuft = maHash(knot + 3.0), walked = smoothstep(0.42, 0.75, maFbm(vMaP.xz * 2.6 + 5.0) + 0.16 - 0.5 * abs(q.y));
+    c *= (0.86 + 0.28 * maNoise(vec2(q.y * 26.0, 3.0))) * mix(1.0, 0.72 + 0.5 * tuft, fine);
+    float grey = dot(c, vec3(0.35, 0.5, 0.15));
+    c = mix(c, mix(vec3(grey), c, 0.6) * 1.1 + vec3(0.05, 0.042, 0.03), 0.65 * walked);
+    c = mix(c, vec3(0.3, 0.24, 0.16), 0.55 * walked * fine * step(0.78, maHash(knot + 11.0)));
+    c *= 0.82 + 0.3 * maFbm(vMaP.xz * 5.0 + 2.0);
+    diffuseColor.rgb = c * shade_;
+    vec2 in_ = fract(q * 145.0) - 0.5;
+    rmH = (0.0022 * tuft - 0.006 * dot(in_, in_)) * fine * (1.0 - 0.6 * walked) + 0.002 * maFbm(vMaP.xz * 9.0);
+    rmShine = vec2(0.22, 4.0);
+  } else if (vMaA > 0.0455 && vMaA < 0.0485) {
+    // Roasted: crisp and dark in patches, its fibres, fat that gleams where it ran.
+    float patch_ = maFbm(rmWall * 26.0 + vMaP.y * 11.0), crisp = maNoise(rmWall * 120.0 + vMaP.y * 50.0);
+    float wet = smoothstep(0.4, 0.66, maFbm(rmWall * 19.0 + vMaP.y * 14.0 + 7.0));
+    diffuseColor.rgb *= mix(vec3(0.55, 0.45, 0.38), vec3(1.16, 1.08, 1.0), smoothstep(0.3, 0.66, patch_)) * (0.84 + 0.3 * crisp);
+    rmH = 0.0026 * patch_ + 0.0007 * crisp * rmNear;
+    rmShine = vec2(mix(0.45, 1.7, wet), mix(14.0, 46.0, wet));
+  } else if (vMaA > 0.049 && vMaA < 0.053) {
+    // Fired clay: the rings of the wheel, fire clouds, lime that bloomed out of it, damp at its foot.
+    float ring = maNoise(vec2(vMaP.y * 240.0, 1.0)) * 0.6 + maNoise(vec2(vMaP.y * 90.0, 7.0)) * 0.4;
+    float cloud = maFbm(rmWall * 9.0 + vMaP.y * 3.0), grit = maNoise(rmWall * 210.0 + vMaP.y * 60.0);
+    float lime = smoothstep(0.54, 0.74, maFbm(rmWall * vec2(15.0, 9.0) + 31.0));
+    diffuseColor.rgb *= (0.68 + 0.56 * cloud) * (0.9 + 0.2 * ring) * (1.0 + (grit - 0.5) * 0.3 * rmNear);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.52, 0.44), 0.42 * lime);
+    rmH = 0.0008 * ring + 0.0008 * cloud + 0.0003 * grit * rmNear;
+    rmShine = vec2(0.2, 9.0);
   } else if (vMaA > 0.05 && vMaA < 0.068) {
     // Plaster: put on with a trowel, this way and that; hair cracks, and smoke under the ceiling and behind the chairs.
     vec2 one = vec2(dot(rmWall, vec2(0.86, 0.5)) * 2.1, dot(rmWall, vec2(-0.5, 0.86)) * 15.0), two = vec2(dot(rmWall, vec2(0.77, -0.64)) * 1.8, dot(rmWall, vec2(0.64, 0.77)) * 13.0);
@@ -226,7 +298,7 @@ export function roomStone(kind: RoomKind): THREE.MeshStandardMaterial {
       .replace('void main() {', `${PARS}\nvoid main() {`)
       .replace('#include <lights_physical_fragment>', `${SURFACE}\n  totalEmissiveRadiance = roomLight(vMaP, roomRelief(rmFace, rmH), diffuseColor.rgb, rmShine, rmMetal);\n  diffuseColor.rgb *= 1.0 - 0.7 * rmMetal;\n#include <lights_physical_fragment>`);
   };
-  material.customProgramCacheKey = () => 'aurelith-room-9';
+  material.customProgramCacheKey = () => 'aurelith-room-10';
   return material;
 }
 

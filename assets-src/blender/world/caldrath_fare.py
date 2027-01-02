@@ -38,7 +38,7 @@ def skin(s, rows, cols, place, paint, a, m=None, closed=True):
 SEED = [0]
 
 
-def loaf(s, x, y, z, k=1.0, col=(0xC98A44, 0xE2AE62), long=1.7, a=0.0, deg=0.0):
+def loaf(s, x, y, z, k=1.0, col=(0xC98A44, 0xE2AE62), long=1.7, a=0.0, deg=0.0, far=False):
     """Baked on the stone: flat below, risen uneven, the crust darkest at its edges; where the knife went it tore open, pale crumb between raised lips."""
     SEED[0] += 1
     rnd = np.random.default_rng(SEED[0])
@@ -60,7 +60,7 @@ def loaf(s, x, y, z, k=1.0, col=(0xC98A44, 0xE2AE62), long=1.7, a=0.0, deg=0.0):
         t = min(1, v * 1.25) * (0.86 + 0.2 * math.sin(4 * u * TAU + 5 * v + p[3]))
         return dark + (pale - dark) * max(0, min(1, t))
 
-    skin(s, 9, 20, place, paint, CRUST, m)
+    skin(s, *((6, 14) if far else (9, 20)), place, paint, CRUST, m)
 
     # The cuts lie on the crust as leaves of their own: a grid this coarse cannot hold them.
     n = 3 if long > 1.4 else 2
@@ -85,7 +85,7 @@ def loaf(s, x, y, z, k=1.0, col=(0xC98A44, 0xE2AE62), long=1.7, a=0.0, deg=0.0):
             w = abs(ACROSS[round(u * 5)])
             return dark if w > 0.9 else pale * 1.08 if w > 0.5 else crumb * (0.9 + 0.1 * math.sin(v * 21 + p[4]))
 
-        skin(s, 7, 5, leaf, torn, CRUST, m, closed=False)
+        skin(s, 4 if far else 7, 5, leaf, torn, CRUST, m, closed=False)
 
 
 def cake(s, x, y, z, k, cols, a=0.0):
@@ -101,7 +101,7 @@ def cake(s, x, y, z, k, cols, a=0.0):
         raw_spin(s, [(r, 0, body * 0.86), (r * 1.005, hh * 0.3, body), (r, hh * 0.9, body)], 28, (*body, CRUST), (x, y, zz))
         p, n = rnd.uniform(0, TAU, 3), max(7, round(r / k * 60))
         drip = lambda u: 0.5 + 0.5 * math.sin(u * TAU * n + p[0]) * (0.65 + 0.35 * math.sin(u * TAU * 3 + p[1]))
-        prof = ((0.0, 1.0), (0.012, 1.0), (0.03, 0.8), (0.034, 0.35), (0.02, 0.06), (-0.3, 0.0), (-1, 0.0))
+        prof = ((0.0, 1.0), (0.012, 1.0), (0.03, 0.8), (0.034, 0.35), (0.0, 0.02), (-1, 0.0))
 
         def place(u, v, r=r, hh=hh, drip=drip):
             j = v * (len(prof) - 1)
@@ -109,7 +109,7 @@ def cake(s, x, y, z, k, cols, a=0.0):
             q = r * (1 + o[0] * (1.4 if o[0] > 0 else 1)) if o[0] > -1 else 0.0005
             return np.array([math.cos(u * TAU) * q, math.sin(u * TAU) * q, hh * (1.04 - o[1] * (0.16 + 0.44 * drip(u)))])
 
-        skin(s, len(prof) - 1, n * 6, place, lambda u, v, c=cream: c * (0.86 + 0.14 * v), GLAZE, at(x, y, zz))
+        skin(s, len(prof) - 1, n * 5, place, lambda u, v, c=cream: c * (0.86 + 0.14 * v), GLAZE, at(x, y, zz))
         top = zz + hh * 1.03
         last = i == len(tiers) - 1
         edge = r * 0.86 if not last else r * 0.62
@@ -120,30 +120,32 @@ def cake(s, x, y, z, k, cols, a=0.0):
             if j % 3 == 0 and not last:
                 berry(s, *o, 0.024 * k)
             else:
-                raw_spin(s, [(0.021 * k, 0), (0.023 * k, 0.008 * k), (0.014 * k, 0.014 * k), (0.016 * k, 0.019 * k), (0.007 * k, 0.027 * k), (0.001, 0.034 * k)], 7, (*cream, GLAZE), o, turn=j)
+                raw_spin(s, [(0.023 * k, 0), (0.0145 * k, 0.014 * k), (0.016 * k, 0.019 * k), (0.001, 0.035 * k)], 7, (*cream, GLAZE), o, turn=j)
         if last:
             berry(s, x, y, top, 0.036 * k)
         zz += hh
 
 
 def berry(s, x, y, z, r):
-    raw_spin(s, [(0.001, 0), (r * 0.72, r * 0.35), (r, r * 0.95), (r * 0.86, r * 1.5), (r * 0.35, r * 1.85), (0.001, r * 1.9)], 9, (*rgb(0xB01C2E), GLAZE), (x, y, z))
+    raw_spin(s, [(0.001, 0), (r * 0.72, r * 0.35), (r, r * 0.95), (r * 0.86, r * 1.5), (r * 0.35, r * 1.85), (0.001, r * 1.9)], 8, (*rgb(0xB01C2E), GLAZE), (x, y, z))
     raw_spin(s, [(r * 0.62, r * 1.78), (r * 0.2, r * 1.94), (0.001, r * 2.05)], 5, (*rgb(0x4E8A36), CRUST), (x, y, z), smooth_=False)
 
 
-def bolt(s, m, long, r, col, a=0.0):
+def bolt(s, m, long, r, col, a=0.0, far=False):
     """A roll seen from its end: the layers wound round a core of wood, none quite as tight as the next."""
     SEED[0] += 1
     rnd = np.random.default_rng(SEED[0])
     r *= rnd.uniform(0.9, 1.03)
-    c, q, n, p = rgb(col), Soup(), 14, rnd.uniform(0, TAU)
+    c, q, n, p = rgb(col), Soup(), 12, rnd.uniform(0, TAU)
     round_ = lambda u, k: r * k * (1 + 0.035 * math.sin(2 * u * TAU + p))
-    skin(q, 2, n, lambda u, v: np.array([math.cos(u * TAU) * round_(u, 1), math.sin(u * TAU) * round_(u, 1), 0.006 + v * long]), lambda u, v: c * (0.88 + 0.16 * math.sin(u * TAU + p)), CLOTH)
-    rings = (1.0, 0.97, 0.8, 0.79, 0.62, 0.61, 0.44, 0.43, 0.27)
-    depth = (0.006, 0.0, 0.003, 0.011, 0.002, 0.012, 0.003, 0.013, 0.006)
+    skin(q, 1, n, lambda u, v: np.array([math.cos(u * TAU) * round_(u, 1), math.sin(u * TAU) * round_(u, 1), 0.006 + v * long]), lambda u, v: c * (0.88 + 0.16 * math.sin(u * TAU + p)), CLOTH)
+    rings = (1.0, 0.95, 0.76, 0.73, 0.5, 0.47, 0.27)
+    depth = (0.006, 0.0, 0.002, 0.012, 0.002, 0.013, 0.005)
+    if far:
+        rings, depth = (1.0, 0.6, 0.27), (0.004, 0.0, 0.008)
     at_ = lambda v: min(len(rings) - 1, round(v * (len(rings) - 1)))
     skin(q, len(rings) - 1, n, lambda u, v: np.array([math.cos(-u * TAU) * round_(-u, rings[at_(v)]), math.sin(-u * TAU) * round_(-u, rings[at_(v)]), depth[at_(v)]]), lambda u, v: c * (1.1 if at_(v) % 2 == 0 else 0.5), CLOTH)
-    raw_spin(q, [(0.001, -0.012), (r * 0.2, -0.012), (r * 0.26, 0.008)], 8, (*rgb(0xA9793F), 3 / 255))
+    raw_spin(q, [(0.001, -0.012), (r * 0.2, -0.012), (r * 0.28, 0.008)], 6, (*rgb(0xA9793F), 3 / 255))
     s.merge(q, np.array(m) @ np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1.0]]))
 
 
@@ -178,9 +180,19 @@ def gown(s, x, y, z, k, col, col2, a=0.0, wide=0.36):
     raw_spin(s, [(0.1, 1.365), (0.112, 1.382), (0.085, 1.41)], 22, (*B, CLOTH), (x, y, z))
     raw_spin(s, [(0.045, 1.38), (0.04, 1.45), (0.052, 1.47), (0.04, 1.5), (0.02, 1.52), (0.026, 1.545), (0.001, 1.56)], 12, (*rgb(0x6B4429), 3 / 255), (x, y, z))
     raw_spin(s, [(0.16, 0), (0.15, 0.03), (0.03, 0.05), (0.026, 0.4)], 12, (*rgb(0x4B2E1E), 3 / 255), (x, y, z))
+    # Sleeves set into the bodice at the shoulder: a full puff that hangs, gathered into a band above the elbow.
+    path = np.array([(0.088, 1.272), (0.128, 1.292), (0.168, 1.288), (0.205, 1.262), (0.229, 1.222), (0.24, 1.182), (0.243, 1.166), (0.245, 1.15), (0.24, 1.15)])
+    wide_ = (0.056, 0.07, 0.083, 0.09, 0.084, 0.062, 0.05, 0.051, 0.03)
+    way = np.gradient(path, axis=0)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
     for sg in (-1, 1):
-        puff = lambda u, v, sg=sg: np.array([0.0, sg * 0.14, 1.285]) + np.array([math.cos(u * TAU), 0.35 * sg * 0, math.sin(u * TAU)]) * math.sin(math.pi * (0.1 + 0.84 * v)) * (0.082 + 0.008 * math.cos(u * TAU * 9)) + np.array([0, sg * 0.14 * v, -0.1 * v])
-        skin(s, 7, 36, puff if sg > 0 else (lambda u, v, f=puff: f(-u, v)), lambda u, v: (B if v > 0.9 else A) * (0.84 + 0.2 * math.cos(u * TAU * 9)), CLOTH, o)
+        def sleeve(u, v, sg=sg):
+            j = round(v * (len(path) - 1))
+            r = wide_[j] * (1 + 0.06 * math.cos(u * TAU * 10) * (1 if 1 < j < 6 else 0.25))
+            e = math.cos(u * TAU) * r
+            return np.array([math.sin(u * TAU) * r, sg * (path[j, 0] + way[j, 1] * e), path[j, 1] - way[j, 0] * e])
+
+        skin(s, len(path) - 1, 20, sleeve if sg < 0 else (lambda u, v, f=sleeve: f(-u, v)), lambda u, v: (B if 0.7 < v < 0.95 else A * (0.55 if v > 0.95 else 1.0)) * (0.86 + 0.2 * math.cos(u * TAU * 10)), CLOTH, o)
 
 
 def gem(s, x, y, z, r, col, a=0.0, tall=1.0, sides=8):
