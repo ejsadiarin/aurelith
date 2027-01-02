@@ -6,7 +6,7 @@ import { hash01 } from '../characters/ProceduralKit';
  * #266: people of one body do not all wear one colour. The coat, the dress and the hair on a townsperson's sheet
  * (`scripts/assets/lib/enemies.ts`, its places in 1024 px) take a tone of their own: x cloth's hue (radians), y its strength,
  * z its lightness, w the hair's lightness (below 1 darker, above fairer and warmer).
- * A knight of rank (#277): x is 10, or 11 for blackened steel, and yzw the colour that takes the place of all crimson on them.
+ * A knight of rank (#277): x is 10, or 11 for the dark steel of red and black, and yzw the colour that takes the place of all crimson on them.
  */
 export type Dye = THREE.Vector4;
 
@@ -59,7 +59,7 @@ const _tone = new THREE.Color();
 
 export function toneOfRank(rank: Rank, out: Dye): Dye {
   _tone.set(RANK_TONES[rank]);
-  return out.set(rank === 'black' ? 11 : 10, _tone.r, _tone.g, _tone.b);
+  return out.set(rank === 'black' || rank === 'red' ? 11 : 10, _tone.r, _tone.g, _tone.b);
 }
 
 /** Uniforms keep their colour; everybody has hair of their own. */

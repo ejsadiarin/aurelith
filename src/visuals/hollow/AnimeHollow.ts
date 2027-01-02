@@ -12,7 +12,9 @@ import type { MToonMaterial } from '@pixiv/three-vrm';
 import { damp, hash01 } from '../characters/ProceduralKit';
 import type { EnemyMotion } from '../EnemyModels';
 import { DrawnFace, shareFace } from '../vrm/drawnFace';
-import { dyeBody, type Dye } from './dye';
+import type { SuitModel } from '../armour/wear';
+import { dyeBody, type Dye, type Rank } from './dye';
+import { KnightSuit } from './knightSuit';
 import { ownMaterial, type AnimeTemplate, type AnimeVariant, type HollowUniforms } from './AnimeKit';
 
 /** Beyond this the outline is thinner than a pixel. */
@@ -111,6 +113,16 @@ export class AnimeHollow {
     this.mixer.update(0);
     this.frame = Math.floor(hash01(seed * 9.1) * 4);
     scene.add(this.root);
+  }
+
+  private suit: KnightSuit | null = null;
+
+  /** #283: a knight of rank up close in a real suit; null: as painted. */
+  wearSuit(model: SuitModel | null, rank: Rank = 'grey'): void {
+    if (this.suit?.suit === (model ?? undefined) && (!this.suit || this.suit.rank === rank)) return;
+    this.suit?.dispose();
+    const body = this.model.getObjectByName('hollow-body') as THREE.SkinnedMesh<THREE.BufferGeometry, MToonMaterial[]>;
+    this.suit = model && new KnightSuit(model, rank, body, (name) => this.model.getObjectByName(name));
   }
 
   private action(name: string): THREE.AnimationAction | null {
@@ -424,6 +436,7 @@ export class AnimeHollow {
     this.disposed = true;
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.model);
+    this.suit?.dispose();
     this.surface.dispose();
     this.outline.dispose();
     // Geometry, textures and weapons belong to the template.

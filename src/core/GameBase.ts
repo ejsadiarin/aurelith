@@ -695,6 +695,15 @@ export class GameBase {
       await crowd.dress(who);
       await rest();
     }
+    // #283: and the knights get their real armour. Without its files they stay as painted.
+    const [{ loadSuit }, { RANK_SUITS }] = await Promise.all([import('../visuals/armour/suits'), import('../visuals/hollow/knightSuit')]);
+    for (const rank of ['grey', 'blue', 'purple', 'red'] as const) {
+      const model = await loadSuit(this.assets, RANK_SUITS[rank]);
+      const ahead = model && crowd.arm(rank, model);
+      if (ahead) await this.buildAhead(ahead.group);
+      ahead?.ready();
+      await rest();
+    }
   }
 
   /** #276: Darius, once somebody comes near his city: out of the picture until his programs are built. */

@@ -7,7 +7,8 @@ import { ownMaterial, type AnimeKitData, type AnimeTemplate } from '../../visual
 import { AnimeHollow } from '../../visuals/hollow/AnimeHollow';
 import { MARCH, SALUTE, SALUTE_LONG, WATCH } from '../../visuals/hollow/guardClips';
 import { clipBones, ROOM_POSE, roomClips } from '../../visuals/hollow/roomClips';
-import { dye, toneOf, toneOfRank, type Dye } from '../../visuals/hollow/dye';
+import { dye, toneOf, toneOfRank, type Dye, type Rank } from '../../visuals/hollow/dye';
+import type { SuitModel } from '../../visuals/armour/wear';
 import { faceUniforms } from '../../visuals/vrm/drawnFace';
 import { MARCH_PACE, momentOf, pastSill, type Call, outNow, type Moment, type Person, type Who } from './people';
 import { LAID } from './plan';
@@ -575,6 +576,27 @@ export class Crowd {
     return (person.pose && cast.watch.get(ROOM_POSE[person.pose])) || (person.watch && cast.watch.get(WATCH[person.watch])) || cast.idle;
   }
 
+  private readonly suits = new Map<Rank, { model: SuitModel; kept: AnimeHollow }>();
+
+  /**
+   * #283: knights of this rank wear a real suit up close, once `ready` is called. What stands in `group` wears it and is never seen:
+   * with it the suit's programs are built ahead, and stay. Null before the knights themselves are there.
+   */
+  arm(rank: Rank, model: SuitModel): { group: THREE.Group; ready: () => void } | null {
+    const template = this.kit.templates.ranked;
+    if (!template || this.suits.has(rank)) return null;
+    const group = new THREE.Group();
+    const kept = new AnimeHollow(group, template, 1, new THREE.Vector4());
+    kept.wearSuit(model, rank);
+    return {
+      group,
+      ready: () => {
+        this.suits.set(rank, { model, kept });
+        for (const { person, body } of this.near) if (person.rank === rank && body?.variant === 'ranked') body.wearSuit(model, rank);
+      },
+    };
+  }
+
   /** One a frame gets a body of their own. */
   private embody(soul: Soul): void {
     const found = this.castOf(soul.person.who);
@@ -594,6 +616,8 @@ export class Crowd {
       this.made++;
     }
     body.tone?.copy(soul.tone);
+    const { rank } = soul.person;
+    if (who === 'ranked' && rank) body.wearSuit(this.suits.get(rank)?.model ?? null, rank);
     body.root.visible = true;
     body.root.scale.setScalar((soul.size * cast.template.spec.height) / body.height);
     const { clips } = cast.template;
@@ -662,6 +686,7 @@ export class Crowd {
   dispose(): void {
     for (const soul of [...this.near]) this.release(soul);
     for (const list of this.pool.values()) for (const body of list) body.dispose();
+    for (const { kept } of this.suits.values()) kept.dispose();
     for (const { drawings, bones } of this.cast.values()) {
       bones.dispose();
       for (const { mesh } of drawings) {

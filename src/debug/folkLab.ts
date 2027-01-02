@@ -7,6 +7,8 @@ import { AssetLoader } from '../assets/AssetLoader';
 import { AnimeHollow } from '../visuals/hollow/AnimeHollow';
 import { animeKit, prepareAnimeKit, prepareFolk, type FolkVariant } from '../visuals/hollow/AnimeKit';
 import { toneOfRank, type Rank } from '../visuals/hollow/dye';
+import { RANK_SUITS } from '../visuals/hollow/knightSuit';
+import { loadSuit } from '../visuals/armour/suits';
 import { installAnimeLight } from '../world/anime/light';
 import { mood } from '../world/anime/moods';
 
@@ -61,6 +63,8 @@ async function body(who: string): Promise<AnimeHollow> {
   if (!template) throw new Error(`no body ${kind}`);
   const made = new AnimeHollow(scene, template, 3, rank ? toneOfRank(rank, new THREE.Vector4()) : undefined);
   made.root.scale.setScalar(template.spec.height / made.height);
+  // `?painted`: as they are drawn from afar.
+  if (rank && !new URLSearchParams(location.search).has('painted')) made.wearSuit(await loadSuit(assets, RANK_SUITS[rank]), rank);
   bodies.set(who, made);
   return made;
 }

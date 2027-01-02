@@ -119,9 +119,9 @@ export class WornSuit {
   /** Hangs in `mesh`, on the same bones. */
   readonly cape: THREE.SkinnedMesh | null = null;
   private readonly material: THREE.MeshStandardMaterial;
-  private readonly drape: Drape | null = null;
+  private readonly cloth: THREE.MeshStandardMaterial | null = null;
 
-  constructor(readonly model: SuitModel, bones: ReadonlyMap<string, THREE.Object3D>, skin: THREE.SkinnedMesh) {
+  constructor(readonly model: SuitModel, bones: ReadonlyMap<string, THREE.Object3D>, skin: THREE.SkinnedMesh, gain = 1.6) {
     const rests = new Map<string, THREE.Matrix4>();
     // Not `bindMatrixInverse`: three keeps the way from wherever the body stands in there.
     const home = skin.bindMatrix.clone().invert();
@@ -143,7 +143,7 @@ export class WornSuit {
       const on = (fitted.get(name) ?? fitted.get(has) ?? new THREE.Matrix4()).clone().premultiply(facing);
       inverses.push((rests.get(has) ?? new THREE.Matrix4()).clone().invert().multiply(on));
     }
-    this.material = armourMaterial(model.maps, SCENE_LIGHT, 1.6);
+    this.material = armourMaterial(model.maps, SCENE_LIGHT, gain);
     // The numbers are shared by all who wear it; only how much of them is drawn is one's own.
     const geometry = new THREE.BufferGeometry();
     for (const [name, attribute] of Object.entries(model.geometry.attributes)) geometry.setAttribute(name, attribute);
@@ -157,9 +157,9 @@ export class WornSuit {
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
     if (!model.cape) return;
-    const drape = new Drape(armourMaterial(model.maps, SCENE_LIGHT, 1.6));
-    this.drape = drape;
-    this.cape = new THREE.SkinnedMesh(model.cape, drape.material);
+    const drape = new Drape();
+    this.cloth = drape.lay(armourMaterial(model.maps, SCENE_LIGHT, gain));
+    this.cape = new THREE.SkinnedMesh(model.cape, this.cloth);
     const bone = (name: string): THREE.Object3D => order[ARMOUR_BONES.indexOf(name)];
     const legs = ['left', 'right'].map((side) => ({ hip: bone(`${side}UpperLeg`), knee: bone(`${side}LowerLeg`), ankle: bone(`${side}Foot`) }));
     const [hips, spine] = [bone('hips'), bone('spine')];
@@ -172,7 +172,7 @@ export class WornSuit {
   }
 
   get materials(): THREE.MeshStandardMaterial[] {
-    return this.drape ? [this.material, this.drape.material] : [this.material];
+    return this.cloth ? [this.material, this.cloth] : [this.material];
   }
 
   helmet(on: boolean): void {
@@ -203,7 +203,7 @@ export function suitAhead(model: SuitModel): { group: THREE.Group; dispose: () =
   };
   hang(model.geometry, material);
   if (model.cape) {
-    materials.push(new Drape(armourMaterial(model.maps, SCENE_LIGHT, 1.6)).material);
+    materials.push(new Drape().lay(armourMaterial(model.maps, SCENE_LIGHT, 1.6)));
     hang(model.cape, materials[1]);
   }
   return { group, dispose: () => { skeleton.dispose(); for (const m of materials) m.dispose(); } };
