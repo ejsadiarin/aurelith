@@ -2241,7 +2241,8 @@ export class World {
     this.kingdom.visible = field.group.visible = boats.group.visible = out;
     if (this.citizens) this.citizens.group.visible = out;
     if (!out) for (const mesh of this.cityWater) mesh.visible = false;
-    if (this.king) this.king.group.visible = this.king.place === 'city' ? out : royal.seen;
+    // While he is out his crown lies on the seat: his group holds both.
+    if (this.king) this.king.group.visible = this.king.place === 'city' || royal.seen;
     if (this.advisor) this.advisor.group.visible = royal.seen;
     if (!out) return;
     field.cull(this.seenAt, this.seen, this.sun.shadow.getFrustum());
