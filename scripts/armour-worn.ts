@@ -2,6 +2,7 @@
  * #295: a suit of armour on a hero: standing from four sides, without the helmet, then running with each weapon drawn.
  *   LOOK_URL=<dev server> HERO=elian|seraphine SUIT=plume npx tsx scripts/armour-worn.ts <tag>  → .shots/armour/worn-<tag>.jpg
  *   MORE=1 …   every weapon at the ready and at a run, a created hero, on horseback
+ *   ARMS=1 …   near the shoulders while the arms are high: the guard and two attacks of each weapon, from before, from the left and from behind
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
@@ -30,7 +31,8 @@ async function shot(x: number, y: number, z: number, aim = 0.95, step = 2): Prom
 }
 const turn = Number(process.env.TURN ?? Math.PI);
 const round = (a: number, r: number): [number, number] => [Math.sin(a + turn) * r, Math.cos(a + turn) * r];
-if (process.env.MORE) await more();
+if (process.env.ARMS) await arms();
+else if (process.env.MORE) await more();
 else await standing();
 
 async function standing(): Promise<void> {
@@ -43,6 +45,21 @@ async function standing(): Promise<void> {
     await debug(page, `(async () => { __a.clearCamera(); __a.builds.wield('${family}'); __a.teleport(-8, 24); __a.stance.force('ready', true); await __a.step(40, { render: false }); ${key(true)}; await __a.step(60, { render: false }); })()`);
     for (let i = 0; i < 6; i++) await shot(...(i < 3 ? ([0.3, 1.1, 2.9] as const) : i < 5 ? ([2.9, 1.1, 0.4] as const) : ([-2.9, 1.5, 0.5] as const)), 0.95, 6);
     await debug(page, `(async () => { ${key(false)}; await __a.step(30, { render: false }); })()`);
+  }
+}
+
+/** What stands on the shoulders against helmet, neck, upper arms and cape: a row for each of guard, first and second attack. */
+async function arms(): Promise<void> {
+  for (const family of WEAPONS.split(',')) {
+    for (const [act, frames] of [['__a.verbs.parry()', [12]], ["__a.motion.perform('basic')", [7, 9]], ["__a.motion.perform('basic')", [7, 9]]] as const) {
+      await debug(page, `(async () => { __a.clearCamera(); __a.builds.wield('${family}'); if (${act.includes('parry')}) { __a.teleport(-8, 24); __a.stance.force('ready', true); await __a.step(50, { render: false }); } ${act}; })()`);
+      for (const wait of frames) {
+        for (const [i, a] of (frames.length > 1 ? [-0.5, 0.9, 2.6] : [0, -0.8, 0.8, Math.PI / 2, -Math.PI / 2, 2.8]).entries()) {
+          const [x, z] = round(a, 1.7);
+          await shot(x, 1.75, z, 1.4, i ? 0 : wait);
+        }
+      }
+    }
   }
 }
 
