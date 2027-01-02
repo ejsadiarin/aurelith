@@ -2,7 +2,7 @@
  * Suits of armour as gear (#295): which there are, what the smith asks for them, and what a pilgrim does with theirs. Pure.
  * They will make one stronger against the Hollow, never between heroes. How much is the owner's to say, so no suit has a number yet.
  */
-export const SUIT_IDS = ['grey', 'plume', 'horns'] as const;
+export const SUIT_IDS = ['grey', 'plume', 'sash', 'horns'] as const;
 export type SuitId = (typeof SUIT_IDS)[number];
 
 export interface Suit {
@@ -15,6 +15,7 @@ export interface Suit {
 export const SUITS: Readonly<Record<SuitId, Suit>> = {
   grey: { name: 'Plain harness of Caldrath', line: 'Grey plate over mail, the white dragon on the breast.', price: 180 },
   plume: { name: 'Blue plume harness', line: 'Steel with gold rims, a blue plume and tabard.', price: 340 },
+  sash: { name: 'Half-cape dragon harness', line: 'Black steel, white dragons, a half cape and a red sash.', price: 520 },
   horns: { name: 'Horned dragon harness', line: 'Dark steel, white dragons on the shoulders, a skirt of scales.', price: 720 },
 };
 
