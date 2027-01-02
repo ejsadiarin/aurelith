@@ -32,10 +32,7 @@ execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts',
 const CALDRATH = resolve('.cache/assets-src/blender/caldrath.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/caldrath.py', '--', CALDRATH], { stdio: ['ignore', 'ignore', 'inherit'] });
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', CALDRATH, 'public/assets/world/caldrath.glb'], { stdio: 'inherit' });
-// Its royal castle and what grows on the hill.
-const CASTLE = resolve('.cache/assets-src/blender/caldrath-castle.glb');
-execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/caldrath_castle.py', '--', CASTLE], { stdio: ['ignore', 'ignore', 'inherit'] });
-execFileSync(process.execPath, ['--import', 'tsx', 'scripts/assets/optimize.ts', CASTLE, 'public/assets/world/caldrath-castle.glb'], { stdio: 'inherit' });
+// Not its royal castle: the game's file still holds the hall its script no longer makes. Single pieces: replace-pieces.ts (see caldrath_castle.py).
 // The rooms behind Caldrath's doors (#286); their numbers go to the game with them.
 const ROOMS = resolve('.cache/assets-src/blender/caldrath-rooms.glb');
 execFileSync(process.env.BLENDER ?? 'blender', ['-b', '--python-exit-code', '1', '-P', 'assets-src/blender/world/caldrath_rooms.py', '--', ROOMS, 'src/world/kingdom/rooms.json'], { stdio: ['ignore', 'ignore', 'inherit'] });

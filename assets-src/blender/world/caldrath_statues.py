@@ -18,6 +18,8 @@ SKIN = srgb(0xE9DEC9)
 DEEP = srgb(0xC9BCA4)
 DARK = (*srgb(0x2A2522), 0.0)
 GILT = srgb(0xD9AE55)
+GLEAM = srgb(0xF6DC94)
+RIM = srgb(0x7E5A20)
 IVORY = srgb(0xFBF4E6)
 CLOTH = [srgb(0x9C9CA2), srgb(0x3459B4), srgb(0x74459C), srgb(0xAE3030), srgb(0x2B2A33)]
 UP = 2.2
@@ -404,19 +406,20 @@ def cloth(s, M, x, y, z, wide, long, rank):
         e, o = 0.09 * k, 0.03 * k
         v = np.array([(x - h + e, y - o, z), (x + h - e, y - o, z), (x + h - e, y - o, z - long + e), (x, y - o, z - long - wide * 0.4 + e * 1.5), (x - h + e, y - o, z - long + e)])
         q.add(v, [[0, 4, 1], [4, 2, 1], [4, 3, 2]], (*c, 0.0), n=np.tile([0, -1.0, 0], (5, 1)))
-    half, tall = wide * 0.19, wide * 0.46
-    step = min(tall * 0.62, (long * 0.92 - tall) / max(rank - 1, 1))
-    top = z - (long + wide * 0.12 - tall - step * (rank - 1)) / 2
+    half, tall = wide * 0.25, wide * 0.52
+    step = min(tall * 0.6, (long * 0.9 - tall) / max(rank - 1, 1))
+    top = z - (long - tall - step * (rank - 1)) / 2
     for i in reversed(range(rank)):
-        # Gold, the cloth's colour inside, a keel of gold; each lies over the one below it.
-        for size, lift, c in ((1.0, 0.0, GILT), (0.68, 0.012, CLOTH[rank - 1])):
-            line = scale_outline(x, top - i * step - tall * (1 - size) * 0.42, half * size, tall * size)
-            d = y - 0.05 - 0.025 * (rank - 1 - i) - lift
-            v = np.array([(a, d, b) for a, b in line])
-            n = len(v)
-            q.add(v, [[0, k + 1, k] for k in range(1, n - 1)], (*c, 0.0), n=np.tile([0, -1.0, 0], (n, 1)))
-        a, d = top - i * step, y - 0.068 - 0.025 * (rank - 1 - i)
-        quad(q, (x - half * 0.07, d, a - tall * 0.2), (x - half * 0.07, d, a - tall * 0.8), (x + half * 0.07, d, a - tall * 0.8), (x + half * 0.07, d, a - tall * 0.2), (*GILT, 0.0), (0, -1, 0))
+        # Solid gold in a dark rim, one half in the light and one in shade; each lies over the one below it.
+        d, a = y - 0.05 - 0.03 * (rank - 1 - i), top - i * step
+        line = scale_outline(x, a, half, tall)
+        v = np.array([(p, d, r) for p, r in line])
+        q.add(v, [[0, k + 1, k] for k in range(1, len(v) - 1)], (*RIM, 0.0), n=np.tile([0, -1.0, 0], (len(v), 1)))
+        inner = scale_outline(x, a - tall * 0.07, half * 0.82, tall * 0.82)
+        point = len(inner) // 2
+        for c, side, turn in ((GLEAM, [*inner[point:], inner[0]], -0.35), (GILT, inner[:point + 1], 0.35)):
+            v = np.array([(p, d - 0.012 - 0.02 * (abs(p - x) < 1e-6), r) for p, r in side])
+            q.add(v, [[0, k + 1, k] for k in range(1, len(v) - 1)], (*c, 0.0), n=np.tile([turn, -1.0, 0], (len(v), 1)))
     s.merge(q, M)
 
 

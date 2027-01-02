@@ -6,9 +6,9 @@ import { toneOfRank, type Rank } from './dye';
 /** #283: the sign of rank is dragon scales, one for the least. */
 export const SCALES: Readonly<Record<Rank, number>> = { grey: 1, blue: 2, purple: 3, red: 4, black: 5 };
 
-const WIDE = 0.056;
-const TALL = 0.068;
-const STEP = 0.036;
+const WIDE = 0.065;
+const TALL = 0.078;
+const STEP = 0.041;
 /** Top of the row (m over the soles of the 1.9 m suit), on the side of the breast without the crest. Shoulder plates move against each other and would pull a row apart. */
 const TOP = 1.475;
 /** Golden wings lie over the breast of the black harness: below them. */

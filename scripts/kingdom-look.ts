@@ -51,6 +51,10 @@ const port = (dx: number, dz: number, y: number): P => [HARBOUR.x + dx, y, HARBO
 /** `r` metres from the castle, `deg` round it from the great way: true streets, stairs, the straight road (#280). */
 const at = (r: number, deg: number, y: number): P => on(Math.cos((deg * Math.PI) / 180) * r, Math.sin((deg * Math.PI) / 180) * r, y);
 const POSES: Array<[string, P, P]> = [
+  // The sign of rank on the banners (#283).
+  ['r-standard-blue', ...before('cd-standard-2', 7, 8, 5.5, 7.5)],
+  ['r-standard-red', ...before('cd-standard-4', 7, -8, 5.5, 7.5, 2)],
+  ['r-standard-black', ...before('cd-standard-5', 7, -8, 5.5, 7.5)],
   ['w-road-river', on(940, 2, 9), on(0, 0, 70)],
   ['w-road-mid', on(800, 3, 13.6), on(0, 0, 80)],
   ['w-road-place', on(684, 2, 18.2), on(0, 0, 90)],
