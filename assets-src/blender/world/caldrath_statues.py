@@ -389,18 +389,34 @@ def column(rank):
     put(f"cd-column-{rank}", s)
 
 
+def scale_outline(x, z, half, tall):
+    """A dragon's scale, round above and pointed below, its top at z (as `within` in src/visuals/hollow/rankScales.ts)."""
+    down = [0.0, 0.05, 0.16, 0.4, 0.6, 0.8, 1.0]
+    wide = [0.0, 0.48, 0.8, 1.0, 0.846, 0.492, 0.0]
+    return [(x + half * w, z - tall * v) for v, w in zip(down, wide)] + [(x - half * w, z - tall * v) for v, w in reversed(list(zip(down, wide))[1:-1])]
+
+
 def cloth(s, M, x, y, z, wide, long, rank):
-    """A hanging banner in the rank's colour, a gold edge, one gold bar for each rank."""
+    """A hanging banner in the rank's colour, a gold edge, and the sign of rank: one golden dragon scale to five."""
     q = Soup()
     h = wide / 2
     for k, c in ((0, GILT), (1, CLOTH[rank - 1])):
         e, o = 0.09 * k, 0.03 * k
         v = np.array([(x - h + e, y - o, z), (x + h - e, y - o, z), (x + h - e, y - o, z - long + e), (x, y - o, z - long - wide * 0.4 + e * 1.5), (x - h + e, y - o, z - long + e)])
         q.add(v, [[0, 4, 1], [4, 2, 1], [4, 3, 2]], (*c, 0.0), n=np.tile([0, -1.0, 0], (5, 1)))
-    for i in range(rank):
-        a = z - long * 0.34 - i * wide * 0.2
-        quad(q, (x - h * 0.55, y - 0.05, a), (x, y - 0.05, a - wide * 0.16), (x, y - 0.05, a - wide * 0.27), (x - h * 0.55, y - 0.05, a - wide * 0.11), (*GILT, 0.0), (0, -1, 0))
-        quad(q, (x + h * 0.55, y - 0.05, a), (x, y - 0.05, a - wide * 0.16), (x, y - 0.05, a - wide * 0.27), (x + h * 0.55, y - 0.05, a - wide * 0.11), (*GILT, 0.0), (0, -1, 0))
+    half, tall = wide * 0.19, wide * 0.46
+    step = min(tall * 0.62, (long * 0.92 - tall) / max(rank - 1, 1))
+    top = z - (long + wide * 0.12 - tall - step * (rank - 1)) / 2
+    for i in reversed(range(rank)):
+        # Gold, the cloth's colour inside, a keel of gold; each lies over the one below it.
+        for size, lift, c in ((1.0, 0.0, GILT), (0.68, 0.012, CLOTH[rank - 1])):
+            line = scale_outline(x, top - i * step - tall * (1 - size) * 0.42, half * size, tall * size)
+            d = y - 0.05 - 0.025 * (rank - 1 - i) - lift
+            v = np.array([(a, d, b) for a, b in line])
+            n = len(v)
+            q.add(v, [[0, k + 1, k] for k in range(1, n - 1)], (*c, 0.0), n=np.tile([0, -1.0, 0], (n, 1)))
+        a, d = top - i * step, y - 0.068 - 0.025 * (rank - 1 - i)
+        quad(q, (x - half * 0.07, d, a - tall * 0.2), (x - half * 0.07, d, a - tall * 0.8), (x + half * 0.07, d, a - tall * 0.8), (x + half * 0.07, d, a - tall * 0.2), (*GILT, 0.0), (0, -1, 0))
     s.merge(q, M)
 
 
