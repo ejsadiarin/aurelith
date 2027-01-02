@@ -24,7 +24,19 @@ export interface Choice {
   bye?: true;
   /** They show what they have (#286): the talk ends and their shop opens. Goes with `bye`. */
   store?: StoreId;
+  /** Said only from one hour to another (past 24: into the next day); without: always. */
+  hours?: Hours;
+  /** Said only to somebody who has talked with them so often before. */
+  since?: number;
 }
+
+export type Hours = readonly [number, number];
+/** From the lighting of the lamps to dawn, and the parts of it. */
+export const NIGHT: Hours = [19, 30];
+export const LATE: Hours = [22, 30];
+export const SMALL_HOURS: Hours = [24, 30];
+export const DAY: Hours = [6, 19];
+export const within = ([from, to]: Hours, hour: number): boolean => (hour >= from && hour < to) || (hour + 24 >= from && hour + 24 < to);
 
 export interface Talk {
   open: readonly Line[];
@@ -41,6 +53,11 @@ export const grave = (text: string): Line => ({ text, grave: true });
 export const ask = (id: string, tone: Tone, say: string, ...answer: Array<string | Line>): Choice => ({
   id, tone, say, answer: answer.map((l) => (typeof l === 'string' ? line(l) : l)),
 });
+
+/** The same at certain hours only, from a later visit on, or leading to what can be said next. */
+export const during = (hours: Hours, choice: Choice): Choice => ({ ...choice, hours });
+export const later = (since: number, choice: Choice): Choice => ({ ...choice, since });
+export const lead = (choice: Choice, ...then: Choice[]): Choice => ({ ...choice, then });
 
 /** One talk under way. */
 export class TalkRun {
@@ -115,6 +132,25 @@ export class TalkRun {
 export function rota(pool: readonly Choice[], visit: number): Talk['topics'] {
   const from = pool.length > 0 ? (visit * (MOST - 1)) % pool.length : 0;
   const order = pool.map((_, i) => pool[(from + i) % pool.length]);
+  return (asked) => order.filter((c) => !asked.has(c.id));
+}
+
+/**
+ * What somebody has to say at this hour to somebody who was here so often (#281). By night every second topic is one of the night;
+ * of those for an old acquaintance, one stands second in the list at each visit.
+ */
+export function offered(pool: readonly Choice[], hour: number, visit: number): Talk['topics'] {
+  const open = pool.filter((c) => (!c.hours || within(c.hours, hour)) && (c.since ?? 0) <= visit);
+  const known = open.filter((c) => c.since);
+  const nightly = within(NIGHT, hour) ? open.filter((c) => c.hours && !c.since) : [];
+  const others = open.filter((c) => !c.since && !nightly.includes(c));
+  const mixed = others.flatMap((c, i) => (i < nightly.length ? [nightly[i], c] : [c])).concat(nightly.slice(others.length));
+  const order = [...rota(mixed, visit)(new Set())];
+  if (known.length > 0) {
+    const at = (visit - 1) % known.length;
+    order.splice(1, 0, known[at]);
+    order.push(...known.filter((_, i) => i !== at));
+  }
   return (asked) => order.filter((c) => !asked.has(c.id));
 }
 

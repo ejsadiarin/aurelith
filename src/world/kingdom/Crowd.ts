@@ -440,7 +440,7 @@ export class Crowd {
   }
 
   voice(id: number, visit?: number): Voice {
-    return voiceOf(this.souls[id].person, visit);
+    return voiceOf(this.souls[id].person, visit, this.hour);
   }
 
   /** Right before a frame is drawn. */

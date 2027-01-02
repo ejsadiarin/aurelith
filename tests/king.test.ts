@@ -106,7 +106,7 @@ describe('the save', () => {
 describe('Sebastian, his advisor (#276)', () => {
   it('has something to say wherever the king is, short enough for the box, and not the same twice in a row', () => {
     for (const place of ['throne', 'dragon', 'city'] as const) {
-      const said = [0, 1, 2, 3].map((n) => advisorVoice(place, n));
+      const said = [0, 1, 2, 3].map((n) => advisorVoice(place, n, 11));
       for (const { name, lines } of said) {
         expect(name).toBe('Sebastian');
         for (const line of lines) expect(line.length).toBeLessThan(150);
@@ -115,6 +115,6 @@ describe('Sebastian, his advisor (#276)', () => {
     }
   });
   it('introduces himself and the king at the first meeting', () => {
-    expect(advisorVoice('throne', 0).lines.join(' ')).toMatch(/Sebastian.*His Majesty/);
+    expect(advisorVoice('throne', 0, 11).lines.join(' ')).toMatch(/Sebastian.*His Majesty/);
   });
 });

@@ -1,0 +1,38 @@
+import { ask, during, later, lead, NIGHT, type Choice } from '../../../game/talk';
+import { KING } from './town';
+
+/** Behind the stalls of the market and the harbour. */
+export const SELLER: readonly Choice[] = [
+    ask('fresh', 'blunt', 'Is this really fresh?', 'Smell it. Go on. ... You see? You are smiling.', 'Yesterday\'s goes to the pigs, and the pigs in this city are spoilt.'),
+    ask('price', 'joking', 'That price is robbery.', 'It is! I rob myself every day. Look at my shoes.', 'For you I would add a second one. For free. If you carry it past the stall across, slowly.'),
+    ask('best', 'curious', 'What sells best?', 'Whatever the child points at. Never talk to the parents first.'),
+    KING,
+    ask('knights', 'curious', 'Do the knights buy from you?', 'The grey ones buy with their eyes. The blue ones buy for the grey ones.', 'And once a red one stood here and could not choose between two apples. That made my week.'),
+    ask('early', 'kind', 'When does your day begin?', 'When the lamps go out. We put up the poles in the dark, by hand and by swearing.', 'Then the sun comes over the wall, and all the colours are there at once. I have never got tired of it.'),
+    ask('trade', 'curious', 'Where do your wares come from?', 'Up from the harbour, most of it. The rest from people who know somebody.', 'I am people who know somebody.'),
+    ask('neighbour', 'joking', 'The stall over there says that yours is worse.', 'Of course they do! We have been married for nineteen years.'),
+    lead(ask('haggle', 'curious', 'Does one haggle here?', 'One must. If you pay the first price, I lie awake and think that you were ill.'),
+      ask('haggle=half', 'blunt', 'Then I offer half.', 'Half! My grandmother is turning in her grave! She would have said a third.', 'You have talent. Come by on a slow day and we will do it properly, with insults.'),
+      ask('haggle=full', 'kind', 'I would rather pay what it is worth.', 'Oh, do not do that. Now I have to give you something on top, and we both lose.')),
+    ask('counted', 'curious', 'Why do people here say "counted twice"?', 'It means honest. A black knight once paid at this market and counted the coins twice, so that the stall would not be cheated.', 'Every stall will tell you that it was theirs. It was ours.'),
+    ask('riders', 'kind', 'You keep looking over at the gate.', 'My sister\'s boy rides with the blues. When they are due I sell badly.', 'People know it. They buy quickly and take the wrong change, and next day they bring it back.'),
+    ask('grey', 'curious', 'That grey knight did not pay.', 'First day in the cloak. On that day their coin is no good anywhere on the market.', 'They try, every one of them. One put the money under a cabbage. We found it in the soup.'),
+    ask('shadow', 'joking', 'Was that the dragon over the stalls?', 'It was, and look at them all. For one hour everybody will be polite.', 'They owe a kindness, you see. I sell twice as much on flying days. I do not say that I wave to her.'),
+    ask('noble', 'joking', 'Do the nobles do their own shopping?', 'They send somebody. Then they come by "quite by chance", to see whether it was done right.', 'Lady So-and-so can tell a good melon by its sound. Nobody is to know that.'),
+    ask('pitch', 'curious', 'How does one get a place on this market?', 'One inherits it or one waits. I waited for six years, over there by the drain.', 'Now there is somebody new at the drain. I bring over a hot drink. Somebody did it for me.'),
+    ask('thief', 'blunt', 'Does anybody ever steal from you?', 'There was a boy. Plums. I told a purple knight, and she went and talked to him for an hour.', 'The boy is at the academy now. She pays for his boots. He still cannot look at me. Or at plums.'),
+    ask('weigh', 'joking', 'Is your scale honest?', 'It is so honest that my mother was offended by it. She wanted to know about a goose and it told her about her thumb.'),
+    ask('eleven', 'curious', 'Are there truly eleven kinds of bread here?', 'Twelve. One is only sold to those who have asked nicely about the other eleven.', 'You have begun well.'),
+    ask('guests', 'curious', 'Do many foreigners come here?', 'For the Festival, from everywhere. One wanted to buy my awning. One paid with a shell, and it sings a little.', 'I have never spent it. It is singing in the drawer now. Listen. No? You have to know it.'),
+    ask('rain', 'joking', 'What do you do when it rains?', 'We move together. Under my awning there is room for nine if nobody breathes.', 'My neighbour got to know his bride there. She sold umbrellas. Nobody had bought one.'),
+    ask('change', 'blunt', 'You gave me too much back.', 'Did I? ... So I did. Well, well.', 'I do it now and then with new faces. It costs a copper, and then I know.'),
+    ask('harvest', 'curious', 'What should I buy today?', 'Look at what the cooks carry home, not at what we shout.', 'The one thing nobody is shouting about is the best on the whole square. Today it is the turnips. Shh.'),
+    ask('child', 'kind', 'You gave that child an apple.', 'I did not. It fell. They fall very well at this stall.', 'The tall knight says that it is the slope. Both of us have looked for a slope.'),
+    ask('wed', 'curious', 'What does one give to a couple?', 'A lamp is for the family to give. From friends: a bowl, and something in it. Never an empty bowl.', 'I once sold an empty one to somebody who did not know it. I ran after him with a fistful of nuts.'),
+    later(1, ask('again', 'kind', 'I have come back to your stall.', 'They all say that they will. I keep a tally. You are the fourth this year.', 'The other three wanted to complain.')),
+    later(2, ask('usual', 'joking', 'The usual, please.', 'You have a usual? You have never ... No. Wait. I like this.', 'One usual! Coming! There, now the stall across has heard it.')),
+    during(NIGHT, ask('n-late', 'curious', 'You are still open?', 'Until the lamp over my stall has burned down a finger. Then I pack up.', 'In the evening people buy what they want. In the morning they bought what they needed. I like the evening ones.')),
+    during(NIGHT, ask('n-over', 'kind', 'What happens to what is left over?', 'It goes into the basket by the fountain, with a cloth over it. In the morning the basket is empty, and the cloth is folded.', 'We do not look who comes. My neighbour looked once, and for a month he put in twice as much.')),
+    during(NIGHT, ask('n-moth', 'joking', 'Your lamp is full of moths.', 'My best customers. They come every evening, they never haggle, and they do not touch the fruit.')),
+    during(NIGHT, ask('n-steal', 'blunt', 'You leave the stall standing all night?', 'With a cloth over it. Who should take anything? There is a knight at every corner, and one of them likes my figs.', 'There are always two missing in the morning, and always three coins lying there.')),
+];

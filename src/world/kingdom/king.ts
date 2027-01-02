@@ -141,13 +141,13 @@ const ADVICE: Record<KingPlace, readonly (readonly string[])[]> = {
 };
 
 /** What the advisor says, by where his king is; `talks`: how often one has spoken with him this time in the world. */
-export function advisorVoice(place: KingPlace, talks: number): Voice {
+export function advisorVoice(place: KingPlace, talks: number, hour: number): Voice {
   const all = ADVICE[place];
   const lines = all[talks % all.length];
   return {
     name: 'Sebastian', trade: 'Advisor to the King', lines,
     get talk() {
-      return sebastianTalk(place, lines, talks, all.length);
+      return sebastianTalk(place, lines, talks, all.length, hour);
     },
   };
 }

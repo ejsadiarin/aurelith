@@ -269,7 +269,7 @@ export const GATES: readonly Gate[] = [
     // #281: answers in every talk, by key and mouse; the king turns before he says something grave.
     id: 'talk',
     script: 'talk:check',
-    triggers: ['src/world/kingdom/king.ts', 'src/world/kingdom/kingMemory.ts', 'src/world/kingdom/kingShade.ts', 'src/world/kingdom/kingTalk.ts', 'src/world/kingdom/kingTopics.ts', 'src/world/kingdom/kingTurn.ts', 'src/world/kingdom/KingBody.ts', 'src/world/kingdom/WhiteFlame.ts', 'src/world/kingdom/chatter.ts', 'src/world/kingdom/voices.ts', 'src/world/kingdom/sebastianTalk.ts', 'src/game/talk.ts', 'src/ui/TalkPanel.ts', 'src/ui/talk.css', 'src/core/Dialogue.ts', 'src/core/InputController.ts', 'src/core/EncounterDirector.ts'],
+    triggers: ['src/world/kingdom/king.ts', 'src/world/kingdom/kingMemory.ts', 'src/world/kingdom/kingShade.ts', 'src/world/kingdom/kingTalk.ts', 'src/world/kingdom/kingTopics.ts', 'src/world/kingdom/kingTurn.ts', 'src/world/kingdom/KingBody.ts', 'src/world/kingdom/WhiteFlame.ts', 'src/world/kingdom/chatter.ts', 'src/world/kingdom/voices.ts', 'src/world/kingdom/topics/', 'src/world/kingdom/roomVoices.ts', 'src/world/kingdom/sebastianTalk.ts', 'src/game/talk.ts', 'src/ui/TalkPanel.ts', 'src/ui/talk.css', 'src/core/Dialogue.ts', 'src/core/InputController.ts', 'src/core/EncounterDirector.ts'],
     browser: true,
     parallel: true,
   },

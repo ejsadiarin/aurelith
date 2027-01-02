@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ask, line, MOST, rota, shuffled, TalkRun, type Choice, type Talk } from '../src/game/talk';
-import { citizenTalk, villagerTalk } from '../src/world/kingdom/chatter';
+import { ask, during, later, line, MOST, NIGHT, offered, rota, shuffled, TalkRun, within, type Choice, type Talk } from '../src/game/talk';
+import { BY_NIGHT, CIRCLES, citizenTalk, villagerTalk } from '../src/world/kingdom/chatter';
+import { ROOM_CHOICES, ROOM_WORDS } from '../src/world/kingdom/roomVoices';
+import { HOUSES } from '../src/world/kingdom/topics/noble';
+import { RELIEF } from '../src/world/kingdom/topics/ranks';
+import { TRADES } from '../src/world/kingdom/topics/town';
 import { sebastianTalk } from '../src/world/kingdom/sebastianTalk';
 import type { Person, Who } from '../src/world/kingdom/people';
 import { voiceOf } from '../src/world/kingdom/voices';
@@ -92,8 +96,8 @@ describe('everybody can be talked to (#281)', () => {
     expect(new Set(first).size).toBeGreaterThan(8);
   });
   it('a mason talks of stone first, a guard of the gate', () => {
-    expect(citizenTalk('town', 'Mason', ['x'], 3, 0).topics(new Set()).slice(0, 3).every((c) => /^m\d/.test(c.id))).toBe(true);
-    expect(citizenTalk('guard', 'City guard', ['x'], 3, 0).topics(new Set()).some((c) => c.id === 'helmet')).toBe(true);
+    expect(citizenTalk({ circle: 'town', trade: 'Mason', lines: ['x'], seed: 3 }, { hour: 11, visit: 0 }).topics(new Set()).slice(0, 3).every((c) => /^m\d/.test(c.id))).toBe(true);
+    expect(citizenTalk({ circle: 'guard', trade: 'City guard', lines: ['x'], seed: 3 }, { hour: 11, visit: 0 }).topics(new Set()).some((c) => c.id === 'helmet')).toBe(true);
   });
   it('the folk of Lastlight have answers of their own, and Sebastian wherever his king is', () => {
     const firsts = FOLK.map(({ trade, lines }, id) => villagerTalk(id, trade, lines, 0).topics(new Set()).slice(0, 3));
@@ -103,9 +107,50 @@ describe('everybody can be talked to (#281)', () => {
     }
     expect(new Set(firsts.flat().map((c) => c.say)).size).toBe(FOLK.length * 3);
     for (const place of ['throne', 'dragon', 'city'] as const) for (const visit of [0, 1, 4]) {
-      const t = sebastianTalk(place, ['x'], visit, 3);
+      const t = sebastianTalk(place, ['x'], visit, 3, 11);
       t.topics(new Set()).forEach(fits);
       expect(t.topics(new Set()).length).toBeGreaterThan(8);
     }
+  });
+});
+
+describe('the hour and the acquaintance (#281)', () => {
+  const pool = [ask('a', 'kind', 'A', 'a'), ask('b', 'kind', 'B', 'b'), ask('c', 'kind', 'C', 'c'), during(NIGHT, ask('n', 'kind', 'N', 'n')), later(1, ask('l', 'kind', 'L', 'l'))];
+  const ids = (hour: number, visit: number): string[] => offered(pool, hour, visit)(new Set()).map((c) => c.id);
+  it('hours reach past midnight', () => {
+    expect([18.9, 19, 23, 0, 5.9, 6].map((h) => within(NIGHT, h))).toEqual([false, true, true, true, true, false]);
+  });
+  it('by night a topic of the night comes first, by day it is not there', () => {
+    expect(ids(11, 0)).toEqual(['a', 'b', 'c']);
+    expect(ids(2, 0)).toEqual(['n', 'a', 'b', 'c']);
+  });
+  it('whoever comes back is asked as an old acquaintance', () => {
+    expect(ids(11, 1)[1]).toBe('l');
+  });
+});
+
+describe('what the people of Caldrath have to say (#281)', () => {
+  const pools: Record<string, readonly Choice[]> = { ...CIRCLES, ...TRADES, ...HOUSES, ...ROOM_CHOICES, relief: RELIEF };
+  const deepOf = (c: Choice): Choice[] => [c, ...(c.then ?? []).flatMap(deepOf)];
+  const all = [...new Set(Object.values(pools).flat())].flatMap(deepOf);
+  it('every circle has enough, by night as well, and every id once', () => {
+    for (const [name, pool] of Object.entries(CIRCLES)) {
+      expect(pool.length, name).toBeGreaterThanOrEqual(14);
+      expect(pool.filter((c) => c.hours && within(c.hours, 23)).length, name).toBeGreaterThanOrEqual(3);
+    }
+    for (const [name, pool] of Object.entries(pools)) {
+      const ids = pool.flatMap(deepOf).map((c) => c.id);
+      expect(ids.filter((id, i) => ids.indexOf(id) !== i), name).toEqual([]);
+    }
+  });
+  it('fits the box', () => all.forEach(fits));
+  it('nobody says what somebody else has said', () => {
+    const said = [...all.flatMap((c) => c.answer.map((l) => l.text)), ...Object.values(BY_NIGHT).flat(2), ...Object.values(ROOM_WORDS).flat().flatMap(([, ...l]) => l)].filter((t) => t.length > 12);
+    expect(said.filter((t, i) => said.indexOf(t) !== i)).toEqual([]);
+  });
+  it('keeps to what may be told: no royal family, no culprit, no numbers of the game, no dates of the Festival', () => {
+    const never = /king's (wife|son|daughter|child|brother|sister|mother|father|family)|\bqueen\b(?!\.)|prince|broke the sun|\bdamage\b|hit points|cooldown|%|Festival (is|begins|starts) (in|on)|traveller|\u2014|\u2013/i;
+    const rumour = 'some say a queen';
+    for (const c of all) for (const l of c.answer) if (!l.text.includes(rumour)) expect(l.text).not.toMatch(never);
   });
 });
