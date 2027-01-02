@@ -7,6 +7,7 @@
  * DynamicDrawUsage and an update range.
  */
 import * as THREE from 'three';
+import { FEEL } from '../../combat/feel';
 
 /** Raw samples kept (one per frame). */
 const SAMPLES = 10;
@@ -121,7 +122,7 @@ export class WeaponTrail {
   push(base: THREE.Vector3, tip: THREE.Vector3): void {
     this.base.copyWithin(3, 0, (SAMPLES - 1) * 3);
     this.tip.copyWithin(3, 0, (SAMPLES - 1) * 3);
-    base.toArray(this.base, 0);
+    _out.lerpVectors(tip, base, FEEL.trailSize).toArray(this.base, 0);
     tip.toArray(this.tip, 0);
     this.count = Math.min(SAMPLES, this.count + 1);
     this.life = 1;
@@ -131,7 +132,7 @@ export class WeaponTrail {
     if (!emitting) this.life = Math.max(0, this.life - dt * 6);
     this.mesh.visible = this.life > 0.01 && this.count > 1;
     if (!this.mesh.visible) return;
-    this.material.uniforms.life.value = this.life;
+    this.material.uniforms.life.value = this.life * FEEL.trailLight;
     this.material.uniforms.time.value = time;
     this.rebuild(this.base, 0);
     this.rebuild(this.tip, 1);

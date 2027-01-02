@@ -1,3 +1,4 @@
+import { FEEL } from '../combat/feel';
 import { HitMarks } from './vfx/HitMarks';
 import { Matter } from './vfx/matter/Matter';
 import * as MatterArts from './vfx/arts/matterArts';
@@ -1279,10 +1280,11 @@ export class SpellVfx {
     if (this.disposed) return;
     if (!rolls) MatterArts.swing(this.matter, at.x, at.y, at.z, facing, color, reach, this.slashCount++);
     else {
+      const wide = reach * FEEL.trailSize;
       for (const roll of rolls) {
         const cut = { x: at.x, y: at.y + 0.98, z: at.z, yaw: facing, roll, color };
-        this.matter.edges.blade({ ...cut, size: reach * 0.84, grow: reach * 1.04, life: 0.28, sweep: 0.4, edge: 0.95 });
-        this.matter.edges.blade({ ...cut, roll: roll * 1.05, size: reach * 0.68, grow: reach * 0.84, life: 0.22, sweep: 0.5, delay: 0.02, edge: 0.4 });
+        this.matter.edges.blade({ ...cut, size: wide * 0.84, grow: wide * 1.04, life: 0.28, sweep: 0.4, edge: 0.95 * FEEL.trailLight });
+        this.matter.edges.blade({ ...cut, roll: roll * 1.05, size: wide * 0.68, grow: wide * 0.84, life: 0.22, sweep: 0.5, delay: 0.02, edge: 0.4 * FEEL.trailLight });
       }
     }
     for (let i = 0; i < 9; i++) {

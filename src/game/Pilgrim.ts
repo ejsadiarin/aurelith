@@ -1,3 +1,4 @@
+import { FEEL } from '../combat/feel';
 import { IN_A_ROW } from '../combat/lastStep';
 import {
   ITEM_SLOTS,
@@ -985,7 +986,7 @@ export class Pilgrim {
 
   startCooldown(spell: SpellId, baseSeconds: number, extraReduction = 0): number {
     const reduction = clamp(this.stats.cooldownReduction + extraReduction, 0, 0.65);
-    const seconds = baseSeconds * (1 - reduction);
+    const seconds = (baseSeconds * (1 - reduction)) / (spell === 'bolt' ? FEEL.swingPace : 1);
     const run0 = this.repeats.get(spell);
     this.paid = { spell, seconds, run: run0 ? { ...run0 } : null, stack: null };
     const stacked = CHARGES[spell];

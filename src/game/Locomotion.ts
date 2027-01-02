@@ -7,6 +7,16 @@
  */
 const DEG = Math.PI / 180;
 
+/** The evade. Mutable: the tuning hub (#306) turns its length. */
+export const DASH = {
+  distance: 3.4,
+  /** #87: the evade's distance; how long it takes depends on its look. */
+  duration: 0.14,
+  cooldown: 2,
+  ghosts: 4,
+  ghostLife: 0.25,
+};
+
 export const LOCOMOTION = {
   /** Gait speeds in m/s before class and gear multipliers. WASD runs (`sprint`); the jog is footwork: sideways and back with the eyes on an enemy. */
   /** A stroll (#243): any faster and the jog comes into the legs, 167 steps a minute, a march. */
@@ -68,14 +78,7 @@ export const LOCOMOTION = {
     /** The air jump's front flip, seconds. */
     flipTime: 0.46,
   },
-  dash: {
-    distance: 3.4,
-    /** #87: the evade's distance; how long it takes depends on its look. */
-    duration: 0.14,
-    cooldown: 2,
-    ghosts: 4,
-    ghostLife: 0.25,
-  },
+  dash: DASH,
   /**
    * Ledge mantle (#53): jumping into a ledge the jump alone can't clear
    * pulls the hero up onto it, if its lip is within `reach` of the feet and

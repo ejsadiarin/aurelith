@@ -30,6 +30,7 @@ import type { GroundSampler } from './hero/FootIk';
 import { HeroRig, type HeroBody, type OutfitTexture, type RigInput } from './hero/HeroRig';
 import { createHeroMaterials, disposeHeroMaterials, type HeroMaterials } from './hero/heroMaterials';
 import { FallbackHero } from './hero/procedural/FallbackHero';
+import { FEEL } from '../combat/feel';
 import { WeaponTrail } from './vfx/WeaponTrail';
 import { StaffFx } from './hero/procedural/StaffFx';
 import type { NamedSteel } from './hero/procedural/NamedBlade';
@@ -811,7 +812,7 @@ export class Mage {
     // #120: a spell goes as fast as the hands that cast it.
     const held = Math.min(this.waiting, dt);
     this.waiting = this.timeline.id ? this.waiting - held : 0;
-    this.timeline.update((dt - held) * (this.timeline.id ? castSpeed(this.casting, this.timeline.id) : 1));
+    this.timeline.update((dt - held) * (this.timeline.id ? castSpeed(this.casting, this.timeline.id) * (this.timeline.id === 'basic' ? FEEL.swingPace : 1) : 1));
     if (this.timeline.id !== 'basic') this.sinceBasic += dt;
     const pose = this.timeline.pose();
     const spec = this.timeline.spec;

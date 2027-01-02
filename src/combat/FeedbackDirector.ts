@@ -7,6 +7,7 @@
  * `__aurelith.feedback.set(...)`.
  */
 import type * as THREE from 'three';
+import { FEEL } from './feel';
 import type { CombatEventBus, HitEvent, HitWeight, PlayerHurtEvent, KillEvent, WorldDamageEvent } from '../core/events';
 import type { ImpactMode } from '../core/ImpactEffect';
 
@@ -328,8 +329,8 @@ export class FeedbackDirector {
     this.lastProfile = name;
     const intensity = this.intensityValue;
 
-    this.host.freezeEnemy(hit.target, profile.hitstop.victim);
-    this.host.freezeHero(profile.hitstop.attacker);
+    this.host.freezeEnemy(hit.target, profile.hitstop.victim * FEEL.hitStop);
+    this.host.freezeHero(profile.hitstop.attacker * FEEL.hitStop);
     this.host.addTrauma(profile.trauma * intensity);
     this.host.cameraKick(hit.dir, (profile.kick ?? 0) * intensity);
     this.host.fovPunch((profile.fovPunch ?? 0) * intensity);
@@ -380,8 +381,8 @@ export class FeedbackDirector {
     const profile = this.profiles.parry;
     const intensity = this.intensityValue;
     this.lastProfile = 'parry';
-    this.host.freezeEnemy(target, profile.hitstop.victim);
-    this.host.freezeHero(profile.hitstop.attacker);
+    this.host.freezeEnemy(target, profile.hitstop.victim * FEEL.hitStop);
+    this.host.freezeHero(profile.hitstop.attacker * FEEL.hitStop);
     this.host.addTrauma(profile.trauma * intensity);
     this.host.cameraKick(dir, (profile.kick ?? 0) * intensity);
     this.host.fovPunch((profile.fovPunch ?? 0) * intensity);
