@@ -29,14 +29,14 @@ suit = Suit("sash")
 fo.GOLD = (170, 140, 108)
 BODY = {**pl.GREY, **{p.name: p for p in pl.suit.pieces}}
 ARMS, LEGS, HIPS = g.ARMS, g.LEGS, g.HIPS
-BROWN = (70, 46, 36)
+BROWN = (55, 42, 37)
 SILVER = (196, 196, 208)
 
 
 def black(c, seed, k=1.0):
     """Steel blued almost black: as worn as the bright one, only darker, its edges and scratches too."""
     fo.steel(c, (118, 118, 131), seed, 0.27)
-    c.col = c.col * (np.array((0.66, 0.66, 0.7)) * k)
+    c.col = c.col * (np.array((0.69, 0.7, 0.745)) * k)
 
 
 def mail(c, seed):
@@ -116,7 +116,7 @@ def breast(c):
     for pts in FRONT:
         gold_line(c, far_from(*front(c), smooth_line(pts)) * PX, *THIN)
     for pts in ([(50, 211), (36, 215), (21, 226), (10, 244), (5, 262)], [(62, 214), (47, 231), (35, 245)], [(47, 180), (36, 192), (24, 204)]):
-        ridge(c, drawn(c, pts), 0.0028, 0.0011)
+        ridge(c, drawn(c, pts), 0.0052, 0.0008)
     d, y = front(c)
     gold_line(c, d * PX, 0.0038, 0.0026)
     pl.emblem(c, np.where(c.P[..., 0] > 0, (c.P[..., 0] - X(37)) * 1.16, 9), c.P[..., 2] - Z(206), 0.128)
@@ -137,7 +137,7 @@ def backplate(c):
     for pts in ([(46, 155), (31, 166), (18, 185), (9, 206), (4, 234)], [(62, 222), (48, 238), (32, 252), (19, 272), (11, 302)], [(56, 297), (40, 298), (29, 302), (22, 314)]):
         gold_line(c, far_from(*front(c), smooth_line(pts)) * PX, *THIN)
     for pts in ([(52, 178), (40, 196), (30, 214), (12, 240)], [(30, 314), (34, 290), (48, 270)]):
-        ridge(c, drawn(c, pts), 0.0028, 0.001)
+        ridge(c, drawn(c, pts), 0.0052, 0.0008)
     gold_line(c, np.abs(c.P[..., 0]), 0.0038, 0.0026)
     worn(c, s=4)
 
@@ -224,10 +224,11 @@ add("brow", "head", VISOR.band(0, 104, lambda a: SIGHT(a) - 10, SIGHT, lambda u,
 
 def glow(c, seed):
     """The eyes: white within, blue about it; light of their own comes with the suit's own material."""
-    q = np.abs(c.v - 0.5) * 2
+    q = np.abs(c.v - 0.55) * 2
     k = np.clip(1 - c.u**3, 0, 1)
     col = mix((28, 96, 255), (222, 244, 255), np.clip(1.25 - 1.5 * q, 0, 1) * k)
-    c.col, c.rough, c.metal = mix(col, (16, 60, 200), step(0.8, 1, c.u)), np.full(c.u.shape, 0.3), np.zeros(c.u.shape)
+    c.col, c.rough, c.metal = mix(col, (16, 60, 200), np.maximum(step(0.8, 1, c.u), 0 * q)), np.full(c.u.shape, 0.3), np.zeros(c.u.shape)
+    c.col = mix(c.col, (7, 16, 52), step(0.66, 0.86, q))
     c.ao = np.ones(c.u.shape)
 
 
@@ -262,10 +263,10 @@ add("bevor", "head", VISOR.band(0, lambda v: 110 - 20 * v, LIPS, CHIN, 0.005), [
 # The neck behind: two lames that flare out.
 E1 = around([(70, 99), (85, 90), (105, 81), (130, 76), (155, 80), (180, 88), (205, 80), (230, 76), (255, 81), (275, 90), (290, 99)])
 E2 = around([(64, 122), (85, 114), (110, 109), (135, 108), (160, 113), (180, 121), (200, 113), (225, 108), (250, 109), (275, 114), (296, 122)])
-NAPE1 = Tube([(50, 0, 34, 1060, 1149), (66, 0, 35, 1060, 1151), (78, 0, 36, 1060, 1154), (90, 0, 37.5, 1060, 1160), (100, 0, 38, 1060, 1162)], mid=1104, back_wedge=0.03)
+NAPE1 = Tube([(46, 0, 29.5, 1066, 1147.5), (56, 0, 33, 1062, 1150), (66, 0, 35, 1060, 1152), (78, 0, 36, 1060, 1154), (90, 0, 37.5, 1060, 1160), (100, 0, 38, 1060, 1162)], mid=1104, back_wedge=0.03)
 NAPE2 = Tube([(70, 0, 34.5, 1062, 1149), (90, 0, 35, 1062, 1152), (102, 0, 36.5, 1062, 1158), (112, 0, 39, 1060, 1166), (123, 0, 42, 1058, 1174)], mid=1104, back_wedge=0.03)
-for name, tube, e, top, lo in (("nape-1", NAPE1, E1, 52, 74), ("nape-2", NAPE2, E2, 74, 66)):
-    add(name, "head", tube.band(lo, 180, top, e, 0.002), [0, 0.13, 0.28, 0.45, 0.63, 0.82, 1], [0, 0.4, 0.75, 1], rim=("v1",), relief=lambda c: ridge(c, np.abs(c.P[..., 0]), 0.0024, 0.0011), bead=(0.006, 0.0027))
+for name, tube, e, top, lo in (("nape-1", NAPE1, E1, lambda a: 50 + 9 * np.exp(-(((a - 180) / 34) ** 2)), 86), ("nape-2", NAPE2, E2, 74, 84)):
+    add(name, "head", tube.band(lo, 180, top, e, 0.002), [0, 0.13, 0.28, 0.45, 0.63, 0.82, 1], [0, 0.4, 0.75, 1], rim=("v0", "v1", "u0") if name == "nape-1" else ("v1", "u0"), relief=lambda c: gold_line(c, np.abs(c.P[..., 0]), 0.0026, 0.0016), bead=(0.006, 0.0027))
     # The seam lies behind this time: it is where the chart ends, not where it begins.
 
 
@@ -301,12 +302,12 @@ def fin(c):
     c.H += 0.0012 * (fo.fbm(c.u * 9, c.v * 3, 5, 2) - 0.5)
 
 
-UP_T = [(25, 1078, 46), (31, 1090, 29), (32, 1104, 15), (28, 1118, 5), (21, 1130, -2), (14, 1140, -7)]
-UP_L = [(37, 1080, 57), (41, 1094, 45), (40, 1108, 31), (34, 1121, 17), (24, 1132, 5), (14, 1140.3, -6.6)]
-blade("crest-wing", UP_T, UP_L, [3.4, 3.6, 3.2, 2.4, 1.4, 0.1], pale, relief=fin, dense=1.1, gold=False)
+UP_T = [(31, 1085, 48), (33, 1093, 30), (33, 1105, 15), (29, 1118, 5), (22, 1130, -2), (14, 1140, -7)]
+UP_L = [(38, 1085, 58), (41, 1094, 45), (40, 1108, 31), (34, 1121, 17), (24, 1132, 5), (14, 1140.3, -6.6)]
+blade("crest-wing", UP_T, UP_L, [0.6, 6.6, 6.6, 5, 2.6, 0.1], pale, relief=fin, dense=1.1, gold=False)
 WING_T = [(29, 1078, 45), (26, 1096, 31), (27, 1118, 21), (31, 1142, 20), (37, 1167, 27), (42, 1187, 34), (45, 1204, 38)]
 WING_L = [(38, 1082, 61), (41, 1102, 63), (44, 1122, 61), (46, 1142, 59), (47, 1160, 54), (46, 1182, 46), (45, 1204.2, 38.6)]
-blade("wing", WING_T, WING_L, [5, 7, 7, 6, 4, 2.0, 0.1], pale, relief=fin, dense=1.1, gold=False)
+blade("wing", WING_T, WING_L, [1, 5.6, 6, 5.4, 4, 2.0, 0.1], pale, relief=fin, dense=1.1, gold=False)
 
 
 def cup(u, v):
@@ -317,12 +318,12 @@ def cup(u, v):
     k = np.linspace(0, 1, 7)
     q = curve(k, np.array(WING_T, float))(t), curve(k, np.array(WING_L, float))(t)
     m = (q[0] + q[1]) / 2 + (q[1] - q[0]) / 2 * (a * w + 0.06)[..., None]
-    lift = 2.4 + 4.6 * np.sqrt(np.clip(1 - a**2 * 0.8, 0, 1)) * curve([0, 0.2, 0.6, 1], [0.55, 1, 0.85, 0.5])(v)
+    lift = 4.0 + 5.0 * np.sqrt(np.clip(1 - a**2 * 0.8, 0, 1)) * curve([0, 0.2, 0.6, 1], [0.55, 1, 0.85, 0.5])(v)
     return np.stack([X(m[..., 0] + lift), Y(m[..., 1]), Z(m[..., 2] - 0.35 * lift)], -1)
 
 
 add("wing-cup", "head", cup, [0, 0.12, 0.3, 0.5, 0.7, 0.88, 1], [0, 0.12, 0.3, 0.5, 0.75, 1], rim=("u0", "u1", "v0", "v1"), relief=lambda c: ridge(c, (c.u - 0.5) * 0.05, 0.0024, 0.0008), out=(1, 0, 0.4), bead=(0.0056, 0.0026))
-add("pivot", "head", g.disc((X(43), Y(1097), Z(51)), 8.5 * PX, [(0, 0.0095), (0.3, 0.009), (0.55, 0.0068), (0.72, 0.0062), (0.84, 0.0078), (0.94, 0.0066), (1, -0.004)]), 14, [0, 0.06, 0.16, 0.3, 0.45, 0.7, 1], relief=lambda c: c.mark.__setitem__("gilt", step(0.34, 0.3, c.v)), lip=False, out=(1, 0, 0), dense=1.1)
+add("pivot", "head", g.disc((X(46), Y(1097), Z(51)), 8.5 * PX, [(0, 0.0095), (0.3, 0.009), (0.55, 0.0068), (0.72, 0.0062), (0.84, 0.0078), (0.94, 0.0066), (1, -0.004)]), 14, [0, 0.06, 0.16, 0.3, 0.45, 0.7, 1], relief=lambda c: c.mark.__setitem__("gilt", step(0.34, 0.3, c.v)), lip=False, out=(1, 0, 0), dense=1.1)
 
 COMB_O = [(1044.5, 79), (1050, 66), (1058, 52), (1066, 38), (1075, 25), (1086, 12)]
 COMB_I = [(1052, 79), (1058, 66), (1065, 53), (1074, 41), (1084, 31), (1086.5, 13)]
@@ -331,7 +332,7 @@ COMB_I = [(1052, 79), (1058, 66), (1065, 53), (1074, 41), (1084, 31), (1086.5, 1
 def comb(u, v):
     k = np.linspace(0, 1, 6)
     o, i = curve(k, COMB_O)(u), curve(k, COMB_I)(u)
-    q = i + (o - i) * v[..., None]
+    q = i + (o - i) * 0.42 * v[..., None]
     d = curve([0, 0.15, 0.6, 1], [1.6, 2.4, 2.2, 0.1])(u) * (1 - v) ** 0.9 + 0.02
     return np.stack([X(d), Y(q[..., 0]), Z(q[..., 1])], -1)
 
@@ -378,8 +379,6 @@ add("couter", "lowerArm/upperArm", ARMS.band(-12, 200, WT, WB, wing_out), [0, 0.
 
 
 def vambrace(c):
-    s, y = side(c)
-    gold_line(c, far_from(s, y, smooth_line([(1109, 356), (1106, 368), (1099, 384)])) * PX, 0.003, 0.002)
     ridge(c, (c.u - 0.5) * 0.16, 0.0026, 0.0011)
     worn(c)
 
@@ -403,7 +402,7 @@ take(*(n for n in pl.GREY if n.split("-")[0] in ("index", "middle", "ring", "lit
 
 # ================================================================ the waist: sash, belt, buckle
 
-RED = (88, 36, 44)
+RED = (80, 44, 49)
 ROUND = lambda *q: around(list(q))
 S_TOP = ROUND((-170, 309), (-120, 309), (-90, 309), (-45, 310), (0, 313), (45, 315), (90, 316), (135, 312))
 S_LOW = ROUND((-170, 373), (-120, 366), (-90, 357), (-45, 353), (0, 358), (45, 366), (90, 379), (135, 380))
@@ -412,22 +411,22 @@ S_LOW = ROUND((-170, 373), (-120, 366), (-90, 357), (-45, 353), (0, 358), (45, 3
 def creased(c, x, y):
     """Folds that run along x, a few of them deep."""
     w = y + 0.35 * (fo.fbm(x * 4, y * 2, 21, 2) - 0.5)
-    wave = np.abs(np.sin(w * 9.2 + 1.1 * np.sin(x * 7))) ** 0.55
+    wave = np.abs(np.sin(w * 12.5 + 1.1 * np.sin(x * 7))) ** 0.55
     c.mark["fold"] = 1.9 * wave - 1.2
-    c.H += 0.004 * (wave - 0.7) + 0.0026 * (fo.fbm(x * 6, y * 16, 22, 3) - 0.5)
+    c.H += 0.0028 * (wave - 0.7) + 0.0012 * (fo.fbm(x * 6, y * 16, 22, 3) - 0.5)
 
 
-def dyed(c, seed, tone=RED, lit=(122, 52, 60), deep=(34, 10, 17), gold=(172, 138, 98)):
+def dyed(c, seed, tone=RED, lit=(112, 56, 62), deep=(36, 14, 20), gold=(172, 138, 98)):
     """Woven cloth with its folds, and gold or coloured thread where `thread` laid it."""
     weave = fo.fbm(c.su * 700, c.sv * 700, seed, 2)
     cloud = fo.fbm(c.su * 18, c.sv * 9, seed, 3)
-    col = np.array(tone, float) * (0.76 + 0.34 * cloud + 0.14 * (weave - 0.5))[..., None]
+    col = np.array(tone, float) * (0.84 + 0.18 * cloud + 0.14 * (weave - 0.5))[..., None]
     soft = fo.blur(c.bend.astype(np.float32), 3)
     col = mix(col, lit, 0.7 * np.clip(soft / 70, 0, 1))
     col = mix(col, deep, np.clip((1 - c.ao) ** 1.2 + 0.5 * np.clip(-soft / 90, 0, 1), 0, 0.85))
     w = c.mark.get("fold", 0 * c.u)
     col = mix(col, lit, 0.55 * step(0.3, 0.9, w))
-    col = mix(col, deep, 0.72 * step(-0.05, -0.75, w))
+    col = mix(col, deep, 0.78 * step(0.0, -0.8, w))
     k = np.clip(c.mark.get("thread", 0 * c.u), 0, 1)
     twist = 0.84 + 0.3 * fo.fbm(c.su * 420, c.sv * 420, seed + 9, 2)
     col = mix(col, np.array(gold, float) * (twist * (0.55 + 0.45 * c.ao))[..., None], k)
@@ -436,7 +435,7 @@ def dyed(c, seed, tone=RED, lit=(122, 52, 60), deep=(34, 10, 17), gold=(172, 138
 
 def sash_out(u, v, a):
     roll = np.sin(np.pi * np.clip(0.06 + 0.9 * v, 0, 1)) ** 0.5
-    return 0.003 + 0.0105 * roll + 0.0022 * np.sin(v * 13 + 1.3 * np.sin(np.radians(a * 2)))
+    return 0.009 + 0.0125 * roll + 0.0022 * np.sin(v * 13 + 1.3 * np.sin(np.radians(a * 2)))
 
 
 add("sash", "hips/spine", HIPS.band(0, 360, S_TOP, S_LOW, sash_out), 30, [0, 0.12, 0.3, 0.5, 0.7, 0.88, 1], mat="cloth", relief=lambda c: creased(c, c.u * 6.28, c.v), paint=dyed, lip=False, mirror=False, dense=1.0)
@@ -448,7 +447,7 @@ def belt(c):
     c.mark["rim"] = step(0.0032, 0.002, np.minimum(c.edge["v0"], c.edge["v1"]))
 
 
-add("belt", "hips/spine", HIPS.band(0, 360, B_TOP, lambda a: B_TOP(a) + 17, 0.0175), 30, 1, mat="leather", relief=belt, paint=leather, lip=0.004, mirror=False, dense=1.1, rivets=[(q, 0.5, 0.0052, 0.003) for q in (0.09, 0.16, 0.87, 0.93, 0.8)])
+add("belt", "hips/spine", HIPS.band(0, 360, B_TOP, lambda a: B_TOP(a) + 17, 0.0245), 30, 1, mat="leather", relief=belt, paint=leather, lip=0.004, mirror=False, dense=1.1, rivets=[(q, 0.5, 0.0052, 0.003) for q in (0.09, 0.16, 0.87, 0.93, 0.8)])
 
 
 def boss(at, r, prof):
@@ -462,7 +461,7 @@ def boss(at, r, prof):
     return P
 
 
-BX, BS, BYY, BR = 1.5, 1023.5, 336, 19.5 * PX
+BX, BS, BYY, BR = 1.5, 1020.5, 336, 19.5 * PX
 
 
 def buckle(c):
@@ -485,12 +484,12 @@ def frog(u, v):
     """The belt's end on the right hip, run through a loop and hanging."""
     y = 316 + 54 * v
     w = 5.2 * np.clip((1 - v) / 0.2, 0, 1) ** 0.75 + 0.02
-    return HIPS.at(-52 + (2 * u - 1) * w - 3 * v, y, 0.0225 + 0.003 * np.sin(v * np.pi))
+    return HIPS.at(-52 + (2 * u - 1) * w - 3 * v, y, 0.0295 + 0.003 * np.sin(v * np.pi))
 
 
 add("frog", "hips/spine", frog, 2, [0, 0.3, 0.6, 0.8, 0.92, 1], mat="leather", relief=belt, paint=leather, mirror=False, lip=0.004, rivets=[(0.5, 0.72, 0.004, 0.002)])
-g.buckle("frog-buckle", HIPS, "hips/spine", -52, 334, 0.04, 0.056, 0.024, r=0.0034)
-g.buckle("frog-loop", HIPS, "hips/spine", -51, 314, 0.04, 0.03, 0.014, r=0.003)
+g.buckle("frog-buckle", HIPS, "hips/spine", -52, 334, 0.04, 0.056, 0.031, r=0.0034)
+g.buckle("frog-loop", HIPS, "hips/spine", -51, 314, 0.04, 0.03, 0.026, r=0.003)
 for p in suit.pieces[-4:]:
     p.mirror = False
 
@@ -543,7 +542,7 @@ def sheet(name, bone, rows, hem, paint, relief, nu, nv, ripple=None, **k):
         relief(c)
         if ripple is not None:
             w = ripple(c.u, c.v)
-            c.mark["fold"] = w / max(np.abs(w).max(), 1e-6) * np.clip(0.4 + np.abs(w) / 2.5, 0, 1)
+            c.mark["fold"] = np.clip(w / max(np.percentile(np.abs(w), 82), 1e-6), -1, 1) * np.clip(0.5 + np.abs(w) / 3, 0, 1)
 
     return add(name, bone, P, nu, nv, mat="cloth", relief=folded, paint=paint, lip=hem, **k)
 
@@ -556,7 +555,13 @@ def lines(c, x, y, pts, w=0.0018, sign=1):
 
 # A spear between two scrolls, in metres from its foot, y up.
 SPEAR = [[(0, -0.016), (0, 0.082)], [(0, 0.05), (0.0095, 0.034), (0, 0.016)], [(0, 0.024), (0.021, 0.006), (0.0, -0.012)], [(0.021, 0.006), (0.03, 0.014), (0.027, 0.024)], [(0.0, 0.0), (0.013, -0.004), (0.03, 0.002), (0.04, 0.012)]]
-COAT = lambda c: None
+
+
+def from_hem(c, foot):
+    """Metres across from the line u = `foot`, and up from where that line meets the hem."""
+    i = int(foot * (c.w - 1))
+    return c.su - c.su[:, [i]], np.broadcast_to(c.sv[-1, i] - c.sv[:, [i]], c.su.shape)
+
 
 
 def end(name, rows, foot, big, ripple, **k):
@@ -567,8 +572,8 @@ def end(name, rows, foot, big, ripple, **k):
         e = np.minimum.reduce([c.edge["v1"], c.edge["u0"] + 0.1 * step(0.8, 0.5, c.v), c.edge["u1"] + 0.1 * step(0.8, 0.5, c.v)])
         thread(c, step(0.0048, 0.0036, e))
         thread(c, step(0.0016, 0.0008, np.abs(e - 0.0085)))
-        x = c.su - c.su[:, [int(foot * (c.w - 1))]]
-        lines(c, np.abs(x) / big, (c.edge["v1"] - 0.034 * big) / big, SPEAR, 0.0017 / big)
+        x, y = from_hem(c, foot)
+        lines(c, np.abs(x) / big, (y - 0.04 * big) / big, SPEAR, 0.0017 / big)
 
     sheet(name, "hips>leftUpperLeg", rows, 0.004, dyed, relief, k.pop("nu", 6), k.pop("nv", 8), ripple, mirror=False, out=k.pop("out", (0.35, -1, 0)), open_=0.45, **k)
 
@@ -579,7 +584,7 @@ end("sash-end-3", [(0, [(74, 1050, 374), (82, 1066, 378), (86, 1086, 382)]), (0.
 
 # ================================================================ blue cloth
 
-NAVY = (37, 43, 62)
+NAVY = (39, 44, 57)
 blue = lambda c, seed: dyed(c, seed, NAVY, (56, 64, 90), (12, 14, 26), (168, 136, 98))
 
 
@@ -618,7 +623,7 @@ def tail(c):
     c.H += 0.002 * (fo.fbm(c.u * 6, c.v * 1.5, 43, 2) - 0.5)
 
 
-sheet("coat-tail", "hips>upperLeg", [(0, [(64, 1142, 408), (76, 1134, 410), (87, 1120, 412)]), (0.4, [(74, 1156, 482), (89, 1146, 488), (101, 1128, 492)]), (0.8, [(86, 1166, 556), (102, 1156, 572), (115, 1136, 582)]), (1, [(95, 1170, 594), (109, 1162, 622), (121, 1140, 642)])], 0.004, blue, tail, 4, 6, lambda u, v: 2 * np.sin(u * 7) * v, out=(0.4, 1, 0), dense=0.85, open_=0.5)
+sheet("coat-tail", "hips>upperLeg", [(0, [(56, 1150, 408), (74, 1146, 410), (92, 1134, 412)]), (0.4, [(68, 1164, 482), (88, 1160, 488), (106, 1146, 494)]), (0.8, [(80, 1173, 556), (100, 1170, 572), (119, 1152, 588)]), (1, [(90, 1176, 590), (108, 1172, 622), (123, 1156, 648)])], 0.004, blue, tail, 4, 6, lambda u, v: 2 * np.sin(u * 7) * v, out=(0.4, 1, 0), dense=0.85, open_=0.5)
 
 # ================================================================ legs
 
@@ -680,8 +685,8 @@ def cop(c):
 add("poleyn", "lowerLeg/upperLeg", knee, [0, 0.08, 0.18, 0.3, 0.42, 0.5, 0.58, 0.7, 0.82, 0.92, 1], [0, 0.13, 0.27, 0.42, 0.6, 0.8, 1], rim=("u0", "u1", "v0", "v1"), relief=cop, dense=1.1, bead=(0.0072, 0.0032))
 
 # A beast's head of gold on the knee: horns beside the brow, cheeks that end in claws, the snout drawn down to a thorn.
-GT = curve([0, 10, 20, 30, 38, 46], [543, 551, 557, 556, 549, 563])
-GB = curve([0, 4, 9, 15, 24, 32, 39, 46], [629, 612, 596, 585, 579, 583, 592, 566])
+GT = curve([0, 7.4, 15, 23, 31, 38.6, 46], [545, 551, 555, 556, 553, 544, 556])
+GB = curve([0, 2.8, 7.4, 14.7, 23, 31, 38.6, 46], [616, 604, 588, 577, 575, 583, 598, 562])
 
 
 def beast(u, v):
@@ -696,12 +701,13 @@ def beast_lines(c):
     a = np.abs(2 * c.u - 1) * 46
     y = 830 - c.P[..., 2] / PX
     ridge(c, a * 0.0011, 0.002, 0.0016)
-    for pts in ([(3, 566), (14, 561), (26, 563), (38, 555)], [(4, 585), (13, 575), (25, 572), (40, 582)], [(8, 600), (14, 580), (22, 574)]):
+    # Two brows that run out into the horns, and a hollow above each claw.
+    for pts, h in (([(2, 571), (12, 563), (24, 562), (38, 550)], 0.0026), ([(9, 585), (17, 570), (27, 569), (38, 582)], -0.0018)):
         d = far_from(a * 0.62, y, smooth_line([(p * 0.62, q) for p, q in pts])) * PX
-        c.H += 0.0018 * np.exp(-((d / 0.0026) ** 2)) - 0.0016 * np.exp(-(((d - 0.005) / 0.002) ** 2))
+        c.H += h * np.exp(-((d / 0.0042) ** 2))
 
 
-add("knee-beast", "lowerLeg/upperLeg", beast, [0, 0.08, 0.16, 0.25, 0.34, 0.42, 0.47, 0.5, 0.53, 0.58, 0.66, 0.75, 0.84, 0.92, 1], [0, 0.18, 0.38, 0.6, 0.82, 1], rim=("v0", "v1"), relief=beast_lines, mat="brass", paint=golden, bead=(0.0038, 0.0018), dense=1.3)
+add("knee-beast", "lowerLeg/upperLeg", beast, [0, 0.08, 0.16, 0.25, 0.34, 0.42, 0.47, 0.5, 0.53, 0.58, 0.66, 0.75, 0.84, 0.92, 1], [0, 0.22, 0.45, 0.72, 1], rim=("v0", "v1"), relief=beast_lines, mat="brass", paint=golden, bead=(0.0038, 0.0018), dense=1.3)
 g.band_of(LEGS, "knee-strap", "upperLeg", 92, 268, lambda a: 551 + 0 * a, 11, 0.0075, 7, paint=leather)
 
 
@@ -761,12 +767,12 @@ def cape(c):
         thread(c, step(w * 1.2, w * 0.8, np.abs(e - at)), 0.0006)
     thread(c, step(0.0285, 0.0275, e) * step(0.0235, 0.0245, e) * (fo.fbm(c.su * 130, c.sv * 130, 3, 2) > 0.52), 0.0005)
     for foot, big in ((0.085, 0.95), (0.4, 0.8), (0.68, 1.0), (0.89, 1.0)):
-        x = c.su - c.su[:, [int(foot * (c.w - 1))]]
-        lines(c, np.abs(x + 0.004 * np.sin(c.edge["v1"] * 90)) / big, (c.edge["v1"] - 0.024) / big, TOWER, 0.0019)
+        x, y = from_hem(c, foot)
+        lines(c, np.abs(x + 0.004 * np.sin(y * 90)) / big, (np.where(y < 0.14, c.edge["v1"] * 0.5 + y * 0.5, y) - 0.024) / big, TOWER, 0.0019)
 
 
 def linen(c, seed):
-    dyed(c, seed, (182, 174, 168), (206, 199, 194), (98, 88, 92), (48, 58, 92))
+    dyed(c, seed, (182, 174, 168), (204, 197, 191), (118, 107, 108), (48, 58, 92))
     c.metal = c.metal * 0
 
 
@@ -777,7 +783,9 @@ sheet("cape", "upperChest", CAPE, 0.004, linen, cape, 36, [0, 0.08, 0.18, 0.32, 
 
 def silver_scale(c, seed):
     """Scales of bright steel where armour 4 has white ones."""
-    dp.ivory(c, seed, (150, 149, 160), 0.85)
+    dp.ivory(c, seed, (148, 149, 158), 0.85)
+    if c.w < 400 and "shade" in c.mark:
+        c.col = mix(c.col, np.array((62, 62, 76)), 0.62 * step(0.72, 0.2, c.v))
 
 
 def dressed(make):
@@ -792,7 +800,17 @@ def dressed(make):
             q.paint = silver_scale
         if q.mat == "mail":
             q.paint = mail
+        if q.name.endswith("-scale"):
+            q.bead = (0.0034, 0.0018)
+            q.size()
     return new
+
+
+def thin_gold(c):
+    """Armour 4's tile, its gold half as wide."""
+    dp.tile_relief(c)
+    e = np.minimum(c.edge["u0"], c.edge["u1"])
+    c.mark["gold"] = c.mark["gold"] * step(0.005, 0.0038, e)
 
 
 def right_only(pieces):
@@ -806,20 +824,32 @@ def right_only(pieces):
 
 
 right_only(dressed(lambda: dp.lames(suit, 0.86, (-5, 0, -3))))
-dp.head(suit, (106, 166, 1108), 0.74, 42, 10, skip=("hook", "spine"))
+n = len(suit.pieces)
+dp.head(suit, (104, 166, 1110), 0.8, 42, 10, skip=("hook", "spine"))
+for q in suit.pieces[n:]:
+    if q.relief is dp.blade_relief:
+        q.relief = lambda c: (dp.blade_relief(c), c.mark.__setitem__("gold", c.mark["gold"] * step(0.45, 0.8, c.v)))
+for q in suit.pieces:
+    if q.name == "lame-scale":
+        q.relief = thin_gold
 
-SKIRT = Tube([(300, 0, 58, 1031, 1128, 0.03), (318, 0, 66, 1030, 1134, 0.03), (330, 0, 75, 1029, 1140, 0.03), (345, 0, 83, 1028, 1148, 0.03), (365, 0, 91, 1026, 1156, 0.03), (385, 0, 97, 1024, 1162, 0.03), (405, 0, 102, 1023, 1166, 0.03), (430, 0, 107, 1022, 1169, 0.03), (460, 0, 111, 1021, 1171, 0.03), (485, 0, 114, 1021, 1172, 0.03), (520, 0, 116, 1021, 1173, 0.03)], mid=1094, back_wedge=0.02, box=0.84)
-APRON = [(22, 372), (0, 388), (43, 384), (22, 402), (0, 420), (41, 416), (22, 437), (0, 454)]
-APRON_BACK = [(22, 372), (0, 388), (43, 384), (22, 402), (0, 420), (43, 412), (22, 434), (0, 452)]
+SKIRT = Tube([(300, 0, 58, 1031, 1128, 0.03), (318, 0, 66, 1030, 1134, 0.03), (330, 0, 69, 1030, 1139, 0.03), (345, 0, 75, 1029, 1146, 0.03), (365, 0, 84, 1026, 1154, 0.03), (385, 0, 92, 1024, 1161, 0.03), (405, 0, 99, 1023, 1166, 0.03), (430, 0, 105, 1022, 1169, 0.03), (460, 0, 111, 1021, 1171, 0.03), (485, 0, 114, 1021, 1172, 0.03), (520, 0, 116, 1021, 1173, 0.03)], mid=1094, back_wedge=0.02, box=0.84)
+APRON = [(22, 376), (0, 390), (37, 386), (22, 404), (0, 421), (37, 415), (22, 437), (0, 454)]
+APRON_BACK = [(22, 376), (0, 390), (37, 386), (22, 404), (0, 421), (37, 413), (22, 434), (0, 452)]
 RAIL = ([318, 345, 372, 400, 430, 465, 505], [34, 40, 50, 64, 81, 97, 109])
 RAIL_BACK = ([318, 345, 372, 400, 430, 465, 505], [36, 44, 55, 68, 84, 99, 109])
-HEM = curve([0, 0.12, 0.3, 0.5, 0.66, 0.84, 1], [404, 424, 458, 494, 500, 466, 412])
+HEM = curve([0, 0.12, 0.3, 0.5, 0.66, 0.84, 1], [404, 418, 444, 474, 490, 470, 414])
 
 
 def skirt():
-    dp.apron(suit, SKIRT, APRON, half=22, tall=54)
-    dp.apron(suit, SKIRT, APRON_BACK, back=True, half=22, tall=54)
-    dp.flanks(suit, SKIRT, HEM, curve(*RAIL), curve(*RAIL_BACK), cols=3)
+    dp.apron(suit, SKIRT, APRON, half=22, tall=54, out=-0.006)
+    dp.apron(suit, SKIRT, APRON_BACK, back=True, half=22, tall=54, out=-0.006)
+    dp.flanks(suit, SKIRT, HEM, curve(*RAIL), curve(*RAIL_BACK), cols=3, top=346.0, out=0.009, hold=0.04)
+    # The scale all others take their picture from must be a whole one, not one drawn in at the rail.
+    edge, whole = (next(q for q in suit.pieces if q.name == n) for n in ("flank-scale", "flank-1-1"))
+    edge.name, edge.share, whole.name, whole.share = "flank-0-0", "flank-scale", "flank-scale", None
+    q = suit.pieces[-1]
+    q.P = lambda u, v, P=q.P: P(u, 0 * v + 0.5) * 0.45 + P(u, v) * 0.55
 
 
 dressed(skirt)
@@ -832,15 +862,20 @@ def brooch(at, size, turn, tilt):
     flip = np.array([1, 1, -1.0])
     gold = lambda c, seed: (golden(c, seed), c.__setattr__("col", mix(c.col, (40, 24, 18), 0.8 * np.clip(c.mark.get("dark", 0 * c.u), 0, 1))))
     parts = [("brooch-skull", dp.SKULL, [0, 0.15, 0.3, 0.42, 0.56, 0.72, 1], [0, 0.17, 0.33, 0.46, 0.56, 0.68, 0.82, 1], dp.skull_relief, 1.5), ("brooch-jaw", dp.JAW, [0, 0.3, 0.56, 1], [0, 0.3, 0.6, 0.8, 1], dp.jaw_relief, 1.2)]
-    parts += [(f"brooch-{n}-{i}", dp.blade(q, w, t, leaf), [0, 0.25, 0.5, 0.75, 1], [0, 0.4, 0.75, 1], None, 1.0) for i, (n, q, w, t, leaf) in enumerate(dp.HORNS) if n in ("horn", "leaf") and i not in (4, 6)]
+    parts += [(f"brooch-{n}-{i}", dp.blade([tuple(a + (b - a) * 0.6 for a, b in zip(q[0], e)) for e in q], w, t, leaf), [0, 0.25, 0.5, 0.75, 1], [0, 0.4, 0.75, 1], None, 1.0) for i, (n, q, w, t, leaf) in enumerate(dp.HORNS) if n in ("horn", "leaf") and i not in (4, 6)]
     for name, P, nu, nv, relief, dense in parts:
         for side in (1, -1):
             suit.add(name + ("" if side > 0 else "-far"), "upperChest", lambda u, v, P=P, side=side: put(P(u, v) * (flip if side < 0 else 1)), nu, nv, mat="brass", relief=relief, paint=gold, lip=False, mirror=False, share=None if side > 0 else name, dense=dense, open_=0.35)
 
 
-brooch((78, 148, 1040), 0.42, 155, 14)
+knob = boss((0, 0, 0), 9 * PX, [(0, 0.011), (0.4, 0.0095), (0.62, 0.005), (0.8, 0.007), (1, -0.003)])
+add("brooch-back", "upperChest", lambda u, v: knob(u, v) * [1, -1, 1] + [X(63), Y(1164) + Y(0), Z(157)] - [0, 0, Z(0)], 12, [0, 0.2, 0.38, 0.6, 1], mat="brass", paint=golden, lip=False, mirror=False, out=(0, 1, 0), dense=1.3)
+brooch((82, 164, 1038), 0.52, 128, 16)
 
 for q in suit.pieces:
+    if q.mat == "mail" and q.name != "knee-mail":
+        # Finer than armour 1's: on a ground this dark every ring that turns away would catch the light.
+        q.relief = lambda c: rings(c, deep=0.0007)
     if q.mat == "brass" and q.paint is None:
         q.paint = golden
 
