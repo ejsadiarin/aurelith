@@ -15,12 +15,12 @@ describe('gate selection (npm run gates)', () => {
   });
 
   it('docs-only changes need no browser', () => {
-    expect(ids(['docs/PROGRESS.md', 'README.md', 'docs/shots/25/a.jpg'])).toEqual(['build', 'test']);
+    expect(ids(['docs/PROGRESS.md', 'README.md', 'docs/shots/25/a.jpg'])).toEqual(['lint', 'build', 'test']);
   });
 
   it('a leaf change runs build, test, smoke and its own checks only', () => {
-    expect(ids(['src/audio/cues.ts'])).toEqual(['build', 'test', 'smoke', 'audio']);
-    expect(ids(['src/world/voxel/shapes.ts'])).toEqual(['build', 'test', 'smoke', 'climb', 'voxel', 'perf']);
+    expect(ids(['src/audio/cues.ts'])).toEqual(['lint', 'build', 'test', 'smoke', 'audio']);
+    expect(ids(['src/world/voxel/shapes.ts'])).toEqual(['lint', 'build', 'test', 'smoke', 'climb', 'voxel', 'perf']);
   });
 
   it("a hero's new model runs what looks at how they move and hold things", () => {
@@ -28,7 +28,7 @@ describe('gate selection (npm run gates)', () => {
   });
 
   it("a check's own script triggers it", () => {
-    expect(ids(['scripts/combat-check.ts'])).toEqual(['build', 'test', 'smoke', 'combat']);
+    expect(ids(['scripts/combat-check.ts'])).toEqual(['lint', 'build', 'test', 'smoke', 'combat']);
   });
 
   it('the game core runs the gameplay set, not the world tours', () => {

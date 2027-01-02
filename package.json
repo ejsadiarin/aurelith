@@ -11,6 +11,8 @@
     "preview:prod": "vite preview --host 0.0.0.0 --port 4180",
     "deploy": "bash scripts/deploy.sh prod",
     "typecheck": "tsc --noEmit",
+    "lint": "node scripts/lint.mjs",
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "test": "vitest run",
     "gates": "tsx scripts/gates.ts",
     "env:check": "tsx scripts/env-check.ts",
@@ -122,10 +124,12 @@
     "@gltf-transform/functions": "^4.5.1",
     "@playwright/test": "^1.65.2",
     "@types/three": "^0.187.0",
+    "eslint": "10.17.0",
     "meshoptimizer": "^1.3.0",
     "sharp": "^0.35.6",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
+    "typescript-eslint": "8.79.0",
     "vite": "^7.2.2",
     "vitest": "^5.1.2"
   }

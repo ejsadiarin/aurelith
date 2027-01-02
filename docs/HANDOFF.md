@@ -4,7 +4,7 @@
 > (`100.117.44.99`, homelab) is no longer an AURELITH host, production is sirius, and the dev boxes are orion (native
 > Fedora) and absolute (Windows + WSL2). Use `AGENTS.md` → "Environment: check it first" and `docs/DEPLOY.md`.
 
-Checkpoint for a fresh agent session. Read `AGENTS.md` (`CLAUDE.md` is a symlink to it) first, then this.
+Checkpoint for a fresh agent session. Read `AGENTS.md` first, then this.
 
 ## State at handoff
 
@@ -61,6 +61,6 @@ Checkpoint for a fresh agent session. Read `AGENTS.md` (`CLAUDE.md` is a symlink
 - Deploys target the **server** (`scripts/deploy.sh` runs there). From another machine: push to
   `main`, then on the server `git pull && bash scripts/deploy.sh prod` (and `dev` after dependency
   changes) — or ssh in to do it. Never force-push.
-- Commit trailer convention, licensing rules (CC0/MIT; CC-BY 3.0 for UI icons only; never commit
+- Commit trailer convention, licensing rules (CC0/MIT/CC-BY with credit; no NC, ND or SA; never commit
   login-walled assets; record everything in `ASSETS.md`), Game.ts < 700 lines, procedural fallbacks
   mandatory — all in `AGENTS.md`.

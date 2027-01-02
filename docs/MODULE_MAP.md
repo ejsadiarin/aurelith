@@ -1,6 +1,6 @@
 # Module map
 
-What each file is for, its rules, and how to look at it. **Search it, don't read it whole** (62 KB): `grep -n 'src/core/Wading' docs/MODULE_MAP.md`,
+What each file is for, its rules, and how to look at it. **Search it, don't read it whole**: `grep -n 'src/core/Wading' docs/MODULE_MAP.md`,
 or by word: `grep -n -i 'lodestone' docs/MODULE_MAP.md | cut -c1-600`. A new module, or a changed rule, gets its row here in the same commit.
 
 ## Module map
@@ -203,3 +203,4 @@ or by word: `grep -n -i 'lodestone' docs/MODULE_MAP.md | cut -c1-600`. A new mod
 | `scripts/assets/*` | `build-blender.ts` (`npm run assets:blender -- <name>`), `optimize.ts`, `inspect.ts`, `itch-download.ts`, `kenney-download.ts`, `build-hero.ts` (`npm run assets:hero`) |
 | `scripts/render-portraits.ts` | re-renders `src/assets/*-bust.webp` / `*-full.webp` from the hero lab (`npm run portraits`, needs `npm run dev`) |
 | `scripts/` | deploy, asset fetch/optimize, smoke/shot/clip harness |
+| `.githooks/{pre-commit,commit-msg,pre-push}`, `.githooks/{pre-commit,map}.mjs`, `scripts/lint.mjs`, `eslint.config.js` | the rules that are checks (#297): commit form, no Python caches, pictures and assets by size, this map, ESLint over `src/`, no push to `main` from a worktree. Each has a refused and a passing case in `tests/hooks.test.ts`; how this map is read: `map.mjs` |

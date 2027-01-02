@@ -57,7 +57,7 @@ npm run preview    # serve the production build
 - Adaptive resolution and vegetation density keep the valley fluid on weaker GPUs; instanced foliage and merged scenery keep draw calls bounded.
 - A fully generative ambient score and spell soundscape (Web Audio), no media downloads.
 - Painterly art direction; Seraphine's and Elian's class portraits and the class-select key art are rendered directly from the in-game models.
-- Procedural art remains the base, enriched with curated **CC0 / public-domain / MIT** models, textures and audio. CC-BY is allowed for UI icons with attribution; every external file is listed in [`ASSETS.md`](ASSETS.md).
+- Procedural art remains the base, enriched with curated **CC0 / public-domain / MIT / CC-BY** models, textures and audio (CC-BY with its author credited); every external file is listed in [`ASSETS.md`](ASSETS.md).
 
 ## Controls
 

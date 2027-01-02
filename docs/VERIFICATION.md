@@ -6,6 +6,8 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
 ## Verification
 
 - Unit tests: `npm run test` (Vitest, `tests/`).
+- Lint (#297): `npm run lint`: ESLint over `src/` (`eslint.config.js`): no `any` outside `src/debug/`, no promise nobody waits for. About 13 s and 2.7 GB on orion.
+- Git hooks (#297, `.githooks/`, switched on by `prepare` in `package.json`): commit form, Python caches, sizes of pictures and assets, the module map, lint of the staged files, no push to `main` from a worktree. Cases: `tests/hooks.test.ts`.
 - Headless smoke: `npm run smoke`. Boots a production preview, enters the sandbox,
   casts all 18 arts (`SPELLS` in `scripts/smoke.ts`) + 11 Tidal forms via the debug API, asserts no console errors, checks
   `mode === 'playing'`, and checks that a production build **without** `?debug=1` does not expose
