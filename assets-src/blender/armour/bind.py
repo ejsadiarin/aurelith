@@ -2,7 +2,7 @@
 side view), in the pose it is modelled in; src/visuals/armour/wear.ts has the same table and lays them upon the wearer's.
 
 A piece's bone: `a` rigid; `a/b` rigid, half way between both; `a>b` runs from one into the next round the joint of b.
-`hips>thighs`: a cloth before both legs, each side of it with its own thigh; `cape`: from the chest down the spine, toward the hem half with
+`hips>thighs`: a cloth before both legs, each side of it with its own thigh; `cape`: from the chest down the spine, toward the hem more than half with
 the thighs.
 """
 import numpy as np
@@ -45,10 +45,10 @@ def weights(bone, v):
     n = len(v)
     d, y = v[:, 0] / PX, 830 - v[:, 2] / PX
     if bone == "hips>thighs":
-        k, left = 0.85 * step(347, 467, y), np.clip(0.5 + d / 80, 0, 1)
+        k, left = 0.85 * step(347, 467, y), np.clip(0.5 + d / 130, 0, 1)
         return shared(v, {"hips": 1 - k, "leftUpperLeg": k * left, "rightUpperLeg": k * (1 - left)})
     if bone == "cape":
-        low, hip, leg, left = step(200, 320, y), step(310, 430, y), 0.5 * step(430, 760, y), step(-90, 90, d)
+        low, hip, leg, left = step(200, 320, y), step(310, 430, y), 0.6 * step(390, 660, y), step(-80, 80, d)
         return shared(v, {"upperChest": 1 - low, "spine": low * (1 - hip), "hips": low * hip * (1 - leg), "leftUpperLeg": low * hip * leg * left, "rightUpperLeg": low * hip * leg * (1 - left)})
     i, w = np.zeros((n, 4), np.uint8), np.zeros((n, 4), np.float32)
     for q in ("/", ">"):

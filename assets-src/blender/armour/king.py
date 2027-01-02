@@ -27,7 +27,7 @@ suit = Suit("king")
 fo.GOLD = (170, 145, 113)
 BODY = {**pl.GREY, **{p.name: p for p in pl.suit.pieces}}
 TRUNK, ARMS, LEGS, HIPS = g.TRUNK, g.ARMS, g.LEGS, g.HIPS
-BROWN = (74, 47, 36)
+BROWN = (62, 45, 39)
 g.CENTRE = (*g.CENTRE, "cape")
 
 # ================================================================ paint
@@ -54,7 +54,7 @@ def enamel(c, k, h, s, g=0.0, tone=(236, 229, 222), deep=(112, 92, 92)):
     col = mix(col, gold, np.clip(g, 0, 1))
     col = mix(col, (255, 252, 247), 0.8 * np.clip(c.bend / 700, 0, 1) * (1 - 0.5 * np.clip(g, 0, 1)))
     brim = step(0.98, 0.55, fo.blur(k.astype(np.float32), max(1, 0.0016 / c.texel)))
-    col = mix(col, deep, np.clip(0.75 * np.clip(-c.bend / 700, 0, 1) + 0.6 * (1 - c.ao) + 0.95 * (1 - s) + 0.5 * step(0.95, 0.3, h), 0, 0.88))
+    col = mix(col, deep, np.clip(0.75 * np.clip(-c.bend / 700, 0, 1) + 0.6 * (1 - c.ao) + 0.95 * (1 - s) + 0.42 * step(0.8, 0.05, h), 0, 0.88))
     col = mix(col, (146, 104, 66), 0.8 * brim)
     c.col, c.rough, c.metal = mix(c.col, col, k), c.rough * (1 - k) + 0.5 * k, c.metal * (1 - k)
 
@@ -98,6 +98,8 @@ def shade(c, k):
 
 def flute(c, d, w=0.0026, h=0.0015):
     """A hollow line with a lit lip beside it, as a feather or a petal has them; `d` with its side, metres."""
+    # It ends where the rim begins.
+    d = np.where(c.mark["rim"] > 0.05, 9.0, d)
     c.H += h * (np.exp(-(((d - w * 1.5) / w) ** 2)) - np.exp(-((d / w) ** 2)))
     # A painter's shadow falls away from the line on its far side.
     shade(c, np.maximum(0.62 * np.exp(-((d / (w * 1.1)) ** 2)), 0.3 * np.exp(-np.abs(d) / 0.011) * (d < 0)))
@@ -436,7 +438,7 @@ def horn(u, v):
 def bone_white(c, seed):
     grain = fo.fbm(c.u * 60, c.v * 3, seed, 3)
     band = 0.5 + 0.5 * np.sin(c.v * 120 + 2 * np.sin(c.u * 6.28))
-    col = mix((236, 230, 220), (186, 166, 138), np.clip(step(0.45, 0.0, c.v) * (0.55 + 0.25 * band) + 0.25 * (grain - 0.5), 0, 1))
+    col = mix((232, 228, 222), (184, 168, 148), np.clip(step(0.45, 0.0, c.v) * (0.55 + 0.25 * band) + 0.25 * (grain - 0.5), 0, 1))
     col = mix(col, (112, 84, 62), np.clip(0.8 * step(0.1, 0.0, c.v) + 0.6 * (1 - c.ao) ** 1.2, 0, 0.8))
     c.col, c.rough, c.metal = col, np.full(c.u.shape, 0.42), np.zeros(c.u.shape)
 
@@ -470,7 +472,7 @@ def hair(c, seed):
     fine = fo.fbm(c.u * 120 + seed, c.v * 4, seed + 7, 2)
     lit = np.clip(0.5 + 1.7 * (strand - 0.42) + 0.5 * (fine - 0.5), 0, 1)
     col = mix((158, 142, 142), (244, 238, 233), lit)
-    c.col = mix(col, (104, 90, 98), np.clip((1 - c.ao) ** 1.3 * 0.8, 0, 0.75))
+    c.col = mix(col, (104, 90, 98), np.clip((1 - c.ao) ** 1.3 * 0.35, 0, 0.4))
     c.rough, c.metal = np.full(c.u.shape, 0.55), np.zeros(c.u.shape)
 
 
@@ -525,11 +527,11 @@ def feather(i):
         tip = np.exp(-(((u - 0.5) / 0.1) ** 2))
         p, q = up(u), low(u)
         if i:
-            p = HEART + (p - HEART) * (0.9 - (0.12 if i < 3 else 0.0) * tip)[..., None]
+            p = HEART + (p - HEART) * (0.9 - (0.12 if i < 3 else 0.075) * tip)[..., None]
         m = p + (q - p) * v[..., None]
         o = fo.unit(m - HEART)
         swell = (5.5 if i else 2.5) * np.sin(np.pi * v**0.8) * np.sin(np.pi * np.clip(u, 0.0, 1)) ** 0.6
-        m = m + o * (swell * (1 - tip) + (-7, -3, -1, 1.5, 1.5, 1.5)[i] * tip * np.sin(np.pi * v**0.8))[..., None]
+        m = m + o * (swell * (1 - tip) + (-7, -3, -1, 0, 0, 0)[i] * tip * np.sin(np.pi * v**0.8))[..., None]
         return np.stack([X(m[..., 0]), Y(m[..., 2]), Z(m[..., 1])], -1)
 
     return P
@@ -621,7 +623,7 @@ def girdle(c):
     c.mark["gilt"] = np.maximum(c.mark.get("gilt", 0), np.maximum(on, dot))
 
 
-add("girdle", "hips/spine", HIPS.band(0, 360, BELT, lambda a: BELT(a) + 16.5, lambda u, v, a: 0.0145 + 0.004 * v), 34, [0, 0.5, 1], rim=("v0", "v1"), relief=girdle, mirror=False, bead=(0.0068, 0.003), dense=1.15)
+add("girdle", "hips/spine", HIPS.band(0, 360, BELT, lambda a: BELT(a) + 16.5, lambda u, v, a: 0.0145 + 0.004 * v), 34, [0, 0.5, 1], rim=("v0", "v1"), relief=girdle, mirror=False, open_=0.72, bead=(0.0068, 0.003), dense=1.15)
 CLASP = curve([326, 333, 340, 348, 354, 358, 363, 368, 378], [5, 13, 15, 10.5, 9.5, 4.5, 6.5, 3.5, 0.2])
 
 
@@ -656,7 +658,7 @@ def petals(i, low, top, lo, hi, out, tips, bone="hips>upperLeg"):
         a = lo + (hi - lo) * c.u
         for t in tips:
             # Folds that gather at the belt and run out toward each point.
-            for k in (-26, -13, 0, 13, 26):
+            for k in (-39, -26, -13, 0, 13, 26):
                 x = a - (t - 10 + k * (0.35 + 0.65 * c.v)) - 10 * c.v
                 flute(c, x * 0.0036 * np.where(np.abs(k) > 20, 1, 1) + 9 * (c.v > 0.96), 0.0028, 0.0015)
         shade(c, 0.5 * step(0.5, 0.1, c.v) * (i > 1))
@@ -709,7 +711,7 @@ def woven(c, seed, tone=BLUE, lit=(74, 84, 132), deep=(18, 20, 42)):
     col = mix(col, lit, 0.55 * step(0.1, 0.9, w))
     col = mix(col, deep, np.clip(0.6 * step(0.0, -0.9, w) + 0.8 * (1 - c.ao) ** 1.2 + 0.6 * c.mark.get("shade", 0 * c.u), 0, 0.88))
     k = np.clip(c.mark.get("thread", 0 * c.u), 0, 1)
-    gold = np.array((190, 158, 114), float) * (0.86 + 0.26 * fo.fbm(c.su * 300, c.sv * 300, seed + 9, 2))[..., None]
+    gold = np.array((186, 160, 122), float) * (0.86 + 0.26 * fo.fbm(c.su * 300, c.sv * 300, seed + 9, 2))[..., None]
     gold = mix(gold, (244, 216, 166), 0.8 * np.clip(c.bend / 700, 0, 1))
     gold = mix(gold, (98, 62, 34), np.clip(0.8 * np.clip(-c.bend / 700, 0, 1) + 0.5 * (1 - c.ao), 0, 0.8))
     c.col, c.rough, c.metal = mix(col, gold, k), 0.82 - 0.34 * k, 0.5 * k
@@ -828,6 +830,7 @@ def shin(c):
     worn(c, 0.0005, 14, 41)
 
 
+BODY["greave"].P = LEGS.band(-92, 92, 596, lambda a: 766 + 14 * (np.abs(a) / 92) ** 1.35, lambda u, v, a: 0.0062 + 0.0085 * step(0.84, 1, v))
 take("greave", paint=shaded, relief=shin, bead=(0.0068, 0.003), rivets=[])
 
 
@@ -959,6 +962,8 @@ for p in suit.pieces:
         p.relief = lambda c: rings(c, deep=0.0009)
     if p.mat == "brass" and p.paint is None:
         p.paint = golden
+    if p.name in ("star", "clasp", "crown-spear"):
+        p.gilt = True  # its edge too
 
 if __name__ == "__main__":
     for p in suit.pieces:
