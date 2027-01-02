@@ -27,9 +27,11 @@ import caldrath_bloom as bloom
 import caldrath_castle as castle
 import caldrath_fare as fare
 import caldrath_shops as sh
+import caldrath_table as table
 import caldrath_wares as ware
 from build import shade
 from caldrath_shops import GILT, IRON, IVORY, STEEL, STEEL_D, at, bouquet, c, extrude, raw_box, raw_spin, raw_stick, tube
+from caldrath_table import bottle, cheese, cup, lying, mug, plate, roast
 from caldrath_wares import loft
 from kit import Soup, srgb
 
@@ -43,6 +45,7 @@ def finer(s, prof, sides, col, at=(0, 0, 0), smooth_=True, turn=0.0):
 
 
 sh.raw_spin = finer
+sh.bucket = table.bucket
 for name in ("loaf", "cake", "bolt", "gown", "gem"):
     setattr(sh, name, getattr(fare, name))
 GX, GY, GZ = 1 / 255, 2 / 255, 3 / 255
@@ -129,7 +132,12 @@ def nooks(s, rays=28, reach=0.55):
 
     known = dict(zip(first, shared(seen, list(first.values()))))
     for i, key in zip(spots, keys):
-        col[i, :3] *= known[key]
+        if abs(col[i, 3] - table.RUG) < 1e-4:
+            # Its red and green are a place, not a colour: only the light in its blue (`table.rug`).
+            whole = math.floor(col[i, 2] * 4)
+            col[i, 2] = (whole + (col[i, 2] * 4 - whole) * known[key]) / 4
+        else:
+            col[i, :3] *= known[key]
     s.c, s.n, s.v, s.uv = [col], [given], [v], [np.concatenate(s.uv)]
 
 
@@ -410,87 +418,27 @@ def flame(g, x, y, z, k=1.0, seed=0):
         tube(g, [(x, y - 0.004 * i, z), (x + lean * 0.3, y - 0.012 * i * k, z + 0.3 * h * k), (x + lean * 0.7, y - 0.008 * i * k, z + 0.66 * h * k), (x + lean, y, z + h * k)], [0.13 * w * k, 0.2 * w * k, 0.11 * w * k, 0.003], 7, (*col, 0.45 if k < 0.2 else 0.55))
 
 
-def candle(r, x, y, z, k=1.0, dish=True):
+def candle(r, x, y, z, k=1.0, dish=True, fine=None):
+    # On a table one sits before it; on a wheel under the ceiling nobody does.
+    fine = z < 2.0 if fine is None else fine
+    if fine:
+        # A dish of brass with a ring for the finger; wax has run down and lies in it.
+        q = Soup()
+        raw_spin(q, [(0.055, 0), (0.07, 0.008), (0.073, 0.014), (0.066, 0.012), (0.03, 0.006), (0.021, 0.008), (0.022, 0.03), (0.026, 0.034), (0.018, 0.034)], 16, c(0xD9A441))
+        tube(q, [(0.088 + math.cos(t) * 0.019, 0, 0.014 + math.sin(t) * 0.019) for t in np.linspace(0, math.tau, 9)], 0.004, 5, c(0xD9A441))
+        run = lambda u, v: 0.16 * max(0.0, math.sin(u * math.tau * 2 + x * 9)) ** 3 * (1 if 0.1 < v < 0.9 else 0.3)
+        table.turned(q, [(0.0225, 0.018), (0.0225, 0.06), (0.0215, 0.145), (0.019, 0.152), (0.012, 0.145), (0.001, 0.144)], 14, lambda u, v: np.array(CREAM[:3]) * (0.86 + 0.14 * v), fare.GLAZE, None, run)
+        raw_stick(q, (0, 0, 0.144), (0, 0, 0.158), 0.003, 0.003, c(0x1D1410))
+        r.s.merge(q, at(x, y, z, x * 90, k))
+        return flame(r.g, x, y, z + 0.153 * k, 0.085 * k, x * 7 + y)
     if dish:
         raw_spin(r.s, [(0.075 * k, 0), (0.09 * k, 0.012), (0.03 * k, 0.014)], 9, c(0xB88A3E), (x, y, z))
     raw_spin(r.s, [(0.026 * k, 0.01), (0.024 * k, 0.15 * k), (0.001, 0.155 * k)], 7, CREAM, (x, y, z))
     flame(r.g, x, y, z + 0.15 * k, 0.085 * k, x * 7 + y)
 
 
-def mug(s, x, y, z, deg=0.0, k=1.0, foam=True):
-    q = Soup()
-    raw_spin(q, [(0.052, 0), (0.058, 0.03), (0.053, 0.125), (0.047, 0.125), (0.046, 0.105), (0.001, 0.105)], 9, wood(HONEY, GZ))
-    for z_ in (0.022, 0.1):
-        raw_spin(q, [(0.06, z_), (0.059, z_ + 0.013)], 9, STEEL_D)
-    tube(q, [(0.05, 0, 0.1), (0.092, 0, 0.095), (0.094, 0, 0.04), (0.054, 0, 0.03)], 0.009, 5, wood(OAK, GZ))
-    if foam:
-        raw_spin(q, [(0.05, 0.112), (0.056, 0.13), (0.035, 0.146), (0.001, 0.142)], 8, c(0xFFF3DC))
-    s.merge(q, at(x, y, z, deg, k))
-
-
-def plate(s, x, y, z, k=1.0, col=0xD9CDB6):
-    raw_spin(s, [(0.07 * k, 0), (0.135 * k, 0.018 * k), (0.13 * k, 0.022 * k), (0.08 * k, 0.008 * k), (0.001, 0.007)], 12, c(col), (x, y, z))
-
-
-def roast(s, x, y, z, deg=0.0, k=1.0):
-    """The great roast on its bone, on a board with herbs."""
-    q = Soup()
-    raw_box(q, -0.34, 0.34, -0.17, 0.17, 0, 0.03, wood(HONEY), 0.012)
-    meat = Soup()
-    prof = [(0.001, -0.2), (0.075, -0.18), (0.125, -0.1), (0.14, 0.0), (0.12, 0.1), (0.07, 0.18), (0.028, 0.22)]
-    tones = (0x7A3516, 0x8E4420, 0xA7552A, 0x9A4B22, 0xB0602E, 0x8A3F1C, 0x6E3014)
-    raw_spin(meat, [(a, b, srgb(t)) for (a, b), t in zip(prof, tones)], 12, c(0x8E4420))
-    raw_spin(meat, [(0.026, 0.19), (0.02, 0.3), (0.034, 0.33), (0.04, 0.36), (0.02, 0.385), (0.001, 0.38)], 7, c(0xF3E6CC))
-    for i in range(5):
-        a = i * 1.25
-        raw_spin(meat, [(0.143 - 0.01 * abs(i - 2), -0.1 + i * 0.05), (0.146 - 0.01 * abs(i - 2), -0.085 + i * 0.05)], 12, c(0x5A2410))
-    lay = np.array([[0, 0, 1, 0], [0, 1, 0, 0], [-1, 0, 0, 0.145], [0, 0, 0, 1.0]])
-    q.merge(meat, lay)
-    for i in range(9):
-        b = i * 0.7
-        raw_spin(q, [(0.001, -0.03), (0.034, 0), (0.001, 0.036)], 6, c((0xC9803A, 0xD9A24E, 0x9B4A2C)[i % 3]), (math.cos(b) * 0.24, math.sin(b) * 0.12, 0.055))
-    for i in range(6):
-        b = i * 1.05 + 0.4
-        bloom.spray(q, np.array([math.cos(b) * 0.27, math.sin(b) * 0.13, 0.05]), (0, 0, 1), 0.05, (*srgb(0x4E7A34), 0.2), bloom.LEAF)
-    s.merge(q, at(x, y, z, deg, k))
-
-
-def cheese(s, x, y, z, k=1.0):
-    raw_spin(s, [(0.13 * k, 0), (0.135 * k, 0.05 * k), (0.125 * k, 0.09 * k), (0.001, 0.092 * k)], 14, c(0xE3B34C), (x, y, z))
-    q = Soup()
-    extrude(q, [(0, 0), (0.12, 0), (0.1, 0.075), (0, 0.075)], np.eye(4), 0.07, c(0xF2CF72))
-    s.merge(q, at(x + 0.2 * k, y - 0.06, z, 25, k))
-
-
-def bottle(s, x, y, z, col=0x3E6B4A, k=1.0, kind=0):
-    prof = [[(0.042, 0), (0.045, 0.16), (0.016, 0.22), (0.016, 0.29), (0.02, 0.3), (0.001, 0.3)], [(0.06, 0), (0.075, 0.08), (0.05, 0.16), (0.018, 0.2), (0.02, 0.26), (0.001, 0.26)], [(0.05, 0), (0.05, 0.13), (0.03, 0.17), (0.034, 0.2), (0.001, 0.2)]][kind % 3]
-    raw_spin(s, [(a * k, b * k) for a, b in prof], 8, c(col), (x, y, z))
-
-
-def lying(s, x, y, z, r=0.42, long=0.95, deg=0.0, tap=True):
-    """A cask on its side, its head to -y, with a brass tap."""
-    q = Soup()
-    raw_spin(q, [(0.001, 0.03), (r * 0.8, 0.03), (r * 0.82, 0), (r * 0.95, long * 0.25), (r, long * 0.5), (r * 0.95, long * 0.75), (r * 0.82, long), (0.001, long - 0.03)], 14, wood(HONEY, GY))
-    for t in (0.08, 0.28, 0.72, 0.92):
-        k = 0.82 + 0.18 * math.sin(math.pi * t)
-        raw_spin(q, [(r * k + 0.012, long * t - 0.025), (r * k + 0.014, long * t + 0.025)], 14, IRON)
-    m = np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, -1, 0, 0], [0, 0, 0, 1.0]])
-    s.merge(q, at(x, y, z, deg) @ m)
-    if tap:
-        t = Soup()
-        raw_stick(t, (0, 0.02, -r * 0.45), (0, -0.12, -r * 0.45), 0.035, 0.035, GILT)
-        raw_stick(t, (0, -0.1, -r * 0.45), (0, -0.1, -r * 0.45 - 0.08), 0.028, 0.028, GILT)
-        raw_stick(t, (-0.045, -0.07, -r * 0.45 + 0.05), (0.045, -0.07, -r * 0.45 + 0.05), 0.02, 0.02, GILT)
-        s.merge(t, at(x, y, z, deg))
-
-
 def cask(r, x, y, k=1.0, z=0.0):
-    q = Soup()
-    raw_spin(q, [(0.27, 0), (0.33, 0.2), (0.355, 0.42), (0.33, 0.64), (0.27, 0.84), (0.245, 0.84), (0.245, 0.8), (0.001, 0.8)], 14, wood(HONEY, GZ))
-    for t in (0.06, 0.24, 0.58, 0.76):
-        e = 0.27 + 0.09 * math.sin(math.pi * t / 0.84)
-        raw_spin(q, [(e + 0.008, t), (e + 0.012, t + 0.05)], 14, IRON)
-    r.s.merge(q, at(x, y, z, x * 40, k))
+    table.standing(r.s, x, y, z, k, x * 40)
     r.solid(x - 0.3 * k, x + 0.3 * k, y - 0.3 * k, y + 0.3 * k, z, z + 0.84 * k)
 
 
@@ -566,8 +514,10 @@ def round_table(r, x, y, k=0.42, cloth=None, z=None):
     raw_spin(r.s, [(0.24, 0), (0.22, 0.04), (0.05, 0.08), (0.045, 0.4), (0.07, 0.5), (0.05, 0.68), (0.14, 0.72)], 10, wood(OAK, GZ), (x, y, z))
     raw_spin(r.s, [(k * 0.96, 0.72), (k, 0.735), (k, 0.75), (k * 0.97, 0.765), (0.001, 0.765)], 18, wood(HONEY, GX), (x, y, z))
     if cloth is not None:
-        raw_spin(r.s, [(0.001, 0.772), (k * 0.99, 0.771), (k * 1.03, 0.74), (k * 1.02, 0.6), (k * 1.08, 0.54)], 18, c(cloth), (x, y, z), turn=x)
-        raw_spin(r.s, [(k * 1.075, 0.535), (k * 1.06, 0.57)], 18, GILT, (x, y, z), turn=x)
+        # It falls in folds from the edge, a hem of gold thread below.
+        drop = ((1.08, 0.535), (1.07, 0.56), (1.045, 0.64), (1.03, 0.735), (1.005, 0.767), (0.97, 0.772), (0.001, 0.772))
+        fold = lambda u, v: 0.05 * math.cos(u * math.tau * 9 + x) * max(0.0, 1 - v * 2) ** 0.7
+        table.turned(r.s, [(k * a, b) for a, b in drop], 54, lambda u, v: np.array(srgb(0xC9963C if v < 0.2 else cloth)) * (1 + 1.6 * fold(u, v)), fare.CLOTH, at(x, y, z), fold)
     r.solid(x - k * 0.85, x + k * 0.85, y - k * 0.85, y + k * 0.85, z, z + 0.77)
     return z + 0.772
 
@@ -576,7 +526,7 @@ def shelf(s, x0, x1, y, z, deep=0.28, col=HONEY):
     """A board on two iron brackets on a wall that faces -y."""
     raw_box(s, x0, x1, y - deep, y, z, z + 0.04, wood(col), 0.01)
     for x in (x0 + 0.12, x1 - 0.12):
-        raw_stick(s, (x, y - 0.02, z - 0.2), (x, y - deep + 0.04, z), 0.025, 0.03, IRON)
+        table.bracket(s, x, y, z, deep - 0.04)
 
 
 def pennant(s, x, y, z, wide, long, col):
@@ -676,25 +626,6 @@ def hearth(r, side, a, wide=2.3, deep=0.95, top=6.2):
     return m
 
 
-def rug(s, x, y, z, long, wide, deg, a, b, d):
-    """A woven rug: a border, a field, a row of diamonds, fringes."""
-    q = Soup()
-    h, w = long / 2, wide / 2
-    for k, (e, col) in enumerate(((0.0, a), (0.09, b), (0.13, a), (0.24, d))):
-        quad(q, (-h + e, -w + e, 0.006 + k * 0.002), (h - e, -w + e, 0.006 + k * 0.002), (h - e, w - e, 0.006 + k * 0.002), (-h + e, w - e, 0.006 + k * 0.002), c(col), (0, 0, 1))
-    n = max(1, round(long / 0.6))
-    for i in range(n):
-        px = -h + 0.24 + (long - 0.48) * (i + 0.5) / n
-        for k, col in ((0.2, b), (0.11, a)):
-            v = np.array([(px - k, 0, 0.015 - k * 0.01), (px, -k * 1.5, 0.015 - k * 0.01), (px + k, 0, 0.015 - k * 0.01), (px, k * 1.5, 0.015 - k * 0.01)])
-            q.add(v, [[0, 1, 2, 3]], c(col), n=np.tile([0, 0, 1.0], (4, 1)))
-    for sg in (-1, 1):
-        for i in range(int(wide / 0.07)):
-            yy = -w + 0.035 + i * 0.07
-            quad(q, (sg * h, yy - 0.012, 0.005), (sg * (h + 0.08), yy - 0.012, 0.004), (sg * (h + 0.08), yy + 0.012, 0.004), (sg * h, yy + 0.012, 0.005), c(0xE4D5B4), (0, 0, 1))
-    s.merge(q, at(x, y, z, deg))
-
-
 def picture(s, m, wide, tall, sky, land, hill):
     """A small painting in a gilt frame on a wall that faces -y."""
     q = Soup()
@@ -711,6 +642,8 @@ def hold(name, build):
     """Something for a hand: its grip at the middle, upright."""
     q = Soup()
     build(q)
+    # In the street another material draws it, which knows nothing of glaze.
+    q.c = [np.concatenate([k[:, :3], np.where(k[:, 3:] > 4.5 / 255, 0, k[:, 3:])], 1) for k in q.c]
     hb.put(f"cd-hold-{name}", q)
 
 
@@ -735,7 +668,7 @@ def tavern():
         casement(r, "s", a, 4.35, 1.04, 1.25, None)
     hearth(r, "w", 0.3, 2.4, 0.95, z1)
     castle.crest(s, turn(90, x0, 0.3, 0), 0, -0.62, z0 + 3.15, 1.35, IVORY)
-    rug(s, -4.0, 0.3, z0, 2.3, 1.5, 90, 0x8C2B34, 0xE2B65A, 0x2F3F6E)
+    table.rug(s, -4.0, 0.3, z0, 2.3, 1.5, 90)
     for sg, a in ((-1, -1.0), (1, 1.62)):
         for k in range(11):
             row = k // 4
@@ -813,9 +746,13 @@ def tavern():
     for i, x in enumerate((-1.25, -0.4, 0.45, 1.3, 2.15, 3.0)):
         stool(r, x, by - 0.52, 0, 1, high=0.76)
     for i, x in enumerate((-1.2, 0.5, 1.35)):
-        mug(s, x, by + 0.02, z0 + 1.075, 40 * i)
-    plate(s, 2.2, by + 0.12, z0 + 1.075, 1.2)
-    cheese(s, 2.2, by + 0.12, z0 + 1.09, 0.8)
+        (table.tankard if i == 1 else mug)(s, x, by + 0.02, z0 + 1.075, 40 * i)
+    q = Soup()
+    table.board(q, -0.2, 0.24, -0.15, 0.15, 0.024, 0.09)
+    cheese(q, 0, 0.01, 0.025, 0.85)
+    table.knife(q, 0.1, -0.12, 0.028, 172, 0.15)
+    s.merge(q, at(2.08, by + 0.14, z0 + 1.075, 8))
+    table.jug(s, -0.82, by + 0.3, z0 + 1.075, 200, 1.1)
     candle(r, 3.3, by + 0.3, z0 + 1.075, 1.4)
     candle(r, -0.45, by + 0.36, z0 + 1.075, 1.4)
     # A small cask with a tap on the counter.
@@ -824,7 +761,8 @@ def tavern():
     # Behind it.
     raw_box(s, -1.7, 3.4, y1 - 0.98, y1 - 0.02, z0 + 0.12, z0 + 0.24, wood(DARK), 0.02)
     for i in range(5):
-        lying(s, -1.2 + i * 1.04, y1 - 0.98, z0 + 0.7, 0.44, 0.92)
+        # Two thirds of them are behind the bar.
+        table.shelved(lying, s, -1.2 + i * 1.04, y1 - 0.98, z0 + 0.7, 0.44, 0.92)
     raw_box(s, -1.75, 3.45, y1 - 0.42, y1 - 0.02, z0 + 1.24, z0 + 1.3, wood(HONEY), 0.015)
     r.solid(-1.75, 3.45, y1 - 1.0, y1, z0, z0 + 1.3)
     rnd = np.random.default_rng(12)
@@ -836,11 +774,11 @@ def tavern():
             pick = rnd.integers(6)
             col = (0x3E6B4A, 0x7A3B2A, 0x4A5F9A, 0xC98A36, 0x6A4C8C, 0x3F7F86)[rnd.integers(6)]
             if pick < 4:
-                bottle(s, x, y1 - 0.15, z0 + zz, col, rnd.uniform(0.9, 1.15), pick)
+                table.shelved(bottle, s, x, y1 - 0.15, z0 + zz, col, rnd.uniform(0.9, 1.15), pick)
             elif pick == 4:
-                mug(s, x, y1 - 0.15, z0 + zz, rnd.uniform(0, 360), 1.0, False)
+                table.shelved(mug, s, x, y1 - 0.15, z0 + zz, rnd.uniform(0, 360), 1.0, False)
             else:
-                raw_spin(s, [(0.08, 0), (0.09, 0.02), (0.06, 0.16), (0.001, 0.17)], 9, c(0xC9A24E), (x, y1 - 0.15, z0 + zz))
+                table.shelved(table.jug, s, x, y1 - 0.15, z0 + zz, rnd.uniform(200, 340), 1.0, 0x9A7650, (0x4A5F7A, 0x6E4A2C, 0x7F8A5A)[i % 3])
     r.spot("keeper", 1.35, 2.22, 0, -1)
     r.lamp(1.0, 2.5, z0 + 2.2, 4.2, 0.95, fire=1)
     lantern(r, -0.3, 1.9, z0 + 2.2, gz - 0.3, power=0.55)
@@ -861,16 +799,24 @@ def tavern():
                 if k == 0:
                     sh.loaf(s, tx + sg * 0.3, yy, zt + 0.015, 0.75, a=0.0, deg=30 * i)
                 elif k == 1:
-                    cheese(s, tx + sg * 0.3 - 0.05, yy, zt + 0.012, 0.45)
+                    table.wedge(s, tx + sg * 0.3 - 0.05, yy, zt + 0.009, 0.95, 40 * i)
                 elif k == 2:
-                    raw_spin(s, [(0.07, 0.01), (0.095, 0.05), (0.085, 0.052), (0.001, 0.035)], 10, c(0x8A5A34), (tx + sg * 0.3, yy, zt + 0.01))
-                    raw_spin(s, [(0.08, 0.047), (0.001, 0.05)], 10, c(0xC26A2C), (tx + sg * 0.3, yy, zt + 0.01))
+                    table.stew(s, tx + sg * 0.3, yy, zt + 0.008, 0.95, i + n_ * 4)
+                else:
+                    table.slice_(s, tx + sg * 0.3, yy, zt + 0.009, 50 * i, 0.72)
+                    table.potato(s, tx + sg * 0.3 + 0.045, yy - 0.055, zt + 0.009, 0.019, i)
+                    table.potato(s, tx + sg * 0.3 - 0.01, yy - 0.075, zt + 0.009, 0.017, i + 9)
+                    table.sprig(s, tx + sg * 0.3 - 0.05, yy + 0.05, zt + 0.02, 30 * i, 0.07)
                 if (i + (sg > 0)) % 2 == 0:
-                    mug(s, tx + sg * 0.17, yy + 0.2, zt, 90 * i)
+                    (table.tankard if (i * 2 + n_) % 3 == 1 else mug)(s, tx + sg * 0.17, yy + 0.2, zt, 90 * i)
         candle(r, tx - 0.03, ty + (-0.62 if n_ else 0.75), zt, 1.5)
         candle(r, tx + 0.05, ty + (1.1 if n_ else -1.2), zt, 1.3)
         bottle(s, tx + 0.06, ty + (-0.95 if n_ else 1.15), zt, 0x3E6B4A, 1.1)
-        cheese(s, tx - 0.02, ty + (-0.25 if n_ else 0.35), zt, 0.75)
+        table.jug(s, tx - 0.06, ty + (-1.15 if n_ else 1.0), zt, 70, 1.05, 0x9A7650, 0x6E4A2C)
+        if n_:
+            table.fruit(s, tx - 0.02, ty - 0.3, zt, 0.95, 2)
+        else:
+            table.bread(s, tx - 0.01, ty + 0.38, zt, 80)
         wheel_lamp(r, tx, ty, 3.35, z1 - 0.1, 0.66)
     # A quiet corner under the gallery, left of the bar.
     zt = round_table(r, -3.75, 3.15, 0.45)
@@ -885,7 +831,7 @@ def tavern():
     for i, x in enumerate((-4.1, -0.9, 2.3)):
         zt = round_table(r, x, 3.25, 0.42, z=gz)
         candle(r, x + 0.08, 3.3, zt, 1.3)
-        mug(s, x - 0.18, 3.1, zt, 60 * i)
+        table.shelved(mug, s, x - 0.18, 3.1, zt, 60 * i)
         plate(s, x + 0.2, 3.12, zt, 0.8)
         for sg in (-1, 1):
             stool(r, x + sg * 0.76, 3.25, -sg, 0, z=gz)
@@ -969,7 +915,7 @@ def cafe():
     raw_box(s, cx0, cx1, cy + 0.5, cy + 0.53, z0 + 0.62, z0 + 1.05, c(0xE8D8B8), 0)
     cakes = (((0xF2B7C4, 0xFBE9D2, 0xF2B7C4), 1.0), ((0x7A4128, 0xF3E3C6), 0.95), ((0xBFD9C0, 0xF7F0DC), 0.95), ((0xF6E7C8, 0xE9A6B4), 1.0), ((0xC9B6E8, 0xF6F0FA), 0.95), ((0xE8B45A, 0xF9E7BC), 0.95))
     for i, (cols, k) in enumerate(cakes):
-        sh.cake(s, cx0 + 0.32 + i * 0.57, cy + 0.25, z0 + 0.62, k * 0.9, cols[:2], 0.0)
+        sh.cake(s, cx0 + 0.32 + i * 0.57, cy + 0.25, z0 + 0.625, k * 0.79, cols[:2], 0.0)
     r.solid(cx0 - 0.05, cx1 + 0.05, cy - 0.05, cy + 0.6, z0, z0 + 1.45)
     r.lamp(0, cy - 0.35, z0 + 1.6, 3.6, 0.8, (1.0, 0.74, 0.44))
     q = Soup()
@@ -983,26 +929,33 @@ def cafe():
         tube(q, [(sg * 0.2, 0, 0.3), (sg * 0.32, 0, 0.42), (sg * 0.2, 0, 0.5)], 0.016, 5, c(0x9C6A2A))
     s.merge(q, at(-1.32, cy + 0.27, z0 + 1.1, 0, 1.15))
     for i in range(5):
-        sh.cup(s, 0.15 + i * 0.15, cy + 0.38, z0 + 1.1, 1.0)
-        raw_spin(s, [(0.05, 0), (0.095, 0.012), (0.001, 0.006)], 10, c(0xF6EEDC), (0.15 + i * 0.15, cy + 0.38, z0 + 1.098))
-    raw_spin(s, [(0.16, 0), (0.05, 0.03), (0.04, 0.13), (0.2, 0.16), (0.19, 0.17), (0.001, 0.165)], 14, c(0xF3E6CC), (1.3, cy + 0.27, z0 + 1.1))
-    sh.cake(s, 1.3, cy + 0.27, z0 + 1.2, 0.85, (0xF2B7C4, 0xFBE9D2, 0xF2B7C4), 0.0)
+        cup(s, -0.02 + i * 0.185, cy + 0.38 + 0.02 * (i % 2), z0 + 1.1, 1.0, full=i % 2 == 0)
+    table.stack(s, -0.62, cy + 0.42, z0 + 1.1, 4)
+    table.stack(s, -0.76, cy + 0.36, z0 + 1.1, 3, 1.0, 0x9C3F58)
+    table.teapot(s, -0.44, cy + 0.2, z0 + 1.1, 210, 1.15)
+    table.tiers(s, 0.98, cy + 0.27, z0 + 1.1, 0.95, 1)
+    sh.cake(s, 1.42, cy + 0.27, z0 + 1.1, 0.95, (0xF2B7C4, 0xFBE9D2, 0xF2B7C4), 0.0)
     # The wall behind: shelves of cups, tins and jars round a chalk board, the crest.
     for zz in (1.45, 1.95, 2.45):
         for a, b in ((-2.2, -0.75), (0.75, 2.2)):
             shelf(s, a, b, y1, z0 + zz, 0.26)
             rnd = np.random.default_rng(int(zz * 10 + a * 3) % 77)
+            last = -1
             for i in range(7):
-                x = a + 0.12 + i * 0.2
-                k = rnd.integers(5)
-                if k < 2:
-                    sh.cup(s, x, y1 - 0.13, z0 + zz + 0.04, 1.15)
-                elif k == 2:
-                    raw_spin(s, [(0.065, 0), (0.065, 0.14), (0.05, 0.15), (0.055, 0.18), (0.001, 0.19)], 9, c((0x7A9CC8, 0xD98A7A, 0x9ABF9A, 0xE2B24A)[rnd.integers(4)]), (x, y1 - 0.13, z0 + zz + 0.04))
-                elif k == 3:
-                    raw_spin(s, [(0.06, 0), (0.08, 0.06), (0.05, 0.13), (0.02, 0.15), (0.001, 0.17)], 9, c((0xF3E6CC, 0x6E86C8)[rnd.integers(2)]), (x, y1 - 0.13, z0 + zz + 0.04))
+                x, h = a + 0.12 + i * 0.2, z0 + zz + 0.04
+                pick = (last + rnd.integers(1, 5)) % 5
+                last = pick
+                if pick == 0:
+                    table.shelved(cup, s, x, y1 - 0.13, h, 1.1, 0.0, (0x3F5FA8, 0x9C3F58)[rnd.integers(2)], False)
+                elif pick == 1:
+                    table.shelved(table.stack, s, x, y1 - 0.13, h, 3, 1.05, (0x3F5FA8, 0x4E8A6A)[rnd.integers(2)])
+                elif pick == 2:
+                    table.shelved(table.jar, s, x, y1 - 0.13, h, 1.0, (0x3F6F9C, 0xA84A42, 0x4E7F5E, 0xB98A2E)[rnd.integers(4)])
+                elif pick == 3:
+                    k = rnd.integers(3)
+                    table.shelved(table.teapot, s, x, y1 - 0.14, h, (200, 340, 20)[k], 0.9, *((0xF3E6CC, 0x6E86C8), (0x3F5FA8, 0xF8F2E4), (0x8E3F52, 0xF6DCC8))[k])
                 else:
-                    bottle(s, x, y1 - 0.13, z0 + zz + 0.04, (0xC98A36, 0x8A4B6A)[rnd.integers(2)], 0.75, 2)
+                    table.shelved(table.jar, s, x, y1 - 0.13, h, 1.0, 0, (0x4E2C18, 0xC98A36, 0x5E6E3A, 0xE8DCC4)[rnd.integers(4)])
     raw_box(s, -0.6, 0.6, y1 - 0.14, y1, z0 + 1.3, z0 + 2.3, wood(HONEY), 0.02)
     quad(s, (-0.52, y1 - 0.145, z0 + 1.38), (0.52, y1 - 0.145, z0 + 1.38), (0.52, y1 - 0.145, z0 + 2.22), (-0.52, y1 - 0.145, z0 + 2.22), c(0x24312D), (0, -1, 0))
     for i in range(6):
@@ -1032,16 +985,14 @@ def cafe():
             zt = round_table(r, x, 6.6, 0.4, (0xF3EAD6, 0xDDE3F6)[k % 2])
             r.seat(x, y1 - 0.32, z0 + 0.5, 0, -1)
             chair(r, x - 0.32, 5.86, 0.35, 1, 0x3E4FA0)
-            sh.cup(s, x - 0.16, 6.42, zt, 1.1)
-            sh.cup(s, x + 0.1, 6.78, zt, 1.1)
+            cup(s, x - 0.16, 6.42, zt, 1.0)
+            cup(s, x + 0.1, 6.8, zt, 1.0)
             if k % 2:
-                raw_spin(s, [(0.05, 0), (0.07, 0.08), (0.035, 0.17)], 8, c(0x6E86C8), (x + 0.02, 6.6, zt))
+                table.turned(s, [(0.04, 0), (0.045, 0.008), (0.066, 0.06), (0.06, 0.1), (0.03, 0.14), (0.028, 0.16), (0.038, 0.175)], 16, lambda u, v: np.array(srgb(0xD9A441 if v > 0.9 else 0xF8F2E4 if 0.4 < v < 0.6 else 0x5E78C0)), fare.GLAZE, at(x + 0.02, 6.6, zt))
                 bouquet(s, x + 0.02, 6.6, zt + 0.24, 0.1, sh.VIOLET, 30 + k, 9)
             else:
-                plate(s, x + 0.18, 6.52, zt, 0.75, 0xF6EEDC)
-                q = Soup()
-                extrude(q, [(0, 0), (0.12, 0), (0.12, 0.07), (0, 0.07)], np.eye(4), 0.07, c(0xF2B7C4))
-                s.merge(q, at(x + 0.13, 6.52, zt + 0.012, 30))
+                plate(s, x + 0.19, 6.52, zt, 0.66, 0xF6EEDC)
+                table.slice_of_cake(s, x + 0.19, 6.52, zt + 0.007, 200, 0.95, (0xF2B7C4, 0x8A5232)[k // 2 % 2])
                 candle(r, x + 0.02, 6.64, zt, 1.0)
             k += 1
         for i, x in enumerate((sg * 3.35, sg * 4.85)):
@@ -1083,7 +1034,7 @@ def cafe():
     r.solid(5.85, 6.75, y1 - 0.78, y1, z0, z0 + 1.87)
     # An armchair by the books, plants in the corners and hanging.
     for x, y, k in ((-2.35, 4.95, 1.0), (2.35, 4.95, 1.0), (6.45, 5.05, 1.1), (-6.45, 5.05, 1.1)):
-        raw_spin(s, [(0.15 * k, 0), (0.22 * k, 0.34 * k), (0.24 * k, 0.36 * k), (0.2 * k, 0.36 * k), (0.001, 0.33 * k)], 11, c(0xB4683F), (x, y, z0))
+        table.pot(s, x, y, z0, 0.24 * k, 0.38 * k, 0xB4683F, False, True)
         for i in range(26):
             b, up = i * 2.4, (i + 0.5) / 26
             o = np.array([math.cos(b) * (0.34 - 0.2 * up), math.sin(b) * (0.34 - 0.2 * up), 0.42 + 0.85 * up])
@@ -1092,7 +1043,10 @@ def cafe():
     for x in (-3.0, 3.0):
         for i in range(5):
             sh.raceme(s, x + 0.14 * math.cos(i * 1.3), y1 - 0.3 + 0.1 * math.sin(i * 1.3), z0 + 3.2, 0.5 + 0.1 * (i % 3), 90 + i, a=0.4)
-        raw_spin(s, [(0.001, 3.18), (0.16, 3.24), (0.2, 3.38), (0.17, 3.38)], 10, c(0xD9CDB6), (x, y1 - 0.3, z0))
+        table.pot(s, x, y1 - 0.3, z0 + 3.2, 0.19, 0.19, 0x5E78C0, True)
+        for i in range(3):
+            b = i * math.tau / 3 + 0.5
+            raw_stick(s, (x + math.cos(b) * 0.185, y1 - 0.3 + math.sin(b) * 0.185, z0 + 3.38), (x, y1 - 0.3, z1 - 0.1), 0.006, 0.006, GILT)
     r.done()
 
 
@@ -1111,7 +1065,7 @@ def small(name, mid, wall, base, floor, x0=-5.2, x1=5.2, y1=7.78, hw=0.71, drape
     planks(r.s, x0, x1, 1.42, y1, z0, floor, 0.24, len(name))
     for a in back:
         casement(r, "n", a, 1.55, 1.2, 1.4, drapes)
-    rug(r.s, mid, 2.75, z0, 1.5, 1.0, 0, 0x8C2B34, 0xE2B65A, 0x35507E)
+    table.rug(r.s, mid, 2.75, z0, 1.5, 1.0, 0, {"flowers": 1, "jeweller": 2, "tailor": 3}.get(name, 0))
     return r
 
 
@@ -1157,7 +1111,7 @@ def baker():
             x = -2.4 + i * 0.43
             k = rnd.integers(4)
             if k < 3:
-                sh.loaf(s, x, y1 - 0.22, z + zz + 0.045, 1.15 + 0.2 * (k == 1), ((0xB97434, 0xE0A458), (0xD49A4E, 0xF3CF8E), (0x9A5A2A, 0xC98A44))[k], (1.3, 1.0, 1.65)[k], 0.0, rnd.uniform(-12, 12))
+                sh.loaf(s, x, y1 - 0.22, z + zz + 0.045, 1.15 + 0.2 * (k == 1), ((0xB97434, 0xE0A458), (0xD49A4E, 0xF3CF8E), (0x9A5A2A, 0xC98A44))[k], (1.3, 1.0, 1.65)[k], 0.0, rnd.uniform(-12, 12), True)
             else:
                 tube(s, [(x - 0.03, y1 - 0.34, z + zz + 0.09), (x + 0.02, y1 - 0.08, z + zz + 0.14)], [0.05, 0.04], 6, c(0xD9A050))
     for x in (-2.62, 2.22):
@@ -1235,7 +1189,7 @@ def florist():
     r.solid(-3.15, 0.5, 1.45, 2.1, z, z + 0.6)
     # On the counter: a bouquet half made, ribbon, scissors, wrapping.
     bouquet(s, 0.9, 5.75, top + 0.32, 0.26, sh.ROSE, 3, 20, 0.3)
-    raw_spin(s, [(0.08, 0), (0.1, 0.12), (0.07, 0.24)], 9, c(0x7FA8C0), (0.9, 5.75, top))
+    table.turned(s, [(0.06, 0), (0.066, 0.01), (0.1, 0.1), (0.094, 0.16), (0.062, 0.215), (0.06, 0.235), (0.072, 0.25), (0.062, 0.25)], 18, lambda u, v: np.array(srgb(0xF3E6CC if 0.35 < v < 0.5 else 0x5E8CAA)), fare.GLAZE, at(0.9, 5.75, top))
     for i, col in enumerate((0xD9455A, 0x8A63D8, 0xF6C445)):
         raw_spin(s, [(0.05, 0), (0.05, 0.06), (0.02, 0.06)], 9, c(col), (-0.2 + i * 0.16, 5.95, top))
     raw_box(s, -1.3, -0.6, 5.6, 5.95, top, top + 0.012, c(0xE9DFC8), 0)
@@ -1245,13 +1199,22 @@ def florist():
     y1 = r.box[3]
     for zz in (0.9, 1.45, 2.0, 2.5):
         shelf(s, -2.4, 2.4, y1, z + zz, 0.32)
+        kinds = ("ivy", "tulip", "rosette", "fern", "bush", "sword", "daisy", "herb", "spike", "rose", "bush", "fern")
         for i in range(9):
-            x = -2.2 + i * 0.55
-            raw_spin(s, [(0.07, 0), (0.1, 0.13), (0.11, 0.14), (0.09, 0.14), (0.001, 0.12)], 9, c((0xB4683F, 0xC98A5A, 0x7F94A8, 0xE4D6BC)[(i + int(zz * 10)) % 4]), (x, y1 - 0.17, z + zz + 0.04))
-            for j in range(6):
-                b = j * 1.05 + i
-                flower = (i + int(zz * 2)) % 3 == 0 and j < 4
-                bloom.spray(s, np.array([x + math.cos(b) * 0.06, y1 - 0.17 + math.sin(b) * 0.06, z + zz + 0.23 + 0.035 * (j % 3)]), (math.cos(b) * 0.6, math.sin(b) * 0.6 - 0.3, 0.8), 0.09, (*srgb((0xEE8FB0, 0xF6C445, 0x8A63D8)[i % 3] if flower else (0x3E6B2E, 0x55893A, 0x6C9A44)[j % 3]), 0.3), bloom.BLOSSOM if flower else bloom.LEAF)
+            x, j = -2.2 + i * 0.55, round(zz * 20) + i * 5
+            kind = kinds[j % 12]
+            clay = (0xB4683F, 0xC07A4C, 0x5E8CAA, 0xE4D6BC, 0xA85A3A, 0x6E9A7A)[(j * 5 + i) % 6]
+            k = 0.94 + 0.05 * (j * 7 % 5)
+            table.FAR[0] = True
+            low = table.pot(s, x, y1 - 0.17, z + zz + 0.04, 0.1 * k, 0.15 * k, clay, clay in (0x5E8CAA, 0xE4D6BC, 0x6E9A7A), j % 2 == 0, j * 40)
+            table.FAR[0] = False
+            if kind != "bush":
+                table.plant(s, x, y1 - 0.17, low, kind, 1.0, j)
+                continue
+            for e in range(7):
+                b = e * 1.05 + i
+                flower = e < 4
+                bloom.spray(s, np.array([x + math.cos(b) * 0.06, y1 - 0.17 + math.sin(b) * 0.06, low + 0.055 + 0.035 * (e % 3)]), (math.cos(b) * 0.6, math.sin(b) * 0.6 - 0.3, 0.8), 0.09, (*srgb((0xEE8FB0, 0xF6C445, 0x8A63D8)[i % 3] if flower else (0x3E6B2E, 0x55893A, 0x6C9A44)[e % 3]), 0.3), bloom.BLOSSOM if flower else bloom.LEAF)
     r.solid(-2.4, 2.4, y1 - 0.36, y1, z + 0.6, z + 2.6)
     for i in range(9):
         x = -4.6 + i * 1.12
@@ -1269,7 +1232,7 @@ def florist():
         raw_box(s, -5.0, -4.35, y - 0.05, y + 0.05, z, z + 0.78, wood(OAK, GZ), 0.02)
     r.solid(-5.05, -4.3, 4.6, 6.6, z, z + 0.85)
     for i, y in enumerate((4.9, 5.5, 6.1)):
-        raw_spin(s, [(0.11, 0), (0.16, 0.2), (0.17, 0.21), (0.14, 0.21), (0.001, 0.18)], 10, c(0xB4683F), (-4.7, y, z + 0.85))
+        table.pot(s, -4.7, y, z + 0.85, 0.165, 0.23, (0xB4683F, 0x5E8CAA, 0xA85A3A)[i], i == 1, True, 50 * i)
         bouquet(s, -4.7, y, z + 1.22, 0.22, (sh.VIOLET, sh.SNOW, sh.SUN)[i], 60 + i, 16, 0.3)
     bench_by_wall(r, 1.9, 1.85, 1.6, 0x5B7F4A)
     lamps3(r, -2.4, 1.0)
@@ -1301,7 +1264,7 @@ def tailor():
         for i in range(24):
             col = cols[(i // 2 + round(zz * 3)) % 13]
             for j in range(2 if i % 5 else 1):
-                sh.bolt(s, at(-2.56 + i * 0.222, y1 - 0.58, z + zz + 0.09 + 0.16 * j), 0.5, 0.088, col)
+                sh.bolt(s, at(-2.56 + i * 0.222, y1 - 0.58, z + zz + 0.09 + 0.16 * j), 0.5, 0.088, col, 0.0, zz < 0.7)
     for x in (-2.74, 0, 2.74):
         raw_box(s, x - 0.035, x + 0.035, y1 - 0.58, y1 - 0.02, z, z + 2.75, wood(OAK, GZ), 0.012)
     r.solid(-2.78, 2.78, y1 - 0.6, y1, z, z + 2.75)
@@ -1486,6 +1449,7 @@ def smith():
 
 
 FLAG = 8 / 255
+GILT_HEX = 0xE0B252
 SOOT, IRONS, FACE = c(0x241C1A), c(0x474A53), c(0xC3CAD2)
 BRICKS = (0x7E5444, 0x8A5E4A, 0x6E4A3E, 0x946A54, 0x78503F, 0x5E4139)
 
@@ -1591,43 +1555,32 @@ def pincers(s, m, long=0.62, jaw=0.1, kind=0):
 def maul(s, m, kind=0, k=1.0):
     """A hammer on the wall, its head up: cross-peen, ball-peen, sledge, a wooden mallet."""
     q = Soup()
-    tube(q, [(0, 0, -0.42), (0, 0, -0.2), (0, 0, 0)], [0.017, 0.02, 0.014], 8, wood((0x9A6B42, 0xB98A58, 0x7A5435, 0x94633A)[kind], GZ))
-    raw_spin(q, [(0.0205, -0.4), (0.022, -0.31), (0.02, -0.3)], 8, c(0x3E2A20))
-    oct_ = lambda x, a, b: [(x, math.cos(i * math.tau / 8 + 0.39) * a, math.sin(i * math.tau / 8 + 0.39) * b) for i in range(8)]
-    dark, lit_ = c(0x454952), c(0xB6BDC6)
-    if kind == 0:
-        loft(q, [oct_(-0.105, 0.034, 0.034), oct_(-0.09, 0.04, 0.04), oct_(-0.04, 0.032, 0.034), oct_(0.03, 0.034, 0.036), oct_(0.1, 0.036, 0.009)], [lit_, dark, dark, dark, lit_])
-    elif kind == 1:
-        loft(q, [oct_(-0.1, 0.03, 0.03), oct_(-0.085, 0.036, 0.036), oct_(-0.05, 0.022, 0.022), oct_(0.0, 0.03, 0.03), oct_(0.045, 0.018, 0.018), oct_(0.065, 0.033, 0.033), oct_(0.09, 0.035, 0.035), oct_(0.115, 0.014, 0.014)], [lit_, dark, dark, dark, dark, lit_, lit_, lit_])
-    elif kind == 2:
-        loft(q, [oct_(-0.15, 0.05, 0.05), oct_(-0.13, 0.062, 0.062), oct_(0.0, 0.056, 0.056), oct_(0.13, 0.062, 0.062), oct_(0.15, 0.05, 0.05)], [lit_, dark, dark, dark, lit_])
-    else:
-        loft(q, [oct_(-0.12, 0.062, 0.062), oct_(-0.1, 0.07, 0.07), oct_(0.1, 0.07, 0.07), oct_(0.12, 0.062, 0.062)], [wood(PALE), wood(HONEY), wood(HONEY), wood(PALE)])
+    tube(q, [(0, 0, -0.43), (0, 0, -0.41), (0, 0, -0.33), (0, 0, -0.16), (0, 0, 0.034)], [0.014, 0.0205, 0.0185, 0.0135, 0.0125], 8, wood((0x9A6B42, 0xB98A58, 0x7A5435, 0x94633A)[kind], GZ))
+    raw_spin(q, [(0.021, -0.4), (0.0225, -0.38), (0.0205, -0.36), (0.0225, -0.34), (0.0195, -0.31)], 8, c(0x2A2320))
+    raw_stick(q, (0.0, -0.011, 0.034), (0.0, 0.011, 0.034), 0.005, 0.02, c(0xC3CAD2))
+
+    def prism(x, a, b, e=0.3):
+        """A section across the head: a square with its corners taken off by `e`."""
+        return [(x, sa * a * u, sb * b * v) for sa, sb, u, v in ((1, -1, 1, 1 - e), (1, 1, 1, 1 - e), (1, 1, 1 - e, 1), (-1, 1, 1 - e, 1), (-1, 1, 1, 1 - e), (-1, -1, 1, 1 - e), (-1, -1, 1 - e, 1), (1, -1, 1 - e, 1))]
+
+    dark, mid, lit_ = c(0x59606C), c(0x8C95A4), c(0xD6DDE5)
+    # Each from its struck face to its peen: bright where it meets the iron, black in the waist, thick about the eye.
+    rows = [
+        ((-0.108, 0.027, 0.027, lit_), (-0.101, 0.034, 0.034, lit_), (-0.08, 0.035, 0.035, mid), (-0.066, 0.024, 0.024, dark), (-0.034, 0.024, 0.026, dark), (-0.022, 0.031, 0.034, dark), (0.022, 0.031, 0.034, dark), (0.036, 0.026, 0.03, dark), (0.1, 0.034, 0.011, mid), (0.114, 0.034, 0.005, lit_)),
+        ((-0.1, 0.024, 0.024, lit_), (-0.093, 0.03, 0.03, lit_), (-0.074, 0.031, 0.031, mid), (-0.06, 0.018, 0.018, dark), (-0.03, 0.018, 0.02, dark), (-0.018, 0.026, 0.03, dark), (0.018, 0.026, 0.03, dark), (0.034, 0.016, 0.016, dark), (0.05, 0.027, 0.027, mid), (0.072, 0.032, 0.032, lit_), (0.092, 0.025, 0.025, lit_), (0.102, 0.01, 0.01, lit_)),
+        ((-0.142, 0.046, 0.046, lit_), (-0.132, 0.054, 0.054, lit_), (-0.1, 0.055, 0.055, mid), (-0.082, 0.047, 0.047, dark), (-0.03, 0.05, 0.05, dark), (0.03, 0.05, 0.05, dark), (0.082, 0.047, 0.047, dark), (0.1, 0.055, 0.055, mid), (0.132, 0.054, 0.054, lit_), (0.142, 0.046, 0.046, lit_)),
+        ((-0.115, 0.048, 0.055, wood(PALE)), (-0.105, 0.055, 0.062, wood(PALE)), (-0.07, 0.056, 0.064, wood(HONEY)), (0.07, 0.056, 0.064, wood(HONEY)), (0.105, 0.055, 0.062, wood(PALE)), (0.115, 0.048, 0.055, wood(PALE))),
+    ][kind]
+    loft(q, [prism(x, a, b) for x, a, b, _ in rows], [k_ for *_, k_ in rows])
     s.merge(q, np.array(m) @ at(k=k))
 
 
 def helmet(s, x, y, z, deg=0.0, kind=0, k=1.0):
-    """A finished helmet: a skull of steel with a comb, a visor slit, a brass rim; horns, a plume or a plain ridge."""
+    """A finished helmet on its block of wood: with a visor, with a plume, horned (caldrath_wares.py)."""
     q = Soup()
-    e = np.eye(4)
-    e[1, 1] = 1.18
-    b = Soup()
-    raw_spin(b, [(0.13, 0, srgb(0x6C7686)), (0.125, 0.04, srgb(0x8B94A1)), (0.142, 0.12, srgb(0xAEB8C6)), (0.135, 0.2, srgb(0xC3CBD5)), (0.095, 0.275, srgb(0xD3DAE2)), (0.001, 0.305, srgb(0xE0E6EC))], 16, STEEL)
-    raw_spin(b, [(0.134, -0.004), (0.14, 0.008), (0.133, 0.022)], 16, GILT)
-    q.merge(b, e)
-    raw_box(q, -0.105, 0.105, -0.172, -0.13, 0.128, 0.15, c(0x17181C), 0.004)
-    raw_box(q, -0.012, 0.012, -0.178, -0.14, 0.02, 0.2, GILT, 0.004)
-    for i in range(6):
-        sg = -1 if i < 3 else 1
-        raw_stick(q, (sg * (0.03 + 0.022 * (i % 3)), -0.168, 0.05), (sg * (0.03 + 0.022 * (i % 3)), -0.168, 0.09), 0.008, 0.01, c(0x17181C))
-    if kind == 0:
-        for sg in (-1, 1):
-            castle.horn(q, (sg * 0.11, 0, 0.19), (sg, 0), 0.24, 0.035, IVORY, 0.55, 6)
-    elif kind == 1:
-        rows = [[(dx, 0.16 * math.cos(t) * 1.18, 0.14 + 0.2 * math.sin(t) + up) for dx, up in ((-0.02, 0), (0.02, 0), (0.014, 0.09), (-0.014, 0.09))] for t in np.linspace(0.5, 2.9, 9)]
-        loft(q, rows, CRIMSON)
-    else:
-        tube(q, [(0, 0.165 * math.cos(t), 0.14 + 0.168 * math.sin(t)) for t in np.linspace(0.3, 2.8, 9)], 0.012, 6, GILT)
+    raw_spin(q, [(0.085, 0), (0.088, 0.014), (0.04, 0.026), (0.036, 0.07)], 14, wood(OAK, GX))
+    ware.helm(q_ := Soup(), kind, (0xB2BBC7, 0xC9D0DA, 0x8C95A4)[kind], GILT_HEX if kind != 2 else 0xA9733C)
+    q.merge(q_, at(0, 0, 0.055))
     s.merge(q, at(x, y, z, deg, k))
 
 
@@ -1889,11 +1842,20 @@ def forge(r):
     for i in range(7):
         raw_stick(s, (wx0 + 0.25, wy + 0.2 + 0.07 * i, z + 0.32), (wx1 - 0.35, wy + 0.22 + 0.07 * i, z + 0.32), 0.045, 0.045, c((0x6A5F5C, 0x5A5F69, 0x77604F)[i % 3]))
     vice = Soup()
-    raw_box(vice, -0.06, 0.06, -0.1, 0.16, 0, 0.06, IRONS, 0.01)
-    loft(vice, [slab(-0.05, 0.05, 0.05, 0.06, 0.015), slab(-0.04, 0.04, 0.04, 0.15, 0.015), slab(-0.085, 0.085, 0.045, 0.2, 0.015), slab(-0.085, 0.085, 0.03, 0.25, 0.01)], [IRONS, IRONS, c(0x6C7079), c(0xA9B0BA)])
-    raw_box(vice, -0.085, 0.085, -0.13, -0.075, 0.12, 0.25, c(0x6C7079), 0.012)
-    raw_stick(vice, (0, -0.3, 0.13), (0, 0.05, 0.13), 0.035, 0.035, c(0x8A909A))
-    raw_stick(vice, (-0.11, -0.28, 0.13), (0.11, -0.28, 0.13), 0.018, 0.018, c(0x8A909A))
+    jaw, worn_ = c(0x59606C), c(0xC3CAD2)
+    raw_spin(vice, [(0.085, 0), (0.088, 0.012), (0.06, 0.022), (0.042, 0.04), (0.038, 0.1), (0.05, 0.125)], 12, IRONS)
+    for i in range(4):
+        g = i * math.pi / 2 + 0.78
+        raw_spin(vice, [(0.011, 0.014), (0.01, 0.026), (0.001, 0.028)], 6, worn_, (math.cos(g) * 0.07, math.sin(g) * 0.07, 0))
+    # The jaw that stands and the one that comes: their lips filed bright, the screw through both.
+    for y, sg in ((0.02, 1), (-0.05, -1)):
+        side = [[(x, y + sg * d, zz) for x, d in ((-w, 0), (w, 0), (w, t_), (-w, t_))] for zz, w, t_ in ((0.1, 0.035, 0.05), (0.17, 0.04, 0.055), (0.2, 0.085, 0.05), (0.235, 0.088, 0.03), (0.245, 0.085, 0.022))]
+        loft(vice, side, [IRONS, jaw, jaw, jaw, worn_])
+    raw_spin(screw := Soup(), [(0.014, -0.05), (0.014, 0.16), (0.026, 0.165), (0.03, 0.18), (0.026, 0.196), (0.001, 0.2)], 10, c(0x8C95A4))
+    vice.merge(screw, np.array([[1, 0, 0, 0], [0, 0, -1, -0.05], [0, 1, 0, 0.14], [0, 0, 0, 1.0]]))
+    tube(vice, [(-0.1, -0.23, 0.155), (0.1, -0.23, 0.125)], 0.007, 6, worn_)
+    for x_ in ((-0.1, 0.155), (0.1, 0.125)):
+        raw_spin(vice, [(0.001, -0.013), (0.013, 0), (0.001, 0.013)], 6, worn_, (x_[0], -0.23, x_[1]))
     s.merge(vice, at(wx0 + 0.28, wy + 0.13, wt))
     raw_box(s, 0.7, 1.68, wy + 0.1, wy + 0.42, wt, wt + 0.008, c(0x7A2430), 0)
     ware.put(s, ware.sabre, np.array([[0, 0, 1, 0.9], [-1, 0, 0, wy + 0.25], [0, -1, 0, wt + 0.03], [0, 0, 0, 1.0]]))
@@ -1904,12 +1866,12 @@ def forge(r):
     for i in range(3):
         tube(s, [(1.15 + i * 0.1 + math.cos(k) * 0.055, wy + 0.62 + math.sin(k) * 0.07, wt + 0.012 + 0.012 * i) for k in np.linspace(math.pi * 0.8, math.pi * 2.2, 9)], 0.012, 5, c(0x6C7079))
     hall.solid(wx0 - 0.04, wx1 + 0.04, wy - 0.04, y1, z, z + 0.95)
-    for zz, kinds in ((2.02, (0, 1, 2)), (2.66, (2, 0, 1))):
+    for zz, kinds in ((2.02, (0, 1, 2)), (2.66, (2, 0))):
         raw_box(s, 0.0, 1.7, y1 - 0.36, y1 - 0.02, zz - 0.05, zz, wood(HONEY), 0.014)
         for px in (0.14, 1.56):
             tube(s, [(px, y1 - 0.03, zz - 0.3), (px, y1 - 0.12, zz - 0.12), (px, y1 - 0.32, zz - 0.06)], 0.016, 5, IRON)
         for i, kind in enumerate(kinds):
-            helmet(s, 0.3 + i * 0.54, y1 - 0.2, zz, (-8, 4, 10)[i], kind, 1.02)
+            helmet(s, 0.3 + i * 0.54, y1 - 0.19, zz, (-10, 4, 12)[i], kind, 1.12)
     # Water beside the fire, tongs on its rim; the bar stock that waits.
     raw_spin(s, [(0.27, 0), (0.33, 0.2), (0.355, 0.42), (0.33, 0.64), (0.27, 0.84), (0.245, 0.84), (0.25, 0.74)], 16, wood(HONEY, GZ, 0.85), (-0.65, 5.3, z))
     for zz in (0.08, 0.26, 0.56, 0.74):
@@ -1940,10 +1902,10 @@ def forge(r):
     for py in (sy0 + 0.1, sy1 - 0.1):
         tube(s, [(x1 - 0.02, py, 1.56), (x1 - 0.1, py, 1.7), (x1 - 0.23, py, 1.78)], 0.014, 5, IRON)
     for i in range(6):
-        mug(s, x1 - 0.14, sy0 + 0.13 + i * 0.18, 1.82, 200 + 25 * i, 1.1, False)
+        table.shelved(mug, s, x1 - 0.14, sy0 + 0.13 + i * 0.18, 1.82, 200 + 25 * i, 1.1, False)
     for i in range(4):
         raw_stick(s, (x1 - 0.1, sy0 + 0.2 + i * 0.24, 1.78), (x1 - 0.1, sy0 + 0.2 + i * 0.24, 1.72), 0.012, 0.012, IRON)
-        mug(s, x1 - 0.1, sy0 + 0.2 + i * 0.24, 1.56, 90 + 15 * i, 1.0, False)
+        table.shelved(mug, s, x1 - 0.1, sy0 + 0.2 + i * 0.24, 1.56, 90 + 15 * i, 1.0, False)
     lying(s, x1 - 0.62, 4.4, z + 0.52, 0.24, 0.55, 90)
     for px in (-0.48, -0.16):
         raw_box(s, x1 + px - 0.05, x1 + px + 0.05, 4.18, 4.62, z, z + 0.3, wood(DARK, GY), 0.012)
@@ -1979,7 +1941,7 @@ def forge(r):
 
 def holds():
     hold("mug", lambda q: mug(q, -0.05, 0, -0.062, 0))
-    hold("cup", lambda q: (sh.cup(q, 0, 0, -0.04, 1.15), raw_spin(q, [(0.05, 0), (0.095, 0.012), (0.001, 0.006)], 10, c(0xF6EEDC), (0, 0, -0.045))))
+    hold("cup", lambda q: cup(q, 0, 0, -0.045, 1.1, deg=-90))
     hold("tray", lambda q: (raw_spin(q, [(0.2, 0), (0.22, 0.02), (0.2, 0.015), (0.001, 0.01)], 14, wood(HONEY)), mug(q, 0.07, 0.05, 0.012, 20), mug(q, -0.09, 0.03, 0.012, 200), mug(q, 0.02, -0.1, 0.012, 100)))
     hold("cloth", lambda q: raw_spin(q, [(0.001, -0.16), (0.06, -0.1), (0.05, 0.0), (0.03, 0.04), (0.001, 0.05)], 6, c(0xE9DFC8)))
 
