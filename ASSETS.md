@@ -131,6 +131,7 @@ credited per author here and on the title screen.
 - `public/assets/models/armour/horns.glb`, `horns-{color,normal,orm}.webp`: own work, `assets-src/blender/armour/{horns,dragon_parts}.py`, made and packed the same way. 2027-01-02, #295.
 - `public/assets/models/armour/sash.glb`, `sash-{color,normal,orm}.webp`: own work, `assets-src/blender/armour/{sash,dragon_parts}.py`, made and packed the same way. 2027-01-02, #295.
 - `public/assets/models/armour/king.glb`, `king-{color,normal,orm}.webp`: own work, `assets-src/blender/armour/{king,king_art}.py`, made and packed the same way. 2027-01-02, #295.
+- `public/assets/models/armour/black.glb`, `black-{color,normal,orm}.webp`: own work, `assets-src/blender/armour/{black,king,king_art}.py`, made and packed the same way. 2027-01-02, #295.
 - `public/assets/world/caldrath-market.glb`: own work, `assets-src/blender/world/caldrath_shops.py` (the great market's six shops, benches, crates and flower beds between them). 2026-12-31, #274.
 - `public/assets/world/caldrath-castle.glb`: own work, `assets-src/blender/world/caldrath_castle.py` with `_hall`, `_stair`, `_statues`, `_academy`, `_campus`, `_lodge`, `_stadium`. 2026-12-31, #265, #272.
 - `public/assets/world/caldrath-dragon.glb`: own work, `assets-src/blender/world/caldrath_dragon.py`. 2026-12-31, #265.

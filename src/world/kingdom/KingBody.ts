@@ -163,7 +163,7 @@ export class KingBody {
     this.shade = new KingShade(rig.vrm);
     this.suit = armour && rig.wearSuit(armour, false);
     if (this.suit) {
-      this.shade.steel(this.suit.material);
+      for (const material of this.suit.materials) this.shade.steel(material);
       this.regal = this.regal.filter((o) => /RegalCrown/.test([(o as THREE.Mesh).material].flat()[0].name));
     }
     this.flame = new WhiteFlame(rig.bones);

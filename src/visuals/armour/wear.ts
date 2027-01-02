@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { armourMaterial, SCENE_LIGHT, type ArmourMaps } from './armourLook';
+import { Drape } from './drape';
 
 /** Metres to a pixel of the sheets (`PX` in forge.py). */
 const PX = 0.00233;
@@ -117,7 +118,8 @@ export class WornSuit {
   readonly mesh: THREE.SkinnedMesh;
   /** Hangs in `mesh`, on the same bones. */
   readonly cape: THREE.SkinnedMesh | null = null;
-  readonly material: THREE.MeshStandardMaterial;
+  private readonly material: THREE.MeshStandardMaterial;
+  private readonly drape: Drape | null = null;
 
   constructor(readonly model: SuitModel, bones: ReadonlyMap<string, THREE.Object3D>, skin: THREE.SkinnedMesh) {
     const rests = new Map<string, THREE.Matrix4>();
@@ -155,12 +157,22 @@ export class WornSuit {
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
     if (!model.cape) return;
-    this.cape = new THREE.SkinnedMesh(model.cape, this.material);
+    const drape = new Drape(armourMaterial(model.maps, SCENE_LIGHT, 1.6));
+    this.drape = drape;
+    this.cape = new THREE.SkinnedMesh(model.cape, drape.material);
+    const bone = (name: string): THREE.Object3D => order[ARMOUR_BONES.indexOf(name)];
+    const legs = ['left', 'right'].map((side) => ({ hip: bone(`${side}UpperLeg`), knee: bone(`${side}LowerLeg`), ankle: bone(`${side}Foot`) }));
+    const [hips, spine] = [bone('hips'), bone('spine')];
+    this.cape.onBeforeRender = () => drape.follow(legs, hips, spine);
     this.cape.name = 'worn-cape';
     this.cape.bind(this.mesh.skeleton, new THREE.Matrix4());
     this.cape.castShadow = this.cape.receiveShadow = true;
     this.cape.frustumCulled = false;
     this.mesh.add(this.cape);
+  }
+
+  get materials(): THREE.MeshStandardMaterial[] {
+    return this.drape ? [this.material, this.drape.material] : [this.material];
   }
 
   helmet(on: boolean): void {
@@ -171,7 +183,7 @@ export class WornSuit {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.mesh.skeleton.dispose();
-    this.material.dispose();
+    for (const material of this.materials) material.dispose();
   }
 }
 
@@ -179,10 +191,20 @@ export class WornSuit {
 export function suitAhead(model: SuitModel): { group: THREE.Group; dispose: () => void } {
   const bone = new THREE.Bone();
   const material = armourMaterial(model.maps, SCENE_LIGHT, 1.6);
-  const mesh = new THREE.SkinnedMesh(model.geometry, material);
+  const materials = [material];
+  const skeleton = new THREE.Skeleton([bone], [new THREE.Matrix4()]);
   const group = new THREE.Group();
-  group.add(bone, mesh);
-  mesh.bind(new THREE.Skeleton([bone], [new THREE.Matrix4()]), new THREE.Matrix4());
-  mesh.castShadow = mesh.receiveShadow = true;
-  return { group, dispose: () => (mesh.skeleton.dispose(), material.dispose()) };
+  group.add(bone);
+  const hang = (geometry: THREE.BufferGeometry, look: THREE.Material): void => {
+    const mesh = new THREE.SkinnedMesh(geometry, look);
+    mesh.bind(skeleton, new THREE.Matrix4());
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  };
+  hang(model.geometry, material);
+  if (model.cape) {
+    materials.push(new Drape(armourMaterial(model.maps, SCENE_LIGHT, 1.6)).material);
+    hang(model.cape, materials[1]);
+  }
+  return { group, dispose: () => { skeleton.dispose(); for (const m of materials) m.dispose(); } };
 }
