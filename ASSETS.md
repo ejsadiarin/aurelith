@@ -3,8 +3,9 @@
 All third-party files used by AURELITH, with source, author and license. Raw downloads are kept
 out of git in `.cache/assets-src/`; only optimized outputs under `public/assets/` are committed.
 
-**Policy:** CC0 / public domain / MIT only. CC-BY 3.0 is allowed for UI icons only, with the
-per-icon authors credited below and in the title-screen credits. No login-walled assets.
+**Policy:** our own work first, then CC0 / public domain; MIT and CC-BY (any version, any kind of asset) are welcome. No
+NC, ND or SA licences, and no login-walled assets. A CC-BY asset has its title, author, link, licence with version and what we
+changed in its row, and its author in the title-screen credits.
 
 | path | source URL | author | license | fetched | notes |
 | --- | --- | --- | --- | --- | --- |

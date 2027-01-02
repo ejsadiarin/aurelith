@@ -1,8 +1,9 @@
 # AURELITH — Agent Playbook
 
-A sunlit painterly low-poly fantasy action-RPG in the browser: **A Hymn for the Hollow Sun**.
+A painterly fantasy action-RPG in the browser: **A Hymn for the Hollow Sun**.
 The old sun is dead; the Halo Fields survive in its last light. Rekindle the three Halo Stones
-and walk beneath the Crownless Arch.
+and walk beneath the Crownless Arch. How it looks: `docs/ART_BIBLE.md`. Its directions are dated, and **the newest one wins**
+(for the world today: Direction 3, with `docs/WORLD_ART.md`).
 
 ## Stack & commands
 
@@ -11,12 +12,14 @@ and walk beneath the Crownless Arch.
 - `npm run build` — typecheck + production build (`dist/`).
 - `npm run preview` — serve `dist/` (port 4173 by default).
 - `npm run typecheck` — `tsc --noEmit`.
-- `npm run gates` — build + unit tests + smoke + only the checks the change touches (diff vs the upstream branch, uncommitted and untracked
+- `npm run gates` — lint + build + unit tests + smoke + only the checks the change touches (diff vs the upstream branch, uncommitted and untracked
   files included), on one shared preview, fastest first, stopping at the first failure. `-- --all` runs every check, `-- --dry-run`
   prints the selection and why, `-- --only arts,combat`, `-- --keep-going`. Map: `scripts/lib/gateMap.ts`; logs: `.logs/gates/`.
 - `npm run env:check` — which machine this is (native Linux or WSL), Node, GPU, tailnet address, the Chromium route the
   harness will take and the WebGL renderer it actually gets. **Run it first in every session** (see Environment below).
 - `npm run test` — Vitest unit tests.
+- `npm run lint` — ESLint over `src/` (`eslint.config.js`).
+- Git hooks in `.githooks/` (switched on by `npm install` or `npm ci`) check every commit and push. A refusal says what to do; don't pass it with `--no-verify`.
 - `npm run smoke` — headless Playwright smoke test.
 - `npm run shot -- <name>` — deterministic screenshot via the debug API.
 - `npm run deploy` — build and restart the local preview on port 4180 on this machine (`scripts/deploy.sh prod`).
@@ -38,9 +41,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 - If `env:check` prints `webgl … SOFTWARE` on orion, the GPU route broke (driver update mid-session, missing render
   node): fix that before trusting any fps number. Overrides: `AURELITH_GPU=wslg|headless|software`,
   `AURELITH_HEADED=1|0`, `AURELITH_CHROMIUM_ARGS`.
-- orion: Node is the system `/usr/bin/node` (22). The owner's `.zshrc` lazy-loads nvm, which has no versions installed,
-  so in an agent shell `node`/`npm`/`npx` can recurse ("maximum nested function level"): call `/usr/bin/node`,
-  `/usr/bin/npm`, `./node_modules/.bin/<tool>` instead. After switching machines run `npm ci`, and
+- orion: Node is the system `/usr/bin/node` (22). After switching machines run `npm ci`, and
   `./node_modules/.bin/playwright install chromium` when Playwright reports a missing browser.
 - orion has Blender 5.2 (`/usr/bin/blender`, Fedora package) for `npm run assets:blender`. The owner installs system packages.
 
@@ -54,7 +55,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 - **The world is an anime world** (owner, 2026-12-24; `docs/WORLD_ART.md`): Genshin-like places you want to be in, each with its own light, plants, water and sound. Judge every world picture by that.
 - **Props and buildings are modelled in headless Blender** from committed scripts (#74, skill `blender-prop`). GLB (and VRM for
   characters) are the only runtime model formats.
-- **Physics stays on Rapier.** Animations stay CC0 (Quaternius UAL, or our own from Blender); no Mixamo. Smoother motion: #76.
+- **Physics stays on Rapier.** Animations come from Quaternius UAL or our own from Blender (licences: Asset policy below); no Mixamo. Smoother motion: #76.
 - **Skills should interact** with each other, the ground and cover (#77). References are for mechanics only: our own arts, names and look.
 - **No classes: you are what you carry** (epic #79, `docs/COMBAT_DESIGN.md`). Weapon and gear decide the arts, mastery grows by use, timing beats
   spam. Five art slots + dodge + guard + Ultimate; perfect guard; katana, longsword, staff, runehands first; swap builds only out of combat.
@@ -69,7 +70,7 @@ the machine you are on. Don't assume the machine from an earlier session or from
 
 - **Check memory before starting helpers**, a Blender or model build, or a game window: `free -m`, and wait under 4000 MB available. One Blender, one group of
   game windows at a time. It holds for the session that takes over as well.
-- **Few helpers** (owner, 2027-01-02): never more than three at once, and only when the owner asks for that many. "As needed" means one, at most two. Each reads its whole context again with
+- **Few helpers** (owner, 2027-01-02): two or three as a rule, when the work splits into separate parts; four or five when the owner asks for it and memory allows. Each reads its whole context again with
   every step: three of them and the main session took 28 % of a 5-hour limit in ten minutes. Give a helper a narrow task and a short brief; start none above 80 % of the 5-hour limit.
 - **Not every agent sees another one's private memory.** Rules, decisions and state go into `aurelith-notes` (`WORKFLOW.md`, `NEXT.md`, `STATE.md`; `HELPERS.md` for helpers), and into this
   file or `docs/` when they are about the code.
@@ -87,19 +88,17 @@ The owner wants the work to run by itself. Don't stop to ask "shall I go on?".
 Still wait for a yes: whatever cannot be undone (deleting the owner's files, saves or history), costs money, touches other machines or accounts, and what the owner has kept for
 themselves. Today that is the numbers of the bought armours' stats (#295) and the king's family (#268, talk first).
 
-## Two agents (owner, 2026-12-30)
+## Two agents (owner, 2026-12-30; Astra paused since 2027-01-02)
 
-- **Claude** leads engineering, integration and releases and may hand out art tasks. **Astra** (OpenAI Codex, in the cloud) leads the look: identity, characters, creatures,
-  motion, effects, presentation. Who is on what, messages and the onboarding are in the private `aurelith-notes`: `coordination/`, `codex-onboarding/START_HERE.md`.
-- **Read `coordination/ACTIVE_WORK.md` and new `coordination/messages/` at the start of a session, before a merge and at its end**, and keep your own section true.
-- Astra works on `codex/<subject>` branches from a fresh `main` and pushes those; the machines, the worktrees and the release below are Claude's. A cloud machine has neither the
-  tailnet nor a graphics card: `AURELITH_GPU=software` for pictures; Claude runs the full checks on the card, merges and releases.
+- **Astra** (OpenAI Codex, in the cloud), the second agent, is paused: hand it nothing and don't wait for it. The owner makes turntables themselves.
+- When it works again it leads the look on `codex/<subject>` branches; engineering, integration and releases stay with **Claude**. The state of that work is in the private
+  `aurelith-notes`: `coordination/` (read it at the start of a session, before a merge and at its end) and `codex-onboarding/START_HERE.md`.
 - **Skills are shared**: `.agents/skills/<name>/SKILL.md`, linked from `.claude/skills/<name>`. Only `name` and `description` in the front matter, plain commands, no tool of one product.
 
 ## Where things are
 
 **The map of all modules is `docs/MODULE_MAP.md`: search it before touching a file** (`grep -n 'src/core/Wading' docs/MODULE_MAP.md`, or a word such as
-`lodestone`), never read it whole. Rows hold rules that are written nowhere else. New or changed modules get their row there in the same commit.
+`lodestone`), never read it whole. Rows hold rules that are written nowhere else. Whoever changes such a rule changes its row, in the same commit.
 
 | Area | Start at |
 | --- | --- |
@@ -133,18 +132,17 @@ themselves. Today that is the numbers of the bought armours' stats (#295) and th
 
 ## Agent protocol (applies to every AURELITH ticket)
 
-Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** first. Summary:
-
-1. **Branching.** Work in a worktree on a branch of its own, or on `main`, with small, focused commits (Conventional Commits: `feat(combat): …`, `fix(ui): …`). Reference this issue in the commit body (`Refs #N`, and `Closes #N` on the final commit). After every green milestone, not only at the end, bring it to the local `main` and push from there (Release flow, below). Never push a worktree's branch to `origin main`.
+1. **Branching.** Work in a worktree on a branch of its own, or on `main`, with small, focused commits. Reference this issue in the commit body (`Refs #N`, and `Closes #N` on the final commit). After every green milestone, not only at the end, bring it to the local `main` and push from there (Release flow, below).
 2. **Gates (all must pass before each push).** `npm run gates` runs the ones a change needs (below plus the feature checks its
    paths trigger); that is enough for a release (owner, 2026-12-30). `npm run gates -- --all --keep-going --polite` runs once a day, while the owner is not
    playing; what it finds is fixed at once or rolled back. When adding a check, add it to
    `scripts/lib/gateMap.ts` with the paths that trigger it.
+   - `npm run lint`: ESLint over `src/`, no errors.
    - `npm run build`: typecheck plus production build, zero TS errors.
    - `npm run test`: unit tests (Vitest).
    - `npm run smoke`: headless Playwright smoke test. It must report no console errors, and the game must reach `mode === 'playing'`.
    - Measure, don't assume, that FPS didn't regress. Use the perf HUD (`?debug=1`) or `npm run perf:tour`, and say which machine measured it (fps differs a lot between orion and WSLg). Budget: ≥ 60 fps at 1440×900 on the host GPU and ≥ 30 fps on a laptop iGPU. Note before/after numbers in the issue comment.
-3. **Visual verification.** Capture screenshots or a short clip with the Playwright scripts in `scripts/` (from #2). Commit them to `docs/shots/<issue-number>/` only if they are small (<300 KB each, JPEG/WebP). Always describe what you verified in the closing comment.
+3. **Visual verification.** Capture screenshots or a short clip with the Playwright scripts in `scripts/` (from #2). Commit them to `docs/shots/<issue-number>/`. Always describe what you verified in the closing comment.
 4. **Redeploy** (the owner plays from other devices). See `docs/DEPLOY.md`:
    - **Tailnet production on homelab**: follow the Release flow below; its last step is `scripts/deploy-release.sh`. The homelab pulls origin/main there, rebuilds the Docker image (nginx serving `dist/`) and checks `http://100.117.44.99:4180/` for the game. Don't deploy to sirius during the owner's k3s migration.
    - **The dev machine you're on** (orion or absolute; see Environment): `scripts/deploy.sh all` restarts the local preview (:4180, restart after every build: preview caches the file list) and Vite dev (:5173, HMR). Verify with `curl -sf http://127.0.0.1:4180/ | grep -q AURELITH` and the same for :5173. On orion other tailnet devices can play them directly; on absolute (WSL NAT) only that machine can.
@@ -154,9 +152,9 @@ Read `AGENTS.md` at the repo root first. If it doesn't exist yet, do **#1** firs
    - screenshots or paths
    - the deployed commit SHA
    - follow-ups you deliberately left out (open new issues for them, labelled `agent-ready` if fully specified)
-6. **Assets and licensing.** Only use **CC0 / public-domain / MIT** assets, unless the ticket explicitly allows CC-BY with attribution. Record every external file in `ASSETS.md` (source URL, author, license, date fetched). Never commit login-walled assets (Mixamo, Sketchfab downloads, Unity/Unreal store assets). Keep `public/assets/` lean: compress with gltf-transform (#4). No single asset file over 8 MB unless the ticket says otherwise.
+6. **Assets and licensing.** Follow the Asset policy below.
 7. **Don't break the game.** Keep save compatibility (`localStorage`), or migrate the save with a version bump. Keep every existing art, key binding and quest playable unless the ticket says to change it. If you must drop something, say so in the close-out.
-8. **When blocked** by a missing decision, choose the option that best matches the art direction ("sunlit painterly low-poly fantasy, golden hour forever" in `docs/ART_BIBLE.md`), document the choice in the issue and keep going. Don't stop and wait (Decide and go on, above).
+8. **When blocked** by a missing decision, choose the option that best matches the art direction (`docs/ART_BIBLE.md`, the newest direction wins), document the choice in the issue and keep going. Don't stop and wait (Decide and go on, above).
 
 ## Working on the look (owner, 2026-12-29)
 
@@ -177,7 +175,7 @@ The private repository `aurelith-notes` (beside this one, `~/personal/aurelith-n
   temporaries. Avoid array/string/geometry construction inside `update`; no `querySelector` per frame.
 - **Dispose what you create.** Geometries, materials, textures and render targets must be disposed
   when removed (`dispose()` on the owning module, tracked in `Game.disposers`).
-- **Strict TS, no `any`** except at the debug API boundary. Prefer discriminated unions and data
+- **Strict TS.** Prefer discriminated unions and data
   tables over `switch` chains for abilities, items and audio cues.
 - Match the existing style; keep changes surgical. Behaviour-preserving refactors get their own
   commits and must pass the smoke test before and after.
@@ -204,9 +202,9 @@ Afterwards the local `main`, `origin/main` and the live game are the same: `scri
 
 - **Every agent may release to the homelab without asking** (owner, 2026-12-27: "You don't need my manual verification … Just deploy there"). It holds for finished work whose
   checks (those the change needs) are green, and for this one command: `scripts/deploy-release.sh` (`--yes`, `--dry-run`, `status`, `rollback`), run from the main checkout. It does not hold for
-  sirius, for anything else on the homelab, or for force-pushes. `.claude/settings.json` allows the command for Claude Code; other agents go by this line. Tell the owner afterwards what is live.
+  sirius, for anything else on the homelab, or for force-pushes. Tell the owner afterwards what is live.
 - Don't release by hand (`git push` plus `scripts/deploy-homelab.sh`): the script is the way. If it stops, fix what it names; never work around it.
-- Never `git push origin HEAD:main` from a worktree, and never deploy what is not on the local `main`.
+- Never deploy what is not on the local `main`.
 - Several worktrees ready at once: merge them one after another, then push and deploy once. Leave out unfinished (`wip`) branches and name them.
 - The main checkout may hold uncommitted files of the owner's (screenshots in `docs/shots`). Never discard, stash or commit them. If they block a
   merge, copy them aside, restore only the blocking ones, merge, copy them back and compare checksums.
@@ -231,18 +229,15 @@ the repo). After changing a deploy script, the Dockerfile's last stage or `compo
 
 ## Asset policy
 
-**CC0, public domain and MIT (and Zlib/Apache-2.0 for code libraries) are welcome.** CC-BY 3.0 is
-allowed **only for UI icons** (e.g. game-icons.net) and must be credited in `ASSETS.md` and on the
-title-screen credits. Everything must match the art direction: sunlit painterly low-poly, golden
-hour, `docs/ART_BIBLE.md` palette. Procedural fallbacks remain mandatory: the game must boot with
-`public/assets/` absent.
-
-- Raw downloads live in `.cache/assets-src/` (gitignored); optimized outputs in `public/assets/`
-  are committed. Record every file (URL, author, license, date) in `ASSETS.md`.
-- Never commit login-walled or non-redistributable assets (Mixamo, Sketchfab, Sonniss raw files,
-  Unity/Unreal store packs).
-- Use `scripts/fetch-assets.sh` (manifest-driven) and `scripts/assets/optimize.ts` (#4). Keep files
-  under 8 MB each.
+- **Licences** (owner, 2027-01-02): what we make ourselves comes first, then **CC0 / public domain**. **MIT** (also Zlib and Apache-2.0 for code libraries) and **CC-BY, any
+  version, for every kind of asset** (models, textures, sounds, music, icons) are welcome. **Not NC** (no commercial use), **ND** (no changes) or **SA** (share alike, which asks
+  the same licence for what is built on it): ask the owner if one seems worth it.
+- Record every external file in `ASSETS.md` (source URL, author, licence, date fetched). **A CC-BY asset** gets its row in the same commit (title, author, link, licence with
+  version, what we changed), and its author is credited where players see it: the title screen's credits.
+- Never commit login-walled or non-redistributable assets (Mixamo, Sketchfab downloads, Sonniss raw files, Unity/Unreal store packs).
+- Everything matches the art direction (`docs/ART_BIBLE.md`). Procedural fallbacks remain mandatory: the game must boot with `public/assets/` absent.
+- Raw downloads live in `.cache/assets-src/` (gitignored); optimized outputs in `public/assets/` are committed. Use `scripts/fetch-assets.sh` (manifest-driven) and
+  `scripts/assets/optimize.ts` (#4), and keep `public/assets/` lean (gltf-transform).
 
 ## Verification
 

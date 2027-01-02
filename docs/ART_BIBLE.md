@@ -1,5 +1,7 @@
 # AURELITH — Art & Integration Bible
 
+The directions below are dated. Where two disagree, **the newest wins**.
+
 ## The fantasy
 A sun-drenched sacred valley surviving beneath the ruin of a celestial city. Golden hour, forever.
 The visual language is painterly, low-poly fantasy with soft atmospheric depth: deep viridian grass,
@@ -131,8 +133,8 @@ export class World {
 Requirements:
 - Three.js 0.187 only. Strict TypeScript.
 - Procedural visuals remain the base: vertex colours + flat shading + CanvasTexture. Curated **CC0 /
-  public-domain / MIT** models and textures are welcome when they match this bible; CC-BY 3.0 only
-  for UI icons with attribution. Every external file is recorded in `ASSETS.md`, and procedural
+  public-domain / MIT / CC-BY** models and textures are welcome when they match this bible (CC-BY with
+  its author credited; no NC, ND or SA licences). Every external file is recorded in `ASSETS.md`, and procedural
   fallbacks must keep the game playable if assets are missing.
 - Terrain plane ~220 × 220, 160+ segments. Painterly colour patches; invisible boundary mountains.
 - Sky dome shader with gradient + sun glow; layered cloud banks; birds; distant floating isles.

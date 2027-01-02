@@ -1,8 +1,8 @@
 # Asset sources (vetted 2026-12-04)
 
 Where AURELITH gets external models, animations, textures and audio, and how an agent can fetch
-each one **without logging in**. Policy: CC0, public domain or MIT only. CC-BY 3.0 is allowed for UI
-icons only, with credit. Record every committed file in [`ASSETS.md`](../ASSETS.md).
+each one **without logging in**. Policy: CC0, public domain, MIT or CC-BY (any version, any kind of
+asset, with the author credited); no NC, ND or SA licences. Record every committed file in [`ASSETS.md`](../ASSETS.md).
 
 ## How to fetch
 
