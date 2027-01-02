@@ -20,7 +20,7 @@ import dragon_parts as dp
 import forge as fo
 import grey as g
 import plume as pl
-from forge import PX, Suit, Tube, X, Y, Z, crease, curve, far_from, fold, mix, ridge, rings, smooth_line, step
+from forge import PX, Arches, Suit, Tube, X, Y, Z, crease, curve, far_from, fold, mix, ridge, rings, smooth_line, step
 from grey import around, drawn, front, side
 from plume import gold_line, golden, thread
 
@@ -806,13 +806,6 @@ def dressed(make):
     return new
 
 
-def thin_gold(c):
-    """Armour 4's tile, its gold half as wide."""
-    dp.tile_relief(c)
-    e = np.minimum(c.edge["u0"], c.edge["u1"])
-    c.mark["gold"] = c.mark["gold"] * step(0.005, 0.0038, e)
-
-
 def right_only(pieces):
     """Made on the left as all are, worn on the right alone: on the left the cape lies where they would be."""
     for q in pieces:
@@ -823,15 +816,18 @@ def right_only(pieces):
         q.size()
 
 
-right_only(dressed(lambda: dp.lames(suit, 0.86, (-5, 0, -3))))
-n = len(suit.pieces)
-dp.head(suit, (104, 166, 1110), 0.8, 42, 10, skip=("hook", "spine"))
-for q in suit.pieces[n:]:
-    if q.relief is dp.blade_relief:
-        q.relief = lambda c: (dp.blade_relief(c), c.mark.__setitem__("gold", c.mark["gold"] * step(0.45, 0.8, c.v)))
-for q in suit.pieces:
-    if q.name == "lame-scale":
-        q.relief = thin_gold
+# Steeper than armour 4's, for the open jaw lies close before it; the cap is one smooth plate, the lames have a seam or two.
+CAP = Arches([(0.0, (76, 131), (64, 158), 1066, 1170, 1.0, 1.0), (0.2, (90, 138), (66, 168), 1060, 1175, 0.95, 1.05), (0.45, (105, 154), (69, 180), 1054, 1180, 0.85, 1.15), (0.7, (119, 184), (74, 192), 1053, 1182, 0.8, 1.3), (0.9, (128, 216), (80, 202), 1056, 1180, 0.78, 1.45), (1.0, (133, 238), (85, 208), 1058, 1178, 0.76, 1.5)])
+SECOND = Arches([(0, (113, 204), (86, 210), 1076, 1164, 0.78, 1.4), (0.5, (127, 236), (92, 230), 1072, 1166, 0.76, 1.4), (1, (140, 268), (98, 248), 1070, 1165, 0.74, 1.4)], 86)
+THIRD = Arches([(0, (115, 238), (94, 240), 1080, 1160, 0.78, 1.3), (0.5, (127, 260), (101, 258), 1077, 1161, 0.76, 1.3), (1, (139, 286), (107, 272), 1075, 1160, 0.74, 1.3)], 86)
+PLATES = (
+    ("scale-cap", CAP, "/shoulder", 0.0, 0.006, ((0, 0.86), (0.07, 1.06), (0.14, 0.93), (0.3, 0.98), (0.5, 1.13), (0.7, 0.98), (0.86, 0.93), (0.93, 1.06), (1, 0.86)), (0.24, 0.76)),
+    ("scale-lame-2", SECOND, "", 0.0, 0.004, ((0, 0.86), (0.1, 1.02), (0.2, 0.92), (0.5, 1.12), (0.8, 0.92), (0.9, 1.02), (1, 0.86)), (0.3, 0.7)),
+    ("scale-lame-3", THIRD, "", 0.0, 0.004, ((0, 0.86), (0.1, 1.02), (0.2, 0.92), (0.5, 1.12), (0.8, 0.92), (0.9, 1.02), (1, 0.86)), (0.3, 0.7)),
+)
+right_only(dressed(lambda: dp.lames(suit, 0.88, (-5, 0, -3), plates=PLATES)))
+
+dp.head(suit, (106, 160, 1106), 0.9, 30, 8, skip=("crest", "frill"), gape=14)
 
 SKIRT = Tube([(300, 0, 58, 1031, 1128, 0.03), (318, 0, 66, 1030, 1134, 0.03), (330, 0, 69, 1030, 1139, 0.03), (345, 0, 75, 1029, 1146, 0.03), (365, 0, 84, 1026, 1154, 0.03), (385, 0, 92, 1024, 1161, 0.03), (405, 0, 99, 1023, 1166, 0.03), (430, 0, 105, 1022, 1169, 0.03), (460, 0, 111, 1021, 1171, 0.03), (485, 0, 114, 1021, 1172, 0.03), (520, 0, 116, 1021, 1173, 0.03)], mid=1094, back_wedge=0.02, box=0.84)
 APRON = [(22, 376), (0, 390), (37, 386), (22, 404), (0, 421), (37, 415), (22, 437), (0, 454)]
@@ -862,7 +858,7 @@ def brooch(at, size, turn, tilt):
     flip = np.array([1, 1, -1.0])
     gold = lambda c, seed: (golden(c, seed), c.__setattr__("col", mix(c.col, (40, 24, 18), 0.8 * np.clip(c.mark.get("dark", 0 * c.u), 0, 1))))
     parts = [("brooch-skull", dp.SKULL, [0, 0.15, 0.3, 0.42, 0.56, 0.72, 1], [0, 0.17, 0.33, 0.46, 0.56, 0.68, 0.82, 1], dp.skull_relief, 1.5), ("brooch-jaw", dp.JAW, [0, 0.3, 0.56, 1], [0, 0.3, 0.6, 0.8, 1], dp.jaw_relief, 1.2)]
-    parts += [(f"brooch-{n}-{i}", dp.blade([tuple(a + (b - a) * 0.6 for a, b in zip(q[0], e)) for e in q], w, t, leaf), [0, 0.25, 0.5, 0.75, 1], [0, 0.4, 0.75, 1], None, 1.0) for i, (n, q, w, t, leaf) in enumerate(dp.HORNS) if n in ("horn", "leaf") and i not in (4, 6)]
+    parts += [(f"brooch-{n}-{i}", dp.blade([tuple(a + (b - a) * 0.6 for a, b in zip(q[0], e)) for e in q], w, t, leaf), [0, 0.25, 0.5, 0.75, 1], [0, 0.4, 0.75, 1], None, 1.0) for i, (n, q, w, t, leaf) in enumerate(dp.HORNS) if i in (1, 5, 6, 7)]
     for name, P, nu, nv, relief, dense in parts:
         for side in (1, -1):
             suit.add(name + ("" if side > 0 else "-far"), "upperChest", lambda u, v, P=P, side=side: put(P(u, v) * (flip if side < 0 else 1)), nu, nv, mat="brass", relief=relief, paint=gold, lip=False, mirror=False, share=None if side > 0 else name, dense=dense, open_=0.35)
