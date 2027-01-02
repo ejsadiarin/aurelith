@@ -7,6 +7,17 @@ import sharp from 'sharp';
 import { HOUSES, roomData, toWorld, type Place } from '../src/world/kingdom/rooms';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, waitForPlaying } from './lib/harness';
 
+type P = [number, number, number];
+/** Goods from close by, in the room's own space: eye, aim. */
+const NEAR: Partial<Record<string, ReadonlyArray<[name: string, eye: P, aim: P]>>> = {
+  tavern: [['table', [-1.35, 1.72, 2.5], [-2.4, 0.9, 1.35]], ['bar', [0.75, 1.75, 0.1], [1.9, 1.15, -1.5]], ['casks', [0.3, 1.95, -1.9], [0.9, 1.25, -4.0]], ['rug', [-2.3, 1.9, 0.9], [-4.0, 0.12, -0.3]]],
+  cafe: [['near', [0.6, 1.9, -5.3], [1.5, 1.25, -6.6]], ['cups', [-0.3, 1.8, -5.75], [0.35, 1.45, -6.75]], ['shelf', [1.5, 2.05, -6.75], [1.45, 2.05, -7.9]], ['table', [3.95, 1.6, -5.75], [3.3, 1.08, -6.65]]],
+  baker: [['near', [0.3, 1.95, -4.1], [0.5, 1.25, -5.6]]],
+  tailor: [['near', [-3.0, 1.7, -3.2], [-4.6, 1.1, -3.5]], ['sleeve', [-3.5, 1.9, -2.9], [-4.6, 1.5, -3.45]], ['bolts', [-0.6, 1.9, -6.0], [-0.9, 1.7, -7.5]], ['rug', [1.3, 1.9, -3.9], [0.5, 0.34, -2.75]]],
+  jeweller: [['near', [0.4, 1.95, -4.6], [0.5, 1.15, -5.5]]],
+  flowers: [['near', [0.2, 1.9, -4.4], [0.9, 1.4, -5.8]], ['shelf', [-0.5, 1.95, -6.5], [-0.8, 1.75, -7.7]], ['pots', [-3.5, 1.75, -4.7], [-4.7, 1.3, -5.5]]],
+  smith: [['near', [4.3, 1.9, -3.3], [6.74, 1.35, -2.35]], ['rack', [4.3, 1.6, 3.3], [3.1, 0.95, 1.2]], ['suit', [5.5, 1.6, 3.5], [6.85, 1.15, 1.15]], ['tools', [-5.2, 1.9, -2.2], [-6.8, 1.85, -2.15]], ['wall', [3.9, 2.1, -3.3], [3.7, 1.95, -6.4]], ['bench', [0.7, 1.95, -3.9], [0.9, 1.6, -5.9]]],
+};
 const tag = process.argv[2] ?? 'now';
 const only = process.env.ONLY?.split(',');
 mkdirSync('.shots/rooms', { recursive: true });
@@ -34,10 +45,8 @@ for (const [piece, house] of Object.entries(HOUSES)) {
     ['in', () => go(x + 1, z1 - 1, y0 + 1), spot(x - 0.3, y0 + 1.75, z1 - 1.1), spot((x0 + x1) / 2, y0 + 1, z0 + 1)],
     ['left', () => go(x, z1 - 1.3, y0 + 1), spot(Math.min(x1 - 1, x + 3), y0 + 2, z1 - 0.9), spot(x0, y0 + 0.9, mid)],
   ];
-  // A counter or a shelf from where a customer stands.
-  const near: Partial<Record<string, [number[], number[]]>> = { baker: [[0.3, 1.95, -4.1], [0.5, 1.25, -5.6]], cafe: [[0.6, 1.9, -5.3], [1.5, 1.25, -6.6]], tailor: [[-3.0, 1.7, -3.2], [-4.6, 1.1, -3.5]], jeweller: [[0.4, 1.95, -4.6], [0.5, 1.15, -5.5]], flowers: [[0.2, 1.9, -4.4], [0.9, 1.4, -5.8]], smith: [[4.3, 1.9, -3.3], [6.74, 1.35, -2.35]] };
-  const close = near[house.kind];
-  if (close) views.push(['near', () => go(x, z1 - 1, y0 + 1), spot(...(close[0] as [number, number, number])), spot(...(close[1] as [number, number, number]))]);
+  // A counter, a table or a shelf from where a customer stands.
+  for (const [name, eye, aim] of NEAR[house.kind] ?? []) views.push([name, () => (eye[2] > z1 ? go(eye[0] + 2, eye[2] + 2.5, 0.6) : go(x, z1 - 1, y0 + 1)), spot(...eye), spot(...aim)]);
   for (const [name, set, eye, aim] of views) {
     if (process.env.VIEW && !process.env.VIEW.split(',').includes(name)) continue;
     await set();

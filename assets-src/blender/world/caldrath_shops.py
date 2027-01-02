@@ -680,27 +680,41 @@ def armour(s, x, y, z, deg=0.0, col=STEEL, cloth=c(0x9C2F3C)):
     s.merge(q, at(x, y, z, deg))
 
 
-def rack(s, x, y, z, long, deg=0.0, n=6):
-    """Swords in a row, their points up in a carved frame."""
+def rack(s, x, y, z, long, deg=0.0):
+    """Real blades in a row (caldrath_wares.py), points down, their guards between the pegs of a carved rail; the lower one is lined with hide."""
     q = Soup()
     h = long / 2
     if LITE:
         raw_stick(q, (0, 0, 0), (0, 0, 1.3), long, 0.3, OAK)
         return s.merge(q, at(x, y, z, deg))
+    import caldrath_wares as ware  # it draws on this file
+
     for sg in (-1, 1):
-        raw_stick(q, (sg * h, 0.12, 0), (sg * h, 0.0, 1.35), 0.09, 0.09, OAK)
-        raw_stick(q, (sg * h, -0.28, 0.04), (sg * h, 0.28, 0.04), 0.1, 0.08, OAK)
-        castle.horn(q, (sg * h, 0, 1.33), (sg, 0), 0.24, 0.05, IVORY, 0.5, 3)
-    for zz, yy in ((0.22, -0.05), (1.2, 0.0)):
-        raw_stick(q, (-h, yy, zz), (h, yy, zz), 0.16, 0.07, OAK_L)
-    for i in range(n):
-        px = -h + long * (i + 0.5) / n
-        L = (1.05, 1.25, 0.95)[i % 3]
-        m = np.eye(4)
-        m[:3, :3] = np.diag([1, 1, -1])
-        m[:3, 3] = (px, -0.1, 0.3 + L)
-        sword(q, m, L, grip=(c(0x5B2A2A), c(0x2C3A63), c(0x3C4A2C))[i % 3])
+        extrude(q, [(-0.3, 0), (0.3, 0), (0.3, 0.05), (0.2, 0.09), (0.09, 0.12), (-0.09, 0.12), (-0.2, 0.09), (-0.3, 0.05)], at(sg * h, 0, 0, 90), 0.09, OAK)
+        raw_box(q, sg * h - 0.045, sg * h + 0.045, -0.05, 0.05, 0.1, 1.27, OAK, 0.014)
+        for zz in (0.3, 1.0):
+            raw_box(q, sg * h - 0.052, sg * h + 0.052, -0.057, 0.057, zz, zz + 0.035, FORGED, 0)
+        castle.horn(q, (sg * h, 0, 1.25), (sg, 0), 0.24, 0.045, IVORY, 0.5, 5)
+        # A brace from post to rail.
+        raw_stick(q, (sg * (h - 0.04), 0.0, 0.92), (sg * (h - 0.24), 0.0, 1.13), 0.04, 0.05, OAK_L)
+    raw_box(q, -h, h, -0.1, 0.035, 1.13, 1.2, OAK_L, 0.014)
+    raw_box(q, -h, h, -0.14, 0.05, 0.13, 0.2, OAK_L, 0.014)
+    raw_box(q, -h + 0.06, h - 0.06, -0.12, 0.03, 0.2, 0.208, c(0x5B2A2A), 0)
+    kinds = ((ware.oath, 0.0), (ware.sabre, 0.0), (ware.flame, 0.03), (ware.eastern, 0.0), (ware.oath, 0.0), (ware.sabre, 0.0))
+    for i, (build, up) in enumerate(kinds):
+        px = -h + long * (i + 0.5) / len(kinds)
+        ware.put(q, build, ware.up(px, -0.125, 1.225 + up, 0, 1.0, 180 + (0.8, -1.2, 0.0, 1.5, -0.7, 1.0)[i]))
+        for e in (-0.045, 0.045):
+            tube(q, [(px + e, -0.08, 1.165), (px + e, -0.16, 1.17), (px + e, -0.175, 1.2)], 0.009, 5, FORGED)
     s.merge(q, at(x, y, z, deg))
+
+
+def shown(w, build, m, a=0.85):
+    """Goods behind a pane, in the light of its lamps."""
+    q = Soup()
+    build(q)
+    q.c = [np.concatenate([k[:, :3], np.full((len(k), 1), a, np.float32)], 1) for k in q.c]
+    w.merge(q, m)
 
 
 def wheel(s, x, y, z, r, lean=0.0):
@@ -863,18 +877,28 @@ def smith():
         pilaster(s, x, 0.0, F, 2.95, trade, GILT)
 
     def goods(s, w, a, b, y0, y1, z):
-        for i in range(5):
-            sword(w, at(a + (b - a) * (i + 0.5) / 5, y1 - 0.12, z + 0.38 - 0.06 * abs(i - 2)), 0.95 + 0.12 * (2 - abs(i - 2)), lit(0xC9D6EA, 0.82), lit(0xA33A46, 0.9))
-        for i, cc in enumerate((0xA83242, 0x35549C)):
-            shield(w, at(a + (b - a) * (0.24 + 0.52 * i), y0 + 0.4, z + 0.42), 0.56, lit(cc, 0.85), lit(0xE2AC47, 0.85), False)
         raw_box(w, a, b, y0 + 0.5, y1, z, z + 0.16, lit(0x7A2430, 0.85), 0.02)
-        raw_spin(w, [(0.13, 0), (0.17, 0.14), (0.16, 0.3), (0.09, 0.42), (0.001, 0.45)], 9, lit(0xB7C2D4, 0.85), ((a + b) / 2, y0 + 0.28, z))
-        for sg in (-1, 1):
-            castle.horn(w, ((a + b) / 2 + sg * 0.13, y0 + 0.28, z + 0.3), (sg, 0), 0.3, 0.045, lit(0xF3E6CC, 0.85), 0.6, 3)
+        if LITE:
+            return
+        import caldrath_wares as ware
+
+        for i, (build, low) in enumerate(((ware.oath, 0.46), (ware.eastern, 0.5), (ware.flame, 0.46), (ware.sabre, 0.46), (ware.oath, 0.46))):
+            shown(w, build, at(a + (b - a) * (i + 0.5) / 5, y1 - 0.14, z + low))
+        for i, field in enumerate((ware.CRIMSON, ware.AZURE)):
+            shown(w, lambda q: ware.kite(q, field), at(a + (b - a) * (0.2 + 0.6 * i), y0 + 0.44, z + 0.47, 0, 0.62))
+        raw_spin(w, [(0.1, 0), (0.11, 0.02), (0.03, 0.04), (0.03, 0.14)], 12, lit(0x6B4530, 0.85), ((a + b) / 2, y0 + 0.28, z))
+        shown(w, lambda q: ware.helm(q, 0, 0xC9D0DA, ware.GOLD), at((a + b) / 2, y0 + 0.28, z + 0.15))
+
+    def pride(s, w, a, b, y0, y1, z):
+        raw_box(w, a, b, y0 + 0.3, y1, z, z + 0.2, lit(0x7A2430, 0.85), 0.02)
+        if not LITE:
+            import caldrath_wares as ware
+
+            shown(w, ware.kite, at((a + b) / 2, y1 - 0.2, z + 0.86, 0, 1.15))
 
     window(s, w, P[0] + 0.12, P[1] - 0.12, 0.0, trade, GILT, goods, tints=[0xFFB04A, 0xE07A24])
     door(s, w, P[1] + 0.12, P[2] - 0.12, 0.0, trade, GILT, c(0x6E2B2A))
-    window(s, w, P[2] + 0.12, P[3] - 0.12, 0.0, trade, GILT, lambda s, w, a, b, y0, y1, z: (shield(w, at((a + b) / 2, y1 - 0.2, z + 0.9), 0.9, lit(0x9C2F3C, 0.85), lit(0xE2AC47, 0.85), True), raw_box(w, a, b, y0 + 0.3, y1, z, z + 0.2, lit(0x7A2430, 0.85), 0.02)), tints=[0xFFB04A, 0xE07A24], bars=1)
+    window(s, w, P[2] + 0.12, P[3] - 0.12, 0.0, trade, GILT, pride, tints=[0xFFB04A, 0xE07A24], bars=1)
     # The fascia's lower edge over the shop closes down to its windows.
     bx(s, mid, x1, -0.06, 1.25, 2.9, h, trade, 0.03, True)
     if not LITE:
@@ -906,9 +930,15 @@ def smith():
     upper(s, w, 14.8, 0.25, back, h + 0.7, h + 3.35, 4.6, [(-5.6, 1.15), (0.6, 1.15), (3.1, 1.5), (5.8, 1.1)], front=False, dormers=(-3.6, 3.6), seed=3, flowers=(ROSE, None))
     chimney(s, -2.8, 5.8, h + 3.0, h + 9.6, 1.9, 1.5)
     # Out in the street.
-    rack(s, 3.25, -1.3, 0.17, 1.9, 0, 6)
+    rack(s, 3.25, -1.3, 0.17, 1.9)
+    # Plain suits for eyes from afar: near by the real ones stand on these plinths (armourStand.ts), and `HOUSES` (rooms.ts) takes these out.
     armour(s, 1.35, -1.0, 0.17, -14)
-    armour(s, x1 - 0.55, -1.15, 0.17, 18, STEEL_D, c(0x2F4A86))
+    armour(s, 6.95, -1.2, 0.17, 18, STEEL_D, c(0x2F4A86))
+    if not LITE:
+        import caldrath_wares as ware
+
+        ware.harness(s, 1.35, -1.0, 0.17, -14, 0)
+        ware.harness(s, 6.95, -1.2, 0.17, 18, 1)
     grindstone(s, -6.4, -1.15, 0.17)
     # What one would walk through: barrels, wheels, the anvil, the work bench.
     hard(-5.35, -0.75, 0.17, 0.7, 0.7, 1.1)
@@ -919,10 +949,10 @@ def smith():
     if not LITE:
         cd.barrel(s, -5.35, -0.75, 1.0)
         for i in range(3):
-            sword(s, at(-5.35 + 0.12 * math.cos(i * 2.1), -0.75 + 0.12 * math.sin(i * 2.1), 0.45, i * 70) @ np.array([[1, 0, 0.1, 0], [0, 1, 0, 0], [-0.1, 0, 1, 0], [0, 0, 0, 1.0]]) @ np.diag([1, 1, -1, 1]) @ at(z=-0.9), 0.9)
+            ware.put(s, (ware.sabre, ware.oath, ware.eastern)[i], ware.up(-5.35 + 0.13 * math.cos(i * 2.1), -0.75 + 0.13 * math.sin(i * 2.1), 1.27, i * 70, 1.0, 174))
         for i, (px, r) in enumerate(((x0 + 0.27, 0.62), (x0 + 0.27, 0.45))):
             wheel(s, px + 0.1 + i * 0.5, -0.3 - 0.22 * i, 0.17 + r, r, -0.16)
-    planter(s, 6.62, -1.75, 1.3, 0.5, 0.5, VIOLET, 4)
+    planter(s, 6.18, -1.75, 0.7, 0.5, 0.5, VIOLET, 4)
     planter(s, -0.55, -1.75, 1.5, 0.5, 0.5, VIOLET, 5)
     for x, z in ((mid - 0.16, 2.3), (x0 + 0.3, 2.3), (x1 - 0.1, 2.15)):
         lamp(s, w, x, -0.02, z)

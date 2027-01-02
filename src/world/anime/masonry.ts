@@ -314,10 +314,21 @@ ${ROYAL_FLOOR}
         // Forged iron, lead, brass: beaten, a little rust where the rain stays.
         vec2 q = maWall + vMaP.zx * 0.4;
         float beat = maFbm(q * 27.0), rust = smoothstep(0.52, 0.72, maFbm(q * 5.0 + 9.0)) * step(max(maC.r, maC.g), 0.16);
+        vec3 maC0 = maC;
         maC *= 0.7 + 0.7 * beat;
         maC = mix(maC, vec3(0.16, 0.075, 0.04) * (0.7 + 0.6 * beat), rust * 0.45);
         maTilt = vec3(beat - 0.5, maNoise(q * 31.0) - 0.5, maNoise(q * 27.0 + 5.0) - 0.5) * 0.5 * exp(-maFar * 0.08);
         maRough = mix(0.34, 0.75, rust);
+        // Polished steel: drawn out lengthwise, and it has the sky in it, the street below, and the line where they meet.
+        float bright = smoothstep(0.2, 0.36, min(maC0.r, maC0.b)) * smoothstep(0.08, 0.0, maC0.r - maC0.b);
+        if (bright > 0.0) {
+          vec3 seen = reflect(-normalize(vViewPosition), normalize(vNormal)), sky = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+          float up = dot(seen, sky), lines = maNoise(vec2(dot(maWall, vec2(1.0, 0.05)) * 300.0, vMaP.y * 5.0));
+          vec3 glass = mix(vec3(0.42, 0.4, 0.4), vec3(0.98, 1.06, 1.16), smoothstep(-0.12, 0.3, up + 0.1 * (beat - 0.5)));
+          maC = mix(maC, maC0 * glass * (0.92 + 0.16 * lines * exp(-maFar * 0.1)), bright);
+          maTilt *= 1.0 - 0.8 * bright;
+          maRough = mix(maRough, 0.26, bright);
+        }
       }
 #endif
       maC *= 0.93 + 0.14 * maFbm(maWall * 1.3 + vMaP.y);
@@ -386,6 +397,6 @@ export function masonry(kind: keyof typeof KINDS, flood = false): THREE.MeshStan
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= diffuseColor.rgb * mix(1.0, maFires(vMaP, vMaN), maFlood);' + (ways ? '\n  totalEmissiveRadiance += vec3(0.13, 0.08, 0.034) * maGlint;' : '') + (hall ? '\n  totalEmissiveRadiance += maShine;' : ''))
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n  normal = normalize(normal + ${ways ? '(viewMatrix * vec4(maTilt, 0.0)).xyz' : 'maTilt'});`);
   };
-  material.customProgramCacheKey = () => `aurelith-masonry-20${ways ? '-ways' : hall ? '-hall' : ''}`;
+  material.customProgramCacheKey = () => `aurelith-masonry-21${ways ? '-ways' : hall ? '-hall' : ''}`;
   return material;
 }

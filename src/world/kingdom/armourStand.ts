@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { AssetLoader } from '../../assets/AssetLoader';
-import { armourMaterial, armourTexture, type ArmourLight } from '../../visuals/armour/armourLook';
+import { armourMaterial, armourTexture, SCENE_LIGHT, type ArmourLight } from '../../visuals/armour/armourLook';
 import { roomNow } from './roomLook';
 import { roomData, type RoomKind } from './rooms';
 
@@ -12,6 +12,8 @@ interface Stand {
   at: [x: number, y: number, z: number];
   turn: number;
   scale: number;
+  /** Before the door: the sun falls on it, not the room's lamps. */
+  outside?: true;
 }
 
 /** On the plinths caldrath_rooms.py sets down for them (`smith`), by the wall (#295): plain grey plate, the blue plume beside it, the horned dragon before the back wall. */
@@ -20,6 +22,9 @@ const STANDS: readonly Stand[] = [
   { room: 'smith', suit: 'plume', at: [6.74, 0.44, -3.75], turn: (-72 * Math.PI) / 180, scale: 0.94 },
   // His masterpiece, on a step of its own, facing whoever comes in.
   { room: 'smith', suit: 'horns', at: [5.85, 0.59, -5.74], turn: 0, scale: 0.94 },
+  // In the street, to both sides of his door (`smith`, caldrath_shops.py).
+  { room: 'smith', suit: 'grey', at: [1.35, 0.27, 1.0], turn: (-14 * Math.PI) / 180, scale: 0.94, outside: true },
+  { room: 'smith', suit: 'plume', at: [6.95, 0.27, 1.2], turn: (18 * Math.PI) / 180, scale: 0.94, outside: true },
 ];
 
 /** What reaches a suit from a room's own lamps, fires and windows (rooms.json), as its walls have it: numbers, no lights of three's. */
@@ -58,7 +63,7 @@ vec3 armourLight(vec3 p, vec3 n) {
 /** The suits that stand in Caldrath's shops, each in its room's space. They come after the rooms; until then their plinths are empty. */
 export async function armourStands(assets: AssetLoader): Promise<Array<{ room: RoomKind; group: THREE.Group }>> {
   const out: Array<{ room: RoomKind; group: THREE.Group }> = [];
-  for (const { room, suit, at, turn, scale } of STANDS) {
+  for (const { room, suit, at, turn, scale, outside } of STANDS) {
     const id = `armour-${suit}`;
     const [gltf, color, normal, orm] = await Promise.all([assets.load<GLTF>(id), assets.load<THREE.Texture>(`${id}-color`), assets.load<THREE.Texture>(`${id}-normal`), assets.load<THREE.Texture>(`${id}-orm`)]);
     if (!gltf || !color || !normal || !orm) continue;
@@ -73,7 +78,9 @@ export async function armourStands(assets: AssetLoader): Promise<Array<{ room: R
     const maps = { color: armourTexture(color, true), normal: armourTexture(normal, false), orm: armourTexture(orm, false) };
     body.traverse((o) => {
       const mesh = o as THREE.Mesh;
-      if (mesh.isMesh) mesh.material = armourMaterial(maps, lampsOf(room), 2.5, mesh.matrixWorld);
+      if (!mesh.isMesh) return;
+      mesh.material = outside ? armourMaterial(maps, SCENE_LIGHT, 1.6) : armourMaterial(maps, lampsOf(room), 2.5, mesh.matrixWorld);
+      mesh.castShadow = mesh.receiveShadow = outside === true;
     });
     out.push({ room, group });
   }

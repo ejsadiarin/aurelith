@@ -149,11 +149,11 @@ export const ASSETS: readonly AssetEntry[] = [
   // Caldrath (#265): assets-src/blender/world/caldrath.py.
   { id: 'world-caldrath', url: 'assets/world/caldrath.glb', kind: 'gltf', group: 'lazy', bytes: 3265564 },
   { id: 'world-caldrath-castle', url: 'assets/world/caldrath-castle.glb', kind: 'gltf', group: 'lazy', bytes: 5810072 },
-  { id: 'world-caldrath-market', url: 'assets/world/caldrath-market.glb', kind: 'gltf', group: 'lazy', bytes: 1135760 },
+  { id: 'world-caldrath-market', url: 'assets/world/caldrath-market.glb', kind: 'gltf', group: 'lazy', bytes: 1220636 },
   { id: 'world-caldrath-dragon', url: 'assets/world/caldrath-dragon.glb', kind: 'gltf', group: 'lazy', bytes: 439564 },
   { id: 'world-caldrath-way', url: 'assets/world/caldrath-way.glb', kind: 'gltf', group: 'lazy', bytes: 803688 },
   // Its rooms (#286): assets-src/blender/world/caldrath_rooms.py.
-  { id: 'world-caldrath-rooms', url: 'assets/world/caldrath-rooms.glb', kind: 'gltf', group: 'lazy', bytes: 2530956 },
+  { id: 'world-caldrath-rooms', url: 'assets/world/caldrath-rooms.glb', kind: 'gltf', group: 'lazy', bytes: 2955436 },
   // Suits of armour (#295): assets-src/blender/armour, scripts/assets/build-armour.ts.
   { id: 'armour-grey', url: 'assets/models/armour/grey.glb', kind: 'gltf', group: 'lazy', bytes: 209740 },
   { id: 'armour-grey-color', url: 'assets/models/armour/grey-color.webp', kind: 'texture', group: 'lazy', bytes: 276300 },

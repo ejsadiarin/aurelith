@@ -66,7 +66,9 @@ export const HOUSES: Readonly<Record<string, House>> = {
   'cd-shop-tailor': shop('tailor', 0.5),
   'cd-shop-jeweller': shop('jeweller', -2),
   // The hall with the forge, and the shop beside it.
-  'cd-shop-smith': { ...shop('smith', 5.2, 0.62), open: true, hollow: [[-6.849, 0.3, -6.099, 1.849, 4.049, -0.56], [2.05, 0.3, -6.45, 7.22, 3.95, -1.41]], boom: 4.2 },
+  'cd-shop-smith': { ...shop('smith', 5.2, 0.62), open: true, hollow: [[-6.849, 0.3, -6.099, 1.849, 4.049, -0.56], [2.05, 0.3, -6.45, 7.22, 3.95, -1.41],
+    // The plain suits in the street: who is near sees real ones on their plinths (armourStand.ts).
+    [0.8, 0.272, 0.6, 1.9, 2.5, 1.5], [6.4, 0.272, 0.75, 7.5, 2.5, 1.7]], boom: 4.2 },
 };
 
 /** The outline of a doorway, against the clock from its left foot. */
