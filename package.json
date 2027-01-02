@@ -72,6 +72,7 @@
     "armour:check": "tsx scripts/armour-check.ts",
     "smith:check": "tsx scripts/smith-check.ts",
     "dragon:check": "tsx scripts/dragon-watch.ts",
+    "crosshair:check": "tsx scripts/crosshair-check.ts",
     "camera:check": "tsx scripts/camera-check.ts",
     "footing:check": "tsx scripts/footing-check.ts",
     "fracture:check": "tsx scripts/fracture-check.ts",

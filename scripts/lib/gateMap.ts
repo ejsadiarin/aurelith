@@ -315,6 +315,14 @@ export const GATES: readonly Gate[] = [
     env: { NOFILM: '1' },
   },
   {
+    // #305, #306: the crosshair of the Training Grounds aims, comes, goes and gives the mouse back; the tuning hub's dials.
+    id: 'crosshair',
+    script: 'crosshair:check',
+    triggers: ['src/core/CrosshairMode.ts', 'src/game/crosshair.ts', 'src/core/TrainingMode.ts', 'src/core/InputController.ts', 'src/core/CameraDirector.ts', 'src/core/ActionVerbs.ts', 'src/core/KeyboardCapture.ts', 'src/training/dials.ts', 'src/training/TuningPanel.ts', 'src/combat/feel.ts', 'src/ui/tuning.css', 'scripts/crosshair-check.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
     // #68: pitch, zoom to the face, walls, close-ups that ease back for a fight.
     id: 'camera',
     script: 'camera:check',

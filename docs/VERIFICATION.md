@@ -223,6 +223,13 @@ Which checks a change needs: `npm run gates -- --base origin/main --dry-run`. A 
 - The mouse outside a fight (#244, #246): `npm run hand:check` (production preview, real buttons): a left click on somebody some way off
   walks there and talks, on nothing it does not swing, near an enemy it strikes; middle click with nobody there locks the view behind the
   hero at a distance of its own (#249: the wheel still zooms, also in a turn; let go, the old distance is back; a dash swings it round and the key held keeps its way); a right click marks an enemy, a right drag does not.
+- Crosshair and tuning hub (#305, #306): `npm run crosshair:check` (production preview, Training Grounds, real keys and clicks, fixed steps):
+  on with an enemy near, the hero low and left of the middle; with a dummy marked beside the aim a Zoltraak 10° off misses, one on it
+  hits and passes under the crosshair, the katana's blow, Moonfang, Flashcut and the evade go along it (within 4°); A runs sideways facing
+  the aim; Alt, a panel and Esc give the mouse back; off 3 s after the last enemy with the old camera; never outside the Grounds; a slider moved
+  in the fight moves the camera, and every dial is back after leaving. `CROSSHAIR_SHOTS=.shots` takes pictures. Every other check plays with
+  the cursor: `openGame` adds `crosshair=off`. `__a.crosshair.{state,mode,pretend,move}`, `__a.tuning.{turn,flip,read,report}`.
+  `tests/crosshair.test.ts`, `tests/dials.test.ts`.
 - Camera (#68): `npm run camera:check` (production preview, GPU, Training Grounds, real right-drags and wheel, fixed steps): pitch
   −20°…80° (invert Y), the angle stays through walking and click-to-move (once dragged, the run no longer re-centres it), wheel
   16 → 0.9 m eased with finer steps close up, the head ≈ 58 % of the height at the face (fov 30°), wheel zoom while locked, a lock /
