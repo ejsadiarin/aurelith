@@ -184,25 +184,50 @@ export class Drill extends BonePose {
     this.begin(this.model);
   }
 
-  /** The walk made a march: the trunk upright and still, the right arm straight, measured, against its leg. */
-  march(): void {
+  /** How much higher the hips may be in a walk so that its legs are all but straight and every sole that carries stays where it is. */
+  riseOf(clip: THREE.AnimationClip, steps: number): number {
+    let rise = Infinity;
+    for (let i = 0; i <= steps; i++) {
+      this.toBind(null);
+      this.play(clip, i);
+      for (const side of ['l', 'r'] as const) {
+        const [hip, knee, foot] = [`thigh_${side}`, `calf_${side}`, `foot_${side}`].map((n) => this.at(n, new THREE.Vector3()));
+        if (foot.y > this.soles + 0.06) continue;
+        const long = (hip.distanceTo(knee) + knee.distanceTo(foot)) * 0.997;
+        rise = Math.min(rise, Math.sqrt(Math.max(0, long * long - (hip.x - foot.x) ** 2 - (hip.z - foot.z) ** 2)) - (hip.y - foot.y));
+      }
+    }
+    return THREE.MathUtils.clamp(rise, 0, 0.06);
+  }
+
+  /**
+   * The walk made a march: hips higher, so the legs are straighter; the trunk upright and still, the right arm straight, measured,
+   * against its leg. The feet go exactly where the walk sets them: what touches the ground must not slide.
+   */
+  march(rise: number): void {
+    const feet = (['l', 'r'] as const).map((side) => ({ side, at: this.at(`foot_${side}`, new THREE.Vector3()), turn: this.bones.get(`foot_${side}`)!.getWorldQuaternion(new THREE.Quaternion()) }));
     for (const name of ['spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head']) this.bones.get(name)?.quaternion.slerp(_q.identity(), 0.7);
     for (const side of ['l', 'r']) for (const name of ['clavicle', 'upperarm', 'lowerarm', 'hand']) this.bones.get(`${name}_${side}`)?.quaternion.identity();
+    const hips = this.bones.get('pelvis') as THREE.Bone;
+    hips.updateWorldMatrix(true, false);
+    hips.position.copy((hips.parent as THREE.Object3D).worldToLocal(hips.getWorldPosition(_a).add(_b.set(0, rise, 0))));
     this.begin(this.model);
     this.seat({ turns: { spine_02: [-0.03, 0, 0], spine_03: [-0.05, 0, 0], neck_01: [0.05, 0, 0] }, limbs: {} });
-    // The leg that lands is all but straight.
-    for (const side of ['l', 'r'] as const) {
-      const thigh = this.at(`calf_${side}`, _a).sub(this.at(`thigh_${side}`, _b)).normalize();
-      const fore = Math.atan2(thigh.z, -thigh.y);
-      const calf = this.at(`foot_${side}`, _b).sub(this.at(`calf_${side}`, _c)).normalize();
-      const k = 0.45 * smooth(0.12, 0.4, fore);
-      if (k > 0) {
-        const foot = this.bones.get(`foot_${side}`) as THREE.Bone;
-        const keep = foot.getWorldQuaternion(new THREE.Quaternion());
-        this.aim(`calf_${side}`, `foot_${side}`, calf.lerp(thigh, k), 1);
-        setWorld(foot, keep);
-        foot.updateWorldMatrix(false, true);
+    for (const { side, at, turn } of feet) {
+      // The leg that swings is stretched once it is ahead of the body; the closer to the ground, the less, and never lower than the walk has it.
+      const hip = this.at(`thigh_${side}`, new THREE.Vector3());
+      const air = smooth(0.02, 0.1, at.y - this.soles) * smooth(0.12, 0.38, at.z - hip.z);
+      if (air > 0) {
+        const knee = this.at(`calf_${side}`, new THREE.Vector3());
+        const calf = at.clone().sub(knee);
+        const low = at.y;
+        at.copy(knee).addScaledVector(calf.clone().normalize().lerp(knee.clone().sub(hip).normalize(), 0.45 * air).normalize(), calf.length());
+        at.y = Math.max(at.y, low);
       }
+      this.reach(`thigh_${side}`, `calf_${side}`, `foot_${side}`, at, _e.set(0, 0, 1));
+      const foot = this.bones.get(`foot_${side}`) as THREE.Bone;
+      setWorld(foot, turn);
+      foot.updateWorldMatrix(false, true);
     }
     const leg = this.at('calf_l', new THREE.Vector3()).sub(this.at('thigh_l', _b));
     const swing = Math.sin(Math.atan2(leg.z, -leg.y)) * 0.95;
@@ -332,10 +357,11 @@ export function guardClips(model: THREE.Object3D, bones: ReadonlyMap<string, THR
   const step = clips.get(walk);
   if (!step) return;
   const steps = step.tracks[0].times.length - 1;
+  const rise = drill.riseOf(step, steps);
   record(MARCH, step.duration, steps, (t) => {
     drill.toBind(null);
     drill.play(step, Math.round((t / step.duration) * steps));
-    drill.march();
+    drill.march(rise);
     resting(drill);
   });
   drill.toBind(null);

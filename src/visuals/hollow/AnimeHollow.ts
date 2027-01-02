@@ -349,7 +349,7 @@ export class AnimeHollow {
 
   /** #283: those who march in step are set to their place in it, not left to run. */
   step(phase: number): void {
-    if (this.base && this.baseName === this.walks) this.base.time = (phase - Math.floor(phase)) * this.base.getClip().duration;
+    if (this.base && this.baseName === (this.walks ?? this.template.spec.moves.walk)) this.base.time = (phase - Math.floor(phase)) * this.base.getClip().duration;
   }
 
   /** #283: the head turns to somebody (a point in the world), as far as a neck goes; null: back to its duty. */

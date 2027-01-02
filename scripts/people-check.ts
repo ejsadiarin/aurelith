@@ -15,7 +15,7 @@ const check = (ok: boolean, text: string): void => {
 const preview = process.env.SMOKE_URL ? null : await startPreview();
 const url = process.env.SMOKE_URL ?? preview!.url;
 const browser = await launchChromium();
-type State = { people: number; bodies: number; drawn: number[]; near: Array<{ who: string; x: number; z: number; far: number; moving: boolean; yaw: number }>; walker: { x: number; z: number; yaw: number } | null; dressing: Record<string, number> };
+type State = { cadence: Record<string, number>; people: number; bodies: number; drawn: number[]; near: Array<{ who: string; x: number; z: number; far: number; moving: boolean; yaw: number }>; walker: { x: number; z: number; yaw: number } | null; dressing: Record<string, number> };
 try {
   mkdirSync('.shots/people', { recursive: true });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -34,6 +34,9 @@ try {
   await step(120);
   const s = (await state())!;
   check(s.bodies >= 3 && s.drawn[0] + s.drawn[1] > 12, `the market is full: ${s.bodies} near, ${s.drawn[0] + s.drawn[1]} farther off`);
+  // #283: a march once took 42 steps a minute: the feet slid over half the way.
+  const slow = Object.entries(s.cadence).filter(([, n]) => n < 80 || n > 135);
+  check(slow.length === 0, `feet keep up with the way: ${Object.entries(s.cadence).map(([who, n]) => `${who} ${n.toFixed(0)}`).join(', ')} steps a minute`);
 
   // Up to somebody who stands, and a word with them. Beside a dog the key pets the dog: then on to the next.
   const standing = s.near.filter((p) => !p.moving);

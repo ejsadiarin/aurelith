@@ -337,7 +337,8 @@ export class Crowd {
       const clip = person.drills && soul.held <= 0 && drill ? body.clipLength(drill) : 0;
       if (person.watch) this.attend(soul, body, dt, hero);
       else body.present(clip > 0 ? drill! : null, clip > 0 ? this.stroke(clip) : 0, 0.15);
-      if (person.march && now.moving && cast) body.step(this.phaseOf(soul, cast));
+      // By the metres walked: a foot on the ground stays where it is, also while they set out and stop.
+      if (now.moving && cast) body.step(this.phaseOf(soul, cast));
       body.update(dt, elapsed, { moving: now.moving, speed: now.moving ? paceOf(person) : 0, distance: soul.far });
     }
   }
@@ -681,7 +682,7 @@ export class Crowd {
   }
 
   /** For checks: who is near, how many are drawn, and the triangles of the light drawings. */
-  state(): { clock: number; inside: number; people: number; bodies: number; drawn: number[]; triangles: Record<string, number[]>; near: Array<{ who: Who; x: number; z: number; far: number; moving: boolean; yaw: number }>; walker: { x: number; z: number; yaw: number } | null; dressing: Record<string, number> } {
+  state(): { clock: number; cadence: Record<string, number>; inside: number; people: number; bodies: number; drawn: number[]; triangles: Record<string, number[]>; near: Array<{ who: Who; x: number; z: number; far: number; moving: boolean; yaw: number }>; walker: { x: number; z: number; yaw: number } | null; dressing: Record<string, number> } {
     const drawn = [0, 0];
     const walker = this.souls.filter((s) => s.now.moving && s.abroad).sort((a, b) => a.far - b.far)[0]?.now;
     const triangles: Record<string, number[]> = {};
@@ -689,7 +690,10 @@ export class Crowd {
       triangles[who] = drawings.map((d) => (d.mesh.geometry.index?.count ?? 0) / 3);
       drawings.forEach((d, i) => (drawn[i] += d.used));
     }
-    return { clock: this.clock, inside: this.within === null ? 0 : (this.lodgers.get(this.within) ?? []).filter((s) => s.abroad).length, people: this.souls.length, bodies: this.near.length, drawn, triangles, near: this.near.map(({ id, person, now, far, y }) => ({ id, who: person.who, y, calls: person.calls?.room ?? null, x: now.x, z: now.z, far, moving: now.moving, yaw: now.yaw })), walker: walker ? { x: walker.x, z: walker.z, yaw: walker.yaw } : null, dressing: Object.fromEntries(this.took) };
+    // Steps a minute at a walk of 1.25 m/s. Too few: they slide.
+    const cadence: Record<string, number> = {};
+    for (const [who, c] of this.cast) cadence[who] = (120 * MARCH_PACE) / (c.template.spec.moves.watch ? c.march : c.stride);
+    return { clock: this.clock, cadence, inside: this.within === null ? 0 : (this.lodgers.get(this.within) ?? []).filter((s) => s.abroad).length, people: this.souls.length, bodies: this.near.length, drawn, triangles, near: this.near.map(({ id, person, now, far, y }) => ({ id, who: person.who, y, calls: person.calls?.room ?? null, x: now.x, z: now.z, far, moving: now.moving, yaw: now.yaw })), walker: walker ? { x: walker.x, z: walker.z, yaw: walker.yaw } : null, dressing: Object.fromEntries(this.took) };
   }
 
   dispose(): void {

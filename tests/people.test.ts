@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { momentOf, outNow, type Moment } from '../src/world/kingdom/people';
+import { momentOf, outNow, wayTime, type Moment } from '../src/world/kingdom/people';
 import { voiceOf } from '../src/world/kingdom/voices';
 import { kingdomPlan } from '../src/world/kingdom/plan';
 import { Terrain, VALLEY_LAYOUT } from '../src/world/Terrain';
@@ -41,7 +41,7 @@ describe("Caldrath's people (#266)", () => {
     const [a, b] = [at(), at()];
     for (const p of people.filter((q) => q.walk).slice(0, 60)) {
       const { walk: w } = p;
-      const round = 2 * (w!.sums[w!.sums.length - 1] / w!.speed + w!.pause);
+      const round = 2 * (wayTime(w!.sums[w!.sums.length - 1], w!.speed) + w!.pause);
       momentOf(p, 0, a);
       for (let t = 0.1; t < round + 1; t += 0.1) {
         momentOf(p, t, b);

@@ -111,6 +111,19 @@ export function walkOf(pts: P2[], speed: number, pause: number, from: number): W
 }
 
 const TURN = 1.1;
+/** Seconds in which somebody comes up to their pace, and in which they stop. */
+const EASE = 0.7;
+/** How long a way of `long` metres takes. */
+export const wayTime = (long: number, speed: number): number => long / speed + EASE;
+/** Metres walked `t` seconds after setting out. */
+function walked(t: number, long: number, speed: number): number {
+  const left = wayTime(long, speed) - t;
+  if (t <= 0) return 0;
+  if (left <= 0) return long;
+  // A way too short for both is one swing from end to end.
+  if (long < speed * EASE) return long * (0.5 - 0.5 * Math.cos((Math.PI * t) / (t + left)));
+  return t < EASE ? (speed * t * t) / (2 * EASE) : left < EASE ? long - (speed * left * left) / (2 * EASE) : speed * (t - EASE / 2);
+}
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 function along(w: Pick<Walk, 'pts' | 'sums'>, s: number, out: Moment): void {
@@ -145,15 +158,15 @@ function onDuty({ round, marches, salutes }: Duty, t: number, out: Moment): Mome
   const m = before ? marches[marches.length - 1] : marches[i];
   const since = before ? time + round - m.at : time - m.at;
   const long = m.sums[m.sums.length - 1];
-  const gone = Math.min(long, since * MARCH_PACE);
+  const gone = walked(since, long, MARCH_PACE);
   along(m, gone, out);
   out.gone = m.gone + gone;
-  out.moving = gone < long;
+  out.moving = since < wayTime(long, MARCH_PACE);
   out.salute = Infinity;
   for (const s of salutes) if (time >= s) out.salute = time - s;
   if (out.moving) return out;
   const came = out.yaw;
-  const stands = came + wrap(m.face - came) * Math.min(1, (since - long / MARCH_PACE) / TURN);
+  const stands = came + wrap(m.face - came) * Math.min(1, (since - wayTime(long, MARCH_PACE)) / TURN);
   // They turn toward their next way just before they take it.
   const next = before ? marches[0] : marches[(i + 1) % marches.length];
   const left = next.at - time + (next.at < time ? round : 0);
@@ -175,13 +188,13 @@ export function momentOf(p: Person, t: number, out: Moment): Moment {
   }
   const w = p.walk;
   const long = w.sums[w.sums.length - 1];
-  const leg = long / w.speed;
+  const leg = wayTime(long, w.speed);
   const rest = w.rest ?? w.pause;
   const round = 2 * leg + w.pause + rest;
   const time = (((t + w.from) % round) + round) % round;
   const back = time >= leg + w.pause;
   const at = back ? time - leg - w.pause : time;
-  const gone = Math.min(long, at * w.speed);
+  const gone = walked(at, long, w.speed);
   along(w, back ? long - gone : gone, out);
   if (back) out.yaw += Math.PI;
   out.gone = gone;

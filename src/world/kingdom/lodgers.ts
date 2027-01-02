@@ -1,6 +1,6 @@
 import { SEAT, type RoomPose } from '../../visuals/hollow/roomClips';
 import { mulberry32 } from '../noise';
-import { clearOf, walkOf, type Person, type Role, type Who } from './people';
+import { clearOf, walkOf, wayTime, type Person, type Role, type Who } from './people';
 import type { Stand } from './plan';
 import { roomData, toWorld, type Place, type RoomKind } from './rooms';
 
@@ -81,7 +81,7 @@ export function lodgers(places: readonly Place[], city: readonly Stand[] = []): 
         const options = [7.5, 6.3, 5.2, 4.1, 3].map((far) => wayIn(p, spot, side, far, i * 0.9).map(([x, z]): [number, number] => toWorld(p, x, z)));
         const way = options.find(([from, by]) => [0, 0.25, 0.5, 0.75, 1].every((k) => clear(from[0] + (by[0] - from[0]) * k, from[1] + (by[1] - from[1]) * k))) ?? options[options.length - 1];
         const walk = walkOf(way, CALL.pace, CALL.looks, 0);
-        const round = (2 * walk.sums[walk.sums.length - 1]) / walk.speed + CALL.looks + CALL.away;
+        const round = 2 * wayTime(walk.sums[walk.sums.length - 1], walk.speed) + CALL.looks + CALL.away;
         Object.assign(walk, { rest: CALL.away, face: p.yaw + spot[3], from: start + (turn * round) / 2 });
         const { door } = p.house;
         const [x, z] = toWorld(p, door!.x, door!.back);

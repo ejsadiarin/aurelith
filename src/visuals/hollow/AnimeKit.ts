@@ -524,9 +524,10 @@ function paceOf(model: THREE.Object3D, bones: Map<string, THREE.Bone>, clip: THR
   const { at, dt } = path(model, bones, clip, ['ball_l', 'ball_r']);
   const speeds: number[] = [];
   for (const foot of at) {
-    const low = Math.min(...foot.map((p) => p.y));
+    // Down is where it is for the longest: one frame that dips below the ground must not count as the ground.
+    const low = [...foot].map((p) => p.y).sort((a, b) => a - b)[Math.floor(foot.length * 0.2)];
     for (let i = 1; i < foot.length; i++) {
-      if (foot[i].y > low + 0.025 || foot[i - 1].y > low + 0.025) continue;
+      if (foot[i].y > low + 0.02 || foot[i - 1].y > low + 0.02) continue;
       speeds.push(Math.hypot(foot[i].x - foot[i - 1].x, foot[i].z - foot[i - 1].z) / dt);
     }
   }
