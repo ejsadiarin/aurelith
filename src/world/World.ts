@@ -748,6 +748,16 @@ export class World {
     return capital.group;
   }
 
+  /** #282: who hears the castle's gate. */
+  onRoyalGate(heard: (at: THREE.Vector3, what: 'open' | 'close' | 'shut') => void): void {
+    if (this.raised) this.raised.royal.onGate = heard;
+  }
+
+  /** #282: the castle's gate, and what is drawn for its sake. */
+  royalHall(): ReturnType<CapitalScene['royal']['state']> | null {
+    return this.capital?.royal.state() ?? null;
+  }
+
   /** Its programs are built: into the picture with it. */
   showCapital(): void {
     if (this.gateway) this.group.add(this.gateway);
@@ -2006,6 +2016,7 @@ export class World {
       this.capital.royal.passed += dt;
       this.capital.tend(elapsed);
       this.capital.royal.hero.copy(focus);
+      if (this.zoneId === 'valley') this.capital.royal.tend(dt, focus);
     }
     // #139: no weather in the Training Grounds, in the Hollow Court or while a boss is up.
     weather.step(dt, this.zoneId === 'valley' && this.dread < 0.01 && mood.courtTo === 0);
@@ -2223,8 +2234,17 @@ export class World {
     camera.getWorldPosition(this.seenAt);
     this.showKingdom();
     if (!this.capital?.group.parent) return;
-    this.capital.field.cull(this.seenAt, this.seen, this.sun.shadow.getFrustum());
-    this.capital.royal.update(this.seenAt);
+    const { royal, field, boats } = this.capital;
+    royal.update(this.seenAt);
+    // #282: behind its shut gate nobody sees the city, and nobody in the city the hall.
+    const out = !royal.enclosed;
+    this.kingdom.visible = field.group.visible = boats.group.visible = out;
+    if (this.citizens) this.citizens.group.visible = out;
+    if (!out) for (const mesh of this.cityWater) mesh.visible = false;
+    if (this.king) this.king.group.visible = this.king.place === 'city' ? out : royal.seen;
+    if (this.advisor) this.advisor.group.visible = royal.seen;
+    if (!out) return;
+    field.cull(this.seenAt, this.seen, this.sun.shadow.getFrustum());
     this.capital.rooms.look(this.seenAt);
     this.capital.boats.update(this.seenAt, this.seen, mood.hour);
     this.citizens?.cull(this.seenAt, this.seen, this.sun.shadow.getFrustum());

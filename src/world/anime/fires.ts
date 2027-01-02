@@ -90,6 +90,21 @@ export function liftFlames(geometry: THREE.BufferGeometry, least = 0.02): { left
   return { left, flames };
 }
 
+/** Flames a model only marks: a triangle for each, its foot, its tip over it, and a point beside the foot, half as far as it is wide (caldrath_hall.py). */
+export function flamesAt(geometry: THREE.BufferGeometry): Flame[] {
+  const pos = geometry.getAttribute('position');
+  const count = geometry.index?.count ?? pos.count;
+  const out: Flame[] = [];
+  for (let t = 0; t < count; t += 3) {
+    // Packing may have turned the triangle: the highest corner is the tip, the one under it the foot.
+    const p = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(pos, geometry.index ? geometry.index.getX(t + k) : t + k)).sort((a, b) => b.y - a.y);
+    const off = (q: THREE.Vector3): number => Math.hypot(q.x - p[0].x, q.z - p[0].z);
+    const [foot, side] = off(p[1]) < off(p[2]) ? [p[1], p[2]] : [p[2], p[1]];
+    out.push({ x: p[0].x, y: foot.y, z: p[0].z, w: 2 * off(side), h: p[0].y - foot.y });
+  }
+  return out;
+}
+
 const VERTEX = /* glsl */ `
   attribute vec4 aFoot;
   attribute vec3 aSize;

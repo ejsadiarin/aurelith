@@ -67,7 +67,7 @@ export const ROYAL_COLOR = /* glsl */ `
       } else if (maKind > 0.295 || (maCloth && yellow)) {
         // Gold: beaten and chased, brown in its hollows. On cloth it is thread.
         float beat = maNoise(q * 8.0), small = maNoise(q * 27.0 + 5.0), scratch = maNoise(q * vec2(90.0, 9.0));
-        vec3 bump = vec3(beat - 0.5, small - 0.5, maNoise(q * 8.0 + 21.0) - 0.5) * (maCloth ? 0.1 : 0.085) * (0.3 + 0.7 * fine);
+        vec3 bump = vec3(beat - 0.5, 0.8 * maNoise(q * 9.0 + 33.0) + 0.2 * small - 0.5, maNoise(q * 8.0 + 21.0) - 0.5) * (maCloth ? 0.1 : 0.085) * (0.3 + 0.7 * fine);
         if (maCloth) bump += vec3(0.0, sin(q.y * 420.0 + q.x * 130.0) * 0.3 * (1.0 - smoothstep(0.001, 0.006, px)), 0.0);
         vec3 n = normalize(maUp + bump);
         float worn = maFbm(q * 2.3 + 3.0);
@@ -114,7 +114,7 @@ export const ROYAL_COLOR = /* glsl */ `
         maC *= 0.62 + 0.7 * coat;
         float crack = 1.0 - smoothstep(0.004, 0.012 + px, abs(maNoise(q * 1.9 + 0.6 * maNoise(q * 5.0)) - 0.5));
         maC *= 1.0 - 0.35 * crack * fine;
-        float dust = step(0.972, maHash(floor(q * 16.0))) * fine;
+        float dust = step(0.972, maHash(floor(q * 16.0))) * (1.0 - smoothstep(0.12, 0.3, length(fract(q * 16.0) - 0.5))) * fine;
         maShine = vec3(0.5, 0.32, 0.1) * dust * 0.5 * maLit * 4.0;
         maShine += maRoom(reflect(-maLook, maUp)) * (0.02 + 0.22 * pow(1.0 - clamp(dot(maLook, maUp), 0.0, 1.0), 4.0)) * smoothstep(0.0, 0.1, maLit);
         maRough = 0.5;

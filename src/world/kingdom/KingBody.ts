@@ -18,6 +18,7 @@ import { KingShade } from './kingShade';
 import { kingHears, kingParts } from './kingTalk';
 import type { KingKnows } from './kingTopics';
 import { Turning, type KingBeat } from './kingTurn';
+import { THRONE_UP } from './hall';
 import { onAxis } from './plan';
 import type { Voice } from './voices';
 import { LAIR, type WhiteDragon } from './WhiteDragon';
@@ -37,12 +38,12 @@ interface Sitting {
 }
 
 /**
- * The throne (`throne` in caldrath_hall.py): seat 1.48 high from z -0.5 to 0.48 and x ±0.56, armrests at x ±0.56…0.84, their tops 1.98, the step
+ * The throne (`throne` in caldrath_hall.py), on its dais of `THRONE_UP`; over that: seat 1.48 high from z -0.5 to 0.48 and x ±0.56, armrests at x ±0.56…0.84, their tops 1.98, the step
  * under his feet 0.93. At ease he lies across it, face up (the owner's sketch): the neck on one armrest and the head hanging back over it, both legs over the other,
  * a hand on his belly, an arm hanging down before the seat.
  */
 export const LOUNGE: Sitting = {
-  hips: new THREE.Vector3(-0.13, 1.72, 0.22),
+  hips: new THREE.Vector3(-0.13, THRONE_UP + 1.72, 0.22),
   yaw: Math.PI / 2,
   seat: {
     turns: { pelvis: [-0.86, 0, 0], spine_02: [-0.12, 0, 0.03], neck_01: [-0.6, 0, 0.1], Head: [-0.72, 0, 0.18] },
@@ -56,7 +57,7 @@ export const LOUNGE: Sitting = {
 };
 /** In earnest: upright on its front edge, bent to whoever stands there, the hands on his knees. */
 export const UPRIGHT: Sitting = {
-  hips: new THREE.Vector3(0, 1.62, 0.14),
+  hips: new THREE.Vector3(0, THRONE_UP + 1.62, 0.14),
   yaw: 0,
   seat: {
     turns: { pelvis: [0.1, 0, 0], spine_02: [0.2, 0, 0], neck_01: [-0.1, 0, 0], Head: [-0.02, 0, 0] },
@@ -68,12 +69,14 @@ export const UPRIGHT: Sitting = {
     },
   },
 };
+/** The throne's own top step, where his feet are. */
+const STEP = THRONE_UP + 0.93;
 /** Beside the dragon's chin: which way from it he stands (radians, the castle's), how far (m), how much he is turned from it, how far his hand goes to and fro. */
 export const BY_CHIN = { way: -0.75, far: 0.66, aside: -0.35, along: 0.1 };
 /** The sword leans on the throne: grip up, its point on the step. */
-export const SWORD = { at: new THREE.Vector3(-1.17, 0.91, -0.34), turn: new THREE.Euler(0, 1.35, -0.25, 'ZYX') };
+export const SWORD = { at: new THREE.Vector3(-1.17, THRONE_UP + 0.91, -0.34), turn: new THREE.Euler(0, 1.35, -0.25, 'ZYX') };
 /** The crown, forgotten on the seat when he goes out. */
-export const CROWN = { at: new THREE.Vector3(0.1, 1.5, 0.1), turn: new THREE.Euler(0.05, 0.3, 0.12) };
+export const CROWN = { at: new THREE.Vector3(0.1, THRONE_UP + 1.5, 0.1), turn: new THREE.Euler(0.05, 0.3, 0.12) };
 /** In the city: before the market's great fountain. */
 export const IN_CITY = { f: 343, s: 5.5, yaw: 0.5 };
 
@@ -148,7 +151,7 @@ export class KingBody {
     castle.updateWorldMatrix(true, false);
     this.along = _e.setFromQuaternion(castle.getWorldQuaternion(_q)).y;
     const [cx, cz] = onAxis(IN_CITY.f, IN_CITY.s);
-    this.spots = { throne: castle.localToWorld(new THREE.Vector3(0, 0.93, 0)), dragon: castle.localToWorld(LAIR.clone()), city: new THREE.Vector3(cx, ground(cx, cz), cz) };
+    this.spots = { throne: castle.localToWorld(new THREE.Vector3(0, STEP, 0)), dragon: castle.localToWorld(LAIR.clone()), city: new THREE.Vector3(cx, ground(cx, cz), cz) };
     rig.emptyHands = true;
     // The one kit whose hands are open.
     rig.setClass('mage', 'runehands');
@@ -351,7 +354,7 @@ export class KingBody {
     const head = this.rig.bones.get('Head')?.getWorldPosition(_v).y ?? root.position.y + 1.8;
     this.shade.set(turn.shade, turn.eyes, root.position.y, head);
     this.flame.foot.copy(root.position);
-    if (this.place === 'throne') this.flame.foot.set(0, 0.93, 0.55).applyMatrix4(this.castle.matrixWorld);
+    if (this.place === 'throne') this.flame.foot.set(0, STEP, 0.55).applyMatrix4(this.castle.matrixWorld);
     this.flame.ground = this.place === 'throne' ? 0.9 : 2.6;
     this.flame.update(dt, turn.flame, turn.draw, turn.burst);
     this.darken(dragon, grave, elapsed);
@@ -381,7 +384,7 @@ export class KingBody {
     this.rest.at.lerpVectors(LOUNGE.hips, UPRIGHT.hips, k);
     // Swinging both legs back over the armrest he rises a little.
     this.rest.at.y += 0.16 * Math.sin(Math.PI * k);
-    root.position.set(this.rest.at.x, 0.93, this.rest.at.z);
+    root.position.set(this.rest.at.x, STEP, this.rest.at.z);
     this.castle.localToWorld(root.position);
     this.castle.localToWorld(this.rest.at);
     root.rotation.y = this.along + THREE.MathUtils.lerp(LOUNGE.yaw, UPRIGHT.yaw, k);

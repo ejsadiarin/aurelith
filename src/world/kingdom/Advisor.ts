@@ -6,11 +6,12 @@ import type { Physics } from '../../physics/Physics';
 import type { RigInput } from '../../visuals/hero/HeroRig';
 import type { Rest, Seat } from '../../visuals/hero/RestPose';
 import type { VrmHeroRig } from '../../visuals/vrm/VrmHeroRig';
+import { THRONE_UP } from './hall';
 import { advisorVoice, type KingPlace } from './king';
 import type { Voice } from './voices';
 
 /** Where he stands in the castle's space (see `KingBody`): on the throne's top step at the king's head, turned a little to him. */
-export const BESIDE = { at: new THREE.Vector3(-1.95, 0.9, 0.35), yaw: 0.22 };
+export const BESIDE = { at: new THREE.Vector3(-1.95, THRONE_UP + 0.9, 0.35), yaw: 0.22 };
 /** Drawn from here in, m. */
 const SEEN = 70;
 

@@ -5,6 +5,7 @@
  * Usage: npm run talk:check   (SMOKE_URL: a server that is up · TALK_SHOTS=1: pictures in .shots/talk)
  */
 import { mkdirSync } from 'node:fs';
+import { THRONE_UP } from '../src/world/kingdom/hall';
 import { KINGDOM, onAxis } from '../src/world/kingdom/plan';
 import { FOLK, TOWN } from '../src/world/town';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
@@ -114,7 +115,7 @@ try {
   const [cx, cz] = onAxis(0);
   const [ax, az] = onAxis(1).map((v, i) => v - [cx, cz][i]);
   await d("__a.king({ place: 'throne' })");
-  await d(`(() => { __a.teleport(${cx + ax * 2.6}, ${cz + az * 2.6}, ${KINGDOM.capital.hillLevel + 1.4}); __a.view({ yaw: ${Math.atan2(-ax, -az)}, pitch: 0.2 }); })()`);
+  await d(`(() => { __a.teleport(${cx + ax * 2.6}, ${cz + az * 2.6}, ${KINGDOM.capital.hillLevel + 1.4 + THRONE_UP}); __a.view({ yaw: ${Math.atan2(-ax, -az)}, pitch: 0.2 }); })()`);
   await step(40);
   offered = await prompt();
   await press('KeyG', 80);

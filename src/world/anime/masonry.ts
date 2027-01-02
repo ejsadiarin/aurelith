@@ -78,7 +78,8 @@ const COLOR = /* glsl */ `
     vec3 maN = normalize(vMaN);
     float maFar = length(vViewPosition);
     vec3 maC = diffuseColor.rgb;
-    vec2 maWall = abs(maN.x) > abs(maN.z) ? vec2(vMaP.z, vMaP.y) : vec2(vMaP.x, vMaP.y);
+    // A little to one side of the even: a face at 45 degrees does not change its mind from pixel to pixel.
+    vec2 maWall = abs(maN.x) > abs(maN.z) * 1.04 ? vec2(vMaP.z, vMaP.y) : vec2(vMaP.x, vMaP.y);
 #ifdef MA_HALL
 ${ROYAL_COLOR}
 #endif

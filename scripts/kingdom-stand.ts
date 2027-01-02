@@ -179,7 +179,7 @@ try {
     if (!ok) bad++;
     console.log(`${ok ? '✓' : '✗'} ${name}: y ${a.y?.toFixed(1)} → ${b.y?.toFixed(1)}, ground ${(await debug<number>(page, `__a.terrain.heightAt(${b.x}, ${b.z})`)).toFixed(1)}, now at ${b.x.toFixed(0)}, ${b.z.toFixed(0)} (put at ${x.toFixed(0)}, ${z.toFixed(0)})`);
   }
-  // Into the royal hall on foot: from the landing past the throne, up onto the dragon's bed.
+  // Into the royal hall on foot (#282): from the landing through its gate, which opens, and up to the throne; then aisles, rooms and the dragon's bed.
   if (!process.env.ONLY || process.env.ONLY === 'royal') {
     const { x: cx, z: cz } = KINGDOM.capital;
     const [ux, uz] = onAxis(1).map((v, i) => v - [cx, cz][i]);
@@ -190,15 +190,15 @@ try {
     const f = async (): Promise<[number, number, number]> => { const q = await at(); return [(q.x - cx) * ux + (q.z - cz) * uz, -(q.x - cx) * uz + (q.z - cz) * ux, q.y]; };
     const from = await f();
     await page.keyboard.down('KeyW');
-    for (let i = 0; i < 12; i++) { await page.waitForTimeout(700); if (process.env.SHOT && i % 3 === 1) await page.screenshot({ path: `.shots/kingdom/walk-in-${i}.jpg`, type: "jpeg", quality: 88 }); console.log('  walk', (await f()).map((v) => v.toFixed(1)).join(' ')); }
+    for (let i = 0; i < 16; i++) { await page.waitForTimeout(700); if (process.env.SHOT && i % 3 === 1) await page.screenshot({ path: `.shots/kingdom/walk-in-${i}.jpg`, type: "jpeg", quality: 88 }); console.log('  walk', (await f()).map((v) => v.toFixed(1)).join(' ')); }
     await page.keyboard.up('KeyW');
     const to = await f();
-    if (to[0] > 12 || to[2] < 57.5) { bad++; console.log(`✗ royal hall: walked from f ${from[0].toFixed(1)} to ${to[0].toFixed(1)}, y ${to[2].toFixed(1)}`); } else console.log(`✓ royal hall: walked to f ${to[0].toFixed(1)}, y ${to[2].toFixed(1)}`);
-    for (const [name, a, q, y] of [['throne steps', 4.5, 0, 60.5], ['beside the throne', 0, 6, 60], ['dragon bed', -6, 9, 61], ['behind the dragon', -27, -11, 61]] as const) {
+    if (to[0] > 4.5 || to[2] < 59) { bad++; console.log(`✗ royal hall: walked from f ${from[0].toFixed(1)} to ${to[0].toFixed(1)}, y ${to[2].toFixed(1)}`); } else console.log(`✓ royal hall: walked to f ${to[0].toFixed(1)}, y ${to[2].toFixed(1)}`);
+    for (const [name, a, q, y, floor] of [['before the throne', 3, 0, 61.5, 59.8], ['beside the throne', 0, 6, 61.5, 59.8], ['dragon bed', -6, 9, 61, 58.9], ['behind the dragon', -27, -11, 61, 58], ['aisle', 0, 21, 60, 58.05], ['other aisle', -20, -21, 60, 58.05], ['hall of the ten', 12.5, 32, 60, 58.05], ['library', 12.5, -32, 60, 58.05]] as const) {
       await debug(page, `__a.teleport(${onAxis(a, q).join(', ')}, ${y})`);
       await page.waitForTimeout(900);
       const p = await f();
-      const ok = p[2] > 57.9 && p[2] < 60.6 && Math.abs(p[0] - a) < 2;
+      const ok = Math.abs(p[2] - floor - 0.16) < 0.3 && Math.abs(p[0] - a) < 1.5;
       if (!ok) bad++;
       console.log(`${ok ? '✓' : '✗'} ${name}: y ${p[2].toFixed(2)} at f ${p[0].toFixed(1)}, q ${p[1].toFixed(1)}`);
     }
