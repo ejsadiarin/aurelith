@@ -430,8 +430,9 @@ BACK_RAIL = curve([318, 330, 345, 372, 395, 410, 430], [35, 39, 44, 54, 63, 72, 
 HEM = curve([0, 0.12, 0.3, 0.5, 0.68, 0.85, 1], [397, 413, 434, 452, 458, 440, 409])
 
 
-def flanks(suit, tube=SKIRT, hem=HEM, front=FRONT_RAIL, rear=BACK_RAIL, top=316.0, cols=4, rows=6, out=0.004, bone="hips>upperLeg", drop=0.0):
-    """The sides: a ground, scales in staggered rows that fan out with the rails, and a rail of gold round it."""
+def flanks(suit, tube=SKIRT, hem=HEM, front=FRONT_RAIL, rear=BACK_RAIL, top=316.0, cols=4, rows=6, out=0.004, bone="hips>upperLeg", drop=0.0, hold=1.0):
+    """The sides: a ground, scales in staggered rows that fan out with the rails, and a rail of gold round it. `hold` under 1 draws in what
+    of a scale would stand out past a rail (1: as it falls)."""
     r = lambda q: np.interp(q, np.linspace(300, 485, 30), tube.r(np.linspace(300, 485, 30))[:, 0] / PX)
     angle = lambda d, q: np.degrees(np.arcsin(np.clip(d / r(q), 0, 0.98) ** (1 / tube.box)))
 
@@ -452,7 +453,7 @@ def flanks(suit, tube=SKIRT, hem=HEM, front=FRONT_RAIL, rear=BACK_RAIL, top=316.
         for i in range(n):
             u = (i + 0.5) / cols if j % 2 else i / cols
             u = min(max(u, 0.045), 0.955)
-            scale(suit, "flank-scale" if first else f"flank-{j}-{i}", bone, lambda p, q: S(p, q), u, tip - 0.42, tip - 0.01, 0.6 / cols, base=0.0005, lift=0.0075, sign=-1.0, share=None if first else "flank-scale", out=(1, 0, 0.3))
+            scale(suit, "flank-scale" if first else f"flank-{j}-{i}", bone, S if hold == 1 else lambda p, q: S(np.where(p < 0, p * hold, np.where(p > 1, 1 + (p - 1) * hold, p)), q), u, tip - 0.42, tip - 0.01, 0.6 / cols, base=0.0005, lift=0.0075, sign=-1.0, share=None if first else "flank-scale", out=(1, 0, 0.3))
             first = False
 
     path = curve([0, 0.1, 0.2, 0.3, 0.36, 0.45, 0.55, 0.65, 0.72, 0.8, 0.9, 1], [(0, 0.02), (0, 0.35), (0, 0.68), (0, 0.97), (0.06, 1), (0.25, 1), (0.5, 1), (0.75, 1), (0.94, 1), (1, 0.97), (1, 0.5), (1, 0.02)])
