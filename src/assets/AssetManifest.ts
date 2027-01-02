@@ -146,6 +146,8 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'world-home', url: 'assets/world/home.glb', kind: 'gltf', group: 'boot', bytes: 306_000 },
   // Highbell (#239): assets-src/blender/world/highbell.py.
   { id: 'world-highbell', url: 'assets/world/highbell.glb', kind: 'gltf', group: 'boot', bytes: 2212908 },
+  // Amberfall (#299): assets-src/blender/world/deepwood.py; its pictures are fetched by `grown.ts` and `leafage.ts`.
+  { id: 'world-amberfall', url: 'assets/world/deepwood.glb', kind: 'gltf', group: 'lazy', bytes: 1433600 },
   // Caldrath (#265): assets-src/blender/world/caldrath.py.
   { id: 'world-caldrath', url: 'assets/world/caldrath.glb', kind: 'gltf', group: 'lazy', bytes: 3265564 },
   { id: 'world-caldrath-castle', url: 'assets/world/caldrath-castle.glb', kind: 'gltf', group: 'lazy', bytes: 4211668 },

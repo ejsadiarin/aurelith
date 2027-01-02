@@ -49,7 +49,7 @@ export interface Mood {
   lamps: number;
 }
 
-export type MoodId = 'skyfall' | 'beach' | 'sakura' | 'hearth' | 'glowcap' | 'aurora' | 'cloudsea' | 'grounds' | 'coast';
+export type MoodId = 'skyfall' | 'beach' | 'sakura' | 'hearth' | 'glowcap' | 'aurora' | 'cloudsea' | 'grounds' | 'coast' | 'amber';
 
 export const MOODS: Record<MoodId, Mood> = {
   /** Halo Fields: a bright morning over the valley. */
@@ -106,9 +106,16 @@ export const MOODS: Record<MoodId, Mood> = {
     zenith: 0x1b4eae, sky: 0x3d86d6, horizon: 0xaed8f0, haze: 0x8fc0ec, hazeSun: 0xe6eef0, hazeFar: 640, hazeStart: 70, hazeMax: 0.86, low: 0, lowHeight: 10,
     cloud: [0x7f92d0, 0xa0b6e8, 0xf6f9ff], cloudAmount: 1, cirrus: 0.25, stars: 0, aurora: 0, glow: 0.36, waterBody: 0x10a0c0, waterClear: 6, caustic: 0.7, lamps: 0.35,
   },
+  /** Amberfall (#299): warm light falling through a high wood into lit haze; its shade is deep green, never grey. */
+  amber: {
+    sunDir: [-0.5, 0.72, 0.36], sun: 0xffe9bc, sunPower: 1.55, shade: 0x4c5c50, bounce: 0x8a7a3c, bouncePower: 0.16,
+    zenith: 0x3a78b4, sky: 0x86b4c8, horizon: 0xe8ecd2, haze: 0x66765a, hazeSun: 0xf6e6b4, hazeFar: 120, hazeStart: 16, hazeMax: 0.84, low: 0.003, lowHeight: 6,
+    cloud: [0x9aa6b8, 0xd8dcd8, 0xfffbee], cloudAmount: 0.8, cirrus: 0.5, stars: 0, aurora: 0, glow: 0.7, waterBody: 0x2a6a66, waterClear: 3, caustic: 0.6, lamps: 0.9,
+  },
 };
 
 export const REGION_MOOD: Record<RegionId, MoodId> = {
+  amberfall: 'amber',
   'halo-fields': 'skyfall',
   'long-green': 'skyfall',
   'sundered-spires': 'skyfall',

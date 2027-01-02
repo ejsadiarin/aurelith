@@ -40,6 +40,8 @@ export const LANDS: Record<RegionId, Land> = {
   'flower-hills': { turf: 0x729a50, bare: 0xcfc4b8, rock: 0xb9b2b4, tip: [1.44, 1.34, 0.7], tall: 1.3, thick: 1, snow: 0, flowers: [0xffffff, 0xffe486, 0xffffff, 0xffc94f], bloom: 0.6 },
   'hot-springs': { turf: 0x6fb257, bare: 0xd8c4a8, rock: 0xa8a2a0, tip: [1.25, 1.2, 0.9], tall: 0.9, thick: 0.9, snow: 0, flowers: [0xffffff, 0xffb7d2, 0xffe27a, 0xffd0a0], bloom: 0.45 },
   'cloudsea-peaks': { turf: 0xa9b456, bare: 0xd8b88c, rock: 0xc4a184, tip: [1.32, 1.15, 0.82], tall: 0.85, thick: 0.85, snow: 0, flowers: [0xffffff, 0xffc94f, 0xffa27a, 0xffe9a0], bloom: 0.45 },
+  // #299: long silky grass, straw-pale where the sun lies on it, deep olive under the trees.
+  amberfall: { turf: 0x6f7838, bare: 0x5c4a36, rock: 0x5a5852, tip: [1.5, 1.32, 0.72], tall: 2.5, thick: 1, snow: 0, flowers: [0xfff3d0, 0xffd34a, 0xff8a4a, 0xc9a2ff], bloom: 0.28 },
   mountains: { turf: 0x74a856, bare: 0xb9ad9c, rock: 0x98a4d2, tip: [1.25, 1.15, 0.9], tall: 0.8, thick: 0.6, snow: 0, flowers: [0xffffff, 0xffe27a, 0xc9b8ff, 0xffffff], bloom: 0.3 },
 };
 

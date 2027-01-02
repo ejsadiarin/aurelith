@@ -165,6 +165,7 @@ export class Game extends SettingsLayer {
     // What the world culls, it culls for the eye that will see it: a filming camera too.
     this.applyCameraOverride();
     this.world.update(worldDt, this.elapsed, this.playerPos);
+    if (this.world.wantsAmberfall(this.playerPos)) void this.raiseAmberfall();
     if (this.world.wantsPeople(this.playerPos)) void this.peopleCaldrath();
     if (this.pilgrim && this.world.wantsKing(this.playerPos)) void this.raiseKing();
     if (this.pilgrim && this.world.wantsSmith(this.playerPos)) void this.raiseSmith();

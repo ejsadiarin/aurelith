@@ -682,6 +682,15 @@ export class GameBase {
     }
   }
 
+  /** #299: the glen of Amberfall, once somebody comes near the wood. */
+  protected async raiseAmberfall(): Promise<void> {
+    const gltf = await this.assets.load<GLTF>('world-amberfall').catch(() => null);
+    const group = gltf && this.world.raiseAmberfall(gltf, import.meta.env.BASE_URL ?? '/');
+    if (!group) return;
+    await this.buildAhead(group);
+    this.world.showAmberfall();
+  }
+
   /** #266: Caldrath's people come when somebody comes to the kingdom, one kind after another. */
   protected async peopleCaldrath(): Promise<void> {
     void this.furnishCaldrath();

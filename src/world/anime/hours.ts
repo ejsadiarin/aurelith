@@ -209,6 +209,15 @@ export const HOURS: Record<MoodId, Partial<Record<Phase, Shift>>> = {
   grounds: {},
   /** The Bell Coast wakes with the valley and goes to bed with the beach (below). */
   coast: {},
+  /** Amberfall: copper in the evening; by night its mushrooms are the light. */
+  amber: {
+    dawn: { sun: 0xffdcb4, sunPower: 1.2, shade: 0x667a78, haze: 0xbcc0b0, hazeSun: 0xffe2bc, hazeFar: 80, low: 0.01, glow: 0.7 },
+    gold: { sun: 0xffb864, sunPower: 1.5, shade: 0x6a5c62, bounce: 0xc07a34, bouncePower: 0.26, zenith: 0x4462a4, sky: 0xd8a088, horizon: 0xffd48a, haze: 0xc8987a, hazeSun: 0xffd088, hazeFar: 95, glow: 1 },
+    night: {
+      sun: 0x8ab4e8, sunPower: 0.4, shade: 0x22394e, bounce: 0x7a4a1c, bouncePower: 0.2, zenith: 0x060e2c, sky: 0x10284e, horizon: 0x24486a, haze: 0x1a3646, hazeSun: 0x5a90a8, hazeFar: 70, hazeStart: 10,
+      low: 0.01, lowHeight: 3, cloud: [0x101c40, 0x22365e, 0x54708e], cloudAmount: 0.5, cirrus: 0.1, stars: 1, glow: 0.3, waterBody: 0x0a3848, caustic: 1, lamps: 1.5,
+    },
+  },
 };
 /** Its evening is peach on the clouds and the crests only (#240): shade turns to cool violet, grass stays green. */
 const COAST_GOLD: Shift = {

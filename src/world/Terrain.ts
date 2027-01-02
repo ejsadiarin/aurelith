@@ -1,3 +1,4 @@
+import { AMBER, AMBER_PATH, amberGround } from './amberfall';
 import { courtGround } from './court';
 import { bellGround } from './highbell';
 import { kingdomGround, kingdomSeen } from './kingdom/plan';
@@ -81,6 +82,9 @@ export const ISLE_POOL: WaterBody = { x: -92, z: -178, radius: 17, level: 2.9, p
 /** #233: still water north-west of Lastlight, with the Sunbearer in it. */
 export const MIRROR_LAKE: WaterBody = { ...MIRROR, phase: 2.2, squash: 1.35, kind: 'pond', depth: 2.6 };
 
+/** #299: under Amberfall's fall. */
+export const AMBER_POOL: WaterBody = { x: AMBER.pool.x, z: AMBER.pool.z, radius: AMBER.pool.radius, level: AMBER.pool.level, phase: 1.1, squash: 0.82, kind: 'pond', depth: 1.5 };
+
 export const WATER_BODIES: WaterBody[] = [
   { x: 49, z: -13, radius: 9.8, level: 0.72, phase: 0.8, squash: 0.86, kind: 'pond' },
   { x: 12.4, z: 57, radius: 5.2, level: 0.18, phase: 2.6, squash: 0.74, kind: 'marsh' },
@@ -89,9 +93,10 @@ export const WATER_BODIES: WaterBody[] = [
   MERE,
   ISLE_POOL,
   MIRROR_LAKE,
+  AMBER_POOL,
 ];
 
-const LAKES = [LAKE, MERE, ISLE_POOL, MIRROR_LAKE];
+const LAKES = [LAKE, MERE, ISLE_POOL, MIRROR_LAKE, AMBER_POOL];
 
 /** 1 on an island's dry crown or the causeway, 0 in open water (#20). */
 export function islandness(x: number, z: number, body: WaterBody): number {
@@ -972,6 +977,7 @@ function rawHeight(x: number, z: number): number {
     if (d < k.outer) h = lerp(h, firstWorld(fx, fz), 1 - smoothstep(k.inner, k.outer, d));
   }
   h = courtGround(x, z, h);
+  h = amberGround(x, z, h);
   if (z <= 100) {
     h = waterside(x, z, h);
     return x < -1290 ? kingdomGround(x, z, h, 100) : h;
@@ -1070,7 +1076,7 @@ export const VALLEY_LAYOUT: TerrainLayout = {
   ringHalf: RING_HALF,
   farMask: true,
   rawHeight,
-  paths: [...PATH_SPECS, ...TOWN_LANES.map((l): PathSpec => ({ name: l.name, width: l.width, points: l.points.map(([x, z]): [number, number] => [TOWN.x + x, TOWN.z + z]) })), ...YARD_PATHS.map((line, i): PathSpec => ({ name: `Emberwick yard ${i}`, width: 0.45, points: line.map(([x, z]): [number, number] => [EMBER_SHELF.x + x, EMBER_SHELF.z + z]) }))],
+  paths: [...PATH_SPECS, { name: 'Amberfall Path', width: 0.8, points: AMBER_PATH.map(([x, z]): [number, number] => [x, z]) }, ...TOWN_LANES.map((l): PathSpec => ({ name: l.name, width: l.width, points: l.points.map(([x, z]): [number, number] => [TOWN.x + x, TOWN.z + z]) })), ...YARD_PATHS.map((line, i): PathSpec => ({ name: `Emberwick yard ${i}`, width: 0.45, points: line.map(([x, z]): [number, number] => [EMBER_SHELF.x + x, EMBER_SHELF.z + z]) }))],
   stream: STREAM_NODES,
   water: WATER_BODIES,
   pads: [

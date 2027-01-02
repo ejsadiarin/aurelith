@@ -7,6 +7,7 @@
  * beyond it the map of `atlas.ts` says whose land it is: the nearest place,
  * along borders that wander, the sand along the sea, the mountains at the rim.
  */
+import { inAmberfall } from './amberfall';
 import { COURT, courtDistance } from './court';
 import { inland, MOVED, nearestLand, rimAt, sandAt, type LandId } from './atlas';
 import { KINGDOM, kingdomAir } from './kingdom/plan';
@@ -23,7 +24,8 @@ export type RegionId =
   | 'flower-hills'
   | 'hot-springs'
   | 'cloudsea-peaks'
-  | 'mountains';
+  | 'mountains'
+  | 'amberfall';
 
 export interface Region {
   id: RegionId;
@@ -56,6 +58,7 @@ export const REGIONS: Record<RegionId, Region> = {
   'hot-springs': { id: 'hot-springs', name: 'Hot Springs', title: 'The Hot Springs', sub: 'Warm water among the bamboo', minimap: '#4f7f58' },
   'cloudsea-peaks': { id: 'cloudsea-peaks', name: 'Cloudsea Peaks', title: 'The Cloudsea Peaks', sub: 'Where the road climbs out of the clouds', minimap: '#7d6a58' },
   mountains: { id: 'mountains', name: 'The Crownwall', title: 'The Crownwall', sub: 'The mountains at the edge of the light', minimap: '#4b4652' },
+  amberfall: { id: 'amberfall', name: 'Amberfall', title: 'Amberfall', sub: 'The one place in the wood the sun still finds', minimap: '#6f7a34' },
 };
 
 /** Rampart ring half-extent (Terrain.RING_HALF), repeated to keep this module pure. */
@@ -83,6 +86,7 @@ export const SITES = {
 
 /** Whose land a point is, sand and sea included (ignores the ring and the mountains). */
 export function sectorAt(x: number, z: number): RegionId {
+  if (inAmberfall(x, z)) return 'amberfall';
   if (inland(x, z) < sandAt(x)) return 'beach';
   return REGION_OF[nearestLand(x, z)];
 }

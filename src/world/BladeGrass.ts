@@ -292,6 +292,11 @@ export class BladeGrass {
         // #240: on the Bell Coast a road's rim is worn: no single stem stands on the earth, the last tufts are low and lie outward.
         float coast = step(abs(floor(cell4.a * 0.5) - ${REGIONS.indexOf('flower-hills').toFixed(1)}), 0.4);
         float brink = coast * smoothstep(0.62, 0.12, cell.g);
+        // #299: in Amberfall it is long and silky: thin blades laid over one way in wide locks, hardly a tuft.
+        float silk = step(abs(floor(cell4.a * 0.5) - ${REGIONS.indexOf('amberfall').toFixed(1)}), 0.4);
+        float lock_ = gNoise(root * 0.55 + 4.0);
+        tuft *= 1.0 - silk * step(0.3, tuftR.y);
+        width *= mix(1.0, 0.56, silk);
         // Nobody treads the rim of a road: tufts there stand tallest.
         float rim = smoothstep(0.98, 0.6, cell.g);
         float bh = aBlade.w * mix(mix(1.0, 1.35, damp), (1.2 + 0.5 * tuftR.x) * (1.0 + 0.3 * rim * (1.0 - coast)), tuft) * (1.0 - 0.62 * brink);
@@ -328,6 +333,7 @@ export class BladeGrass {
           vec2 leanDir = vec2(-side.y, side.x) * (lean - 0.5) * 1.15 + vec2(0.2, 0.1);
           // A tuft opens like a fountain.
           leanDir = mix(leanDir, normalize(fromTuft + vec2(1e-4)) * (0.14 + 0.5 * fract(lean * 9.1)) + vec2(0.16, 0.08), tuft);
+          leanDir = mix(leanDir, vec2(0.52, 0.2) + 0.34 * vec2(cos(lock_ * 3.0), sin(lock_ * 3.0)) + vec2(-side.y, side.x) * (lean - 0.5) * 0.6, silk * 0.8);
           // The wind's long waves, and a small tremble of each blade's own on top.
           vec2 blow = air.xy + 0.045 * vec2(sin(uTime * 2.3 + lean * 6.3 + root.x), cos(uTime * 1.9 + lean * 9.0 + root.y)) * (0.4 + air.z);
           vec2 bend = leanDir * height + blow * uWindStrength * height;
@@ -381,6 +387,12 @@ export class BladeGrass {
         float seedy = step(abs(floor(cell4.a * 0.5) - ${REGIONS.indexOf('long-green').toFixed(1)}), 0.4) * smoothstep(0.08, 0.42, gNoise(root * vec2(0.017, 0.028) + 5.0) + 0.3 * gNoise(root * 0.09 + 2.0));
         tipC = mix(tipC, mix(vec3(0.82, 0.55, 0.17), vec3(0.95, 0.86, 0.8), mix(smoothstep(0.55, 0.95, fract(lean * 21.3)), 0.2, far)), seedy * 0.85);
         rootC = mix(rootC, vec3(0.36, 0.27, 0.07), seedy * 0.7);
+        if (silk > 0.5) {
+          // Straw-pale where it has ripened, green between, each blade a shade of its own.
+          float ripe = smoothstep(-0.5, 0.55, gNoise(root * 0.075 + 9.0) + 0.5 * lock_ + (fract(lean * 13.3) - 0.5) * 0.9);
+          tipC = mix(vec3(0.3, 0.36, 0.09), vec3(0.66, 0.58, 0.25), ripe) * (0.82 + 0.36 * fract(lean * 5.7));
+          rootC = mix(vec3(0.05, 0.07, 0.016), vec3(0.11, 0.115, 0.03), ripe);
+        }
         // #240: far off single tufts stand out, pale beside dark, and the coast's flowers show as specks.
         if (far > 0.0) {
           tipC *= 1.0 + far * (1.0 - turf.a) * 0.42 * (fract(tuftR.x * 7.7 + tuftR.y) - 0.45);
@@ -402,7 +414,7 @@ export class BladeGrass {
         // Both faces stand in the same light.
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\n  vec3 nonPerturbedNormal = normal;');
     };
-    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-14';
+    this.material.customProgramCacheKey = () => 'aurelith-blade-grass-15';
 
     this.nearGeo = makePatch(BLADES, true);
     this.farGeo = makePatch(Math.ceil(BLADES * FAR_FRACTION), false, BLADES);

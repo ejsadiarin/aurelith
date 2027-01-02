@@ -262,8 +262,11 @@ export const PIECES: Record<MoodId, Piece | null> = {
   grounds: null,
   /** The Bell Coast has the valley's piece until it gets one of its own (below). */
   coast: null,
+  amber: null,
 };
 PIECES.coast = PIECES.skyfall;
+// #299: until it has a piece of its own the glen borrows the wood's.
+PIECES.amber = PIECES.glowcap;
 
 const STEPS: Record<string, number> = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 

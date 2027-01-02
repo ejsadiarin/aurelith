@@ -44,6 +44,8 @@ const AIR: Record<MoodId, Air> = {
   cloudsea: { surface: 0.4, mist: 0.6, shafts: 0.2, beam: 0.022, clouds: 0.62, aurora: 0, steps: 0 },
   grounds: { surface: 0, mist: 0, shafts: 0, beam: 0.05, clouds: 0, aurora: 0, steps: 0 },
   coast: { surface: 0.3, mist: 0.36, shafts: 0.05, beam: 0.05, clouds: 0.62, aurora: 0, steps: 0 },
+  // #299: the sun stands in the mist between the trunks.
+  amber: { surface: 0.25, mist: 0.45, shafts: 0.6, beam: 0.15, clouds: 0, aurora: 0, steps: 0 },
 };
 /** What the hours change (#138). By night every small light tells, and mist holds it. */
 const NIGHT: Partial<Record<MoodId, Partial<Air>>> = {
@@ -53,6 +55,7 @@ const NIGHT: Partial<Record<MoodId, Partial<Air>>> = {
   sakura: { surface: 1.25, mist: 0.9, shafts: 0.1, clouds: 0 },
   hearth: { surface: 0.6, mist: 0.65, shafts: 0, clouds: 0 },
   cloudsea: { surface: 1, mist: 0.7, shafts: 0.1, clouds: 0.1 },
+  amber: { surface: 1.4, mist: 0.9, shafts: 0.3, steps: 1 },
 };
 /** Low sun: long beams. */
 const LOW: Partial<Record<MoodId, Partial<Air>>> = {

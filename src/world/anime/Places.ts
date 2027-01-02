@@ -70,8 +70,8 @@ const _up = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3();
 const _ball = new THREE.Sphere();
 
-/** Every named mesh of the pack, its node transform baked in. */
-export function unpack(gltf: GLTF): Map<string, Piece> {
+/** Every named mesh of the pack, its node transform baked in. `metres`: with its texture coordinates, v counted upward but on leaves (`-leaf`). */
+export function unpack(gltf: GLTF, metres = false): Map<string, Piece> {
   const out = new Map<string, Piece>();
   gltf.scene.updateMatrixWorld(true);
   gltf.scene.traverse((o) => {
@@ -85,6 +85,16 @@ export function unpack(gltf: GLTF): Map<string, Piece> {
       const data = new Float32Array(a.count * n);
       for (let i = 0; i < a.count; i++) for (let k = 0; k < n; k++) data[i * n + k] = a.getComponent(i, k);
       g.setAttribute(name, new THREE.BufferAttribute(data, n));
+    }
+    const uv = metres ? src.getAttribute('uv') : null;
+    if (uv) {
+      const leaf = (o.name || o.parent?.name || '').endsWith('-leaf');
+      const at = new Float32Array(uv.count * 2);
+      for (let i = 0; i < uv.count; i++) at.set([uv.getX(i), leaf ? uv.getY(i) : 1 - uv.getY(i)], i * 2);
+      const a = new THREE.BufferAttribute(at, 2);
+      g.setAttribute('aMetres', a);
+      // What casts a leaf's shadow reads it as any texture's.
+      if (leaf) g.setAttribute('uv', a);
     }
     if (src.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from(src.index.array), 1));
     g.applyMatrix4(o.matrixWorld);

@@ -87,6 +87,8 @@ import { inView } from '../core/frameMatrices';
 import { Steed } from './creatures/Steed';
 import { Verge } from './anime/Verge';
 import { HighbellScene } from './anime/HighbellScene';
+import { AMBER, amberGrass } from './amberfall';
+import { AmberfallScene } from './anime/AmberfallScene';
 import { BELL, bellGrass, bellPaved } from './highbell';
 import { CapitalScene } from './kingdom/CapitalScene';
 import { KingdomBlocks } from './kingdom/KingdomBlocks';
@@ -1006,6 +1008,29 @@ export class World {
     this.valleyGroups.push(this.verge.group);
   }
 
+  /** #299. */
+  private amberfall: AmberfallScene | null = null;
+  private amberAsked = false;
+
+  /** Somebody comes near the glen for the first time. */
+  wantsAmberfall(at: THREE.Vector3): boolean {
+    if (this.amberAsked || this.zoneId !== 'valley' || !this.places || Math.hypot(at.x - AMBER.x, at.z - AMBER.z) > 460) return false;
+    return (this.amberAsked = true);
+  }
+
+  raiseAmberfall(gltf: GLTF, base: string): THREE.Group | null {
+    if (this.amberfall || !this.places) return null;
+    this.amberfall = new AmberfallScene(gltf, { ground: (x, z) => this.terrainField.heightAt(x, z), physics: this.valleyPhysics, fall: this.places.fallMaterial(), waterScene, base });
+    return this.amberfall.group;
+  }
+
+  /** Its programs are built: into the picture. */
+  showAmberfall(): void {
+    if (!this.amberfall) return;
+    this.group.add(this.amberfall.group);
+    this.valleyGroups.push(this.amberfall.group, this.amberfall.over);
+  }
+
   private creatures: Creatures | null = null;
   /** #140: butterflies, moths, dragonflies, koi and drifting lights, round the viewer. */
   private small: SmallLife | null = null;
@@ -1301,7 +1326,7 @@ export class World {
     const t = this.terrainField;
     if (t.waterMask(x, z, 0.15) > 0.02) return 0;
     if (Math.hypot(x - TOWN.x, z - TOWN.z) < TOWN.plaza + 0.2 || homeGrass(x, z) === 0) return 0;
-    const court = this.cityFloor?.lawn(x, z) ?? courtGrass(x, z) * bellGrass(x, z);
+    const court = this.cityFloor?.lawn(x, z) ?? courtGrass(x, z) * bellGrass(x, z) * amberGrass(x, z);
     if (court <= 0) return 0;
     const e = 0.7;
     const gx = t.heightAt(x + e, z) - t.heightAt(x - e, z);
@@ -2232,6 +2257,7 @@ export class World {
     this.sun.shadow.updateMatrices(this.sun);
     this.scatterField.cull(this.seen, this.sun.shadow.getFrustum());
     camera.getWorldPosition(this.seenAt);
+    this.amberfall?.update(this.seenAt, MOOD[26]);
     this.showKingdom();
     if (!this.capital?.group.parent) return;
     const { royal, field, boats } = this.capital;
