@@ -11,6 +11,7 @@ import '@fontsource/saira-semi-condensed/700.css';
 import './style.css';
 import './ui/hud.css';
 import './ui/training.css';
+import './ui/tuning.css';
 import './ui/settings.css';
 import './ui/anime.css';
 import './ui/panels.css';

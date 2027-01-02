@@ -5,6 +5,7 @@ import { FAMILY } from '../game/builds';
 import type { Enemy } from '../game/Enemies';
 import { Afterimages } from '../visuals/Afterimages';
 import { LOCOMOTION } from '../game/Locomotion';
+import { aimFacing } from '../game/crosshair';
 import { AttackMove, type ChaseEnd } from './AttackMove';
 import { PLAYER_BOUNDS, dampAngle, distanceXZ } from './GameSupport';
 import type { ActionId } from '../combat/abilityAnims';
@@ -44,7 +45,7 @@ export const VERBS = {
   perfect: 0.12,
   witchTime: 1.2,
   witchScale: 0.3,
-} as const;
+};
 
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
@@ -116,7 +117,7 @@ export class ActionVerbs extends AttackMove {
       } else this.strike();
     }
     if (this.ui.hasOpenPanel()) this.releaseAttack();
-    else if (this.attackHeld && this.lockTarget?.alive && this.basicReady()) this.attackVerb(false);
+    else if (this.attackHeld && (this.crosshairOn || this.lockTarget?.alive) && this.basicReady()) this.attackVerb(false);
     // #103: with no lock a hold only shows the reach (counted after the repeat above).
     if (this.attackDown >= 0) this.attackDown += dt;
 
@@ -271,13 +272,17 @@ export class ActionVerbs extends AttackMove {
 
   /** With the camera on the mark (#178, a setting): the feet go where the keys say, the body keeps facing it (#48). */
   protected override holdsFacing(): boolean {
+    if (this.crosshairOn) return !this.gliding;
     return this.cameraFollowsMark && Boolean(this.lockTarget?.alive) && !this.flight.active && !this.gliding;
   }
 
   /** Then it faces the mark at every speed; the gait strafes, backs away and circles. */
   protected override updateFacing(dt: number): void {
     const target = this.lockTarget;
-    if (this.cameraFollowsMark && target?.alive && !this.flight.active && !this.gliding && !(this.dash && !this.dash.keepFacing)) {
+    // #305: with the crosshair on the body faces where one aims, whoever is marked.
+    if (this.crosshairOn) {
+      if (!this.gliding && !(this.dash && !this.dash.keepFacing)) this.playerFacing = dampAngle(this.playerFacing, aimFacing(this.playerPos, this.aimPoint, this.cameraYaw), 14, dt);
+    } else if (this.cameraFollowsMark && target?.alive && !this.flight.active && !this.gliding && !(this.dash && !this.dash.keepFacing)) {
       const yaw = Math.atan2(target.pos.x - this.playerPos.x, target.pos.z - this.playerPos.z);
       this.playerFacing = dampAngle(this.playerFacing, yaw, 14, dt);
     }
@@ -322,7 +327,8 @@ export class ActionVerbs extends AttackMove {
       dx = intent.dirX;
       dz = intent.dirZ;
       if (intent.magnitude <= 0 || Math.hypot(dx, dz) < 0.01) {
-        // No direction held: go the way the hero faces.
+        // No direction held: go the way the hero faces; with the crosshair on, where one aims.
+        if (this.crosshairOn) this.playerFacing = aimFacing(this.playerPos, this.aimPoint, this.cameraYaw);
         dx = Math.sin(this.playerFacing);
         dz = Math.cos(this.playerFacing);
       }
@@ -449,7 +455,7 @@ export class ActionVerbs extends AttackMove {
 
   /** #103: the ring a held key shows with nothing locked: is anything within reach? */
   protected override heldReach(): boolean | null {
-    if (this.attackDown < VERBS.holdRing || this.lockTarget?.alive || this.flight.active) return null;
+    if (this.crosshairOn || this.attackDown < VERBS.holdRing || this.lockTarget?.alive || this.flight.active) return null;
     return this.enemies.nearest(this.playerPos, this.basicReach()) !== null;
   }
 
@@ -472,7 +478,8 @@ export class ActionVerbs extends AttackMove {
   private attackVerb(press: boolean): void {
     const pilgrim = this.pilgrim;
     if (!pilgrim || pilgrim.dead || this.mode !== 'playing' || this.ui.hasOpenPanel()) return;
-    const lock = this.lockTarget?.alive ? this.lockTarget : null;
+    // #305: the crosshair aims, never a mark.
+    const lock = !this.crosshairOn && this.lockTarget?.alive ? this.lockTarget : null;
     this.breakTarget = null;
     // In flight: the dive strike, as for a click.
     if (this.flight.active || this.divesFromGlide()) {
@@ -597,7 +604,7 @@ export class ActionVerbs extends AttackMove {
 
   /** `__aurelith.verbs` (#15). */
   protected override weaponWanted(): boolean {
-    return super.weaponWanted() || this.lockTarget !== null;
+    return super.weaponWanted() || this.lockTarget !== null || this.crosshairOn;
   }
 
   debugVerbs(): {

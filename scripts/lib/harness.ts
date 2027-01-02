@@ -244,6 +244,8 @@ export async function openGame(page: Page, baseUrl: string, query = ''): Promise
   // e.g. AURELITH_QUERY=rig=classic runs any check on the older heroes (#75).
   const extra = process.env.AURELITH_QUERY;
   if (extra) query = query ? `${query}&${extra}` : extra;
+  // #305: a check's mouse is the cursor; only who asks for the crosshair in the Training Grounds gets it.
+  if (!/\bcrosshair=/.test(query)) query = query ? `${query}&crosshair=off` : 'crosshair=off';
   const url = `${baseUrl}${query ? (query.startsWith('?') ? query : `?${query}`) : ''}`;
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.waitForFunction(

@@ -63,6 +63,7 @@ import type { HitInfo } from '../game/Enemies';
 import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, PendingStrike, PendingArt, ClickRipple, PendingBeam, PendingNova, InteractTarget, INTRO_DURATION, PLAYER_BOUNDS, FLIGHT_BOUNDS, FLIGHT_COLOR, ARCANE, VOID, AZURE, TIDE, STORM, CHARGE_MAX, TIDAL_FORM_TOTALS, TIDAL_FORM_KEYS, _vecA, _vecB, _vecC, _vecD, _screen, smoothstep, distanceXZ, distanceToSegmentXZ, hexColor, dampAngle, parseShrineGroup, RARITY_INDEX } from './GameSupport';
 import { ElementalCombat } from './ElementalCombat';
 import { AIM_SHAPES } from '../game/aimShapes';
+import { aimFacing } from '../game/crosshair';
 
 /** Longest drawn Cleave (m, #21): far enough to sever a distant spire. */
 /** #60: Hollow a single stroke cuts in two (the rest take the usual death). */
@@ -251,9 +252,12 @@ export class CombatAbilities extends ElementalCombat {
     if (!pilgrim || this.mode !== 'playing' || this.ui.hasOpenPanel() || pilgrim.cooldowns.bolt > 0) return false;
     const cls = pilgrim.heroClass;
     const rawDamage = pilgrim.stats.basicBlow;
-    const snap = this.freeAimSnap();
+    const snap = this.crosshairOn ? null : this.freeAimSnap();
     const at: PathPoint = { x: 0, y: 0, z: 0 };
-    if (snap) {
+    if (this.crosshairOn && this.cursorPoint(at)) {
+      // #305: the blade strikes towards the crosshair, a shot meets what is under it.
+      this.playerFacing = aimFacing(this.playerPos, at, this.cameraYaw);
+    } else if (snap) {
       this.shotAim(snap, at);
       this.playerFacing = Math.atan2(at.x - this.playerPos.x, at.z - this.playerPos.z);
     } else {

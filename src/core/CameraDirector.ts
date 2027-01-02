@@ -4,11 +4,14 @@ import { cameraSway, smoothDampVec3 } from './cameraMath';
 import { GameBase } from './GameBase';
 import { CAMERA, boomOffset, collideBoom, farness, lockedDistance, lowBoom, lowShot, portraitDrop, wantedDistance } from './cameraRig';
 import { LAYER, WALK_BLOCKERS } from '../physics/Physics';
+import { CROSSHAIR, CROSSHAIR_RULE } from '../game/crosshair';
+import { FEEL } from '../combat/feel';
 
 const _boom = new THREE.Vector3();
 const _anchor = new THREE.Vector3();
 const _ideal = new THREE.Vector3();
 const _head = new THREE.Vector3();
+const _shoulder = new THREE.Vector3();
 /** What the camera's boom cannot pass through (#68): ground, rock, houses, props. */
 const CAMERA_BLOCKERS = WALK_BLOCKERS | LAYER.TERRAIN;
 
@@ -122,8 +125,9 @@ export class CameraDirector extends GameBase {
   protected ridePace = 0;
 
   private pivotOffset(distance: number, out: THREE.Vector3): THREE.Vector3 {
-    const far = farness(distance);
-    return out.set(this.cameraHead.x * (1 - far), THREE.MathUtils.lerp(this.cameraHead.y, CAMERA.bodyHeight, far) - portraitDrop(distance, this.cameraPitch) - CAMERA.low.drop * this.lowness + 0.75 * this.rideShare, this.cameraHead.z * (1 - far));
+    const aims = this.crosshairShare;
+    const far = Math.max(farness(distance), aims);
+    return out.set(this.cameraHead.x * (1 - far), THREE.MathUtils.lerp(this.cameraHead.y, CAMERA.bodyHeight, far) - portraitDrop(distance, this.cameraPitch) * (1 - aims) - CAMERA.low.drop * this.lowness + 0.75 * this.rideShare, this.cameraHead.z * (1 - far));
   }
 
   /** The lowest the camera may be at (x, z), coming from height `fromY`. */
@@ -203,6 +207,17 @@ export class CameraDirector extends GameBase {
     this.cameraYaw += THREE.MathUtils.clamp(off * (1 - Math.exp(-DASH_SWING.rate * dt)), -most, most);
   }
 
+  /** #305: how far the way to the shoulder is, in time. */
+  private shoulderTime = 0;
+
+  /** #305: the boom's pivot, moved to the right of the hero and up; no further than a wall allows. */
+  private overShoulder(share: number): THREE.Vector3 {
+    const { side, height } = CROSSHAIR;
+    _shoulder.set(Math.cos(this.cameraYaw) * side * share, height * share, -Math.sin(this.cameraYaw) * side * share).add(this.cameraBase);
+    const free = this.world.physics.sphereCast(this.cameraBase, _shoulder, CAMERA.radius, CAMERA_BLOCKERS);
+    return free < 1 ? _shoulder.lerpVectors(this.cameraBase, _shoulder, free) : _shoulder;
+  }
+
   protected updateFollowCamera(dt: number, slow: boolean): void {
     const playing = this.mode === 'playing';
     const pullTarget =
@@ -211,7 +226,9 @@ export class CameraDirector extends GameBase {
         : 0;
     this.cameraEngaged = playing && this.cameraBusy() ? CAMERA.engagedLinger : Math.max(0, this.cameraEngaged - dt);
     const chosen = wantedDistance(this.cameraDistanceTarget, this.cameraEngaged > 0);
-    const far = farness(this.cameraDistance);
+    this.shoulderTime = THREE.MathUtils.clamp(this.shoulderTime + (playing && this.crosshairFramed ? dt : -dt) / CROSSHAIR_RULE.ease, 0, 1);
+    const aims = (this.crosshairShare = smoothstep(this.shoulderTime));
+    const far = Math.max(farness(this.cameraDistance), aims);
     // The face's middle, not the head joint; smoothed so a stride doesn't bob it.
     if (this.mage.headPosition(_head)) {
       _head.sub(this.mage.root.position);
@@ -223,14 +240,15 @@ export class CameraDirector extends GameBase {
     this.flightCameraPull = THREE.MathUtils.damp(this.flightCameraPull, pullTarget, 3.4, dt);
     const mark = playing ? this.lockFocus : null;
     // #219: a lock turns the camera with the target (a setting).
-    const lockFocus = this.cameraFollowsMark ? mark : null;
+    // #305: with the crosshair on, no mark turns the view.
+    const lockFocus = this.cameraFollowsMark && !this.crosshairFramed ? mark : null;
     const separation = lockFocus ? Math.hypot(lockFocus.x - this.playerPos.x, lockFocus.z - this.playerPos.z) : 0;
     this.lockPull = THREE.MathUtils.damp(this.lockPull, !lockFocus && mark ? this.passedPull(mark, chosen) : 0, 3, dt);
     // #229: the game chooses the distance while a lock turns the view; the player's own comes back after it.
     this.lockSpan = lockFocus && this.lockShare > 0.02 ? THREE.MathUtils.damp(this.lockSpan, separation, 3, dt) : lockFocus ? separation : this.lockSpan;
     this.lockShare = THREE.MathUtils.damp(this.lockShare, lockFocus ? 1 : 0, 5, dt);
     const wanted = THREE.MathUtils.lerp(chosen, lockedDistance(this.lockSpan), this.lockShare);
-    this.lookAtMark(mark, dt);
+    this.lookAtMark(this.crosshairFramed ? null : mark, dt);
     this.giantPull = THREE.MathUtils.damp(this.giantPull, playing ? this.giantNear() : 0, 1.8, dt);
     if (lockFocus && separation > 0.5) {
       // Keep the target ahead of the hero: turn only when it leaves a ±16° dead-zone.
@@ -245,9 +263,10 @@ export class CameraDirector extends GameBase {
         this.cameraYaw += THREE.MathUtils.clamp(turn, -most, most);
       }
     }
-    this.swingView(dt, playing && this.viewLocked && !lockFocus && !this.flight.active);
+    const viewLocked = this.viewLocked && !this.crosshairFramed;
+    this.swingView(dt, playing && viewLocked && !lockFocus && !this.flight.active);
     // #246: the locked view comes round behind the way the hero goes. Running at the camera does not swing it about.
-    if (this.viewSwing === null && this.viewLocked && playing && !lockFocus && !this.orbitDragging && this.cameraInputTimer > VIEW_LOCK.rest && !this.dash) {
+    if (this.viewSwing === null && viewLocked && playing && !lockFocus && !this.orbitDragging && this.cameraInputTimer > VIEW_LOCK.rest && !this.dash) {
       const pace = this.flight.active ? this.flightSpeed : this.loco.speed;
       if (pace > 0.8) {
         const way = this.flight.active ? this.playerFacing : this.loco.heading;
@@ -258,7 +277,8 @@ export class CameraDirector extends GameBase {
     } else this.viewTurn = 0;
     // Eased in log space, so the last metre to the face is as smooth as the first ten.
     // In the saddle it stands nearer, by 2.4 m at most: from the usual distance out the wheel moves it as on foot.
-    const goal = wanted + (this.flightCameraPull + this.lockPull * (1 - this.giantPull) + 4.4 * this.giantPull + this.rideShare * (THREE.MathUtils.clamp((6.4 - wanted) * 0.7, -2.4, 0) + 1.3 * this.ridePace)) * farness(wanted);
+    const ownGoal = wanted + (this.flightCameraPull + this.lockPull * (1 - this.giantPull) + 4.4 * this.giantPull + this.rideShare * (THREE.MathUtils.clamp((6.4 - wanted) * 0.7, -2.4, 0) + 1.3 * this.ridePace)) * farness(wanted);
+    const goal = THREE.MathUtils.lerp(ownGoal, CROSSHAIR.distance, aims);
     this.cameraDistance = Math.exp(THREE.MathUtils.damp(Math.log(this.cameraDistance), Math.log(goal), this.flight.active ? 4.2 : 8, dt));
 
     // Auto re-centre behind a click-to-move run after 2 s without camera input.
@@ -279,7 +299,7 @@ export class CameraDirector extends GameBase {
     // (tighter close up, where a little lag is a lot of screen); yaw, pitch and
     // distance act at once. Shake and kick are layered on top, never fed back.
     const stiffness = 0.15 + 0.85 * far;
-    const wide = this.flight.active || this.gliding || this.cameraEngaged > 0 ? 0 : (1 - this.lockShare) * (1 - this.giantPull);
+    const wide = this.flight.active || this.gliding || this.cameraEngaged > 0 ? 0 : (1 - this.lockShare) * (1 - this.giantPull) * (1 - aims);
     this.lowness = THREE.MathUtils.damp(this.lowness, playing ? lowShot(this.cameraPitch, this.cameraDistance) * wide : 0, 11, dt);
     this.roomShare = THREE.MathUtils.damp(this.roomShare, playing && this.indoors() ? 1 : 0, 3.5, dt);
     if (this.roomShare < 0.05) this.boomIn = this.roomBoom();
@@ -288,7 +308,7 @@ export class CameraDirector extends GameBase {
     const boom = THREE.MathUtils.lerp(free, Math.min(free, this.boomIn), this.roomShare);
     this.pivotOffset(this.cameraDistance, _anchor).add(this.playerPos);
     // #110: a leap out of sight is watched from below, with the ground it comes down on in view.
-    _anchor.y += 2.1 * this.giantPull - this.leapDrop();
+    _anchor.y += 2.1 * this.giantPull * (1 - aims) - this.leapDrop();
     if (!this.cameraFollowLive) {
       this.cameraBase.copy(this.camera.position).sub(boomOffset(this.cameraYaw, this.cameraPitch, boom, _boom));
       this.cameraBaseVelocity.set(0, 0, 0);
@@ -296,7 +316,7 @@ export class CameraDirector extends GameBase {
       this.cameraBlocked = 0;
       this.cameraFollowLive = true;
     }
-    smoothDampVec3(this.cameraBase, _anchor, this.cameraBaseVelocity, (slow ? 0.42 : 0.14) * this.cameraSmoothing * stiffness, dt);
+    smoothDampVec3(this.cameraBase, _anchor, this.cameraBaseVelocity, (slow ? 0.42 : 0.14) * this.cameraSmoothing * stiffness * (1 - 0.6 * aims), dt);
 
     if (this.flight.active && this.flightSpeed > 0.6) {
       const inv = 1 / Math.max(0.001, Math.hypot(this.flight.velocity.x, this.flight.velocity.z));
@@ -330,7 +350,7 @@ export class CameraDirector extends GameBase {
     smoothDampVec3(this.cameraLookTarget, _vecB, this.cameraLookVelocity, (slow ? 0.32 : 0.1) * this.cameraSmoothing * stiffness, dt);
 
     // The boom: low angles slide along the ground, anything in the way draws it in.
-    const pivot = this.cameraBase;
+    const pivot = aims > 0 ? this.overShoulder(aims) : this.cameraBase;
     _ideal.copy(pivot).add(boomOffset(this.cameraYaw, this.cameraPitch, boom, _boom));
     this.camera.position.copy(_ideal);
     this.camera.position.y = Math.max(_ideal.y, this.cameraFloor(_ideal.x, _ideal.z, pivot.y));
@@ -349,7 +369,7 @@ export class CameraDirector extends GameBase {
     // Trauma² shake with smooth multi-frequency noise (no per-frame jitter).
     this.trauma = Math.max(0, this.trauma - 1.6 * dt);
     // Settings → Screen shake (#9) scales every shake and kick.
-    const trauma = this.trauma * this.trauma * this.shakeScale;
+    const trauma = this.trauma * this.trauma * this.shakeScale * FEEL.shake;
     // A third of a metre is nothing at 10 m and the whole frame at the face.
     const reach = 0.12 + 0.88 * far;
     if (trauma > 0.0001) {
@@ -369,12 +389,15 @@ export class CameraDirector extends GameBase {
     this.kickVelocity.y += kickAccelY * dt;
     this.kickVelocity.z += kickAccelZ * dt;
     this.kickOffset.addScaledVector(this.kickVelocity, dt);
-    this.camera.position.addScaledVector(this.kickOffset, this.shakeScale * reach);
+    this.camera.position.addScaledVector(this.kickOffset, this.shakeScale * FEEL.shake * reach);
     const under = this.cameraFloor(this.camera.position.x, this.camera.position.z, pivot.y) - CAMERA.floor * 0.6;
     if (this.camera.position.y < under && this.cameraBlocked <= 0) this.camera.position.y = under;
     // Idle sway is a pure function of time applied at lookAt (framerate-independent).
-    _vecC.copy(this.cameraLookTarget).add(_vecD);
-    if (playing && this.pilgrim && !this.pilgrim.dead) _vecC.x += cameraSway(this.elapsed) * far;
+    _vecC.copy(this.cameraLookTarget);
+    // #305: aimed by hand the lens looks exactly along the boom, with nothing trailing behind.
+    if (aims > 0) _vecC.lerp(pivot, aims);
+    _vecC.add(_vecD);
+    if (playing && this.pilgrim && !this.pilgrim.dead) _vecC.x += cameraSway(this.elapsed) * far * (1 - aims);
     this.camera.lookAt(_vecC);
     if (trauma > 0.0001) {
       const t = this.elapsed;
@@ -385,7 +408,8 @@ export class CameraDirector extends GameBase {
 
     const speedFov = Math.min(2.2, Math.max(0, this.playerSpeed - 2.5) * 0.36);
     const flightFov = this.flight.active ? Math.min(9.2, this.flightSpeed * 0.24) : this.gliding ? 3 : 0;
-    const targetFov = THREE.MathUtils.lerp(CAMERA.closeFov, this.baseFov + speedFov + flightFov + this.fovKick, far);
+    const lens = THREE.MathUtils.lerp(this.baseFov, CROSSHAIR.fov, aims);
+    const targetFov = THREE.MathUtils.lerp(CAMERA.closeFov, lens + speedFov + flightFov + this.fovKick, far);
     this.fovKick = THREE.MathUtils.damp(this.fovKick, 0, 4.6, dt);
     const nextFov = THREE.MathUtils.damp(this.camera.fov, targetFov, 5.2, dt);
     if (Math.abs(nextFov - this.camera.fov) > 0.002) {

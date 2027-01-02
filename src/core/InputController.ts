@@ -33,7 +33,7 @@ import { GameMode, QualityPreset, GameOptions, GameStateSnapshot, PerfSnapshot, 
 import { SkillShots } from './SkillShots';
 import type { ClickedThing } from './EncounterDirector';
 import { AIM_SHAPES } from '../game/aimShapes';
-import { InputGuards } from './KeyboardCapture';
+import { MouseCapture, InputGuards } from './KeyboardCapture';
 import { clampPitch, wheelNotches, zoomDistance } from './cameraRig';
 import { LAYER } from '../physics/Physics';
 
@@ -72,6 +72,13 @@ export class InputController extends SkillShots {
   /** #228: left click attacks as the attack key does; on an enemy it turns to them and marks them. */
   private clickAttack(): void {
     this.enemyClickId = -1;
+    if (this.crosshairOn) {
+      // #305: who is under the crosshair shows their name and health; the blow goes where it points.
+      if (this.hoveredEnemy?.alive && !this.lockTarget?.alive) this.selectEnemy(this.hoveredEnemy);
+      this.struckUnder = null;
+      this.pressAttack();
+      return;
+    }
     const under = this.lockTarget?.alive ? null : this.pickEnemy();
     this.struckUnder = under;
     if (under) this.selectEnemy(under);
@@ -150,6 +157,31 @@ export class InputController extends SkillShots {
     if (errand.thing.folk !== undefined && this.world.talk.face(errand.thing.folk, _errandAt)) errand.to.set(_errandAt.x, errand.to.y, _errandAt.z);
   }
 
+  // ---- the mouse held by the game (#305, `CrosshairMode`) ----
+  protected mouse: MouseCapture | null = null;
+
+  /** A key, or a click into the view: now a browser would give the mouse. */
+  protected mouseGesture(onView: boolean): void {
+    void onView;
+  }
+
+  protected mouseChanged(on: boolean, taken: boolean): void {
+    void on;
+    void taken;
+    this.pointerDirty = true;
+  }
+
+  protected mouseLook(dx: number, dy: number): void {
+    void dx;
+    void dy;
+  }
+
+  protected cycleCrosshair(): void {}
+
+  /** #306, `TrainingMode`. */
+  protected toggleTuning(): void {}
+  protected flipTuning(): void {}
+
   /** Where the cursor was last looked up from, and its ray. */
   private readonly aimedFrom = new THREE.Vector3(Infinity, 0, 0);
   private readonly aimedAlong = new THREE.Vector3();
@@ -182,7 +214,8 @@ export class InputController extends SkillShots {
       case 'moveBack':
       case 'moveLeft':
       case 'moveRight':
-        this.endAttack();
+        // #305: aimed by hand one strikes on the move.
+        if (!this.crosshairOn) this.endAttack();
         this.stopChase('move');
         break;
       case 'flight':
@@ -196,6 +229,8 @@ export class InputController extends SkillShots {
       case 'dash':
       case 'dodge':
         if (action === 'dodge') event.preventDefault();
+        // #305: Alt gives the mouse back; the evade has Shift.
+        if (this.crosshairFramed && code.startsWith('Alt')) break;
         this.stopChase('dash');
         this.performEvade();
         break;
@@ -219,6 +254,17 @@ export class InputController extends SkillShots {
       case 'lookAtMark':
         event.preventDefault();
         this.lookPressed();
+        break;
+      case 'crosshair':
+        this.cycleCrosshair();
+        break;
+      case 'tuning':
+        event.preventDefault();
+        this.toggleTuning();
+        break;
+      case 'tuningFlip':
+        event.preventDefault();
+        this.flipTuning();
         break;
       case 'ultimate':
         event.preventDefault();
@@ -363,6 +409,7 @@ export class InputController extends SkillShots {
         event.preventDefault();
       }
       this.keys.add(event.code);
+      this.mouseGesture(false);
       if (event.repeat) return;
 
       if (this.mode === 'dead') {
@@ -389,6 +436,7 @@ export class InputController extends SkillShots {
     };
 
     const updatePointer = (event: PointerEvent): void => {
+      if (this.crosshairOn) return;
       const rect = canvas.getBoundingClientRect();
       this.pointerNDC.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointerNDC.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -399,9 +447,11 @@ export class InputController extends SkillShots {
     const pointerdown = (event: PointerEvent): void => {
       this.ui.wakeHud();
       // Held through the HUD and past the window's edge, so its release is never lost.
-      canvas.setPointerCapture(event.pointerId);
+      // While the game holds the mouse there is nothing to capture, and asking throws.
+      if (!this.mouse?.on) canvas.setPointerCapture(event.pointerId);
       if (this.mode === 'title' || this.mode === 'dead' || this.mode === 'victory') return;
       if (this.ui.hasOpenPanel()) return;
+      if (event.pointerType === 'mouse') this.mouseGesture(true);
       if (event.button === 2 && this.aiming) {
         // Right-click cancels a skill-shot aim instead of orbiting (#31).
         this.cancelAim();
@@ -448,9 +498,9 @@ export class InputController extends SkillShots {
       }
       if (this.mode === 'playing') {
         updatePointer(event);
-        if (this.clickInteracts(event)) return;
+        if (!this.crosshairOn && this.clickInteracts(event)) return;
       }
-      if (!this.clickToMove && this.mode === 'playing') {
+      if ((this.crosshairOn || !this.clickToMove) && this.mode === 'playing') {
         this.clickAttack();
         return;
       }
@@ -494,6 +544,10 @@ export class InputController extends SkillShots {
       if (event.button >= 0 && event.pointerType === 'mouse') {
         if (event.buttons & BUTTON_BIT[event.button]) pointerdown(event);
         else pointerup(event);
+        return;
+      }
+      if (this.mouse?.on) {
+        this.mouseLook(event.movementX, event.movementY);
         return;
       }
       updatePointer(event);
@@ -553,7 +607,7 @@ export class InputController extends SkillShots {
     };
 
     const pointerleave = (): void => {
-      if (!this.orbitDragging) {
+      if (!this.orbitDragging && !this.mouse?.on) {
         this.pointerInside = false;
         this.pointerDirty = true;
       }
@@ -562,6 +616,8 @@ export class InputController extends SkillShots {
     const wheel = (event: WheelEvent): void => {
       if (this.ui.hasOpenPanel()) return;
       event.preventDefault();
+      // #305: the crosshair has a distance of its own (`CROSSHAIR`).
+      if (this.crosshairFramed) return;
       // #229: a lock that turns the view keeps its own distance.
       if (this.lockTarget?.alive && this.cameraFollowsMark) return;
       // #68: zoom. Each notch is a ratio, so steps are fine close up.
@@ -585,6 +641,8 @@ export class InputController extends SkillShots {
     });
     guards.immersive = this.settings.get().controls.immersiveFullscreen;
     this.inputGuards = guards;
+    const mouse = new MouseCapture(canvas, (on, taken) => this.mouseChanged(on, taken));
+    this.mouse = mouse;
     window.addEventListener('keyup', keyup);
     window.addEventListener('blur', onBlur);
     const onVisibility = (): void => {
@@ -608,6 +666,8 @@ export class InputController extends SkillShots {
     this.disposers.push(() => {
       window.removeEventListener('keydown', keydown);
       guards.dispose();
+      mouse.dispose();
+      this.mouse = null;
       this.inputGuards = null;
       window.removeEventListener('keyup', keyup);
       window.removeEventListener('blur', onBlur);
@@ -900,7 +960,7 @@ export class InputController extends SkillShots {
     return hit.point;
   }
 
-  private marchTerrain(ray: THREE.Ray, far: number): THREE.Vector3 | null {
+  protected marchTerrain(ray: THREE.Ray, far: number): THREE.Vector3 | null {
     const o = ray.origin;
     const d = ray.direction;
     const above = (t: number): number => o.y + d.y * t - this.world.heightAt(o.x + d.x * t, o.z + d.z * t);

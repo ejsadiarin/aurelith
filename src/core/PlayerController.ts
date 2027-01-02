@@ -741,7 +741,7 @@ export class PlayerController extends CameraDirector {
   protected updateFacing(dt: number): void {
     if (!this.mage) return;
     // While running, the body follows the feet. #178: a mark turns nobody, unless the camera is tied to it too.
-    if (this.cameraFollowsMark && this.playerSpeed < 0.2 && this.selectedEnemy?.alive && !this.markFacingOff) {
+    if (this.cameraFollowsMark && !this.crosshairOn && this.playerSpeed < 0.2 && this.selectedEnemy?.alive && !this.markFacingOff) {
       const dist = distanceXZ(this.playerPos, this.selectedEnemy.pos);
       if (dist < 16) {
         this.playerFacing = Math.atan2(

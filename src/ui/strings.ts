@@ -4,6 +4,14 @@
  * migrate here as they are touched.
  */
 export const STRINGS = {
+  /** #305. */
+  crosshair: {
+    auto: 'CROSSHAIR · IN A FIGHT',
+    always: 'CROSSHAIR · ALWAYS',
+    off: 'CROSSHAIR · OFF',
+    elsewhere: 'THE CROSSHAIR IS FOR THE TRAINING GROUNDS',
+    hint: (key: string) => `You aim with the crosshair. Hold Alt for the mouse; ${key} changes when it is on.`,
+  },
   /** #137: the world map. */
   /** What the bar says of the two moves everyone has. */
   moves: {
@@ -161,6 +169,9 @@ export const STRINGS = {
       cameraFollowsMark: 'Camera turns with the locked enemy',
       cameraFollowsMarkHint: 'A right or middle click on an enemy locks, and the game keeps both of you in view; the wheel rests. Off: a lock only shows who you attack. Skills go to the cursor either way.',
       clickToMove: 'Left click walks instead of attacking',
+      crosshair: 'Crosshair',
+      crosshairOptions: { auto: 'In a fight', always: 'Always', off: 'Off' },
+      crosshairHint: 'The mouse turns the camera and everything goes to the middle of the screen. In the Training Grounds only, for now. Hold Alt for the mouse.',
       toggleCharge: 'Charge arts: press to start, press again to release',
       castMode: 'Cast mode',
       castOptions: { click: 'Key aims, click casts', skillshot: 'Release key to cast', quick: 'Quick cast' },

@@ -253,3 +253,88 @@ export class InputGuards {
     event.returnValue = '';
   };
 }
+
+/**
+ * #305: the mouse held by the game (Pointer Lock), so that it turns the camera without end. The browser only gives it
+ * right after a key or a click, and the player takes it back with Esc or by leaving the window; a phone never gives it.
+ */
+export class MouseCapture {
+  private letGo = false;
+  private pretended = false;
+  /** Checks have no hand at the mouse: asked for, it is simply there. */
+  pretend = false;
+
+  constructor(
+    private readonly target: HTMLElement,
+    /** `taken`: the player or the browser took it back, not the game. */
+    private readonly changed: (on: boolean, taken: boolean) => void,
+  ) {
+    document.addEventListener('pointerlockchange', this.onChange);
+  }
+
+  get on(): boolean {
+    return this.pretended || document.pointerLockElement === this.target;
+  }
+
+  /** Refused or not there: nothing happens, and the mouse stays as it was. */
+  ask(): void {
+    if (this.on) return;
+    if (this.pretend) {
+      this.pretended = true;
+      this.changed(true, false);
+      return;
+    }
+    if (typeof this.target.requestPointerLock !== 'function') return;
+    // Older browsers answer with nothing, newer ones with a promise.
+    const asked = this.target.requestPointerLock() as Promise<void> | undefined;
+    asked?.catch(() => undefined);
+  }
+
+  release(): void {
+    if (this.pretended) {
+      this.pretended = false;
+      this.changed(false, false);
+      return;
+    }
+    if (!this.on) return;
+    this.letGo = true;
+    document.exitPointerLock();
+  }
+
+  dispose(): void {
+    this.release();
+    document.removeEventListener('pointerlockchange', this.onChange);
+  }
+
+  private readonly onChange = (): void => {
+    const { on } = this;
+    const taken = !on && !this.letGo;
+    this.letGo = false;
+    this.changed(on, taken);
+  };
+}
+
+/** #306: a text for the clipboard. Over plain http the browser has no clipboard of its own, so the old way is tried too. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* refused: the old way */
+  }
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.style.position = 'fixed';
+  field.style.opacity = '0';
+  document.body.appendChild(field);
+  field.select();
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+  }
+}

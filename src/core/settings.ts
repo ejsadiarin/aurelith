@@ -4,6 +4,7 @@
  * pre-settings keys, and exposed as a small reactive store.
  */
 import { DEFAULT_BINDINGS, migrateAttackKey, migrateComfortKeys, migrateMovedBindings, migrateParryKey, migrateLegacyBindings, sanitizeBindings, type ActionId } from './bindings';
+import { CROSSHAIR_MODES, type CrosshairMode } from '../game/crosshair';
 import type { WeatherHold } from '../world/weather';
 
 export type TimeOfDay = 'flow' | 'dawn' | 'day' | 'gold' | 'night';
@@ -80,6 +81,8 @@ export interface ControlSettings {
   /** #178: the camera keeps the marked enemy in front (off: the camera is the player's alone). */
   cameraFollowsMark: boolean;
   clickToMove: boolean;
+  /** #305: the crosshair with the mouse on the camera: by itself in a fight, always, or never. */
+  crosshair: CrosshairMode;
   /** Press once to charge, again to release (Zoltraak, Rasengan, Thunder). */
   toggleCharge: boolean;
   /** #97: a parry key the player had chosen, still to be explained ('' once told). */
@@ -217,6 +220,7 @@ export function defaultSettings(): Settings {
       cameraRecenter: true,
       cameraFollowsMark: true,
       clickToMove: false,
+      crosshair: 'auto',
       toggleCharge: false,
       parryNotice: '',
       castMode: 'click',
@@ -337,6 +341,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       cameraRecenter: bool(c.cameraRecenter, d.controls.cameraRecenter),
       // #219: a lock turns the camera now; the switch still turns that off.
       cameraFollowsMark: version < 11 ? true : bool(c.cameraFollowsMark, d.controls.cameraFollowsMark),
+      crosshair: oneOf(c.crosshair, CROSSHAIR_MODES, d.controls.crosshair),
       clickToMove: version < 12 ? false : bool(c.clickToMove, d.controls.clickToMove),
       toggleCharge: bool(c.toggleCharge, d.controls.toggleCharge),
       parryNotice: parry.dropped || (typeof c.parryNotice === 'string' ? c.parryNotice.slice(0, 40) : ''),

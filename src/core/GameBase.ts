@@ -190,6 +190,11 @@ export class GameBase {
   protected lockPull = 0;
   /** #178: the camera and the body stay with the marked enemy (a setting, off by default). */
   protected cameraFollowsMark = false;
+  /** #305: the camera stands at the shoulder; `crosshairOn`: the mouse is the crosshair's too, and everything aims by it. */
+  protected crosshairFramed = false;
+  protected crosshairOn = false;
+  /** How far the camera has come to the shoulder, 0 to 1. */
+  protected crosshairShare = 0;
   /** #246: the view stays behind the hero as they turn, with no enemy marked. */
   protected viewLocked = false;
   /**

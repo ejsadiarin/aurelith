@@ -33,6 +33,7 @@ export type ActionId =
   | 'attack'
   | 'lockOn'
   | 'lookAtMark'
+  | 'crosshair'
   | 'ultimate'
   | 'swapBuild'
   | 'sheathe'
@@ -55,6 +56,8 @@ export type ActionId =
   | 'skills'
   | 'mute'
   | 'training'
+  | 'tuning'
+  | 'tuningFlip'
   | 'settings'
   | 'stats'
   | 'fullscreen'
@@ -126,6 +129,8 @@ export const ACTIONS: ActionInfo[] = [
   // #178: the camera is free; this turns it to the mark once.
   { id: 'viewLock', label: 'Lock the view behind you (also middle mouse, with no enemy there)', group: 'Movement', context: 'field', defaultCode: '' },
   { id: 'lookAtMark', label: 'Look at the marked enemy', group: 'Combat', context: 'field', defaultCode: 'KeyZ' },
+  // #305: by itself in a fight, always, or off; only in the Training Grounds so far.
+  { id: 'crosshair', label: 'Crosshair: auto · always · off (Training Grounds)', group: 'Combat', context: 'field', defaultCode: 'KeyC' },
   { id: 'dodge', label: 'Evade (second key)', group: 'Combat', context: 'always', defaultCode: 'AltLeft' },
   { id: 'ultimate', label: 'Ultimate (full Resonance)', group: 'Combat', context: 'field', defaultCode: 'KeyT' },
   { id: 'swapBuild', label: 'Swap build (out of combat)', group: 'Combat', context: 'field', defaultCode: 'KeyH' },
@@ -150,6 +155,9 @@ export const ACTIONS: ActionInfo[] = [
   { id: 'emote', label: 'Emotes: gestures and moods (hold or tap)', group: 'Interface', context: 'field', defaultCode: 'KeyU' },
   { id: 'mute', label: 'Mute', group: 'Interface', context: 'field', defaultCode: '' },
   { id: 'training', label: 'Training panel', group: 'Interface', context: 'field', defaultCode: 'KeyY' },
+  // #306.
+  { id: 'tuning', label: 'Tuning hub (Training Grounds)', group: 'Interface', context: 'field', defaultCode: 'F8' },
+  { id: 'tuningFlip', label: 'Tuning hub: flip between set A and B', group: 'Interface', context: 'field', defaultCode: 'F7' },
   { id: 'settings', label: 'Settings', group: 'Interface', context: 'field', defaultCode: 'F10' },
   { id: 'stats', label: 'Stats window: fps and more', group: 'Interface', context: 'field', defaultCode: 'F3' },
   { id: 'fullscreen', label: 'Immersive fullscreen', group: 'Interface', context: 'field', defaultCode: 'F9' },

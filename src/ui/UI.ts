@@ -1283,6 +1283,10 @@ export class UI {
     feel: (feeling) => this.callbacks.onFeeling(feeling),
   });
 
+  get pickerOpen(): boolean {
+    return this.picker.isOpen();
+  }
+
   closePicker(): void {
     this.picker.close();
   }

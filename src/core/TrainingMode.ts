@@ -1,6 +1,6 @@
 import { type UltimateId } from '../game/loadout';
 import { PAIRS, PLAYSTYLES, barOf, pairStyle, toldKeys, type Playstyle } from '../training/presets';
-import { DuelMode } from './DuelMode';
+import { CrosshairMode } from './CrosshairMode';
 import { TrainingDirector, type TrainingToggle } from '../training/TrainingDirector';
 import { isDummyType } from '../game/Dummy';
 import { INTRO_DURATION } from './GameSupport';
@@ -18,7 +18,7 @@ import type { Attire, ClassId, HeroId, SpellId } from '../game/types';
  * per-frame training rules and the debug surface. The director itself lives
  * in `src/training/`; this layer only connects it to the game state.
  */
-export class TrainingMode extends DuelMode {
+export class TrainingMode extends CrosshairMode {
   protected showcase: AssetShowcase | null = null;
 
   /** #257: the free line is a toy of the Grounds; a duel has the real Cleave or none. */
@@ -31,6 +31,7 @@ export class TrainingMode extends DuelMode {
     if (this.training?.active) this.applyTrainingRules();
     if (this.duelling && !this.ui.hasOpenPanel()) this.updateDuel(dt);
     this.training?.update(dt);
+    this.updateCrosshair(dt);
     this.showcase?.update(dt);
   }
 
