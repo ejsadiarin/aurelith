@@ -10,7 +10,8 @@ import { FACE_BEND } from '../visuals/vrm/drawnFace';
 import type { Beat, Mark } from '../game/ai/warden';
 import type { Attire } from '../game/types';
 import { sanitizeDyes } from '../game/attire';
-import { keepOwn, type Look, type OutfitId, type OwnHero, sanitizeOwn } from '../game/looks';
+import { type Harness, suitSeen } from '../game/suits';
+import { type Gender, keepOwn, type Look, type OutfitId, type OwnHero, PRESETS, sanitizeOwn } from '../game/looks';
 import { picturesOf } from '../ui/HeroStage';
 import type { ShotPath } from '../game/aimPath';
 import type { NamedSteel } from '../visuals/hero/procedural/NamedBlade';
@@ -548,6 +549,10 @@ export class GameBase {
       onCompanion: (what, i, name) => this.tellCompanion(what, i, name),
       onAttire: (attire, dye) => void this.wearAttire(attire, dye),
       onNamedBlade: (on) => void this.wearNamedBlade(on),
+      onHarness: () => {
+        void this.wearHarness();
+        this.save();
+      },
       heroAssets: () => this.assets,
       onOwnHero: (own) => void this.becomeOwn(own),
       onOutfit: (outfit) => void this.wearOutfit(outfit),
@@ -914,6 +919,31 @@ export class GameBase {
     const worn = await this.mage.setAttire(attire, colour).catch(() => false);
     this.debugNeedsRender = true;
     return worn;
+  }
+
+  private harnessAsked = 0;
+  /** #295: what the pilgrim's harness says is to be seen on them. Its files and shader are there before it shows. */
+  async wearHarness(): Promise<boolean> {
+    const asked = ++this.harnessAsked;
+    const id = this.pilgrim && suitSeen(this.pilgrim.harness);
+    if (!id) {
+      this.mage.wearSuit(null);
+      this.debugNeedsRender = true;
+      return true;
+    }
+    const suits = await import('../visuals/armour/suits').catch(() => null);
+    const model = await suits?.loadSuit(this.assets, id);
+    if (!suits || !model) return false;
+    const ahead = this.mage.wearsSuit ? null : suits.suitAhead(model);
+    if (ahead) await this.buildAhead(ahead.group);
+    // Changed their mind while it was on its way?
+    const still = asked === this.harnessAsked && this.pilgrim !== null;
+    if (still) this.mage.wearSuit(model, this.pilgrim!.harness.helmet);
+    // Only now: its program would go with it.
+    ahead?.dispose();
+    if (!still) return false;
+    this.debugNeedsRender = true;
+    return true;
   }
 
   /** The boot is still building: no frame is drawn (#217). */
@@ -1722,12 +1752,44 @@ export class GameBase {
     };
   }
 
-  debugMood(): { state: () => { id: string; weights: Record<string, number>; lamps: number; sound: unknown }; hold: (id: MoodId | null) => void; wear: (attire: Attire, dye?: string) => Promise<boolean>; emote: (mood: Mood, seconds?: number) => void; hour: (h: number | null) => { hour: number; shares: number[]; light: number; night: number }; quality: (steps: number) => void } {
+  debugFires(): { name: string; shown: boolean; flames: { at: number[]; w: number; h: number }[] }[] {
+    const out: ReturnType<GameBase['debugFires']> = [];
+    this.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if ((mesh.material as THREE.Material | undefined)?.name !== 'fires') return;
+      const [foot, size] = [mesh.geometry.getAttribute('aFoot'), mesh.geometry.getAttribute('aSize')];
+      mesh.updateWorldMatrix(true, false);
+      const flames = Array.from({ length: foot.count }, (_, i) => ({ at: new THREE.Vector3().fromBufferAttribute(foot, i).applyMatrix4(mesh.matrixWorld).toArray(), w: size.getX(i), h: size.getY(i) }));
+      let shown = true;
+      for (let p: THREE.Object3D | null = mesh; p; p = p.parent) shown &&= p.visible;
+      out.push({ name: mesh.name, shown, flames: flames.sort((a, b) => b.h - a.h) });
+    });
+    return out;
+  }
+
+  debugArmour(): { state: () => (Harness & { drawn: 'suit' | 'no helmet' | null; size: [tall: number, broad: number] | null }) | null; pence: (n: number) => void; own: (gender: Gender | null) => Promise<boolean> } {
+    return {
+      state: () => this.pilgrim && { ...structuredClone(this.pilgrim.harness), drawn: this.mage.suitDrawn, size: this.mage.suitSize() },
+      pence: (n) => {
+        if (this.pilgrim) this.pilgrim.purse.pence = n;
+      },
+      own: (gender) => this.becomeOwn(gender && { look: { ...PRESETS[gender] }, name: '', bust: null, full: null }),
+    };
+  }
+
+  debugMood(): { state: () => { id: string; weights: Record<string, number>; lamps: number; sound: unknown }; hold: (id: MoodId | null) => void; armour: (id: string | null, helmet?: boolean) => Promise<boolean>; wear: (attire: Attire, dye?: string) => Promise<boolean>; emote: (mood: Mood, seconds?: number) => void; hour: (h: number | null) => { hour: number; shares: number[]; light: number; night: number }; quality: (steps: number) => void } {
     return {
       state: () => ({ id: mood.id, weights: { ...mood.weights }, lamps: mood.lamps.length, sound: { ...this.audio.scapeStats } }),
       hold: (id) => void (mood.forced = id),
       // #149: put on 'traveller' or 'seaside'.
       wear: (attire, dye) => this.wearAttire(attire, dye),
+      // #295: a suit of armour ('grey', 'plume'; null: off), with or without its helmet.
+      armour: async (id, helmet = true) => {
+        const { loadSuit } = await import('../visuals/armour/suits');
+        const model = id && (await loadSuit(this.assets, id));
+        this.mage.wearSuit(model || null, helmet);
+        return Boolean(model);
+      },
       emote: (mood, seconds = 3) => this.mage.emote(mood, seconds),
       // #138: set and hold an hour, or let the day run on from here.
       hour: (h) => {

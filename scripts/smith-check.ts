@@ -3,6 +3,7 @@
  * the roast is given, thanked for and gone from the bag, he remembers it in the save; in the evening he sits down, and from afar he is not there.
  * Usage: npm run smith:check   (SMOKE_URL: a server that is up · SMITH_SHOTS=1: pictures in .shots/smith)
  */
+import { SAVE_VERSION } from '../src/game/Pilgrim';
 import { mkdirSync } from 'node:fs';
 import { kingdomPlan, KINGDOM } from '../src/world/kingdom/plan';
 import { ROUND, SPOTS } from '../src/world/kingdom/smithWork';
@@ -100,7 +101,7 @@ try {
   check(memory.talks === 1 && memory.gifts.roast === 1 && memory.bond > 5 && memory.heard.length === 1, `he remembers: ${JSON.stringify(memory)}`);
   await d('__a.save(true)');
   const save = await d<{ version: number; friends?: { smith?: { gifts: Record<string, number> } }; bag: Array<{ id?: string }> }>("JSON.parse(localStorage.getItem('aurelith.save.v1'))");
-  check(save.version === 24 && save.friends?.smith?.gifts.roast === 1 && !save.bag.some((e) => e.id === 'roast'), 'so does the save, and the roast is out of the bag');
+  check(save.version === SAVE_VERSION && save.friends?.smith?.gifts.roast === 1 && !save.bag.some((e) => e.id === 'roast'), 'so does the save, and the roast is out of the bag');
 
   // A close friend's own gift: asked for today, handed over tomorrow, once.
   await d(`Object.assign(__a.smith().memory, { step: 4, bond: 80, talks: 20, given: -1 }) && Object.assign(__a.smith().memory.told, { why: 'guard', nick: 'Anvil' })`);

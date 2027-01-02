@@ -57,7 +57,8 @@ import { STORE_AT, STORES, type StoreId } from '../game/stores';
 import type { WorldSeat } from '../world/kingdom/seats';
 import type { SavedPurse } from '../game/types';
 import type { Find } from '../world/finds';
-import { barter, buyRelic, buyStack, sell, spoils, turnAt, type Refusal, serve } from '../game/market';
+import { barter, buyRelic, buyStack, buySuit, sell, spoils, turnAt, type Refusal, serve } from '../game/market';
+import { isSuit, SUITS } from '../game/suits';
 import { mayTravel } from '../game/travel';
 import type { AreaName, Place } from '../ui/map/places';
 
@@ -674,6 +675,12 @@ export class EncounterDirector extends TidalStance {
       const got = buyRelic(pilgrim, wish.id, this.shopOf);
       if (typeof got === 'string') return no(got);
       this.ui.markNewItems(1);
+    } else if (wish.what === 'suit') {
+      const got = buySuit(pilgrim, wish.id);
+      if (!isSuit(got)) return no(got);
+      this.ui.toast('rare', 'MADE TO MEASURE', SUITS[got].name, pilgrim.harness.worn === got ? 'You wear it now. Helmet and clothes are chosen in the backpack.' : `It is yours. Press ${this.actionKey('inventory')} to wear it.`, 4600);
+      this.ui.showHarness();
+      void this.wearHarness();
     } else if (wish.what === 'serve') {
       const id = wish.id as ConsumableId;
       const got = serve(pilgrim, id);
@@ -693,7 +700,7 @@ export class EncounterDirector extends TidalStance {
         this.ui.toast(got.relic.rarity, 'TRADED', got.relic.name, `It lies in your backpack. Press ${this.actionKey('inventory')} to wear it.`, 4600);
       }
     }
-    this.audio.pickup(wish.what === 'relic' ? 2 : 1);
+    this.audio.pickup(wish.what === 'relic' || wish.what === 'suit' ? 2 : 1);
     this.ui.refreshPanels();
     this.ui.updateBadges();
     this.save();

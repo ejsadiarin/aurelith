@@ -1465,7 +1465,7 @@ def smith():
     for x in (2.79, 4.06):
         raw_box(s, x - 0.04, x + 0.04, 0.86, 0.94, z, z + 1.05, wood(OAK, GZ), 0.012)
     r.solid(2.72, 4.13, 0.78, 1.2, z, z + 1.3)
-    # Three harnesses: grey and blue by the wall, and facing whoever comes in the white dragon, his masterpiece, on a step of its own.
+    # Three harnesses: grey and blue by the wall, and facing whoever comes in the horned dragon, his masterpiece, on a step of its own.
     for y, kind in ((2.35, 0), (3.75, 1)):
         ware.harness(s, 6.74, y, z, -72, kind)
         r.solid(6.38, 7.12, y - 0.36, y + 0.36, z, z + 2.0)

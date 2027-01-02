@@ -14,10 +14,12 @@ interface Stand {
   scale: number;
 }
 
-/** On the plinths caldrath_rooms.py sets down for them (`smith`), by the wall (#295): plain grey plate, and the blue plume beside it. */
+/** On the plinths caldrath_rooms.py sets down for them (`smith`), by the wall (#295): plain grey plate, the blue plume beside it, the horned dragon before the back wall. */
 const STANDS: readonly Stand[] = [
   { room: 'smith', suit: 'grey', at: [6.74, 0.44, -2.35], turn: (-72 * Math.PI) / 180, scale: 0.94 },
   { room: 'smith', suit: 'plume', at: [6.74, 0.44, -3.75], turn: (-72 * Math.PI) / 180, scale: 0.94 },
+  // His masterpiece, on a step of its own, facing whoever comes in.
+  { room: 'smith', suit: 'horns', at: [5.85, 0.59, -5.74], turn: 0, scale: 0.94 },
 ];
 
 /** What reaches a suit from a room's own lamps, fires and windows (rooms.json), as its walls have it: numbers, no lights of three's. */

@@ -696,8 +696,18 @@ class Suit:
                 yield p, True, v * m, n * m, t, f[:, ::-1]
 
 
-def glb(path, v, n, t, f, extras=None):
-    """One mesh without a material (the game has its own), y up, facing +z."""
+def glb(path, v, n, t, f, bones=None):
+    """One mesh without a material (the game has its own), y up, facing +z. `bones`: (indices, weights), without a skin: wear.ts has the joints."""
+    # Where a piece runs out to nothing a corner may have no direction of its own: as the faces about it. Without one it is drawn as no number at all.
+    lost = np.linalg.norm(n, axis=1) < 0.5
+    if lost.any():
+        face = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+        about = np.zeros_like(n)
+        for k in range(3):
+            np.add.at(about, f[:, k], face)
+        none = np.linalg.norm(about, axis=1) < 1e-14
+        about[none] = v[none] * (1, 1, 0) + (0, 0, 1e-6)
+        n = np.where(lost[:, None], unit(about * 1e6), n)
     up = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1).astype("<f4")
     v, n, t, f = up(v), up(n), t.astype("<f4"), f.astype("<u4").ravel()
     blobs, views, acc = b"", [], []
@@ -708,7 +718,14 @@ def glb(path, v, n, t, f, extras=None):
             d.update(min=a.min(0).tolist(), max=a.max(0).tolist())
         acc.append(d)
         blobs += a.tobytes()
-    doc = dict(asset=dict(version="2.0", generator="aurelith forge.py"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name="armour", extras=extras or {})], meshes=[dict(name="armour", primitives=[dict(attributes=dict(POSITION=0, NORMAL=1, TEXCOORD_0=2), indices=3)])], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(blobs))])
+    attributes = dict(POSITION=0, NORMAL=1, TEXCOORD_0=2)
+    for key, a, kind in (("JOINTS_0", bones[0], 5121), ("WEIGHTS_0", bones[1], 5126)) if bones else ():
+        a = a.astype("u1" if kind == 5121 else "<f4")
+        attributes[key] = len(acc)
+        views.append(dict(buffer=0, byteOffset=len(blobs), byteLength=a.nbytes, target=34962))
+        acc.append(dict(bufferView=len(views) - 1, componentType=kind, count=len(a), type="VEC4"))
+        blobs += a.tobytes()
+    doc = dict(asset=dict(version="2.0", generator="aurelith forge.py"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name="armour", extras={})], meshes=[dict(name="armour", primitives=[dict(attributes=attributes, indices=3)])], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(blobs))])
     j = json.dumps(doc).encode()
     j += b" " * (-len(j) % 4)
     with open(path, "wb") as o:

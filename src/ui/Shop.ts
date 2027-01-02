@@ -8,10 +8,11 @@ import { itemScore, itemTraits, RARITY_META, SLOT_META } from '../game/content';
 import { CONSUMABLES, countOf, type BagEntry, type ConsumableId } from '../game/inventory';
 import { nameOfGain, offerFor, PRICE, refusalOf, relicPrice, shelves, TRADES, type Refusal } from '../game/market';
 import { STORES, type StoreId } from '../game/stores';
+import { SUITS, type SuitId } from '../game/suits';
 import type { Pilgrim } from '../game/Pilgrim';
 import type { Item, Rarity } from '../game/types';
 
-export type ShopWish = { what: 'relic' | 'stack' | 'trade' | 'gift' | 'serve'; id: string } | { what: 'sell'; id: string; all: boolean };
+export type ShopWish = { what: 'relic' | 'stack' | 'trade' | 'gift' | 'serve' | 'suit'; id: string } | { what: 'sell'; id: string; all: boolean };
 
 const WHY: Record<Refusal, string> = { money: 'Too little sunpence', room: 'Backpack full', things: 'Not enough yet', gone: 'Gone for now' };
 const GOODS: readonly ConsumableId[] = ['draught'];
@@ -19,6 +20,9 @@ const share = (n: number): string => `${Math.round(n * 100)}%`;
 const esc = (s: string): string => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const pence = (n: number): string => `<svg class="shop-coin" aria-hidden="true"><use href="#i-pence"></use></svg>${n.toLocaleString('en-US')}`;
 const picture = (id: ConsumableId): string => pictured(`item-${id}`, CONSUMABLES[id].icon);
+
+/** Its front as the smith's stand shows it (`scripts/armour-pictures.ts`); the glyph where the file is missing. */
+export const suitPicture = (id: SuitId): string => `<span class="suit-picture" style="--suit:url('${import.meta.env.BASE_URL ?? '/'}assets/icons/suit-${id}.webp')"></span>`;
 
 export class ShopView {
   private pilgrim: Pilgrim | null = null;
@@ -28,7 +32,7 @@ export class ShopView {
       const { what, id, all } = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-what]:not([aria-disabled="true"])')?.dataset ?? {};
       if (!what || !id) return;
       if (what === 'sell') this.wish({ what, id, all: all === '1' });
-      else this.wish({ what: what as 'relic' | 'stack' | 'trade' | 'gift' | 'serve', id });
+      else this.wish({ what: what as Exclude<ShopWish['what'], 'sell'>, id });
     });
   }
 
@@ -57,9 +61,10 @@ export class ShopView {
     const relics = shelves(pilgrim).map((item) => this.relic(item)).join('');
     if (store) {
       const wares = [...shelves(pilgrim, this.store).map((item) => this.relic(item)), ...store.goods.map((g) => this.good(g, store.served))].join('');
+      const suits = store.suits?.map((id) => this.suit(id)).join('');
       const along = store.carry?.map((g) => this.good(g)).join('');
       this.body.innerHTML = `
-      <section><p class="shop-says">${esc(store.says[this.visits % store.says.length])}</p><h3 class="column-label">${store.served ? 'On the card' : 'For sale'}</h3><div class="shop-list">${wares || '<p class="shop-empty">Sold out. Come back a little later.</p>'}</div></section>
+      <section><p class="shop-says">${esc(store.says[this.visits % store.says.length])}</p><h3 class="column-label">${store.served ? 'On the card' : 'For sale'}</h3><div class="shop-list">${suits ?? ''}${wares || '<p class="shop-empty">Sold out. Come back a little later.</p>'}</div></section>
       ${along ? `<section><h3 class="column-label">To take along</h3><div class="shop-list">${along}</div></section>` : store.served ? '' : `<section><h3 class="column-label">Your backpack</h3><div class="shop-list">${this.mine()}</div></section>`}`;
       this.foot.textContent = along ? 'What is on the card is brought to your table. The rest is packed for you: a present, perhaps.' : store.served ? 'It is brought to your table and does you good at once.' : store.relics ? 'New pieces lie here every twenty minutes of your journey.' : 'Eat it from your backpack whenever you like.';
     } else this.body.innerHTML = `
@@ -95,6 +100,14 @@ export class ShopView {
     const p = this.pilgrim!;
     const price = relicPrice(item);
     return this.row({ picture: pictured(iconFor(item), SLOT_META[item.slot].icon), name: item.name, line: this.kind(item), more: this.against(item), rarity: item.rarity, what: 'relic', id: item.id, label: pence(price), off: p.purse.pence < price ? WHY.money : p.bagFull ? WHY.room : '' });
+  }
+
+  /** #295: made to measure; once bought it is chosen in the backpack. */
+  private suit(id: SuitId): string {
+    const p = this.pilgrim!;
+    const { name, line, price } = SUITS[id];
+    const off = p.harness.owned.includes(id) ? 'Yours already' : p.purse.pence < price ? WHY.money : '';
+    return this.row({ picture: suitPicture(id), name, line, more: '<p class="shop-against">Made to measure. Wear it from your backpack.</p>', rarity: 'rare', what: 'suit', id, label: pence(price), off });
   }
 
   private good(id: ConsumableId, served = false): string {

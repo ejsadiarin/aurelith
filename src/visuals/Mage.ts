@@ -9,6 +9,7 @@
  * Origin at the feet, facing +Z. `root.rotation.y` is the facing; the player
  * controller owns `root.rotation.x/z` (lean) and `root.scale` (squash).
  */
+import type { SuitModel } from './armour/wear';
 import type { Saddle } from './hero/SaddlePose';
 import type { Rest } from './hero/RestPose';
 import type { Stroke } from './hero/PetHand';
@@ -405,6 +406,33 @@ export class Mage {
   /** The files of the created hero that is worn, or null. */
   get lookWorn(): string | null {
     return this.created && this.rigs[this.hero] === this.created.rig ? this.created.files : null;
+  }
+
+  /** #295: armour over whoever is played, whatever body they have; null takes it off. */
+  wearSuit(model: SuitModel | null, helmet = true): void {
+    this.suit = { model, helmet };
+    this.rig?.wearSuit?.(model, helmet);
+  }
+  private suit: { model: SuitModel | null; helmet: boolean } = { model: null, helmet: true };
+
+  /** What the picture really shows, for the checks. */
+  get suitDrawn(): 'suit' | 'no helmet' | null {
+    const suit = this.rig?.root.getObjectByName('worn-suit') as THREE.Mesh | undefined;
+    return suit?.visible ? (suit.geometry.drawRange.count === Infinity ? 'suit' : 'no helmet') : null;
+  }
+
+  /** How tall and broad it is drawn, in metres; for the checks. */
+  suitSize(): [tall: number, broad: number] | null {
+    const suit = this.rig?.root.getObjectByName('worn-suit') as THREE.SkinnedMesh | undefined;
+    if (!suit) return null;
+    suit.updateWorldMatrix(true, false);
+    suit.computeBoundingBox();
+    const size = suit.boundingBox!.getSize(new THREE.Vector3());
+    return [size.y, Math.max(size.x, size.z)];
+  }
+
+  get wearsSuit(): boolean {
+    return this.suit.model !== null;
   }
 
   /** Own colours for what the hero wears now; null: every outfit as dyed. */
@@ -1024,6 +1052,7 @@ export class Mage {
         rig.setClass(FAMILY[this.first].kit, this.first, this.shield, this.second);
         if (this.family !== this.first) rig.take(this.family, this.first, this.first);
         rig.nameBlade?.(this.named);
+        rig.wearSuit?.(this.suit.model, this.suit.helmet);
       }
     }
     this.fallback?.setLook(this.hero, this.classId, this.family, this.shield);

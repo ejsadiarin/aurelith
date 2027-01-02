@@ -275,7 +275,15 @@ export const GATES: readonly Gate[] = [
     // #286: in and out of the tavern, the café and a shop: sits, orders, talks to the keeper, the camera under the roof.
     id: 'homes',
     script: 'homes:check',
-    triggers: ['src/world/kingdom/rooms.ts', 'src/world/kingdom/rooms.json', 'src/world/kingdom/RoomScene.ts', 'src/world/kingdom/roomLook.ts', 'src/world/kingdom/armourStand.ts', 'src/visuals/armour/armourLook.ts', 'src/world/kingdom/cutting.ts', 'src/world/kingdom/lodgers.ts', 'src/world/kingdom/roomVoices.ts', 'src/world/kingdom/Crowd.ts', 'src/visuals/hollow/roomClips.ts', 'src/world/anime/shelter.ts', 'src/core/CameraDirector.ts', 'src/core/EncounterDirector.ts', 'public/assets/world/caldrath-rooms.glb', 'scripts/homes-check.ts'],
+    triggers: ['src/world/kingdom/rooms.ts', 'src/world/kingdom/rooms.json', 'src/world/kingdom/RoomScene.ts', 'src/world/kingdom/roomLook.ts', 'src/world/kingdom/armourStand.ts', 'src/visuals/armour/armourLook.ts', 'src/world/anime/fires.ts', 'src/world/kingdom/cutting.ts', 'src/world/kingdom/lodgers.ts', 'src/world/kingdom/roomVoices.ts', 'src/world/kingdom/Crowd.ts', 'src/visuals/hollow/roomClips.ts', 'src/world/anime/shelter.ts', 'src/core/CameraDirector.ts', 'src/core/EncounterDirector.ts', 'public/assets/world/caldrath-rooms.glb', 'scripts/homes-check.ts'],
+    browser: true,
+    parallel: true,
+  },
+  {
+    // #295: armour bought at the smith's, worn, without helmet, under clothes, after a reload, on Elian and created heroes.
+    id: 'armour',
+    script: 'armour:check',
+    triggers: ['src/visuals/armour/', 'src/game/suits.ts', 'src/game/market.ts', 'src/game/stores.ts', 'src/ui/Shop.ts', 'src/visuals/Mage.ts', 'src/visuals/vrm/VrmHeroRig.ts', 'public/assets/models/armour/', 'assets-src/blender/armour/', 'scripts/armour-check.ts'],
     browser: true,
     parallel: true,
   },

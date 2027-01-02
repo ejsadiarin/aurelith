@@ -377,23 +377,6 @@ def oval(w, d, z, n=18, ridge=0.0, y=0.0):
     return out
 
 
-def shell(q, at_, r, tall, col, trim, lean=0.0, sg=1, flat=0.95):
-    """One lame of a pauldron: a cap of steel over the shoulder with a keel, its rim rolled."""
-    e = Soup()
-    n = 14
-    rows = []
-    for k, h in ((1.0, 0.0), (1.02, 0.22), (0.9, 0.55), (0.62, 0.85), (0.2, 1.0)):
-        rows.append([(math.cos(a) * r * k * (1.12 if abs(math.sin(a)) < 0.2 and math.cos(a) * sg > 0 else 1.0), math.sin(a) * r * k, tall * h) for a in np.arange(n) * math.tau / n])
-    loft(e, rows, [tuple(np.array(col) * f) for f in (0.72, 0.95, 1.06, 1.14, 1.18)])
-    ring = [(p[0] * 1.015, p[1] * 1.015, 0.002) for p in rows[0]]
-    tube(e, [*ring, ring[0]], 0.0055, 5, lit(trim))
-    a = math.radians(lean) * sg
-    m = np.eye(4)
-    m[:3, :3] = np.array([[math.cos(a), 0, math.sin(a)], [0, flat, 0], [-math.sin(a), 0, math.cos(a)]])
-    m[:3, 3] = at_
-    q.merge(e, m)
-
-
 class Skin:
     """A body of steel, ring over ring (height, half width, half depth, keel), that knows where its face is: what lies on it lies on it."""
 
@@ -458,152 +441,12 @@ def helm(q, kind, col, trim):
 
 
 def harness(s, x, y, z, deg=0.0, kind=0):
-    """A whole suit on its stand: 0 grey plate, the first rank's and dignified for that; 1 blue, with a plume; 2 the white dragon, his masterpiece."""
+    """The stand of a suit, its rim in the suit's own metal: 0 grey plate; 1 blue, with a plume; 2 the horned dragon, his masterpiece."""
     q = Soup()
-    col, trim, cloth = ((0x8C95A4, 0xC9D0DA, 0x59606C), (0x8F9CB0, GOLD, AZURE), (0xD9CFBB, GOLD, CRIMSON))[kind]
-    st = lambda k=1.0: lit(col, k)
-    mail = lit(0x2C3038)
+    trim = (0xC9D0DA, GOLD, GOLD)[kind]
     raw_spin(q, [(0.34, 0), (0.34, 0.05), (0.31, 0.07), (0.3, 0.1), (0.001, 0.1)], 18, WOODS[0])
     raw_spin(q, [(0.312, 0.064), (0.32, 0.074), (0.306, 0.084)], 18, lit(trim))
-    if kind in (0, 1):
-        # #295: these suits are models of their own, set on their plinths by src/world/kingdom/armourStand.ts.
-        s.merge(q, at(x, y, z, deg))
-        return
-    b = Soup()
-    for sg in (-1, 1):
-        # The shoe: lames that run to a point.
-        cx = sg * 0.11
-        toe = []
-        for i in range(8):
-            u = i / 7
-            w, h = 0.047 * math.cos(u * 1.2) + 0.002, 0.082 * (1 - u) ** 0.8 + 0.022
-            toe.append([(cx + sg * 0.02 * u + math.cos(t) * w, 0.045 - 0.235 * u, max(0.0, math.sin(t)) * h) for t in np.linspace(-0.15, math.pi + 0.15, 9)])
-        loft(b, toe, [st(0.7 + 0.22 * (i % 2)) for i in range(8)])
-        # Greave, with its calf behind and its keel before.
-        leg = Skin([(0.05, 0.043, 0.05, 0.004), (0.1, 0.044, 0.052, 0.008), (0.2, 0.053, 0.063, 0.014), (0.29, 0.06, 0.07, 0.016), (0.37, 0.054, 0.062, 0.014), (0.42, 0.05, 0.056, 0.006)], 14, cx)
-        leg.lay(b, [st(k) for k in (0.6, 0.78, 0.95, 1.02, 0.98, 0.7)])
-        leg.seam(b, [(a, 0.066) for a in np.linspace(-2.6, 2.6, 13)], trim, 0.004)
-        for a in (-1.5, 1.5):
-            leg.seam(b, [(a, zz) for zz in np.linspace(0.07, 0.4, 6)], 0x3A3F4A, 0.0025, 0.0)
-        loft(b, [[(p[0] + cx, p[1], p[2]) for p in oval(0.05, 0.054, zz, 12)] for zz in (0.4, 0.52)], mail, False)
-        thigh = Skin([(0.5, 0.058, 0.064, 0.008), (0.56, 0.066, 0.074, 0.012), (0.68, 0.079, 0.088, 0.014), (0.8, 0.088, 0.094, 0.008)], 14, sg * 0.104)
-        thigh.lay(b, [st(k) for k in (0.65, 0.9, 1.0, 0.72)])
-        thigh.seam(b, [(a, 0.515 + 0.02 * math.cos(a)) for a in np.linspace(-2.2, 2.2, 11)], trim, 0.004)
-        # The knee: a cop with a keel, a lame above and below, a wing outside.
-        for k, zz in enumerate((0.505, 0.405)):
-            loft(b, [[(p[0] + cx, p[1] - 0.006, p[2]) for p in oval(0.062, 0.068, zz + d, 14, 0.01)] for d in (-0.024, 0.024)], [st(0.7), st(0.98)], False)
-        cop = Skin([(0.412, 0.05, 0.058, 0.01), (0.43, 0.064, 0.072, 0.022), (0.455, 0.069, 0.078, 0.032), (0.48, 0.064, 0.072, 0.022), (0.498, 0.05, 0.058, 0.01)], 14, cx)
-        cop.lay(b, [st(k) for k in (0.75, 0.98, 1.12, 1.05, 0.9)])
-        fan = Soup()
-        extrude(fan, [(0.03, 0.0), (-0.01, 0.055), (-0.055, 0.05), (-0.035, 0.018), (-0.062, 0.0), (-0.035, -0.018), (-0.055, -0.05), (-0.01, -0.055)], np.eye(4), 0.008, lit(trim, 0.92))
-        b.merge(fan, at(cx + sg * 0.072, 0.012, 0.455, 90 * sg))
-    loft(b, [oval(0.17, 0.13, 0.76), oval(0.13, 0.1, 0.95)], mail, False)
-    # The breast: wide above, drawn in at the waist, a keel down it; a second plate rises from the belt to a point.
-    trunk = Skin([(0.965, 0.142, 0.112, 0.006), (1.0, 0.137, 0.11, 0.008), (1.08, 0.152, 0.124, 0.016), (1.18, 0.178, 0.142, 0.026), (1.27, 0.192, 0.146, 0.026), (1.35, 0.186, 0.132, 0.014), (1.405, 0.15, 0.108, 0.004), (1.43, 0.1, 0.088, 0)], 24)
-    trunk.lay(b, [st(k) for k in (0.62, 0.78, 0.9, 1.0, 1.08, 1.1, 1.0, 0.8)])
-    trunk.patch(b, ([(-1.15, 0.985), (1.15, 0.985)], [(-1.15, 1.05), (-0.5, 1.09), (0, 1.2), (0.5, 1.09), (1.15, 1.05)]), st(0.9), 0.009, 24)
-    trunk.seam(b, [(-1.15, 1.05), (-0.8, 1.064), (-0.5, 1.09), (-0.25, 1.14), (0, 1.2), (0.25, 1.14), (0.5, 1.09), (0.8, 1.064), (1.15, 1.05)], trim, 0.0045, 0.01)
-    for sg in (-1, 1):
-        # Round the arm, and along the neck.
-        trunk.seam(b, [(sg * a, zz) for a, zz in ((1.5, 1.1), (1.28, 1.17), (1.1, 1.25), (1.02, 1.33), (1.05, 1.39))], trim, 0.005, 0.003)
-        trunk.seam(b, [(sg * 1.55, zz) for zz in np.linspace(0.98, 1.12, 4)], 0x3A3F4A, 0.003, 0.0)
-    trunk.seam(b, [(a, 1.385 - 0.02 * math.cos(a)) for a in np.linspace(-0.95, 0.95, 11)], trim, 0.006, 0.004)
-    # Lames over the hips, each over the next.
-    for i in range(4):
-        w = 0.144 + 0.015 * i
-        zz = 0.95 - 0.036 * i
-        loft(b, [oval(w + 0.016, w * 0.8 + 0.014, zz - 0.03, 22, 0.006), oval(w + 0.002, w * 0.8, zz + 0.016, 22, 0.006)], [st(0.72), st(1.04)], False)
-        o = oval(w + 0.017, w * 0.8 + 0.015, zz - 0.03, 22, 0.006)
-        tube(b, [*o, o[0]], 0.0036, 4, lit(trim, 0.92))
-    # A tasset on each thigh, turned outward with it.
-    for sg in (-1, 1):
-        t = Soup()
-        o = smooth([(-0.07, 0.09), (0.0, 0.1), (0.07, 0.09), (0.078, -0.01), (0.045, -0.1), (0.0, -0.145), (-0.045, -0.1), (-0.078, -0.01)], 3)
-        bulge(t, o, st(0.98), 0.028, 3, 0)
-        rim(t, o, trim, 0.005, 0)
-        tube(t, [(0, -0.029 * (1 - (zz / 0.15) ** 2) - 0.001, zz) for zz in np.linspace(-0.13, 0.09, 7)], 0.0035, 4, lit(trim))
-        b.merge(t, at(sg * 0.125, -0.158, 0.735, sg * 32))
-    o = oval(0.15, 0.124, 0.985, 22)
-    tube(b, [*o, o[0]], 0.013, 6, lit(0x2A2320))
-    extrude(b, disc(0.03, 14), at(0, -0.14, 0.985), 0.02, lit(GOLD))
-    extrude(b, disc(0.019, 12), at(0, -0.151, 0.985), 0.006, lit(0x2A2320), back=False)
-    # The cloth of his rank, hanging free before the thighs.
-    n = 10
-    low = lambda px: 0.44 + 0.9 * abs(px)
-    for i in range(n):
-        x0, x1 = -0.06 + 0.12 * i / n, -0.06 + 0.12 * (i + 1) / n
-        y0, y1 = (-0.198 - 0.011 * (k % 2) for k in (i, i + 1))
-        d = lit(cloth, 1.05 if i % 2 else 0.74)
-        nn = ((y1 - y0) * 50, -1, 0)
-        quad(b, (x0 * 0.85, y0 + 0.052, 0.968), (x1 * 0.85, y1 + 0.052, 0.968), (x1, y1, 0.8), (x0, y0, 0.8), d, nn)
-        quad(b, (x0, y0, 0.8), (x1, y1, 0.8), (x1, y1, low(x1)), (x0, y0, low(x0)), d, nn)
-        quad(b, (x0, y0 - 0.002, low(x0) + 0.016), (x1, y1 - 0.002, low(x1) + 0.016), (x1, y1 - 0.002, low(x1)), (x0, y0 - 0.002, low(x0)), lit(trim), nn)
-    castle.crest(b, np.eye(4), 0, -0.213, 0.64, 0.085, lit(WHITE if kind == 0 else GOLD))
-    # The gorget.
-    loft(b, [oval(0.128, 0.106, 1.398, 18, 0.01), oval(0.096, 0.09, 1.44, 18, 0.008), oval(0.082, 0.084, 1.49, 18)], [st(0.72), st(1.0), st(1.08)], False)
-    for sg in (-1, 1):
-        # Mail in the joints, plates between: upper arm, elbow with its wing, forearm.
-        tube(b, [(sg * 0.222, 0.0, 1.36), (sg * 0.252, 0.008, 1.23), (sg * 0.268, 0.0, 1.13), (sg * 0.262, -0.035, 1.02), (sg * 0.238, -0.08, 0.9)], [0.044, 0.04, 0.036, 0.034, 0.028], 9, mail)
-        tube(b, [(sg * 0.246, 0.007, 1.27), (sg * 0.258, 0.006, 1.215), (sg * 0.265, 0.002, 1.165)], [0.049, 0.05, 0.045], 12, st(0.96))
-        tube(b, [(sg * 0.268, -0.01, 1.085), (sg * 0.262, -0.035, 1.02), (sg * 0.248, -0.062, 0.945)], [0.044, 0.049, 0.039], 12, st(0.96))
-        raw_spin(b, [(0.03, -0.045), (0.05, -0.022), (0.056, 0), (0.05, 0.022), (0.03, 0.045)], 12, st(1.1), (sg * 0.27, 0.002, 1.122))
-        fan = Soup()
-        extrude(fan, [(0.03, 0.03), (-0.035, 0.045), (-0.02, 0.0), (-0.035, -0.045), (0.03, -0.03), (0.05, 0)], np.eye(4), 0.007, lit(trim, 0.92))
-        b.merge(fan, at(sg * 0.33, -0.01, 1.122, 90 * sg))
-        # The gauntlet: a flared cuff, a fist of plates that rests upon the thigh.
-        g = Soup()
-        raw_spin(g, [(0.034, -0.01), (0.039, 0.035), (0.052, 0.085), (0.056, 0.1)], 12, st(1.02))
-        raw_spin(g, [(0.053, 0.093), (0.06, 0.101), (0.052, 0.108)], 12, lit(trim))
-        loft(g, [[(px * 0.03, -0.006 + py * 0.02, zz) for px, py in ((-1, -0.6), (-0.6, -1), (0.6, -1), (1, -0.6), (1, 0.6), (0.6, 1), (-0.6, 1), (-1, 0.6))] for zz in (0.0, -0.04, -0.075)], [st(0.8), st(1.0), st(0.9)])
-        for i in range(4):
-            fx = -0.0235 + 0.0157 * i
-            tube(g, [(fx, -0.016, -0.066), (fx, -0.022, -0.098), (fx, -0.008, -0.126), (fx, 0.012, -0.134)], [0.0085, 0.0085, 0.0075, 0.006], 6, st(0.82 + 0.16 * (i % 2)))
-        tube(g, [(-sg * 0.028, -0.02, -0.02), (-sg * 0.043, -0.03, -0.055), (-sg * 0.034, -0.032, -0.09)], [0.01, 0.0095, 0.007], 6, st(0.95))
-        b.merge(g, at(sg * 0.236, -0.083, 0.865, -12 * sg))
-        # The shoulder: the great cap above, three lames down the arm.
-        for i in range(3, -1, -1):
-            shell(b, (sg * (0.236 + 0.011 * i), 0.0, 1.335 - 0.044 * i), (0.112, 0.094, 0.084, 0.074)[i], (0.1, 0.07, 0.06, 0.05)[i], st(1.0 - 0.05 * i), trim, 20 + 5 * i, sg)
-        if kind == 2:
-            for i in range(3):
-                spike(b, (sg * (0.215 + 0.045 * i), 0.0, 1.435 - 0.022 * i), (sg * 0.8, 0.6), 0.1 - 0.02 * i, 0.017, lit(0xCDB88E), 0.8, 4)
-    if kind < 2:
-        castle.crest(b, np.eye(4), 0, trunk.at(0, 1.275)[1] - 0.006, 1.285, 0.11, lit(GOLD if kind else 0x343943))
-    else:
-        # Scales over the breast, each row under the one above, gold at their rims; they thin out toward the arms.
-        for j in range(8):
-            zz = 1.135 + 0.0295 * j
-            for i in range(-5, 6):
-                a = (i + 0.5 * (j % 2)) * 0.175
-                if abs(a) > 0.96 - 0.02 * abs(j - 2) or zz < 1.2 - 0.14 * abs(a) ** 0.8:
-                    continue
-                px, py, pz = trunk.at(a, zz, 0.004)
-                e = Soup()
-                for k, cc, o in ((1.0, lit(GOLD, 0.9), 0.0), (0.8, lit(0xF1EADB, 0.9 + 0.1 * ((i + j) % 2)), 0.003)):
-                    extrude(e, [(-0.0165 * k, 0.018), (0.0165 * k, 0.018), (0.0165 * k, -0.004), (0.009 * k, -0.017 * k), (0, -0.024 * k), (-0.009 * k, -0.017 * k), (-0.0165 * k, -0.004)], at(0, -o), 0.003, cc, back=False)
-                b.merge(e, at(px, py, pz, math.degrees(a)))
-        extrude(b, disc(0.024, 12), at(0, trunk.at(0, 1.37)[1] - 0.012, 1.368), 0.016, lit(GOLD))
-        extrude(b, disc(0.016, 12), at(0, trunk.at(0, 1.37)[1] - 0.021, 1.368), 0.006, lit(0xC4384A), back=False)
-        # The cape, from shoulder to shoulder, in folds to the calf.
-        m, rows = 20, 8
-        v, cc, nn = [], [], []
-        for k in range(rows):
-            u = k / (rows - 1)
-            for i in range(m + 1):
-                a = -1.35 + 2.7 * i / m
-                fold = 0.03 * u ** 0.8 * math.cos(i * math.pi)
-                r = 0.19 + 0.14 * u
-                v.append((math.sin(a) * (r + fold), 0.03 + 0.05 * u + math.cos(a) * (0.1 + 0.12 * u + fold), 1.405 - 1.12 * u))
-                cc.append(0.72 if i % 2 else 1.08)
-                nn.append((math.sin(a), math.cos(a), 0.1))
-        v, nn = np.array(v), np.array(nn)
-        f = [[k * (m + 1) + i, k * (m + 1) + i + 1, (k + 1) * (m + 1) + i + 1, (k + 1) * (m + 1) + i] for k in range(rows - 1) for i in range(m)]
-        for g, o, k in ((1, 0.003, 1.0), (-1, -0.003, 0.5)):
-            b.add(v + nn * o * g, f, np.array([lit(CRIMSON, x * k) for x in cc]), n=nn * g)
-        tube(b, [tuple(p) for p in v[-(m + 1):]], 0.006, 4, lit(GOLD))
-    h = Soup()
-    helm(h, kind, col, trim)
-    b.merge(h, at(0, -0.008, 1.452))
-    q.merge(b, at(0, 0, 0.1))
+    # #295: the suits are models of their own, set on their plinths by src/world/kingdom/armourStand.ts.
     s.merge(q, at(x, y, z, deg))
 
 
