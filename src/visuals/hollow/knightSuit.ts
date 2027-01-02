@@ -3,6 +3,7 @@ import type { MToonMaterial } from '@pixiv/three-vrm';
 import { Drape } from '../armour/drape';
 import { ARMOUR_BONES, WornSuit, type SuitModel } from '../armour/wear';
 import { toneOfRank, type Rank } from './dye';
+import { rankScales } from './rankScales';
 
 /** #283: which of the smith's suits each rank wears up close. Its cloth takes the rank's colour. */
 export const RANK_SUITS: Readonly<Record<Rank, string>> = { grey: 'grey', blue: 'plume', purple: 'plume', red: 'horns', black: 'black' };
@@ -94,6 +95,7 @@ const CLOTH = `uv.x * 1024.0 > ${CLOAK.x - 1}.0 && uv.y * 1024.0 > ${CLOAK.y - 1
 /** A real suit of armour on a knight of the crowd, in place of the painted one. */
 export class KnightSuit {
   private readonly worn: WornSuit;
+  private readonly scales: WornSuit;
   private readonly painted: THREE.BufferGeometry;
   private readonly drape: Drape;
   private readonly before: THREE.Object3D['onBeforeRender'];
@@ -106,6 +108,8 @@ export class KnightSuit {
     this.painted = body.geometry;
     // The cloak is the knight's own.
     this.worn = new WornSuit({ ...suit, cape: null }, bones, body, GAIN);
+    this.scales = new WornSuit(rankScales(suit, rank), bones, body, 1.35);
+    body.parent?.add(this.scales.mesh);
     if (rank === 'purple' || rank === 'red') {
       const { y, z, w } = toneOfRank(rank, new THREE.Vector4());
       livery(this.worn.materials[0], new THREE.Color(y, z, w));
@@ -134,5 +138,6 @@ export class KnightSuit {
     this.body.onBeforeRender = this.before;
     this.drape.rest();
     this.worn.dispose();
+    this.scales.dispose();
   }
 }
