@@ -643,13 +643,19 @@ export class GameBase {
       const land = await this.world.raiseKingdom(kingdomTiles);
       const files: Array<GLTF | null> = [];
       // One after another: each is unpacked in a piece.
-      for (const part of ['', '-castle', '-market', '-way', '-harbour', '-dragon']) {
+      for (const part of ['', '-castle', '-hall', '-market', '-way', '-harbour', '-dragon']) {
         const id = `world-caldrath${part}`;
         files.push(id in ASSET_INDEX ? await this.assets.load<GLTF>(id) : null);
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
       const dragon = files.pop() ?? null;
       const group = this.world.raiseCapital(files, dragon);
+      this.world.onRoyalGate((at, what) => {
+        // #282: bolt and hinges, then oak on oak.
+        if (what === 'shut') this.audio.cue('strike:wood:force', { at, gain: 0.5 });
+        else this.audio.cue('destroy:creak', { at, gain: what === 'open' ? 0.5 : 0.35 });
+        if (what !== 'close') this.audio.cue('thud:heavy', { at, gain: what === 'shut' ? 0.9 : 0.55, aside: true });
+      });
       const previous = this.renderer.getRenderTarget();
       this.renderer.setRenderTarget(this.postFx.composer.inputBuffer);
       const built = [land, this.world.kingdom, group].flatMap((part) => (part ? [this.renderer.compileAsync(part, this.camera, this.scene)] : []));

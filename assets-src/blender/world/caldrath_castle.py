@@ -6,9 +6,7 @@ landing before it. Round them a castle: drum towers beside the gate, a keep with
 walls that climb from tower to tower like folded wings. Real size: x = y = 0 is the hill's middle, z = 0 its top (62 m round); the front faces -y.
 Surfaces by vertex alpha as in highbell.py; drawn with the `castle` stone.
 
-Do not put this file's whole result into the game yet: public/assets/world/caldrath-castle.glb still holds the royal hall one walks
-into (`cd-royal*`), which is made by caldrath_hall.py now and not read from a file of its own so far (#282). Until it is, bring over
-single pieces: scripts/assets/replace-pieces.ts <raw.glb> public/assets/world/caldrath-castle.glb 'cd-standard-*'
+The royal hall one walks into (`cd-royal*`) is a file of its own: caldrath_hall.py → caldrath-hall.glb (#282).
 """
 import json
 import math

@@ -4,7 +4,7 @@ Through two great doors one walks up a nave as high as the castle's roof: column
 ivory; aisles run beside it under the castle's buttresses. Many steps up stands the throne; behind it the roof ends, and in a court open to the sky, on a round bed
 of dark stone, lies the white dragon (caldrath_dragon.py): over its walls it climbs out to fly. Off the aisles two rooms: the Hall of the Ten (x > 0) and the council's
 library. No lamp may be added to the game, so the light is kept in the colours: braziers and candles warm, daylight from the windows, cool under the roof.
-`cd-royal` all one sees · `-solid` what holds a body, never drawn · `-leaf` the left leaf of the gate, its hinge at 0 · `-fire` where it burns: a triangle a flame (foot,
+`cd-royal` all one sees · `-crown` what rises over the court's walls and is seen from the city · `-solid` what holds a body, never drawn · `-leaf` the left leaf of the gate, its hinge at 0 · `-fire` where it burns: a triangle a flame (foot,
 tip, side) · `-pane` the windows · `-shaft` the sun's beams. Drawn by src/world/kingdom/RoyalHall.ts.
 """
 import math
@@ -1390,10 +1390,10 @@ def shafts():
 
 
 def flames():
-    """A triangle for each flame: its foot, its tip, a point beside its foot. Read by `placesOf` in fires.ts."""
+    """A triangle for each flame: its foot, its tip, a point beside its foot, half as far as it is wide. Read by `flamesAt` in fires.ts."""
     s = Soup()
-    for x, y, z, big in [(x, y, z, big) for x, y, z, _, _, big in FIRES if big] + CANDLES:
-        s.add([(x, y, z), (x, y, z + big), (x + big * 0.4, y, z)], [[0, 1, 2]], (1, 1, 1, 1), n=np.tile([0, -1.0, 0], (3, 1)))
+    for x, y, z, big, wide in [(x, y, z, big, 0.42) for x, y, z, _, _, big in FIRES if big] + [(*c, 0.2) for c in CANDLES]:
+        s.add([(x, y, z), (x, y, z + big), (x + big * wide, y, z)], [[0, 1, 2]], (1, 1, 1, 1), n=np.tile([0, -1.0, 0], (3, 1)))
     put("cd-royal-fire", s)
 
 
@@ -1415,11 +1415,26 @@ def make():
     s = finer(s, 1.9, 3.4)
     print("  royal finer", s.tris())
     light(s)
+    s, top = parted(s)
     put("cd-royal", s)
+    put("cd-royal-crown", top)
     put("cd-royal-pane", panes)
     flames()
     shafts()
     leaf()
+
+
+def parted(s):
+    """The hall, and what of its court stands over the castle's walls: gable, claws, the piers' heads. That is drawn while the gate is shut, too."""
+    v, c, n = s.verts(), np.concatenate(s.c), np.concatenate(s.n)
+    low, top = Soup(), Soup()
+    for f in s.f:
+        up = (v[f][:, :, 2].max(1) > 26.5) & (v[f][:, :, 1].min(1) > SKY - 0.1)
+        for part, g in ((low, f[~up]), (top, f[up])):
+            if len(g):
+                used, back = np.unique(g, return_inverse=True)
+                part.add(v[used], back.reshape(g.shape), c[used], n=n[used])
+    return low, top
 
 
 def blocks(s):

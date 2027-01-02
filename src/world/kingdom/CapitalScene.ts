@@ -124,7 +124,7 @@ export class CapitalScene {
     const { capital } = KINGDOM;
     for (const part of ['hall', 'gate', 'ribs', 'tower', 'ranges', 'landing']) this.stand(`cd-${part}`, capital.x, capital.hillLevel + 0.16, capital.z, along);
     const castle = new THREE.Matrix4().makeRotationY(along).setPosition(capital.x, capital.hillLevel + 0.16, capital.z);
-    this.royal = new RoyalHall(this.pieces, castle, masonry('hall'), this.ember, (g, m) => this.collide(g, m));
+    this.royal = new RoyalHall(this.pieces, castle, masonry('hall'), this.ember, (g, m) => this.collide(g, m), physics);
     this.group.add(this.royal.group, this.royal.outside);
     this.stand('cd-wallstair', capital.x, capital.hillLevel + 0.16, capital.z, along);
     this.stand('cd-ascent', capital.x, capital.hillLevel + 0.16, capital.z, along);

@@ -717,6 +717,11 @@ export class Game extends SettingsLayer {
     return king.state();
   }
 
+  /** #282: the castle's gate and what is drawn of the hall behind it. */
+  debugHall(): ReturnType<Game['world']['royalHall']> {
+    return this.world.royalHall();
+  }
+
   /** #286: the houses one walks into: where each is, which are open, where the hero is. */
   debugRooms() {
     const { rooms } = this.world;

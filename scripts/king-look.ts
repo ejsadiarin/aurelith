@@ -5,6 +5,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import sharp from 'sharp';
+import { THRONE_UP } from '../src/world/kingdom/hall';
 import { KINGDOM, onAxis } from '../src/world/kingdom/plan';
 import { captureErrors, closeBrowser, debug, launchChromium, openGame, startPreview, waitForPlaying } from './lib/harness';
 
@@ -83,7 +84,9 @@ try {
     }
     await debug(page, `__a.king({ grave: ${grave} })`);
     const { at } = await debug<{ at: P }>(page, '__a.king()');
-    const from = (p: P): P => (place === 'throne' || thing ? castle(p) : [at[0] + ax * p[2] + az * p[0], at[1] + p[1], at[2] + az * p[2] - ax * p[0]]);
+    // Near the throne the heights count from its dais.
+    const up = name.startsWith('hall-') ? 0 : THRONE_UP;
+    const from = (p: P): P => (place === 'throne' || thing ? castle([p[0], p[1] + up, p[2]]) : [at[0] + ax * p[2] + az * p[0], at[1] + p[1], at[2] + az * p[2] - ax * p[0]]);
     if (place === 'throne' || thing) await tp(castle([stand[0], 0.5, stand[2]]));
     const [e, l] = [from(eye), from(look)];
     await debug(page, `__a.camera({x:${e[0]},y:${e[1]},z:${e[2]}},{x:${l[0]},y:${l[1]},z:${l[2]}})`);
