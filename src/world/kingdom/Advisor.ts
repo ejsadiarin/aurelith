@@ -101,8 +101,8 @@ export class Advisor {
     this.wanted = this.home + THREE.MathUtils.clamp(wrap(to - this.home), -1.1, 1.1);
   }
 
-  voice(place: KingPlace): Voice {
-    return advisorVoice(place, this.talks);
+  voice(place: KingPlace, hour: number): Voice {
+    return advisorVoice(place, this.talks, hour);
   }
 
   said(line: Line | null): void {

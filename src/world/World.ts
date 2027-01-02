@@ -923,7 +923,7 @@ export class World {
     },
     face: (id: number, out: THREE.Vector3): boolean => (id === KING ? (this.king?.face(out) ?? false) : id === ADVISOR ? (this.advisor?.face(out) ?? false) : id === SMITH ? (this.smith?.face(out) ?? false) : id >= CITIZEN ? (this.citizens?.face(id - CITIZEN, out) ?? false) : this.townsfolk.face(id, out)),
     greet: (id: number, x: number, z: number): void => (id === KING ? this.king?.greet(x, z) : id === ADVISOR ? this.advisor?.greet(x, z) : id === SMITH ? this.smith?.greet(x, z) : id >= CITIZEN ? this.citizens?.greet(id - CITIZEN, x, z) : this.townsfolk.greet(id, x, z)),
-    voice: (id: number): Voice => (id === KING && this.king ? this.king.voice() : id === ADVISOR && this.advisor ? this.advisor.voice(this.king?.place ?? 'throne') : id === SMITH && this.smith ? this.smith.voice() : id >= CITIZEN && this.citizens ? this.citizens.voice(id - CITIZEN, this.visits.get(id)) : this.villager(id)),
+    voice: (id: number): Voice => (id === KING && this.king ? this.king.voice() : id === ADVISOR && this.advisor ? this.advisor.voice(this.king?.place ?? 'throne', mood.hour) : id === SMITH && this.smith ? this.smith.voice() : id >= CITIZEN && this.citizens ? this.citizens.voice(id - CITIZEN, this.visits.get(id)) : this.villager(id)),
     /** Which line of theirs is up; null: they part. */
     said: (id: number, line: Line | null): void => {
       if (id === KING) this.king?.said(line);
