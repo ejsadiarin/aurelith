@@ -48,6 +48,7 @@ const SHOTS: Array<[string, Place, boolean, P, P, P]> = [
   ['dragon-face', 'dragon', true, [6, 0, 0], [1.6, 1.6, 1.5], [0, 1.6, 0]],
   ['city-front', 'city', false, [0, 0, 5], [0.5, 1.6, 3.6], [0, 1.15, 0]],
   ['city-near', 'city', false, [0, 0, 5], [0.7, 1.75, 1.5], [0, 1.68, 0]],
+  ['city-back', 'city', false, [0, 0, 5], [-1.6, 1.7, -3.2], [0, 1.1, 0]],
   ['city-wide', 'city', false, [0, 0, 5], [-4.5, 2.4, 8], [0, 1.6, 0]],
   ['crown', 'city', false, [0, 0, 9], [0.4, 2.4, 2.6], [-0.2, 1.5, 0]],
 ];

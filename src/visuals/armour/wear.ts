@@ -81,16 +81,22 @@ export function fit(rest: ReadonlyMap<string, THREE.Vector3>): Map<string, THREE
 }
 
 /** A suit as its file brings it: bone numbers and weights, but no skin. Made once, worn by many. */
-export interface SuitModel { geometry: THREE.BufferGeometry; maps: ArmourMaps }
+export interface SuitModel { geometry: THREE.BufferGeometry; maps: ArmourMaps; /** A cape of its own, which may be left out (the king's). */ cape: THREE.BufferGeometry | null }
 
 /** Plain numbers in the suit's own metres, with the head's triangles last, so that the helmet can be left out. */
 export function readSuit(scene: THREE.Object3D, maps: ArmourMaps): SuitModel | null {
-  let found: THREE.Mesh | null = null;
+  const found: THREE.Mesh[] = [];
   scene.updateMatrixWorld(true);
-  scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) found ??= o as THREE.Mesh; });
-  const mesh = found as THREE.Mesh | null;
-  const index = mesh?.geometry.index;
-  if (!mesh || !index || !mesh.geometry.getAttribute('skinIndex')) return null;
+  scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) found.push(o as THREE.Mesh); });
+  const cape = found.find((mesh) => mesh.name === 'cape');
+  const body = found.find((mesh) => mesh !== cape);
+  const geometry = body && plain(body);
+  return geometry ? { geometry, maps, cape: (cape && plain(cape)) ?? null } : null;
+}
+
+function plain(mesh: THREE.Mesh): THREE.BufferGeometry | null {
+  const { index } = mesh.geometry;
+  if (!index || !mesh.geometry.getAttribute('skinIndex')) return null;
   const from = mesh.geometry;
   const geometry = new THREE.BufferGeometry();
   const position = from.getAttribute('position');
@@ -103,13 +109,15 @@ export function readSuit(scene: THREE.Object3D, maps: ArmourMaps): SuitModel | n
   for (let i = 0; i < index.count; i += 3) (bone.getX(index.getX(i)) === HEAD ? head : body).push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
   geometry.setIndex([...body, ...head]);
   geometry.userData.body = body.length;
-  return { geometry, maps };
+  return geometry;
 }
 
 /** The suit on one body. `bones`: by humanoid name; `skin`: any skinned mesh of that body, whose space and rest it shares. */
 export class WornSuit {
   readonly mesh: THREE.SkinnedMesh;
-  private readonly material: THREE.MeshStandardMaterial;
+  /** Hangs in `mesh`, on the same bones. */
+  readonly cape: THREE.SkinnedMesh | null = null;
+  readonly material: THREE.MeshStandardMaterial;
 
   constructor(readonly model: SuitModel, bones: ReadonlyMap<string, THREE.Object3D>, skin: THREE.SkinnedMesh) {
     const rests = new Map<string, THREE.Matrix4>();
@@ -146,6 +154,13 @@ export class WornSuit {
     this.mesh.bind(new THREE.Skeleton(order, inverses), new THREE.Matrix4());
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
+    if (!model.cape) return;
+    this.cape = new THREE.SkinnedMesh(model.cape, this.material);
+    this.cape.name = 'worn-cape';
+    this.cape.bind(this.mesh.skeleton, new THREE.Matrix4());
+    this.cape.castShadow = this.cape.receiveShadow = true;
+    this.cape.frustumCulled = false;
+    this.mesh.add(this.cape);
   }
 
   helmet(on: boolean): void {

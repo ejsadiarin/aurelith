@@ -6,6 +6,7 @@ import type { RigInput } from '../../visuals/hero/HeroRig';
 import type { Stroke } from '../../visuals/hero/PetHand';
 import { readModel } from '../../visuals/hero/procedural/WeaponModels';
 import { CelKit } from '../../visuals/vrm/celKit';
+import type { SuitModel, WornSuit } from '../../visuals/armour/wear';
 import type { VrmHeroRig } from '../../visuals/vrm/VrmHeroRig';
 import { Stance } from '../../game/stance';
 import type { Physics } from '../../physics/Physics';
@@ -23,7 +24,7 @@ import { LAIR, type WhiteDragon } from './WhiteDragon';
 import { WhiteFlame } from './WhiteFlame';
 import { gloom } from '../anime/gloom';
 
-/** What of his clothes says that he is the king: off in the city. */
+/** What of his clothes says that he is the king: off in the city. In his armour (#295) that is the crown alone; the cape stays. */
 const REGAL = /Regal(Crown|Robe|Mantle)/;
 /** Drawn from here in, m. */
 const SEEN = 110;
@@ -124,7 +125,9 @@ export class KingBody {
   private wanted = 0;
   private greeted = 0;
   private far = Infinity;
-  private readonly regal: THREE.Object3D[] = [];
+  private regal: THREE.Object3D[] = [];
+  /** His white harness; null without its files: then he wears the black one he was modelled in. */
+  private readonly suit: WornSuit | null;
   private readonly things = new THREE.Group();
   private readonly crown: THREE.Object3D | null;
   private readonly fire: THREE.Object3D | null;
@@ -140,7 +143,7 @@ export class KingBody {
     localVelocityX: 0, localVelocityZ: 0, elapsed: 0, airflow: new THREE.Vector3(), mood: 'calm', stance: this.easy(),
   };
 
-  constructor(readonly rig: VrmHeroRig, sword: GLTF | null, private readonly castle: THREE.Object3D, ground: (x: number, z: number) => number, private readonly dragon: () => WhiteDragon | null, private readonly physics: Physics) {
+  constructor(readonly rig: VrmHeroRig, sword: GLTF | null, armour: SuitModel | null, private readonly castle: THREE.Object3D, ground: (x: number, z: number) => number, private readonly dragon: () => WhiteDragon | null, private readonly physics: Physics) {
     this.group.name = 'king';
     castle.updateWorldMatrix(true, false);
     this.along = _e.setFromQuaternion(castle.getWorldQuaternion(_q)).y;
@@ -158,6 +161,11 @@ export class KingBody {
     this.hipsHigh = (rig.bones.get('pelvis')?.getWorldPosition(_v).y ?? 1) - rig.root.position.y - 0.03;
     this.crown = this.crownAlone();
     this.shade = new KingShade(rig.vrm);
+    this.suit = armour && rig.wearSuit(armour, false);
+    if (this.suit) {
+      this.shade.steel(this.suit.material);
+      this.regal = this.regal.filter((o) => /RegalCrown/.test([(o as THREE.Mesh).material].flat()[0].name));
+    }
     this.flame = new WhiteFlame(rig.bones);
     this.things.name = 'king-things';
     castle.matrixWorld.decompose(this.things.position, this.things.quaternion, this.things.scale);
@@ -256,6 +264,8 @@ export class KingBody {
     const city = this.place === 'city';
     for (const part of this.regal) part.visible = !city;
     if (this.crown) this.crown.visible = city;
+    // On the throne he would lie on it, and it would hang through the seat.
+    if (this.suit?.cape) this.suit.cape.visible = this.place !== 'throne';
     this.rest.weight = this.place === 'throne' ? 1 : 0;
     this.rest.seat = this.place === 'throne' ? this.seat : STERN;
     this.stroke.on = this.stands = false;

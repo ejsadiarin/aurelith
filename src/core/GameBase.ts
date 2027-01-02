@@ -700,10 +700,10 @@ export class GameBase {
   /** #276: Darius, once somebody comes near his city: out of the picture until his programs are built. */
   protected async raiseKing(): Promise<void> {
     if (!('vrm-king' in ASSET_INDEX) || !vrmRigRequested()) return;
-    const [{ loadKing }, { KingBody }, sword] = await Promise.all([import('../visuals/vrm'), import('../world/kingdom/KingBody'), this.assets.load<GLTF>('weapon-kingsword')]);
+    const [{ loadKing }, { KingBody }, sword, armour] = await Promise.all([import('../visuals/vrm'), import('../world/kingdom/KingBody'), this.assets.load<GLTF>('weapon-kingsword'), import('../visuals/armour/suits').then(({ loadSuit }) => loadSuit(this.assets, 'king')).catch(() => null)]);
     const rig = await loadKing(this.assets).catch(() => null);
     await new Promise((resolve) => setTimeout(resolve, 60));
-    const king = rig && this.world.makeKing((castle, ground, dragon, physics) => new KingBody(rig, sword, castle, ground, dragon, physics));
+    const king = rig && this.world.makeKing((castle, ground, dragon, physics) => new KingBody(rig, sword, armour, castle, ground, dragon, physics));
     if (!king || !this.pilgrim) return;
     king.host = {
       memory: () => this.pilgrim?.king ?? null,

@@ -171,6 +171,10 @@ export const ASSETS: readonly AssetEntry[] = [
   { id: 'armour-horns-color', url: 'assets/models/armour/horns-color.webp', kind: 'texture', group: 'lazy', bytes: 378414 },
   { id: 'armour-horns-normal', url: 'assets/models/armour/horns-normal.webp', kind: 'texture', group: 'lazy', bytes: 671374 },
   { id: 'armour-horns-orm', url: 'assets/models/armour/horns-orm.webp', kind: 'texture', group: 'lazy', bytes: 357956 },
+  { id: 'armour-king', url: 'assets/models/armour/king.glb', kind: 'gltf', group: 'lazy', bytes: 303364 },
+  { id: 'armour-king-color', url: 'assets/models/armour/king-color.webp', kind: 'texture', group: 'lazy', bytes: 457074 },
+  { id: 'armour-king-normal', url: 'assets/models/armour/king-normal.webp', kind: 'texture', group: 'lazy', bytes: 733488 },
+  { id: 'armour-king-orm', url: 'assets/models/armour/king-orm.webp', kind: 'texture', group: 'lazy', bytes: 304226 },
   // The harbour town (#279): assets-src/blender/world/caldrath_harbour.py.
   { id: 'world-caldrath-harbour', url: 'assets/world/caldrath-harbour.glb', kind: 'gltf', group: 'lazy', bytes: 1756176 },
   // Emberwick's houses: assets-src/blender/world/houses.py.

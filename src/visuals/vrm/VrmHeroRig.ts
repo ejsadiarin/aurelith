@@ -341,7 +341,7 @@ export class VrmHeroRig implements HeroBody {
 
   /** #295: a suit of armour in place of the clothes; without its helmet face and hair stay. */
   private suit: WornSuit | null = null;
-  wearSuit(model: SuitModel | null, helmet = true): void {
+  wearSuit(model: SuitModel | null, helmet = true): WornSuit | null {
     if (this.suit?.model !== model) {
       this.suit?.dispose();
       this.suit = null;
@@ -349,7 +349,7 @@ export class VrmHeroRig implements HeroBody {
     let skin: THREE.SkinnedMesh | null = null;
     this.vrm.scene.traverse((object) => {
       const mesh = object as THREE.SkinnedMesh;
-      if (!mesh.isSkinnedMesh || mesh === this.suit?.mesh) return;
+      if (!mesh.isSkinnedMesh || mesh === this.suit?.mesh || mesh === this.suit?.cape) return;
       const { name } = [mesh.material].flat()[0];
       const face = /Face_SKIN|_FACE|HAIR/.test(name);
       if (!face) skin ??= mesh;
@@ -366,6 +366,7 @@ export class VrmHeroRig implements HeroBody {
     }
     this.suit?.helmet(helmet);
     this.posed = true;
+    return this.suit;
   }
 
   private petHand: PetHand | null = null;

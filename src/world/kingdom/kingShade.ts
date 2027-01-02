@@ -6,6 +6,15 @@ const PALE = new THREE.Color(0.62, 0.76, 1.05);
 /** Round the hair, whose strands also hang before the face: there a bright line would cut through it. */
 const DIM = new THREE.Color(0.12, 0.16, 0.28);
 
+/** The shadow climbs `col` toward `kgDark`, a pale line at its front. */
+const CLIMB = /* glsl */ `    float kgUp = cameraPosition.y - dot( viewMatrix[ 1 ].xyz, vViewPosition );
+    float kgSide = cameraPosition.x + cameraPosition.z - dot( viewMatrix[ 0 ].xyz + viewMatrix[ 2 ].xyz, vViewPosition );
+    kgUp += 0.05 * sin( kgSide * 17.0 + kgUp * 9.0 ) + 0.03 * sin( kgSide * 41.0 - kgUp * 23.0 );
+    float kgIn = 1.0 - smoothstep( uFront - 0.07, uFront, kgUp );
+    col = mix( col, kgDark, kgIn );
+    col = mix( col, vec3( 0.75, 0.92, 1.25 ), ( 1.0 - smoothstep( 0.0, 0.028, abs( kgUp - uFront ) ) ) * 0.8 );
+`;
+
 /**
  * How Darius looks when he means it (#276): the body sinks into shadow, the eyes burn white, a thin cold line runs along the
  * edges. The shadow climbs him from the feet with a pale line at its front (#281). Paint over his own materials alone: no light is
@@ -58,15 +67,30 @@ export class KingShade {
     ${gold ? 'kgDark += col * 0.3;' : ''}
     ${white ? 'kgDark = mix( kgDark, vec3( 1.7, 1.85, 2.1 ), uEyes );' : ''}
     ${iris ? 'kgDark = mix( vec3( 0.004, 0.005, 0.01 ), vec3( 1.9, 2.0, 2.2 ), step( 0.5, vKingIris ) * uEyes );' : ''}
-    float kgUp = cameraPosition.y - dot( viewMatrix[ 1 ].xyz, vViewPosition );
-    float kgSide = cameraPosition.x + cameraPosition.z - dot( viewMatrix[ 0 ].xyz + viewMatrix[ 2 ].xyz, vViewPosition );
-    kgUp += 0.05 * sin( kgSide * 17.0 + kgUp * 9.0 ) + 0.03 * sin( kgSide * 41.0 - kgUp * 23.0 );
-    float kgIn = 1.0 - smoothstep( uFront - 0.07, uFront, kgUp );
-    col = mix( col, kgDark, kgIn );
-    col = mix( col, vec3( 0.75, 0.92, 1.25 ), ( 1.0 - smoothstep( 0.0, 0.028, abs( kgUp - uFront ) ) ) * 0.8 );
-  }
+${CLIMB}  }
   #endif
   // -- MToon: Emission`);
+    material.needsUpdate = true;
+  }
+
+  /** The same over his armour (#295): steel in the dark keeps its edges and a breath of its gold. */
+  steel(material: THREE.MeshStandardMaterial): void {
+    const [compile, key] = [material.onBeforeCompile, material.customProgramCacheKey()];
+    material.onBeforeCompile = (shader, renderer) => {
+      compile.call(material, shader, renderer);
+      Object.assign(shader.uniforms, { uGrave: this.grave, uFront: this.front });
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'uniform float uGrave;\nuniform float uFront;\nvoid main() {')
+        .replace('#include <opaque_fragment>', `if ( uGrave > 0.002 ) {
+    vec3 col = outgoingLight;
+    float kgEdge = 1.0 - max( dot( normalize( vViewPosition ), normal ), 0.0 );
+    vec3 kgDark = vec3( 0.006, 0.008, 0.018 ) + vec3( 0.03, 0.036, 0.055 ) * dot( col, vec3( 0.3, 0.59, 0.11 ) ) + max( col - col.b, 0.0 ) * 0.2;
+    kgDark += vec3( ${PALE.r}, ${PALE.g}, ${PALE.b} ) * smoothstep( 0.74, 0.84, kgEdge ) * 0.6;
+${CLIMB}    outgoingLight = col;
+  }
+  #include <opaque_fragment>`);
+    };
+    material.customProgramCacheKey = () => `${key}-king`;
     material.needsUpdate = true;
   }
 

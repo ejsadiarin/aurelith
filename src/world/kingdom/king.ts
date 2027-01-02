@@ -108,7 +108,7 @@ export function kingSays(place: KingPlace, talks: number): readonly Line[] {
   return all[Math.floor((talks - 1) / TURN.length) % all.length];
 }
 
-/** Without crown and cape he goes by another name. Nobody believes it. */
+/** Without his crown he goes by another name, the dragon on his back and all. Nobody believes it. */
 export function kingVoice(place: KingPlace, memory: KingMemory, knows: KingKnows): Voice {
   const who = place === 'city' ? { name: 'Sir Darren', trade: 'A perfectly normal knight' } : { name: 'Darius Dragonheart', trade: 'King of Caldrath, the White Knight' };
   return {
