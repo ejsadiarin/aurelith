@@ -230,22 +230,35 @@ try {
   await d('__a.crosshair.move(300, 0)');
   check((await rig()).yaw === turnedBefore, 'off, the mouse alone turns nothing');
   await page.keyboard.press('KeyC');
-  await step(60);
-  check((await cross()).on, 'C again: by itself in a fight');
+  /** The longest way the camera goes in one frame, and its greatest change from one frame to the next (m). */
+  const [most, jolt] = await d<[number, number]>(`(async () => {
+    let most = 0, jolt = 0, before = null, last = null;
+    for (let i = 0; i < 60; i++) {
+      const [x, y, z] = __a.cameraState().position;
+      if (last) { const go = [x - last[0], y - last[1], z - last[2]]; most = Math.max(most, Math.hypot(...go)); if (before) jolt = Math.max(jolt, Math.hypot(...go.map((v, k) => v - before[k]))); before = go; }
+      last = [x, y, z];
+      await __a.step(1, { render: false });
+    }
+    return [most, jolt];
+  })()`);
+  check((await cross()).on && most < 0.4 && jolt < 0.12, `C again: by itself in a fight; the camera comes softly (${most.toFixed(2)} m in the quickest frame, ${jolt.toFixed(3)} m from one to the next)`);
 
   // ---- the hub
   const dials = await d<Record<string, number>>('__a.tuning.read()');
   await page.keyboard.press('F8');
-  await page.keyboard.down('AltLeft');
   await step(3);
+  const lent = await cross();
   const slider = (await page.locator('[data-dial="distance"] input').boundingBox())!;
   await page.mouse.click(slider.x + slider.width * 0.6, slider.y + slider.height / 2);
-  await page.keyboard.up('AltLeft');
   await d("__a.tuning.turn('hitStop', 2)");
+  await step(30);
+  const stillLent = await cross();
+  await page.mouse.click(600, 500);
   await step(90);
   const tuned = await d<Record<string, number>>('__a.tuning.read()');
   const stands = (await rig()).distance;
   check(tuned.distance > dials.distance + 0.5 && Math.abs(stands - tuned.distance) < 0.15 && (await cross()).on, `a slider moved in the fight moves the camera: ${dials.distance} → ${tuned.distance} m, it stands at ${stands.toFixed(1)}`);
+  check(!lent.held && lent.framed && !stillLent.held, 'opening the hub gives the mouse, a click into the view takes it again');
   const hub = (await page.locator('#tuning-panel').boundingBox())!;
   check(hub.x > 720 + 60 && hub.y + hub.height <= 900, `the hub leaves the crosshair free and fits the window (from ${Math.round(hub.x)} px, ${Math.round(hub.height)} high)`);
   await click();

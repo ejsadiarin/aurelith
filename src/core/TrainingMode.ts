@@ -36,6 +36,7 @@ export class TrainingMode extends CrosshairMode {
   }
 
   private afterTuning(): void {
+    this.lendMouse(false);
     if (this.panelWaits) this.training?.showPanel(true);
     this.panelWaits = false;
   }
@@ -47,6 +48,7 @@ export class TrainingMode extends CrosshairMode {
     const open = !hub.visible;
     hub.setVisible(open, { hub: this.keyOf('tuning'), flip: this.keyOf('tuningFlip') });
     if (open) {
+      this.lendMouse(true);
       this.ui.closePicker();
       this.panelWaits = this.training?.panelVisible ?? false;
       this.training?.showPanel(false);
@@ -147,9 +149,12 @@ export class TrainingMode extends CrosshairMode {
     if (this.tuning?.visible) {
       this.panelWaits = true;
       this.toggleTuning();
+      this.lendMouse(true);
       return;
     }
-    this.ensureTraining().togglePanel();
+    const training = this.ensureTraining();
+    training.togglePanel();
+    this.lendMouse(training.panelVisible);
   }
 
   protected ensureTraining(): TrainingDirector {

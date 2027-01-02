@@ -27,7 +27,7 @@ export class TuningPanel {
         <span class="tp-key"><kbd data-el="hub-key"></kbd></span>
         <button class="tp-icon tu-close" type="button" data-act="close" title="Close; what you turned stays until you leave the Grounds" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </header>
-      <p class="tu-hint">In crosshair mode hold <kbd>Alt</kbd> to use the mouse here. The light mark is the game’s own value.</p>
+      <p class="tu-hint">Click into the view to fight on, hold <kbd>Alt</kbd> for the mouse. The light mark is the game’s own value.</p>
       <div class="tu-sets">
         <button type="button" class="tp-seg-btn" data-set="A">Set A</button>
         <button type="button" class="tp-seg-btn" data-set="B">Set B</button>

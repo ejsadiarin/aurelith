@@ -30,6 +30,8 @@ export class CrosshairMode extends DuelMode {
   private wantedFor = 0;
   /** The player took the mouse back (Esc, another window): it stays theirs until they click into the view. */
   private takenBack = false;
+  /** A panel beside the fight was opened: the mouse is free for it until a click into the view. */
+  private lent = false;
   private regain = 0;
   private sinceAsked = Infinity;
   /** The way the camera's height eases to, coming in and going out. */
@@ -71,6 +73,7 @@ export class CrosshairMode extends DuelMode {
   /** Something on the screen wants the cursor: a panel, a talk, the end of a duel, a line to draw, or Alt. */
   private cursorNeeded(): boolean {
     return (
+      this.lent ||
       this.ui.hasOpenPanel() ||
       this.ui.pickerOpen ||
       this.ui.emotes.isOpen ||
@@ -120,10 +123,16 @@ export class CrosshairMode extends DuelMode {
     super.syncInputGuards();
     if (this.mode === 'playing' || !this.mouse) return;
     this.wantedFor = this.regain = 0;
+    this.lent = false;
     this.mouse.release();
     this.crosshairFramed = this.crosshairOn = false;
     this.pitchGoal = this.pitchBefore = null;
     this.drawCrosshair();
+  }
+
+  /** The training panel and the tuning hub stay open in a fight: opening one gives the mouse, closing it takes it again. */
+  protected lendMouse(lent: boolean): void {
+    this.lent = lent;
   }
 
   private askForMouse(): void {
@@ -134,7 +143,7 @@ export class CrosshairMode extends DuelMode {
 
   /** A key or a click: the moment in which a browser gives the mouse. */
   protected override mouseGesture(onView: boolean): void {
-    if (onView) this.takenBack = false;
+    if (onView) this.takenBack = this.lent = false;
     if (this.takenBack || this.wantedFor <= 0 || this.cursorNeeded()) return;
     this.askForMouse();
   }
