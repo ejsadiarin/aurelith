@@ -116,6 +116,9 @@ function turnedTo({ person, facing }: Soul): number {
   return person.yaw + THREE.MathUtils.clamp(off, -ROUND, ROUND);
 }
 
+/** How fast they go when they go, m/s. */
+const paceOf = (p: Person): number => (p.duty ? MARCH_PACE : p.walk?.speed ?? 0);
+
 /** What everybody of a rank wears alike. */
 const PLAIN: ReadonlySet<Who> = new Set(['guard', 'knight', 'pupil', 'pupilf']);
 
@@ -307,7 +310,7 @@ export class Crowd {
       const walking = now.moving || soul.time.late !== 0;
       soul.held = Math.max(0, soul.held - dt);
       if (soul.held > 0) time.stopped = true;
-      else if (walking && soul.person.walk) {
+      else if (walking && (soul.person.walk || soul.person.duty)) {
         const [dx, dz] = [hero.x - now.x, hero.z - now.z];
         const ahead = dx * Math.sin(now.yaw) + dz * Math.cos(now.yaw);
         if (ahead > 0 && ahead < 1.3 && Math.abs(dx * Math.cos(now.yaw) - dz * Math.sin(now.yaw)) < 0.6 && Math.abs(hero.y - soul.y) < 2) time.stopped = true;
@@ -335,7 +338,7 @@ export class Crowd {
       if (person.watch) this.attend(soul, body, dt, hero);
       else body.present(clip > 0 ? drill! : null, clip > 0 ? this.stroke(clip) : 0, 0.15);
       if (person.march && now.moving && cast) body.step(this.phaseOf(soul, cast));
-      body.update(dt, elapsed, { moving: now.moving, speed: now.moving ? (person.walk?.speed ?? 0) : 0, distance: soul.far });
+      body.update(dt, elapsed, { moving: now.moving, speed: now.moving ? paceOf(person) : 0, distance: soul.far });
     }
   }
 
@@ -348,6 +351,12 @@ export class Crowd {
     body.regard = !now.moving && far < 5.5 && ahead > -0.2 ? _eye.set(hero.x, hero.y + 1.5, hero.z) : null;
     soul.greets = Math.max(0, soul.greets - dt);
     const salute = SALUTE[person.watch!];
+    // The change of the guard: all of them at once, whoever looks on.
+    if (now.salute !== undefined && now.salute < SALUTE_LONG && !now.moving) {
+      body.present(salute, now.salute, 0.3);
+      soul.salute = SALUTE_LONG;
+      return;
+    }
     if (soul.salute < 0) {
       if (now.moving || soul.greets > 0 || far > 3.6 || ahead < 0.25 || !body.clipLength(salute)) return;
       soul.salute = 0;
@@ -567,7 +576,7 @@ export class Crowd {
   private phaseOf(soul: Soul, cast: Cast): number {
     const { now, person, size } = soul;
     // In step: by the time on the way, which a company has in common; the outer file's way is a little longer.
-    const p = now.moving ? (person.march && person.walk ? (now.gone / person.walk.speed) * (MARCH_PACE / cast.march) : now.gone / (cast.stride * size)) : ((this.clock * cast.template.spec.pace) / this.reelOf(soul, cast).seconds) + person.seed * 0.618;
+    const p = now.moving ? (person.march ? (now.gone / paceOf(person)) * (MARCH_PACE / cast.march) : now.gone / (cast.stride * size)) : ((this.clock * cast.template.spec.pace) / this.reelOf(soul, cast).seconds) + person.seed * 0.618;
     return p - Math.floor(p);
   }
 
@@ -624,7 +633,7 @@ export class Crowd {
     const stands = (soul.person.pose && ROOM_POSE[soul.person.pose]) || (soul.person.watch && WATCH[soul.person.watch]);
     body.stands = stands && clips.has(stands) ? stands : null;
     body.walks = soul.person.march && clips.has(MARCH) ? MARCH : null;
-    body.takeUp(soul.now.moving, soul.person.walk?.speed ?? 0, this.phaseOf(soul, cast));
+    body.takeUp(soul.now.moving, paceOf(soul.person), this.phaseOf(soul, cast));
     body.root.position.set(soul.now.x, soul.y, soul.now.z);
     body.root.rotation.y = soul.now.yaw;
     soul.body = body;
@@ -672,7 +681,7 @@ export class Crowd {
   }
 
   /** For checks: who is near, how many are drawn, and the triangles of the light drawings. */
-  state(): { inside: number; people: number; bodies: number; drawn: number[]; triangles: Record<string, number[]>; near: Array<{ who: Who; x: number; z: number; far: number; moving: boolean; yaw: number }>; walker: { x: number; z: number; yaw: number } | null; dressing: Record<string, number> } {
+  state(): { clock: number; inside: number; people: number; bodies: number; drawn: number[]; triangles: Record<string, number[]>; near: Array<{ who: Who; x: number; z: number; far: number; moving: boolean; yaw: number }>; walker: { x: number; z: number; yaw: number } | null; dressing: Record<string, number> } {
     const drawn = [0, 0];
     const walker = this.souls.filter((s) => s.now.moving && s.abroad).sort((a, b) => a.far - b.far)[0]?.now;
     const triangles: Record<string, number[]> = {};
@@ -680,7 +689,7 @@ export class Crowd {
       triangles[who] = drawings.map((d) => (d.mesh.geometry.index?.count ?? 0) / 3);
       drawings.forEach((d, i) => (drawn[i] += d.used));
     }
-    return { inside: this.within === null ? 0 : (this.lodgers.get(this.within) ?? []).filter((s) => s.abroad).length, people: this.souls.length, bodies: this.near.length, drawn, triangles, near: this.near.map(({ id, person, now, far, y }) => ({ id, who: person.who, y, calls: person.calls?.room ?? null, x: now.x, z: now.z, far, moving: now.moving, yaw: now.yaw })), walker: walker ? { x: walker.x, z: walker.z, yaw: walker.yaw } : null, dressing: Object.fromEntries(this.took) };
+    return { clock: this.clock, inside: this.within === null ? 0 : (this.lodgers.get(this.within) ?? []).filter((s) => s.abroad).length, people: this.souls.length, bodies: this.near.length, drawn, triangles, near: this.near.map(({ id, person, now, far, y }) => ({ id, who: person.who, y, calls: person.calls?.room ?? null, x: now.x, z: now.z, far, moving: now.moving, yaw: now.yaw })), walker: walker ? { x: walker.x, z: walker.z, yaw: walker.yaw } : null, dressing: Object.fromEntries(this.took) };
   }
 
   dispose(): void {

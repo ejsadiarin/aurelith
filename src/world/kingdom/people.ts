@@ -25,6 +25,22 @@ export interface Walk {
   face?: number;
 }
 
+/** One way of a duty: from `at` seconds along `pts`, then facing `face`; `gone`: metres walked before it. */
+export interface March {
+  at: number;
+  pts: P2[];
+  sums: number[];
+  face: number;
+  gone: number;
+}
+
+/** #283: what somebody does by the second, again after `round`: ways at the march's pace, standing between them, salutes. */
+export interface Duty {
+  round: number;
+  marches: March[];
+  salutes: number[];
+}
+
 export interface Person {
   who: Who;
   x: number;
@@ -45,6 +61,8 @@ export interface Person {
   watch?: Watch;
   /** On their round in step, not strolling. */
   march?: true;
+  /** #283: in the change of the guard (`relief.ts`), instead of a walk. */
+  duty?: Duty;
   /** Those who go together: they stop and set out as one. */
   company?: number;
   /** #286: in the room of this number (`rooms.ts`): seen only while that is; `y` is the floor they are on. */
@@ -82,6 +100,8 @@ export interface Moment {
   /** Metres walked so far on this way, for the feet; standing: unchanged. */
   gone: number;
   moving: boolean;
+  /** Seconds since they began to salute together; without one: far more than it takes. */
+  salute?: number;
 }
 
 export function walkOf(pts: P2[], speed: number, pause: number, from: number): Walk {
@@ -93,7 +113,7 @@ export function walkOf(pts: P2[], speed: number, pause: number, from: number): W
 const TURN = 1.1;
 const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
-function along(w: Walk, s: number, out: Moment): void {
+function along(w: Pick<Walk, 'pts' | 'sums'>, s: number, out: Moment): void {
   const { pts, sums } = w;
   let [a, b] = [0, sums.length - 1];
   while (b - a > 1) {
@@ -116,10 +136,37 @@ function along(w: Walk, s: number, out: Moment): void {
   }
 }
 
+function onDuty({ round, marches, salutes }: Duty, t: number, out: Moment): Moment {
+  const time = ((t % round) + round) % round;
+  let i = marches.length - 1;
+  while (i > 0 && marches[i].at > time) i--;
+  // Before the first of a round they still stand where the last one ended.
+  const before = marches[i].at > time;
+  const m = before ? marches[marches.length - 1] : marches[i];
+  const since = before ? time + round - m.at : time - m.at;
+  const long = m.sums[m.sums.length - 1];
+  const gone = Math.min(long, since * MARCH_PACE);
+  along(m, gone, out);
+  out.gone = m.gone + gone;
+  out.moving = gone < long;
+  out.salute = Infinity;
+  for (const s of salutes) if (time >= s) out.salute = time - s;
+  if (out.moving) return out;
+  const came = out.yaw;
+  const stands = came + wrap(m.face - came) * Math.min(1, (since - long / MARCH_PACE) / TURN);
+  // They turn toward their next way just before they take it.
+  const next = before ? marches[0] : marches[(i + 1) % marches.length];
+  const left = next.at - time + (next.at < time ? round : 0);
+  const ahead = Math.atan2(next.pts[1][0] - next.pts[0][0], next.pts[1][1] - next.pts[0][1]);
+  out.yaw = stands + wrap(ahead - stands) * Math.min(1, Math.max(0, 1 - left / TURN));
+  return out;
+}
+
 /** Where they are at `t` seconds. */
 export function momentOf(p: Person, t: number, out: Moment): Moment {
   out.gone = 0;
   out.moving = false;
+  if (p.duty) return onDuty(p.duty, t, out);
   if (!p.walk) {
     out.x = p.x;
     out.z = p.z;

@@ -1,6 +1,7 @@
 import { clamp, lerp, mulberry32, noise2, smoothstep } from '../noise';
 import { HARBOUR, HARBOUR_LOT, LAID, harbourDeck, harbourGround, harbourPaved, harbourTown } from './harbour';
 import { knighted, townsfolk, type Person, type Who } from './people';
+import { relieve } from './relief';
 
 /**
  * The kingdom of knights as a walkable plan (#264, #265): Highbell is the gateway, behind it lies a valley with
@@ -576,7 +577,7 @@ export function kingdomPlan(g: Ground, royal: Royal): KingdomPlan {
     return ([[k ? 106 : 63, k ? 204 : 140], [246, k ? 402 : 284], [378, 412]] as const).filter(([from]) => k === 0 || from !== 378).map(([from, to]): Paving => ({ pts: [on(from), on(to)], half: 9, stroll: 9 }));
   });
   people.push(...townsfolk(city, [...paving, ...great], squares, { x: CAP.x, z: CAP.z, inner: CAP.inner, moat: CAP.moat }));
-  return { blocks, city, paving, stairs: cityStairs(), pools, people: knighted(people), houses: [inCity, houses - inCity] };
+  return { blocks, city, paving, stairs: cityStairs(), pools, people: relieve(knighted(people), onAxis, CAP.innerLevel + LAID), houses: [inCity, houses - inCity] };
 }
 
 /** Who keeps the gateway, and the first view's paving, knights in the hall's niches. The bridge, the hall and their walls stand in `HighbellScene`. */
