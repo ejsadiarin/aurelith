@@ -63,16 +63,19 @@ describe('a suit of armour on a body (#295)', () => {
   });
   it('every suit’s file: no corner without a direction or a bone', async () => {
     await MeshoptDecoder.ready;
-    for (const id of SUIT_IDS) {
+    // The king's is worn by him alone; its cape is a mesh of its own, so that the game can leave it out.
+    for (const id of new Set<string>([...SUIT_IDS, 'king'])) {
       const b = readFileSync(`public/assets/models/armour/${id}.glb`);
       const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, '');
       const meshes: THREE.Mesh[] = [];
       gltf.scene.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
-      expect(meshes, id).toHaveLength(1);
-      const { normal, skinWeight } = meshes[0].geometry.attributes;
-      let bad = 0;
-      for (let i = 0; i < normal.count; i++) if (!(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) > 0.5 && skinWeight.getX(i) + skinWeight.getY(i) > 0.5)) bad++;
-      expect(bad, id).toBe(0);
+      expect(meshes.map((m) => m.name), id).toEqual(id === 'king' ? ['armour', 'cape'] : ['armour']);
+      for (const mesh of meshes) {
+        const { normal, skinWeight } = mesh.geometry.attributes;
+        let bad = 0;
+        for (let i = 0; i < normal.count; i++) if (!(Math.hypot(normal.getX(i), normal.getY(i), normal.getZ(i)) > 0.5 && skinWeight.getX(i) + skinWeight.getY(i) > 0.5)) bad++;
+        expect(bad, `${id} ${mesh.name}`).toBe(0);
+      }
     }
   });
 });
