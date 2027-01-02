@@ -34,9 +34,6 @@ try {
   await step(120);
   const s = (await state())!;
   check(s.bodies >= 3 && s.drawn[0] + s.drawn[1] > 12, `the market is full: ${s.bodies} near, ${s.drawn[0] + s.drawn[1]} farther off`);
-  // #283: a march once took 42 steps a minute: the feet slid over half the way.
-  const slow = Object.entries(s.cadence).filter(([, n]) => n < 80 || n > 135);
-  check(slow.length === 0, `feet keep up with the way: ${Object.entries(s.cadence).map(([who, n]) => `${who} ${n.toFixed(0)}`).join(', ')} steps a minute`);
 
   // Up to somebody who stands, and a word with them. Beside a dog the key pets the dog: then on to the next.
   const standing = s.near.filter((p) => !p.moving);
@@ -83,6 +80,10 @@ try {
   }
   check(stopped && nearest > 0.5, `who walks stops before the hero (${nearest.toFixed(2)} m)`);
   console.log('  prepared in ms:', JSON.stringify((await state())!.dressing));
+  // #283: a march once took 42 steps a minute: the feet slid over half the way. The knights of rank come last.
+  await page.waitForFunction(() => 'ranked' in ((window as unknown as { __aurelith: { citizens(): State | null } }).__aurelith.citizens()?.cadence ?? {}), undefined, { timeout: 25_000 });
+  const cadence = Object.entries((await state())!.cadence);
+  check(cadence.every(([, n]) => n > 80 && n < 135), `feet keep up with the way: ${cadence.map(([who, n]) => `${who} ${n.toFixed(0)}`).join(', ')} steps a minute`);
   const real = errors.filter((e) => !String(e).includes('403'));
   check(real.length === 0, `no errors ${real.slice(0, 2).join(' ').slice(0, 900)}`);
 } finally {
