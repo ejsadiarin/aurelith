@@ -2,6 +2,8 @@ import { type UltimateId } from '../game/loadout';
 import { PAIRS, PLAYSTYLES, barOf, pairStyle, toldKeys, type Playstyle } from '../training/presets';
 import { CrosshairMode } from './CrosshairMode';
 import { TrainingDirector, type TrainingToggle } from '../training/TrainingDirector';
+import { DIALS } from '../training/dials';
+import { TuningPanel } from '../training/TuningPanel';
 import { isDummyType } from '../game/Dummy';
 import { INTRO_DURATION } from './GameSupport';
 import * as THREE from 'three';
@@ -20,6 +22,43 @@ import type { Attire, ClassId, HeroId, SpellId } from '../game/types';
  */
 export class TrainingMode extends CrosshairMode {
   protected showcase: AssetShowcase | null = null;
+  private tuning: TuningPanel | null = null;
+  /** The training panel was open when the hub took its place. */
+  private panelWaits = false;
+
+  private tuningHub(): TuningPanel {
+    if (!this.tuning) {
+      const hub = new TuningPanel(() => this.afterTuning());
+      this.tuning = hub;
+      this.disposers.push(() => hub.dispose());
+    }
+    return this.tuning;
+  }
+
+  private afterTuning(): void {
+    if (this.panelWaits) this.training?.showPanel(true);
+    this.panelWaits = false;
+  }
+
+  /** #306: the hub opens and closes; what is turned stays turned until one leaves the Grounds. */
+  protected override toggleTuning(): void {
+    if (!this.trainingRun) return;
+    const hub = this.tuningHub();
+    const open = !hub.visible;
+    hub.setVisible(open, { hub: this.keyOf('tuning'), flip: this.keyOf('tuningFlip') });
+    if (open) {
+      this.ui.closePicker();
+      this.panelWaits = this.training?.panelVisible ?? false;
+      this.training?.showPanel(false);
+    } else this.afterTuning();
+    this.audio.ui();
+  }
+
+  protected override flipTuning(): void {
+    if (!this.trainingRun || !this.tuning) return;
+    this.showPlayerStatus(`SET ${this.tuning.flip()}`);
+    this.audio.ui();
+  }
 
   /** #257: the free line is a toy of the Grounds; a duel has the real Cleave or none. */
   protected override freehand(): boolean {
@@ -86,6 +125,8 @@ export class TrainingMode extends CrosshairMode {
   /** Close a training session and return the world to the valley. */
   protected leaveTraining(): void {
     this.stopDuel();
+    this.tuning?.restore();
+    this.panelWaits = false;
     if (this.training?.active) this.training.deactivate();
     this.showcase?.dispose();
     this.showcase = null;
@@ -102,6 +143,12 @@ export class TrainingMode extends CrosshairMode {
     // Training tools are for the Grounds and sandbox runs, never a real journey.
     if (!this.trainingRun && !this.pilgrim.sandbox) return;
     this.ui.closePicker();
+    // One place for both: the panel takes it back from the hub.
+    if (this.tuning?.visible) {
+      this.panelWaits = true;
+      this.toggleTuning();
+      return;
+    }
     this.ensureTraining().togglePanel();
   }
 
@@ -163,6 +210,7 @@ export class TrainingMode extends CrosshairMode {
         this.debugNeedsRender = true;
       },
       exit: () => this.returnToTitle(),
+      tuning: () => this.toggleTuning(),
       startDuel: (style, level) => void this.startDuel(style, level),
       stopDuel: () => this.stopDuel(),
     });
@@ -257,6 +305,23 @@ export class TrainingMode extends CrosshairMode {
     if (training.toggles.infiniteFocus) pilgrim.mana = pilgrim.stats.maxMana;
     this.godMode = training.toggles.godMode;
     if (this.godMode && pilgrim.hp < pilgrim.stats.maxHp) pilgrim.hp = pilgrim.stats.maxHp;
+  }
+
+  /** `__aurelith.tuning` (#306). */
+  debugTuning() {
+    const hub = this.tuningHub();
+    return {
+      open: () => this.toggleTuning(),
+      visible: () => hub.visible,
+      turn: (id: string, to: number) => {
+        const value = hub.board.turn(id, to);
+        hub.sync();
+        return value;
+      },
+      flip: () => hub.flip(),
+      read: () => Object.fromEntries(DIALS.map((d) => [d.id, d.read()])),
+      report: () => hub.board.report(),
+    };
   }
 
   /** Debug API surface for the Training Grounds. */

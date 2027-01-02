@@ -71,6 +71,8 @@ export interface TrainingHost {
   /** Own colours for the parts of what is worn; null: all outfits as dyed. */
   paint(colours: ReadonlyArray<string | null> | null): void;
   exit(): void;
+  /** #306: the tuning hub, in this panel's place. */
+  tuning(): void;
   /** #82. */
   startDuel(style: string, level: RivalLevel): void;
   stopDuel(): void;
@@ -159,6 +161,7 @@ export class TrainingDirector {
       wearOutfit: (outfit) => this.host.wearOutfit(outfit),
       paint: (part, colour, done) => this.paint(part, colour, done),
       exit: () => this.host.exit(),
+      tuning: () => this.host.tuning(),
       startDuel: (style, level) => this.host.startDuel(style, level),
       stopDuel: () => this.host.stopDuel(),
       collapsedChanged: (collapsed) => {
@@ -266,6 +269,11 @@ export class TrainingDirector {
   togglePanel(): void {
     if (!this.activeFlag) this.activate(true);
     else this.panel.setVisible(!this.panel.visible);
+  }
+
+  /** #306: out of the way of the hub, and back. */
+  showPanel(visible: boolean): void {
+    this.panel.setVisible(visible && this.activeFlag);
   }
 
   get panelVisible(): boolean {

@@ -82,6 +82,8 @@ export interface TrainingPanelCallbacks {
   /** A colour of one's own for a part; `done` once the picker is let go. */
   paint: (part: number, colour: string, done: boolean) => void;
   exit: () => void;
+  /** #306. */
+  tuning: () => void;
   /** #82. */
   startDuel: (style: string, level: RivalLevel) => void;
   stopDuel: () => void;
@@ -318,6 +320,7 @@ export class TrainingPanel {
           </details>
         </div>
       </div>
+      <button type="button" class="tp-btn tp-wide tp-tune" data-act="tuning" title="Sliders for how fights feel, while you fight"><span>Tuning hub</span><kbd>${defaultKey('tuning')}</kbd></button>
       <button type="button" class="tp-leave" data-act="exit">Leave the Grounds</button>`;
     document.body.appendChild(root);
     this.root = root;
@@ -403,6 +406,7 @@ export class TrainingPanel {
     else if (act === 'reset-world') this.callbacks.resetWorld();
     else if (act === 'reset-stats') this.callbacks.resetStats();
     else if (act === 'exit') this.callbacks.exit();
+    else if (act === 'tuning') this.callbacks.tuning();
     else if (act === 'collapse') {
       const collapsed = !this.root.classList.contains('is-collapsed');
       this.setCollapsed(collapsed);
